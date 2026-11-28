@@ -6,15 +6,18 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Ekran yazısı kilidi** (#1423): Menü, harita kartı, görev kutusu ve ekran yazısı çevirisi ekran değişmedikçe sabit kalıyor; kutular titremiyor, yer değiştirmiyor, kaybolup gelmiyor. Aynı menüye dönünce çeviri bekletmeden geliyor. 
-- **GTA 6 telefonu karanlıkta** (#1439): Gece ve iç mekânda telefon artık çok daha sık tanınıyor; bir kez bulunan telefon karanlıkta kaybolmuyor, mesajlar okunmaya devam ediyor.
-- **Xbox'ta görüntü gelmemesi** (#1435): Xbox ses gönderip görüntü göndermediğinde uygulama boşuna yeniden bağlanmıyor, ekranda Xbox'u tamamen kapatıp açmanızı söylüyor; Windows'ta boş karenin "bağlandı" sayılması düzeltildi.
-- **Bağlantı kopması günlüğü** (#1436): TV ya da PS5 bağlantısı koptuğunda günlükte nedeni yazıyor. TV uygulaması 0.9.127.
-- **Tabela ve kitap kapağı** (#1428): Tabela, kitap kapağı ya da telefon sohbetinden arta kalan tek satır ayrıca çevrilmiyor.
-- **TV kurulumunda klavye** (#1422): iPhone ve Mac'te IP ve port kutusunun her yerine dokununca klavye açılıyor.
-- **Mac'te tekrarlayan güncelleme** (#1424): Güncelleme penceresi yeniden çıkıyorsa ana ekranda nedeni (başka kopya, disk görüntüsünden çalışma) ve çözümü gösteriliyor.
-- **LG** (#1427): Ekranını 1920 ya da daha geniş bildiren LG'lerde sayfa gereksiz yere yeniden ölçeklenmiyor; TV günlüğüne webOS sürümü, model ve HDMI görüntü durumu yazılıyor.
-- **PS Remote Play** (#1426): Remote Play penceresi kapanınca günlükte nedeni (uygulama kendisi mi kapandı, çöktü mü) görünüyor.
+- **GTA 6 telefonu karanlıkta** (#1454, #1455): Telefon karanlık sahnede gidip gelmiyor; telefon açıkken görev satırı ve ekran yazısı telefonun üstüne çizilmiyor, telefon mesajları ikinci kez altyazı olarak çevrilmiyor.
+- **GTA 6 bildirim kartı** (#1445): Sağ alttaki bildirim kartının gövdesi de kartın yerinde çevriliyor.
+- **Harita ve görev kutuları** (#1446): Harita ve görev listesi kutuları üst üste binmiyor, bölünmüyor.
+- **Aynı anda konuşanlar** (#1457): Alttaki kişinin adı okunamasa da cevabı kendi satırında çıkıyor.
+- **Paket çevirisi** (#1448): Yarım okunan satıra uzun satırın çevirisi gelmiyor, tabelalar tam çevriliyor; dört platform aynı eşleştirmeyi kullanıyor. GTA 6 paketi v10'da bozuk satırlar temizlendi.
+- **Paketler kapalıyken GTA 6** (#1444): Oyun paketleri kapalıyken de oyun tanınıyor, telefon çevirisi çalışıyor.
+- **Gemini anahtarı** (#1447): Anahtara karışan görünmez karakterler temizleniyor; telefonda reddin nedeni yazıyor.
+- **Android paket ekranı** (#1466): Paketler her açılışta baştan okunmuyor, "Paketler yükleniyor" beklemesi yok.
+- **Ayarlar** (#1441, #1458): Zemin koyuluğu notu ve önizlemesi düzeltildi; altyazı alanı Tam ekranken otomatik ekran yazısının çalışmadığı yazıyor.
+- **LG günlüğü** (#1459): TV günlüğüne görüntü modu ve enerji tasarrufu yazılıyor. TV uygulaması 0.9.128.
+
+**beta.108'de gelenler:** Ekran yazısı kilidi, karanlıkta telefon, Xbox görüntü uyarısı, bağlantı kopması günlüğü, tabela/kitap kapağı, TV kurulumunda klavye, Mac'te tekrarlayan güncelleme, LG ölçekleme.
 
 **beta.107'de gelenler:** GTA 6 menü ve görev kutularında Türkçe yazının üstünde, telefon/görev/ekran yazılarının birbirinin yerine geçmemesi, tabela/plaka sızması, bilgisayarda PSN çıkışı, büyük telefon paneli.
 
