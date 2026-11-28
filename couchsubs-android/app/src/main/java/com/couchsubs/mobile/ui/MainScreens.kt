@@ -184,7 +184,8 @@ fun MainScreen(
     var coverTitles by remember { mutableStateOf(listOf("Grand Theft Auto V", "Red Dead Redemption 2", "Mafia")) }
     LaunchedEffect(Unit) {
         val shelf = withContext(Dispatchers.IO) {
-            runCatching { GameCatalog.packShelf(Services.catalog(context).filter { it.installed }, { it.id }, { it.title }, { it.entries }) }
+            // Yalnız kurulu paketler gerekiyor: sunucu listesi beklenmez, liste önbellekten gelir (#1465).
+            runCatching { GameCatalog.packShelf(Services.localCatalog(context), { it.id }, { it.title }, { it.entries }) }
                 .getOrDefault(emptyList())
         }
         if (shelf.isNotEmpty()) coverTitles = shelf.map { it.title }
@@ -566,7 +567,15 @@ fun PacksScreen(onBack: () -> Unit, packInUse: String?) {
     var catalog by remember { mutableStateOf<List<Services.CatalogEntry>?>(null) }
     var disabled by remember { mutableStateOf(settings.disabledPacks) }
     var packsOn by remember { mutableStateOf(settings.packsEnabled) }
-    LaunchedEffect(version) { catalog = withContext(Dispatchers.IO) { Services.catalog(context) } }
+    // Önce bu telefondaki paketler (dosyalar değişmediyse önbellekten, hemen), sonra sunucudaki henüz inmemiş olanlar:
+    // eskiden ekran her açılışta bütün paketleri baştan çözüp sunucuyu da bekliyor, Ayarlar'dan her dönüşte uzun süre
+    // "Paketler yükleniyor…" kalıyordu (#1465).
+    LaunchedEffect(version) {
+        val local = withContext(Dispatchers.IO) { Services.installedPacks(context) }
+        catalog = Services.merge(local, emptyList())
+        val remote = withContext(Dispatchers.IO) { Services.remotePacks() }
+        if (remote.isNotEmpty()) catalog = Services.merge(local, remote)
+    }
     val unlocked = packsOn
     // Oyunun "(ek satırlar)" paketi asıl paketin karosunda; ikisi birlikte açılıp kapanır (#353).
     val list = GameCatalog.packShelf(catalog.orEmpty(), { it.id }, { it.title }, { it.entries })
@@ -583,7 +592,7 @@ fun PacksScreen(onBack: () -> Unit, packInUse: String?) {
         scope.launch {
             val before = withContext(Dispatchers.IO) {
                 catalog?.filter { it.installed }?.map { it.id to it.entries }
-                    ?: Services.packLibrary(context).infos.map { it.id to it.entries }
+                    ?: Services.installedPacks(context).map { it.id to it.entries }
             }
             val result = try {
                 Services.updatePacksNow(before)
