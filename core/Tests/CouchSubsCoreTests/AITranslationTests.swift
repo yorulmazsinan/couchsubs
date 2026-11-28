@@ -1076,6 +1076,42 @@ final class AITranslationTests: XCTestCase {
         XCTAssertEqual(reported, [.quotaExceeded])
     }
 
+    /// #1461: sınır, kota ya da red yanıtında HTTP kodu ve hata gövdesinin özeti (status, reason, quotaId, ileti) en çok
+    /// 200 karakter; anahtar hiçbir biçimde yazılmaz (Android RateLimitTest, Windows AiTranslatorTests ile aynı).
+    func testErrorSummaryShowsStatusAndQuotaWithoutKey() {
+        let day = #"{"error":{"code":429,"message":"You exceeded your current quota.","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","quotaValue":"20"}]}]}}"#
+        let key = "AIzaSyTestKey1234567890abcdef"
+        XCTAssertEqual(AIRequest.errorSummary(status: 429, body: Data(day.utf8), key: key),
+                       "HTTP 429 RESOURCE_EXHAUSTED quota=GenerateRequestsPerDayPerProjectPerModel-FreeTier: You exceeded your current quota.")
+        let invalid = #"{"error":{"code":400,"message":"API key not valid: "# + key + #" AIzaSyOtherKey1234567890abcd","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID"}]}}"#
+        XCTAssertEqual(AIRequest.errorSummary(status: 400, body: Data(invalid.utf8), key: key),
+                       "HTTP 400 INVALID_ARGUMENT reason=API_KEY_INVALID: API key not valid: *** ***")
+        XCTAssertEqual(AIRequest.errorSummary(status: 403, body: Data(), key: key), "HTTP 403")
+        XCTAssertEqual(AIRequest.errorSummary(status: 502, body: Data("<html>\n bad gateway\n</html>".utf8), key: key),
+                       "HTTP 502: <html> bad gateway </html>")
+        let long = AIRequest.errorSummary(status: 429, body: Data((#"{"error":{"status":"RESOURCE_EXHAUSTED","message":""# + String(repeating: "x", count: 500) + #""}}"#).utf8), key: key)
+        XCTAssertEqual(long.count, AIRequest.errorSummaryLength)
+        XCTAssertTrue(long.hasSuffix("…"))
+    }
+
+    /// #1461: Gemini'nin günlük sınır yanıtı uyarıyla birlikte altyazı günlüğüne de yazılır; anahtar yazılmaz.
+    func testLimitResponseIsLogged() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("altyazi-\(UUID().uuidString).log")
+        SubtitleLog.enable(file: file)
+        defer {
+            SubtitleLog.disable()
+            try? FileManager.default.removeItem(at: file)
+        }
+        FakeAI.failure = (429, rateLimitBody(quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier", value: "1000"))
+        let translator = make(.gemini)
+        _ = try await translator.translate("Run!", fallback: local)
+        SubtitleLog.flush()
+        let text = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(text.contains("çeviri: gemini hizmet yanıtı: HTTP 429"), text)
+        XCTAssertTrue(text.contains("quota=GenerateRequestsPerDayPerProjectPerModel-FreeTier"), text)
+        XCTAssertFalse(text.contains(secret), text)
+    }
+
     func testRateLimitParsing() {
         let minute = AIRequest.rateLimit(status: 429, body: Data(rateLimitBody(quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
                                                                               value: "10", delay: "37.5s").utf8))

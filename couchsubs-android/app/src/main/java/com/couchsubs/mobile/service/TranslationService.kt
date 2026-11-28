@@ -729,6 +729,12 @@ class TranslationService : Service() {
         synchronized(gamePhoneHint) { gamePhoneHint.reset() }
         // Çevrimiçi motor satırı ücretsiz çeviriye bıraktığında nedeni günlüğe gider (Mac/Windows ile aynı).
         com.couchsubs.mobile.translation.SentenceTranslator.fallbackLog = Backend::breadcrumb
+        // Hizmetin sınır/kota/red yanıtının özeti kalıcı ceviri.log'a da gider; logcat tamponu bunu tutmuyordu (#1461).
+        com.couchsubs.mobile.translation.TranslationLog.file = File(filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME)
+        com.couchsubs.mobile.translation.SentenceTranslator.responseLog = { line ->
+            Backend.breadcrumb(line)
+            com.couchsubs.mobile.translation.TranslationLog.write(line)
+        }
         startedAt = System.currentTimeMillis()
         LiveState.update { LiveStatus(running = true, demo = demo, phase = getString(R.string.phase_preparing), startedAt = startedAt, engineLabel = engineLabel()) }
         TvAwayAlert.reset(this)
@@ -1597,7 +1603,10 @@ class TranslationService : Service() {
         onlineEngine(free)?.also { online ->
             // Motor çeviremeyince nedeni ana ekranda söylenir, düzelince kalkar (GitHub #1322; Mac/iPhone/Windows ile aynı).
             online.onFailureChanged = { state ->
-                if (state != null) Log.i(TAG, "çevrimiçi motor çeviremedi: ${settings.engine} $state; yedek: ücretsiz çeviri")
+                if (state != null) "çevrimiçi motor çeviremedi: ${settings.engine} $state; yedek: ücretsiz çeviri".let { line ->
+                    Log.i(TAG, line)
+                    com.couchsubs.mobile.translation.TranslationLog.write(line)
+                }
                 LiveState.update { it.copy(onlineIssue = state) }
             }
         }

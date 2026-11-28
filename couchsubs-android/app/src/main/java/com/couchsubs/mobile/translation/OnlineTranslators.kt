@@ -312,6 +312,12 @@ abstract class SentenceTranslator<C>(
          * "ücretsiz yedek: …" ile aynı); uygulama günlüğe bağlar. Anahtar ve hizmet yanıtı yazılmaz.
          */
         @Volatile var fallbackLog: ((String) -> Unit)? = null
+
+        /**
+         * Yapay zekâ hizmeti sınır, kota ya da red yanıtı (4xx) verdiğinde HTTP kodu ve hata gövdesinin kısa özeti
+         * ([AiRequest.errorSummary]) buraya yazılır (#1461; Mac/iPhone ve Windows'ta altyazi.log). Anahtar yazılmaz.
+         */
+        @Volatile var responseLog: ((String) -> Unit)? = null
     }
 
     /** Günlükteki motor adı (Mac ile aynı: "deepl", "gemini", "openai", "claude"). */
@@ -1028,6 +1034,46 @@ object AiRequest {
             else -> OnlineKeyState.UNREACHABLE
         }
     }
+
+    /** Günlükteki hizmet yanıtı özetinin en uzun hâli. */
+    const val ERROR_SUMMARY_LENGTH = 200
+
+    private val secretPattern = Regex("AIza[0-9A-Za-z_\\-]{16,}|sk-[0-9A-Za-z_\\-]{16,}")
+
+    /**
+     * Sınır, kota ya da red yanıtının günlük özeti (#1461; Mac/iPhone AIRequest.errorSummary, Windows AiRequest.ErrorSummary
+     * ile aynı biçim): "HTTP 429 RESOURCE_EXHAUSTED quota=…PerDay…: <ileti>", en çok [ERROR_SUMMARY_LENGTH] karakter.
+     * Gemini'nin error.status'u (OpenAI/Claude'da type ya da code), details[].reason ve violations[].quotaId'si yazılır.
+     * Anahtar asla yazılmaz: [key] ve anahtar biçimindeki her dizi "***" olur.
+     */
+    fun errorSummary(status: Int, body: String, key: String): String {
+        val error = try {
+            JSONObject(body).optJSONObject("error")
+        } catch (_: JSONException) {
+            null
+        }
+        val text = StringBuilder("HTTP $status")
+        if (error != null) {
+            fun string(name: String) = (error.opt(name) as? String)?.takeIf { it.isNotBlank() }
+            (string("status") ?: string("type") ?: string("code"))?.let { text.append(' ').append(it) }
+            val details = error.optJSONArray("details")
+            val items = if (details == null) emptyList() else (0 until details.length()).mapNotNull { details.optJSONObject(it) }
+            val reasons = items.mapNotNull { (it.opt("reason") as? String)?.takeIf(String::isNotBlank) }.distinct()
+            val quotas = items.flatMap { item ->
+                item.optJSONArray("violations")?.let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it) } } ?: emptyList()
+            }.mapNotNull { (it.opt("quotaId") as? String)?.takeIf(String::isNotBlank) }.distinct()
+            if (reasons.isNotEmpty()) text.append(" reason=").append(reasons.joinToString(","))
+            if (quotas.isNotEmpty()) text.append(" quota=").append(quotas.joinToString(","))
+            string("message")?.let { text.append(": ").append(it) }
+        } else if (body.isNotBlank()) {
+            text.append(": ").append(body)
+        }
+        var result = text.toString()
+        val cleaned = DeepLKey.clean(key)
+        if (cleaned.length >= 8) result = result.replace(cleaned, "***")
+        result = secretPattern.replace(result, "***").replace(Regex("\\s+"), " ").trim()
+        return if (result.length > ERROR_SUMMARY_LENGTH) result.take(ERROR_SUMMARY_LENGTH - 1) + "…" else result
+    }
 }
 
 /** Kullanıcının Gemini, OpenAI ya da Claude anahtarıyla çeviri; son 3 satır ve çevirileri bağlam olarak gider. */
@@ -1120,7 +1166,7 @@ class AiTranslator(
                 val request = AiRequest.build(provider, key, model, sentences, emptyList(), AiRequest.SCREEN_OUTPUT_TOKENS, game,
                     instruction = scope.instruction, server = server, thinkingOff = thinkingOff, limits = AiRequest.screenLimits(sentences))
                 val (status, body) = http.send("POST", request.url, request.headers, request.body, SCREEN_TIMEOUT_MS)
-                if (status !in 200..299) throw AiRequest.error(status, body)
+                if (status !in 200..299) throw httpError(status, body)
                 val translated = AiRequest.translations(AiRequest.text(provider, body), sentences.size)
                 succeeded()
                 val limits = AiRequest.screenLimits(sentences)
@@ -1202,6 +1248,15 @@ class AiTranslator(
         return scope.tag?.let { "i:$it\u001f$key" } ?: key
     }
 
+    /**
+     * Başarısız yanıtın hatası; sınır, kota ya da red (4xx) ise HTTP kodu ve hata gövdesinin özeti günlüğe yazılır
+     * (#1461: uyarının Google'dan mı geldiği ve hangi sınır olduğu görülsün). Anahtar yazılmaz.
+     */
+    private fun httpError(status: Int, body: String): IOException {
+        if (status in 400..499) responseLog?.invoke("çeviri: ${provider.id} hizmet yanıtı: ${AiRequest.errorSummary(status, body, key)}")
+        return AiRequest.error(status, body)
+    }
+
     /** Ollama düşünmeyi kapatan alanları reddettiyse (eski sürüm) oturum boyunca bu alanlar gönderilmez. */
     @Volatile private var thinkingOff = true
 
@@ -1217,7 +1272,7 @@ class AiTranslator(
             status = retry.first
             body = retry.second
         }
-        if (status !in 200..299) throw AiRequest.error(status, body)
+        if (status !in 200..299) throw httpError(status, body)
         return AiRequest.translations(AiRequest.text(provider, body), sentences.size)
     }
 }

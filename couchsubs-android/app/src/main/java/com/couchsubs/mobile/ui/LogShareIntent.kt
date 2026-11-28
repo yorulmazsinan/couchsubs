@@ -30,6 +30,10 @@ internal fun shareLogs(context: Context) {
             "${Build.MANUFACTURER} ${Build.MODEL}"
         val text = LogShare.combined(header, listOf(
             "logcat (Remote Play, altyazı)" to logcat,
+            // Çevrimiçi motorun hata durumu ve hizmetin sınır/kota/red yanıtı (#1461); logcat bunu kısa sürede siler.
+            com.couchsubs.mobile.translation.TranslationLog.FILE_NAME to runCatching {
+                LogShare.tail(File(app.filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME))
+            }.getOrNull(),
             "tvinstall.log" to runCatching { LogShare.tail(File(app.filesDir, "tvinstall.log")) }.getOrNull(),
         ))
         val file = runCatching {
