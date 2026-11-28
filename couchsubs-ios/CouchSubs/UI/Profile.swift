@@ -72,7 +72,7 @@ struct SettingsScreen: View {
             Tile(spacing: 0) {
                 toggleRow("Notifications", "New packs and updates", isOn: $notifyPackUpdates)
                 RowDivider()
-                toggleRow("PS5 connection", "Notify me when the connection drops", isOn: $notifyDisconnect)
+                toggleRow(model.isXbox ? "Xbox connection" : "PS5 connection", "Notify me when the connection drops", isOn: $notifyDisconnect)
                 RowDivider()
                 // Android'de aynı ad ve açıklama (ön plan hizmetiyle zaten süren çeviriye küçük pencere).
                 toggleRow("Keep translating in the background (Picture in Picture)",
@@ -114,7 +114,9 @@ struct SettingsScreen: View {
     }
 
     private var devicesText: String {
-        String(format: String(localized: "%lld PS5 · %lld TV"), model.console == nil ? 0 : 1, model.hasTV ? 1 : 0)
+        // Xbox seçiliyken Xbox sayılır (#1470).
+        model.isXbox ? String(format: String(localized: "%lld Xbox · %lld TV"), model.xboxConsole == nil ? 0 : 1, model.hasTV ? 1 : 0)
+            : String(format: String(localized: "%lld PS5 · %lld TV"), model.console == nil ? 0 : 1, model.hasTV ? 1 : 0)
     }
 
     private var targetName: String {

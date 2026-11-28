@@ -2114,7 +2114,7 @@ final class PhoneModel: ObservableObject {
             return
         }
         guard let frame = framePreview.image else {
-            if !refresh { server.sendSubtitle(String(localized: "Couldn't capture the screen: no picture from the PS5 yet."), durationMs: 4000) }
+            if !refresh { server.sendSubtitle(ConsoleText.screenNoPicture(xbox: isXbox), durationMs: 4000) }
             return
         }
         if !refresh {

@@ -2970,7 +2970,7 @@ final class AppModel: ObservableObject {
         guard let frame = lastFrame else {
             // Çeviri sürüyor ama PS5'ten henüz görüntü gelmedi: tuş sessizce yok sayılmasın.
             if !refresh {
-                server.sendSubtitle(String(localized: "Couldn't capture the screen: no picture from the PS5 yet."), durationMs: 4000)
+                server.sendSubtitle(ConsoleText.screenNoPicture(xbox: isXbox), durationMs: 4000)
             }
             return
         }

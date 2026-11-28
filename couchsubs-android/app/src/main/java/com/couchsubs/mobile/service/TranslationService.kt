@@ -64,6 +64,7 @@ import com.couchsubs.mobile.translation.MlKitTranslator
 import com.couchsubs.mobile.translation.ModelDownloadProblem
 import com.couchsubs.mobile.translation.ModelDownloadRecovery
 import com.couchsubs.mobile.translation.TranslationCache
+import com.couchsubs.mobile.ui.ConsoleText
 import com.couchsubs.mobile.ui.MainActivity
 import com.couchsubs.mobile.xbox.XboxError
 import com.couchsubs.mobile.xbox.XboxStreamSession
@@ -1341,7 +1342,7 @@ class TranslationService : Service() {
             return
         }
         if (!streaming) {
-            server.sendSubtitle(getString(R.string.screen_no_picture), 4000)
+            server.sendSubtitle(getString(ConsoleText.screenNoPicture(Services.settings.xbox)), 4000)
             return
         }
         // Düğmeye basıldı: süren telefon izlemesi bırakılır; yeni çeviri telefonu yeniden izlemeye başlar.
@@ -1484,7 +1485,7 @@ class TranslationService : Service() {
         val pixels = SubtitleReader.copyRegion(frame, CropRegion(0.0, 1.0, 0.0, 1.0))
         val generation = screenGeneration.get()
         if (pixels == null) {
-            if (!refresh) failScreen(generation, getString(R.string.screen_no_picture))
+            if (!refresh) failScreen(generation, getString(ConsoleText.screenNoPicture(Services.settings.xbox)))
             return
         }
         val free = freeTranslator

@@ -56,6 +56,7 @@
     <string name="screen_translating">Translating the screen…</string>
     <string name="screen_none">No text found on the screen.</string>
     <string name="screen_no_picture">Couldn\'t capture the screen: no picture from the PS5 yet.</string>
+    <string name="screen_no_picture_xbox">Couldn\'t capture the screen: no picture from the Xbox yet.</string>
     <string name="screen_failed">Couldn\'t translate the screen: %1$s</string>
 
     <string name="welcome1_title">PS5 games with Turkish subtitles</string>
@@ -130,6 +131,7 @@
     <string name="main_target_phone">This phone</string>
     <string name="tour1_title">Start translating here</string>
     <string name="tour1_body">Tap after opening the game on your PS5. The phone receives the picture, reads the subtitles and translates them.</string>
+    <string name="tour1_body_xbox">Tap after opening the game on your Xbox. The phone receives the picture, reads the subtitles and translates them.</string>
     <string name="tour2_title">Where subtitles appear</string>
     <string name="tour2_body">On the TV over the game, or on this phone. Tap to change.</string>
     <string name="tour3_title">Ready packs</string>
@@ -288,9 +290,12 @@
     <string name="target_android_tv_found">The CouchSubs app on Android TV finds this phone by itself when it is opened.</string>
     <string name="main_ready">Ready</string>
     <string name="main_ready_body">Open the game on your PS5, then start.</string>
+    <string name="main_ready_body_xbox">Open the game on your Xbox, then start.</string>
     <string name="main_unpaired">PS5 not paired</string>
+    <string name="main_unpaired_xbox">Xbox not set up</string>
     <string name="main_unpaired_body">You can already browse the packs and settings.</string>
     <string name="main_unpaired_note">To connect to your PS5, pair it in Settings.</string>
+    <string name="main_unpaired_note_xbox">To connect to your Xbox, sign in with Microsoft in Settings and choose your Xbox.</string>
     <string name="main_pair_button">Pair PS5</string>
     <string name="main_packs_title">Instant subtitles with ready packs</string>
     <string name="main_packs_games">GTA V, RDR2, Mafia and more</string>
@@ -366,6 +371,7 @@
     <string name="running_waiting">Waiting for subtitles…</string>
     <string name="running_from_pack">From ready translation</string>
     <string name="subtitle_connected">PS5 connected</string>
+    <string name="subtitle_connected_xbox">Xbox connected</string>
     <string name="subtitle_waiting">Connecting</string>
     <string name="subtitle_screen_note">Keep the phone screen on while you play; translation stops when the screen turns off. Keep it plugged in.</string>
     <string name="subtitle_screen_gesture_hint">Drag the subtitle up or down; pinch to change the text size.</string>
@@ -419,6 +425,7 @@
     <string name="packs_switch_note">When off, all lines are translated with your chosen engine.</string>
     <string name="profile_no_account">CouchSubs has no accounts: your settings stay only on this phone. The app and game packs are free.</string>
     <string name="notify_disconnect">When the PS5 connection drops</string>
+    <string name="notify_disconnect_xbox">When the Xbox connection drops</string>
     <string name="settings_background_pip">Keep translating in the background (Picture in Picture)</string>
     <string name="settings_background_pip_short">When you leave CouchSubs while translating, the game picture and the live subtitle stay in a small window; reading and sending to the TV continue.</string>
     <string name="profile_tvs">TV and subtitle target</string>
@@ -681,6 +688,7 @@
     <string name="dubbing_voice_male_3">Man 3 (crisp)</string>
     <string name="channel_connection">Connection</string>
     <string name="connection_lost_title">PS5 connection lost</string>
+    <string name="connection_lost_title_xbox">Xbox connection lost</string>
     <string name="connection_lost_body">Subtitles stopped. Open CouchSubs to reconnect.</string>
     <string name="tv_lost_away_title">TV connection lost</string>
     <string name="tv_lost_away_body">The TV lost the connection while CouchSubs was in the background. Keep CouchSubs open while you play; open it now and it reconnects by itself.</string>

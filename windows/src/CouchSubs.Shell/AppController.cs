@@ -2377,7 +2377,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (lastFrame is not { } frame)
         {
             // Çeviri sürüyor ama PS5'ten henüz görüntü gelmedi: tuş sessizce yok sayılmasın.
-            if (!refresh) server.SendSubtitle(text["Couldn't capture the screen: no picture from the PS5 yet."], 4000);
+            if (!refresh) server.SendSubtitle(ConsoleText.ScreenNoPicture(text, IsXbox), 4000);
             return ScreenOutcome.NotRunning;
         }
         if (screenWork is { } running)

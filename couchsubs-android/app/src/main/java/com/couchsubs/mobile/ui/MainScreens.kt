@@ -205,15 +205,15 @@ fun MainScreen(
                         leading = { Icon(Icons.Filled.PlayArrow, null, tint = Tokens.Color.onAccent, modifier = Modifier.size(20.dp)) },
                         onClick = onStart)
                     else {
-                        PrimaryButton(stringResource(R.string.main_pair_button), modifier = mark(TourStep.START), onClick = onPairing)
+                        PrimaryButton(stringResource(ConsoleText.pairButton(xbox)), modifier = mark(TourStep.START), onClick = onPairing)
                         // Kurulum bitmeden de uygulama örnek görüntülerle denenebilir.
                         GhostButton(stringResource(R.string.demo_mode_try), Modifier.fillMaxWidth(), onClick = onDemo)
                     }
                 }) {
-                    if (paired) Heading(stringResource(R.string.main_ready), stringResource(R.string.main_ready_body))
+                    if (paired) Heading(stringResource(R.string.main_ready), stringResource(ConsoleText.readyBody(xbox)))
                     else {
-                        Heading(stringResource(R.string.main_unpaired), stringResource(R.string.main_unpaired_body))
-                        NoteTile(stringResource(R.string.main_unpaired_note), Tokens.Color.secondary)
+                        Heading(stringResource(ConsoleText.unpaired(xbox)), stringResource(R.string.main_unpaired_body))
+                        NoteTile(stringResource(ConsoleText.unpairedNote(xbox)), Tokens.Color.secondary)
                     }
                     AnimatedNote(status.error)
                     TvAppUpdateCard(onTvUpdate)
@@ -278,7 +278,7 @@ fun MainScreen(
             }
             }
             if (!status.demo) tour?.let { step ->
-                TourOverlay(step, bounds[step], onSkip = {
+                TourOverlay(step, bounds[step], xbox, onSkip = {
                     settings.tourShown = true
                     tour = null
                 }, onNext = {
@@ -526,7 +526,7 @@ private fun TvOpenCard(brand: com.couchsubs.mobile.tv.TvBrand, problem: com.couc
  * paralel kalsın); kart surface2. Karartma alttaki ekrana dokunuş geçirmez; Geri tuşu turu "Geç" gibi kapatır.
  */
 @Composable
-private fun TourOverlay(step: TourStep, target: Rect?, onSkip: () -> Unit, onNext: () -> Unit) {
+private fun TourOverlay(step: TourStep, target: Rect?, xbox: Boolean, onSkip: () -> Unit, onNext: () -> Unit) {
     BackHandler(onBack = onSkip)
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
@@ -551,7 +551,7 @@ private fun TourOverlay(step: TourStep, target: Rect?, onSkip: () -> Unit, onNex
                 GhostButton(stringResource(R.string.skip), onClick = onSkip)
             }
             Text(stringResource(step.title), style = Tokens.Type.headline, color = Tokens.Color.text)
-            Text(stringResource(step.body), style = Tokens.Type.body, color = Tokens.Color.secondary)
+            Text(stringResource(if (step == TourStep.START) ConsoleText.tourStart(xbox) else step.body), style = Tokens.Type.body, color = Tokens.Color.secondary)
             PrimaryButton(stringResource(if (step == TourStep.PROFILE) R.string.tour_done else R.string.next), onClick = onNext)
         }
     }

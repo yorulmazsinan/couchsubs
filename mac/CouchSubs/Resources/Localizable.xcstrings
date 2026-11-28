@@ -9692,6 +9692,14 @@
         }
       }
     },
+    "Open the game on the Xbox, then start.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open the game on the Xbox, then start."}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox'ta oyunu aç, sonra başlat."}}}},
+    "Tap after you open the game on the Xbox. The phone takes the picture, reads the subtitles and translates them.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tap after you open the game on the Xbox. The phone takes the picture, reads the subtitles and translates them."}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox'ta oyunu açtıktan sonra dokun. Telefon görüntüyü alır, altyazıyı okuyup çevirir."}}}},
+    "The Xbox picture hasn't arrived for %lld seconds.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The Xbox picture hasn't arrived for %lld seconds."}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox görüntüsü %lld saniyedir gelmiyor."}}}},
+    "The connection may have weakened. CouchSubs is trying to reconnect; if it doesn't, check that you're on the same Wi-Fi network as the Xbox and using 5 GHz.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The connection may have weakened. CouchSubs is trying to reconnect; if it doesn't, check that you're on the same Wi-Fi network as the Xbox and using 5 GHz."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bağlantı zayıflamış olabilir. CouchSubs yeniden bağlanmayı deniyor; olmazsa Xbox ile aynı Wi-Fi ağında olduğunuzu ve 5 GHz kullandığınızı kontrol edin."}}}},
+    "Couldn't capture the screen: no picture from the Xbox yet.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn't capture the screen: no picture from the Xbox yet."}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekran yakalanamadı: Xbox'tan henüz görüntü gelmedi."}}}},
+    "Xbox connection lost": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Xbox connection lost"}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox bağlantısı koptu"}}}},
+    "Xbox connection": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Xbox connection"}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox bağlantısı"}}}},
+    "%lld Xbox · %lld TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld Xbox · %lld TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "%1$lld Xbox · %2$lld TV"}}}},
     "Open the game on the PS5, then start.": {
       "localizations": {
         "en": {
