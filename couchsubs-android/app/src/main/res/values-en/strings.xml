@@ -826,6 +826,7 @@
     <string name="set_reading">Subtitle reading</string>
     <string name="set_auto_screen">Translate On-Screen Text Automatically</string>
     <string name="set_auto_screen_note">Objectives, menus and other text on the screen.</string>
+    <string name="set_auto_screen_full_note">Doesn\'t work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.</string>
     <string name="set_auto_phone">Translate the GTA 6 Phone</string>
     <string name="set_auto_phone_note">Each message is translated over its own bubble.</string>
     <string name="set_apart">Set On-Screen Text Apart from Subtitles</string>

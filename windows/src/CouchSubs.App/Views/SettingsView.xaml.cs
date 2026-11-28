@@ -128,6 +128,7 @@ public partial class SettingsView : UserControl
         ScreenTextOther.IsChecked = settings.ScreenTextOther;
         ScreenTextBeside.IsChecked = settings.ScreenTextBeside;
         ScreenTextKindsPanel.Visibility = settings.AutoScreenText ? Visibility.Visible : Visibility.Collapsed;
+        ShowAutoScreenFullHint(settings);
         SetTextApart.IsChecked = settings.SetTextApart;
         GameAreaPresets.IsChecked = settings.GameAreaPresets;
         ShowPacks();
@@ -979,6 +980,16 @@ public partial class SettingsView : UserControl
         Update(s => s with { AutoScreenText = AutoScreenText.IsChecked == true });
     }
 
+    /// <summary>
+    /// Altyazı alanı Tam ekranken otomatik ekran yazısı çalışmaz (bkz. <see cref="UserSettings.ExtraAreasPausedByFullScreen"/>);
+    /// seçenekler tepki vermiyor sanılıyordu (#1385). Not yalnız o sırada görünür; Mac, iPhone ve Android aynı.
+    /// </summary>
+    private void ShowAutoScreenFullHint(UserSettings settings) =>
+        AutoScreenFullHint.Visibility = settings.ExtraAreasPausedByFullScreen ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Nota tıklanınca Altyazı Alanı sayfası açılır.</summary>
+    private void OnAutoScreenFullHint(object sender, MouseButtonEventArgs e) => Sections.SelectedItem = AreaTab;
+
     /// <summary>Otomatik ekran yazısının türleri (bkz. <see cref="ScreenTextKind"/>).</summary>
     private void OnScreenTextKind(object sender, RoutedEventArgs e) => Update(s => s with
     {
@@ -1773,6 +1784,7 @@ public partial class SettingsView : UserControl
             _ => PresetBottom,
         }).IsChecked = true;
         CustomPanel.Visibility = settings.AreaPreset == AreaPreset.Custom ? Visibility.Visible : Visibility.Collapsed;
+        ShowAutoScreenFullHint(settings);
         var (position, height) = settings.Region.VerticalPercent();
         VerticalPosition.Value = Math.Clamp(Math.Round(position), VerticalPosition.Minimum, VerticalPosition.Maximum);
         AreaHeight.Value = Math.Clamp(Math.Round(height), AreaHeight.Minimum, AreaHeight.Maximum);

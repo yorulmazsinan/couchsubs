@@ -262,6 +262,11 @@
                                 <c:SwitchRow x:Name="AutoScreenText" Content="{t:T 'Translate On-Screen Text Automatically'}"
                                              Description="{t:T 'Objectives, menus and other text on the screen.'}"
                                              Checked="OnAutoScreenText" Unchecked="OnAutoScreenText" />
+                                <!-- Altyazı alanı Tam ekranken otomatik ekran yazısı çalışmaz; tıklanınca Altyazı Alanı açılır
+                                     (#1385; Mac, iPhone, Android aynı). Görünürlüğü kodda (bkz. ShowAutoScreenFullHint). -->
+                                <TextBlock x:Name="AutoScreenFullHint" Style="{StaticResource HintText}" TextWrapping="Wrap" Cursor="Hand"
+                                           Text="{t:T 'Doesn\'t work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.'}"
+                                           MouseLeftButtonUp="OnAutoScreenFullHint" Visibility="Collapsed" />
                                 <!-- Otomatik ekran yazısının türleri: yalnız ayar açıkken görünür; dört platformda aynı ad ve sıra (bkz. ScreenTextKind).
                                      Telefon türü ayrı satır değil: tek "GTA 6 Telefonunu Çevir" anahtarı onu da yazar (TranslatesGamePhone). -->
                                 <c:Unit x:Name="ScreenTextKindsPanel" Title="{t:T 'Which on-screen text to translate'}" Hint="{t:T 'Translate the screen always translates everything.'}">

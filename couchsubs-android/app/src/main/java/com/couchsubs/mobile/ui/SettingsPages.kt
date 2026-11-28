@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,7 +107,7 @@ fun SettingsPage(
         when (section) {
             SettingsSection.BASICS -> BasicsPage { onOpen(SettingsSection.APPEARANCE) }
             SettingsSection.APPEARANCE -> AppearancePage()
-            SettingsSection.ADVANCED -> AdvancedPage()
+            SettingsSection.ADVANCED -> AdvancedPage { onOpen(SettingsSection.AREA) }
             SettingsSection.AREA -> AreaPage()
             SettingsSection.PACKS -> PacksPage(onPacks)
             SettingsSection.DUBBING -> DubbingTile()
@@ -404,7 +405,7 @@ private fun CharacterColors(chosen: Map<String, String>, pick: (String, String) 
 // MARK: Gelişmiş
 
 @Composable
-private fun AdvancedPage() {
+private fun AdvancedPage(onArea: () -> Unit) {
     val settings = Services.settings
     EngineTile(settings)
     var autoScreenText by remember { mutableStateOf(settings.autoScreenText) }
@@ -423,6 +424,14 @@ private fun AdvancedPage() {
         SectionTitle(stringResource(R.string.set_screen_text))
         SwitchRow(stringResource(R.string.set_auto_screen), stringResource(R.string.set_auto_screen_note), autoScreenText) {
             autoScreenText = it; settings.autoScreenText = it
+        }
+        // Altyazı alanı Tam ekranken otomatik ekran yazısı çalışmaz (TranslationService.offerScreenText); seçenekler tepki
+        // vermiyor sanılıyordu (#1385). Nota dokununca Altyazı Alanı açılır (Mac, iPhone, Windows aynı).
+        if (settings.areaPreset == com.couchsubs.mobile.core.AreaPreset.FULL) {
+            Text(
+                stringResource(R.string.set_auto_screen_full_note), style = Tokens.Type.caption, color = Tokens.Color.secondary,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onArea),
+            )
         }
         // Türler yalnız ayar açıkken görünür; dört platformda aynı ad ve sıra (bkz. ScreenTextKind). Telefon türü ayrı satır
         // değil: tek "GTA 6 Telefonunu Çevir" anahtarı onu da yazar (AppSettings.setGamePhone).

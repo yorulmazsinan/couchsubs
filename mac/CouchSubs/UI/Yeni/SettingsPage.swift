@@ -632,6 +632,15 @@ private struct AdvancedSettings: View {
                 DSCardHeader("On-screen text")
                 DSSwitchRow(title: "Translate On-Screen Text Automatically", subtitle: "Objectives, menus and other text on the screen.",
                             isOn: $model.settings.autoScreenText)
+                // Altyazı alanı Tam ekranken otomatik ekran yazısı çalışmaz (`extraAreasPausedByFullScreen`); seçenekler
+                // tepki vermiyor sanılıyordu (#1385). Nota tıklayınca Altyazı Alanı açılır (iPhone, Windows, Android aynı).
+                if model.settings.extraAreasPausedByFullScreen {
+                    Button { model.openSettings(.area) } label: {
+                        Text("Doesn't work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.").dsMuted().multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("Subtitle Area"))
+                }
                 if model.settings.autoScreenText { ScreenTextKindRows(settings: $model.settings) }
                 // Tek telefon anahtarı: eski "GTA 6 telefonunu otomatik çevir" ve "Telefon" türü birlikte yazılır.
                 DSSwitchRow(title: "Translate the GTA 6 Phone", subtitle: "Each message is translated over its own bubble.",

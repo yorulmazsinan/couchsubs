@@ -835,6 +835,7 @@
     <string name="set_reading">Altyazı okuma</string>
     <string name="set_auto_screen">Ekran Yazılarını Otomatik Çevir</string>
     <string name="set_auto_screen_note">Görev, menü ve ekrandaki diğer yazılar.</string>
+    <string name="set_auto_screen_full_note">Altyazı alanı Tam ekranken çalışmaz; açmak için Altyazı Alanı\'ndan alt bölgeyi seçin.</string>
     <string name="set_auto_phone">GTA 6 Telefonunu Çevir</string>
     <string name="set_auto_phone_note">Her mesaj kendi balonunun üstünde çevrilir.</string>
     <string name="set_apart">Ekran Yazılarını Altyazıdan Ayır</string>

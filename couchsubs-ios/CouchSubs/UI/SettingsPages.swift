@@ -101,7 +101,7 @@ struct SettingsPageScreen: View {
             switch section {
             case .basics: BasicsPage(path: $path)
             case .appearance: AppearancePage()
-            case .advanced: AdvancedPage()
+            case .advanced: AdvancedPage(path: $path)
             case .area: AreaPage()
             case .packs: PackSettingsTile()
             case .dubbing: DubbingTile()
@@ -470,6 +470,7 @@ private struct CharacterColors: View {
 // MARK: - Gelişmiş
 
 private struct AdvancedPage: View {
+    @Binding var path: [Route]
     @EnvironmentObject private var model: PhoneModel
 
     var body: some View {
@@ -479,6 +480,15 @@ private struct AdvancedPage: View {
             Text("On-screen text").font(Mobile.TypeScale.cardTitle).foregroundStyle(Mobile.Palette.text)
             SettingSwitch(title: "Translate On-Screen Text Automatically", subtitle: "Objectives, menus and other text on the screen.",
                           isOn: $model.settings.autoScreenText)
+            // Altyazı alanı Tam ekranken otomatik ekran yazısı çalışmaz (`extraAreasPausedByFullScreen`); seçenekler tepki
+            // vermiyor sanılıyordu (#1385). Nota dokununca Altyazı Alanı açılır (Mac, Windows, Android aynı).
+            if model.settings.extraAreasPausedByFullScreen {
+                Button { path.append(.settingsPage(.area)) } label: {
+                    Text("Doesn't work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.").dsMuted().multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Subtitle Area"))
+            }
             // Türler yalnız ayar açıkken görünür; dört platformda aynı ad ve sıra (bkz. ScreenTextKind). Telefon türü ayrı
             // satır değil: tek "GTA 6 Telefonunu Çevir" anahtarı onu da yazar (`translatesGamePhone`).
             if model.settings.autoScreenText {
