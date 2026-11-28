@@ -707,7 +707,7 @@ public partial class SettingsView : UserControl
             ? Visibility.Visible : Visibility.Collapsed;
         // Yer ayarları TV içindir; bilgisayar ekranında "ekrandaki konum ayarı işlemiyor" sanılıyordu (Genzo, 2026-11-13).
         // OBS katmanı da yeri kullanır ("Yalnız OBS (yayın)").
-        TvPlacementPanel.Visibility = controller.ShowsOnTv || controller.Settings.Output == SubtitleOutput.Obs ? Visibility.Visible : Visibility.Collapsed;
+        TvPlacementPanel.Visibility = controller.Settings.Output.UsesPlacement() ? Visibility.Visible : Visibility.Collapsed;
         ComputerPlacementPanel.Visibility = controller.ShowsOnComputer ? Visibility.Visible : Visibility.Collapsed;
     }
 

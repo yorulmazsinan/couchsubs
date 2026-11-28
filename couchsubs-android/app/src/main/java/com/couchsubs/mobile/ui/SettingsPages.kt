@@ -776,7 +776,9 @@ private fun OutputsPage(onTarget: () -> Unit, onTvInstall: () -> Unit) {
         }
         if (target == SubtitleTarget.OBS) ObsAddress()
     }
-    if (target.showsOnTv || target == SubtitleTarget.OBS) PlacementTile(target)
+    // Kalın yazı ve önceki satırlar bu telefonun ekranında da geçerli: kart her seçimde görünür, yer ve zemin alanı yalnız TV ve
+    // OBS'te (#1473; iPhone, Mac ve Windows ile aynı).
+    PlacementTile(target)
     if (target.showsOnPhone) {
         // Bu telefonda: ekran açık kalsın (telefon kilitlenince ne olduğu açıkça yazar).
         var screenOn by remember { mutableStateOf(settings.keepScreenOn) }
@@ -833,7 +835,10 @@ private fun ObsAddress() {
     if (LiveState.status.collectAsState().value.legacyTv) Text(stringResource(R.string.tv_legacy_warning))
 }
 
-/** Yer ve biçim (Mac AppearanceCard): Yeri, sabit yükseklik, zemin alanı, kalın yazı, önceki satırlar, görüntü modu. */
+/**
+ * Yer ve biçim (Mac AppearanceCard): Yeri, sabit yükseklik, zemin alanı (yalnız TV ve OBS), kalın yazı, önceki satırlar (her
+ * seçimde; bu telefonun ekranı da uyar), görüntü modu (yalnız TV).
+ */
 @Composable
 private fun PlacementTile(target: SubtitleTarget) {
     val context = LocalContext.current
@@ -845,31 +850,33 @@ private fun PlacementTile(target: SubtitleTarget) {
     var stackPrevious by remember { mutableStateOf(settings.stackPrevious) }
     var displayMode by remember { mutableStateOf(settings.tvDisplayMode) }
     Tile(Modifier.fillMaxWidth()) {
-        // TV'de çevirinin yeri: üstünde/altında seçilince oyundaki İngilizce altyazı da görünür; sabit yerde yükseklik
-        // kaydırıcıyla ayarlanır, bırakınca TV'de örnek altyazı çıkar.
-        val placements = listOf(SubtitlePlacement.COVER, SubtitlePlacement.ABOVE, SubtitlePlacement.BELOW, SubtitlePlacement.FIXED)
-        TileLabel(stringResource(R.string.settings_placement))
-        Segmented(listOf(stringResource(R.string.settings_placement_cover), stringResource(R.string.settings_placement_above),
-            stringResource(R.string.settings_placement_below), stringResource(R.string.settings_placement_fixed)),
-            placements.indexOf(placement).coerceAtLeast(0)) {
-            placement = placements[it]
-            settings.tvPlacement = placement
+        if (target.usesPlacement) {
+            // TV'de çevirinin yeri: üstünde/altında seçilince oyundaki İngilizce altyazı da görünür; sabit yerde yükseklik
+            // kaydırıcıyla ayarlanır, bırakınca TV'de örnek altyazı çıkar.
+            val placements = listOf(SubtitlePlacement.COVER, SubtitlePlacement.ABOVE, SubtitlePlacement.BELOW, SubtitlePlacement.FIXED)
+            TileLabel(stringResource(R.string.settings_placement))
+            Segmented(listOf(stringResource(R.string.settings_placement_cover), stringResource(R.string.settings_placement_above),
+                stringResource(R.string.settings_placement_below), stringResource(R.string.settings_placement_fixed)),
+                placements.indexOf(placement).coerceAtLeast(0)) {
+                placement = placements[it]
+                settings.tvPlacement = placement
+            }
+            if (placement == SubtitlePlacement.FIXED) {
+                SliderRow(stringResource(R.string.settings_position_height), "%${bottomPercent.toInt()}", bottomPercent,
+                    { bottomPercent = it; settings.tvBottomPercent = it.toInt() }, valueRange = 0f..85f,
+                    note = stringResource(R.string.settings_placement_fixed_note),
+                    onValueChangeFinished = { TranslationService.testSubtitle(context, context.getString(R.string.test_subtitle_text)) })
+            } else {
+                Text(stringResource(R.string.settings_placement_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+            }
+            TileLabel(stringResource(R.string.settings_background_area))
+            Segmented(listOf(stringResource(R.string.settings_background_fit), stringResource(R.string.settings_background_band)),
+                if (shape == SubtitleBackgroundShape.BAND) 1 else 0) {
+                shape = if (it == 1) SubtitleBackgroundShape.BAND else SubtitleBackgroundShape.FIT
+                settings.tvBackgroundShape = shape
+            }
+            Text(stringResource(R.string.settings_background_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         }
-        if (placement == SubtitlePlacement.FIXED) {
-            SliderRow(stringResource(R.string.settings_position_height), "%${bottomPercent.toInt()}", bottomPercent,
-                { bottomPercent = it; settings.tvBottomPercent = it.toInt() }, valueRange = 0f..85f,
-                note = stringResource(R.string.settings_placement_fixed_note),
-                onValueChangeFinished = { TranslationService.testSubtitle(context, context.getString(R.string.test_subtitle_text)) })
-        } else {
-            Text(stringResource(R.string.settings_placement_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
-        }
-        TileLabel(stringResource(R.string.settings_background_area))
-        Segmented(listOf(stringResource(R.string.settings_background_fit), stringResource(R.string.settings_background_band)),
-            if (shape == SubtitleBackgroundShape.BAND) 1 else 0) {
-            shape = if (it == 1) SubtitleBackgroundShape.BAND else SubtitleBackgroundShape.FIT
-            settings.tvBackgroundShape = shape
-        }
-        Text(stringResource(R.string.settings_background_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
         SwitchRow(stringResource(R.string.set_bold), checked = bold) { bold = it; settings.bold = it }
         SwitchRow(stringResource(R.string.settings_stack_previous), stringResource(R.string.settings_stack_previous_note), stackPrevious) {
             stackPrevious = it; settings.stackPrevious = it

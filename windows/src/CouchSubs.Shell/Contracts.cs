@@ -81,6 +81,11 @@ public static class SubtitleOutputs
 {
     public static bool ShowsOnTv(this SubtitleOutput output) => output is SubtitleOutput.Tv or SubtitleOutput.Both;
     public static bool ShowsOnComputer(this SubtitleOutput output) => output is SubtitleOutput.Computer or SubtitleOutput.Both;
+    /// <summary>
+    /// Yer (üstünde/altında/sabit) yalnız TV'de ve OBS katmanında işler; bilgisayar ekranındaki pencere sürüklenerek taşınır.
+    /// Zemin alanı, kalın yazı ve önceki satırlar her seçimde geçerlidir (#1473; Mac ve iPhone'daki usesPlacement).
+    /// </summary>
+    public static bool UsesPlacement(this SubtitleOutput output) => output.ShowsOnTv() || output == SubtitleOutput.Obs;
     /// <summary>Altyazının gideceği bir yer var mı: TV seçiliyse TV eşleşmiş olmalı; bilgisayar ekranı ve OBS TV istemez.</summary>
     public static bool HasDestination(this SubtitleOutput output, bool hasTv) => output.ShowsOnComputer() || output == SubtitleOutput.Obs || hasTv;
 }

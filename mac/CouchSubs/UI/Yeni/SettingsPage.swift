@@ -865,7 +865,9 @@ private struct OutputSettings: View {
                                 isOn: $model.settings.overlayClickThrough, divider: false)
                 }
             }
-            if model.settings.output.showsOnTV || model.settings.output == .obs { AppearanceCard() }
+            // Zemin alanı, kalın yazı ve önceki satırlar bilgisayar ekranındaki pencerede de geçerli: kart her seçimde görünür,
+            // yer yalnız TV ve OBS'te (#1473; Windows, iPhone ve Android ile aynı).
+            AppearanceCard()
             if model.settings.output.showsOnTV { TVAppCard() }
         } right: {
             SecondScreenCard()

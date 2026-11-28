@@ -44,6 +44,9 @@ enum class SubtitleTarget {
 
     val showsOnTv: Boolean get() = this == TV || this == BOTH
     val showsOnPhone: Boolean get() = this == PHONE || this == BOTH
+
+    /** Yer (üstünde/altında/sabit) ve zemin alanı yalnız TV'de ve OBS katmanında işler; bu telefonun ekranı onları kullanmaz. */
+    val usesPlacement: Boolean get() = showsOnTv || this == OBS
 }
 
 /** Çeviri motoru: ücretsiz cihaz üstü (ML Kit) ya da kullanıcının anahtarıyla çevrimiçi hizmet. */

@@ -15,7 +15,7 @@ struct AppearanceCard: View {
         Card {
             // Yer ayarları TV ve OBS katmanı içindir; bilgisayar ekranındaki altyazı penceresi sürüklenerek taşınır (Genzo, 2026-11-13:
             // "ekrandaki konum ayarı işlemiyor").
-            if model.settings.output.showsOnTV || model.settings.output == .obs {
+            if model.settings.output.usesPlacement {
                 DSSelectRow(title: "Placement", selection: $model.settings.style.placement,
                             options: [(SubtitlePlacement.cover, String(localized: "Over the English subtitle")), (SubtitlePlacement.above, String(localized: "Above the English subtitle")), (SubtitlePlacement.below, String(localized: "Below the English subtitle")), (SubtitlePlacement.fixed, String(localized: "Fixed position"))],
                             hint: model.settings.style.placement == .fixed ? nil : "The translation follows where the game shows its own subtitle.")

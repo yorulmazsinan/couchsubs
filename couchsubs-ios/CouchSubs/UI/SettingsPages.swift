@@ -643,7 +643,9 @@ private struct OutputsPage: View {
                 MobileNote(text: String(localized: "The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don't type it anywhere: approve it in the “Pair this TV?” window that opens on this phone, then test again."))
             }
         }
-        if model.settings.output.showsOnTV || model.settings.output == .obs { PlacementTile() }
+        // Kalın yazı ve önceki satırlar bu telefonun ekranında da geçerli: kart her seçimde görünür, yer ve zemin alanı yalnız
+        // TV ve OBS'te (#1473; Android, Mac ve Windows ile aynı).
+        PlacementTile()
         OBSTile()
         Tile(spacing: 0) {
             NavigationLink(value: Route.target) { ListRow(symbol: "tv", title: "Subtitle target", detail: targetName) }
