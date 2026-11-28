@@ -58,18 +58,38 @@ object SubtitleSegmenter {
             block.clear()
             pendingSeparator = "\n"
         }
+        var labelled = false
         for (raw in text.replace("\r\n", "\n").split('\n')) {
             val line = raw.trim()
             if (line.isEmpty()) continue
             // Etiketli ya da tireli satır yeni bir konuşmadır; diğer satırlar sarmadır, birleştirilir. Altyazı seçicinin
             // konuşan adı saydığı satır (SpeakerPrefix: "JASON : …", "Lucia：…") da yeni konuşmadır; aynı anda konuşan iki
             // kişinin satırı tek satıra birleşiyordu (beta.103 bildirimi; Windows, Mac ve iPhone aynı).
-            if (speakerLabel(line) != null || SpeakerPrefix.split(line) != null || dialogueDash.containsMatchIn(line)) flushBlock()
+            val named = speakerLabel(line) != null || SpeakerPrefix.split(line) != null
+            if (named || dialogueDash.containsMatchIn(line) || startsReply(line, block.toString(), labelled)) {
+                flushBlock()
+                labelled = named
+            }
             if (block.isNotEmpty()) block.append(' ')
             block.append(line)
         }
         flushBlock()
         return pieces
+    }
+
+    /**
+     * Konuşan adıyla başlayan blok cümle sonuyla bitmişken büyük harfle başlayan satır, altındaki başka konuşanın cevabıdır
+     * ("Raul: Keep that in, okay?" / "Okay."): oyun aynı anda konuşan iki kişiyi alt alta gösterir, alttakinin renkli adı
+     * çoğu karede okunmaz. Sarma sayılıp birleşince iki kişinin sözü tek satırda, ilk konuşanın adıyla görünüyordu
+     * (GitHub #1443, GTA 6). Satır kendi satırında kalır; çevrilen cümleler aynıdır, yalnız satır sonu oyundaki gibidir.
+     * Adsız blokta ve küçük harfle süren satırda sarma kuralı değişmez. Windows, Mac ve iPhone aynı.
+     */
+    internal fun startsReply(line: String, block: String, labelled: Boolean): Boolean {
+        if (!labelled || block.isEmpty()) return false
+        val end = block.trim().trimEnd('"', '\'', '”', '’', ')', ']')
+        if (end.isEmpty() || end.last() !in ".!?…" || endsWithAbbreviation(end)) return false
+        val start = line.trimStart('"', '\'', '“', '‘', '¿', '¡')
+        return start.isNotEmpty() && start[0].isUpperCase()
     }
 
     private fun addBlock(pieces: MutableList<Piece>, original: String) {
