@@ -35,7 +35,7 @@ struct AppearanceCard: View {
                         hint: "A full-width band also covers the sides of the English subtitle.")
             SwitchRow(title: "Bold text", isOn: $model.settings.style.bold)
             SwitchRow(title: "Keep previous lines above in fast dialogue", isOn: $model.settings.style.stackPrevious,
-                      hint: "When off, each new line replaces the previous one. Needs TV app 0.9.16 or later.")
+                      hint: "When off, each new line replaces the previous one.")
             if model.settings.output.showsOnTV, model.tv?.brand == .androidTV {
                 AndroidDisplayModePicker(mode: $model.settings.style.displayMode)
             }

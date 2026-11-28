@@ -300,7 +300,7 @@ struct PlacementTile: View {
             }
             SettingSwitch(title: "Bold text", isOn: $model.settings.style.bold)
             SettingSwitch(title: "Keep previous lines above in fast dialogue",
-                          subtitle: "When off, each new line replaces the previous one. Needs TV app 0.9.16 or later.",
+                          subtitle: "When off, each new line replaces the previous one.",
                           isOn: $model.settings.style.stackPrevious)
             // Yalnız Android TV uygulaması kullanır: bazı TV'lerde (ör. TCL) uygulama içindeki PS5 görüntüsü siyah kalıyor.
             // Katman'da TV, PS5'i kendi HDMI girişinde gösterir (Mac ve Windows'taki Görüntü modu seçimi, Android ile aynı).

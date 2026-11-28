@@ -699,7 +699,7 @@
                                 </c:Unit>
                                 <c:SwitchRow x:Name="Bold" Content="{t:T 'Bold text'}" Checked="OnBold" Unchecked="OnBold" />
                                 <c:SwitchRow x:Name="StackPrevious" Content="{t:T 'Keep previous lines above in fast dialogue'}"
-                                             Description="{t:T 'When off, each new line replaces the previous one. Needs TV app 0.9.16 or later.'}"
+                                             Description="{t:T 'When off, each new line replaces the previous one.'}"
                                              Checked="OnStackPrevious" Unchecked="OnStackPrevious" />
                                 <c:Unit x:Name="TextColorUnit" Title="{t:T 'Text color'}">
                                     <ComboBox x:Name="TextColor" SelectionChanged="OnTextColor">

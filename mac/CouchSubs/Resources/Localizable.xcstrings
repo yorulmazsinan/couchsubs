@@ -2224,18 +2224,18 @@
         }
       }
     },
-    "When off, each new line replaces the previous one. Needs TV app 0.9.16 or later.": {
+    "When off, each new line replaces the previous one.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When off, each new line replaces the previous one. Needs TV app 0.9.16 or later."
+            "value": "When off, each new line replaces the previous one."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kapalıyken her yeni satır öncekinin yerine geçer. TV uygulaması 0.9.16 ve sonrası gerekir."
+            "value": "Kapalıyken her yeni satır öncekinin yerine geçer."
           }
         }
       }
