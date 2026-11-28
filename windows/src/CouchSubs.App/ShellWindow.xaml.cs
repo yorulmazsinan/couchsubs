@@ -26,6 +26,7 @@ public partial class ShellWindow : Window
 {
     private readonly AppController controller;
     private bool showingMain;
+    private CouchSubs.Core.LgTv.SenderAddressWatcher? addressWatcher;
     private GlobalHotkeys? hotkeys;
     private ShellTab tab = ShellTab.Home;
     private MainView? home;
@@ -53,6 +54,9 @@ public partial class ShellWindow : Window
         controller.TvPairingRequested += OnTvPairing;
         // Bilgisayar uykudan uyanınca bağlantılar hemen yenilenir.
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        // Bilgisayarın adresi değişince (modem yeniden başladı, başka ağ) TV'ye yeni adres hemen bildirilir.
+        addressWatcher = new CouchSubs.Core.LgTv.SenderAddressWatcher((old, now) => Dispatcher.BeginInvoke(() => controller.SenderAddressChanged(old, now)));
+        addressWatcher.Start();
         // Kısayollar (varsayılan Num 0, 1, 2, 3, 5, 7, 8, 9 ve Ctrl+Shift+rakam; Ayarlar › Kısayollar'da değişir) yalnız
         // çeviri sürerken tutulur.
         SourceInitialized += (_, _) =>
@@ -84,6 +88,7 @@ public partial class ShellWindow : Window
             overlay?.Detach();
             hotkeys?.Dispose();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            addressWatcher?.Dispose();
             controller.TvPairingRequested -= OnTvPairing;
             controller.Dispose();
         };
@@ -257,21 +262,46 @@ public partial class ShellWindow : Window
         }
     }
 
+    /// <summary>Reklam şeridi en son görünür istendi mi (sönme animasyonu sürerken geri istenirse yeniden belirsin).</summary>
+    private bool adsShown = true;
+
     /// <summary>
     /// Sayfaların cam çubuklar kadar içeriden başlayıp bitmesi (shell.inset): üstte çubuk yüksekliği, altta reklam şeridi.
     /// Sayfalar bu boşluğu kaydırılan içeriğin içine koyar; böylece içerik çubukların arkasından kayar. Kurulumda sıfır.
     /// </summary>
     private void ApplyInsets()
     {
-        var ads = showingMain && AdCatalog.Banners.Count > 0;
-        Ads.Visibility = BottomGlass.Visibility = ads ? Visibility.Visible : Visibility.Collapsed;
         var top = showingMain ? Palette.Size["header"] : 0;
-        var bottom = ads ? Palette.Size["adBand"] + Sp.V("xs") + Sp.V("m") : 0;
-        Root.Resources["shell.inset"] = new Thickness(0, top, 0, bottom);
-        // Çeviri sürerken şerit yumuşakça söner, yeri (cam çubuk ve alt boşluk) aynı kalır: düzen zıplamaz.
+        // Çeviri sürerken ve deneme modunda şerit, cam çubuğu ve alt boşluğuyla birlikte kalkar: boş koyu şerit kalmaz,
+        // içerik pencerenin altına kadar uzanır. Şerit geri gelince yer açılır ve şerit aşağıdan kayarak belirir.
         var band = AdBandPolicy.Visible(showingMain, AdCatalog.Banners.Count > 0, controller.IsRunning, controller.DemoMode);
+        var bottom = band ? Palette.Size["adBand"] + Sp.V("xs") + Sp.V("m") : 0;
+        Root.Resources["shell.inset"] = new Thickness(0, top, 0, bottom);
         Ads.IsHitTestVisible = band;
-        Ads.BeginAnimation(OpacityProperty, Motion.To(band ? 1 : 0, Motion.Page, exit: !band));
+        if (band)
+        {
+            var appearing = !adsShown;
+            adsShown = true;
+            Ads.Visibility = BottomGlass.Visibility = Visibility.Visible;
+            if (appearing)
+            {
+                Motion.EnterFrom(Ads, 16, Motion.Page);
+                Motion.EnterFrom(BottomGlass, 16, Motion.Page);
+            }
+        }
+        else if (adsShown)
+        {
+            adsShown = false;
+            var fade = Motion.To(0, Motion.Page, exit: true);
+            fade.Completed += (_, _) =>
+            {
+                // Sönme sürerken şerit geri istendiyse (çeviri hemen durdu) gizleme.
+                if (adsShown) return;
+                Ads.Visibility = BottomGlass.Visibility = Visibility.Collapsed;
+            };
+            Ads.BeginAnimation(OpacityProperty, fade);
+            BottomGlass.BeginAnimation(OpacityProperty, Motion.To(0, Motion.Page, exit: true));
+        }
         Ambient.Animated = !showingMain || tab == ShellTab.Home;
     }
 

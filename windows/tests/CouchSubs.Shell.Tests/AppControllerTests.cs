@@ -246,6 +246,14 @@ internal sealed class FakeServices : IAppServices
         Streams.Add(stream);
         return stream;
     }
+    /// <summary>Bu bilgisayarda açık "resmi" Remote Play uygulaması (yalnız günlük için sorulur).</summary>
+    public string? RunningRemotePlay { get; set; }
+    public int RunningRemotePlayAsked { get; private set; }
+    public string? RunningRemotePlayApp()
+    {
+        RunningRemotePlayAsked++;
+        return RunningRemotePlay;
+    }
     public List<WindowCaptureTarget> CaptureWindowStreams { get; } = [];
     public IStreamSession MakeCaptureWindowStream(WindowCaptureTarget target)
     {
@@ -348,8 +356,15 @@ internal sealed class FakeServices : IAppServices
     public string? SamsungOnTv { get; set; }
     /// <summary>Her Samsung denetiminde "güncelse de aç" istendi mi.</summary>
     public List<bool> SamsungOpenRequests { get; } = [];
+    /// <summary>Verilirse bir sonraki Samsung kurulumu bu görev bitene kadar sürer (TV'de kurulum uzun sürüyor).</summary>
+    public Task? SamsungInstallGate { get; set; }
     public Task<(string Version, bool Installed)> InstallSamsungAppAsync(string host, BundledTvApp app, bool openIfInstalled, Action<TvInstallEvent> onEvent)
     {
+        if (SamsungInstallGate is { } gate)
+        {
+            SamsungInstallGate = null;
+            return gate.ContinueWith(_ => InstallSamsungAppAsync(host, app, openIfInstalled, onEvent), TaskScheduler.Default).Unwrap();
+        }
         TvCalls++;
         SamsungOpenRequests.Add(openIfInstalled);
         if (SamsungOnTv is { } onTv && !DevModeInstaller.IsNewer(app.Version, onTv)) return Task.FromResult((onTv, false));
@@ -1238,6 +1253,40 @@ public class AppControllerRunTests
 
         controller.Settings = controller.Settings with { TranslationDevice = TranslationDevice.Cpu };
         Assert.False(controller.GpuFallbackWarning);
+        controller.Dispose();
+    }
+
+    /// <summary>
+    /// "PSN'den çıkış yap ve hesabı sıfırla" (iPhone/Android Profil, Mac Ayarlar › Konsol ile aynı): çeviri durur; hesap,
+    /// PS5 eşleşmesi ve giriş şifresi silinir, TV kalır. Ayarlar'da "Hesabı bağla" görünür, sihirbaz ikinci hesap adımından açılır.
+    /// </summary>
+    [Fact]
+    public async Task SignOutOfPsnForgetsAccountAndPs5ButKeepsTheTv()
+    {
+        var store = new MemoryStore();
+        store.Save(StoreKeys.AccountId, Enumerable.Repeat((byte)1, 8).ToArray());
+        store.Save(StoreKeys.Console, new RegisteredConsole("192.168.1.253", "PS5", Enumerable.Repeat((byte)0x31, 16).ToArray(), Enumerable.Repeat((byte)2, 16).ToArray()));
+        store.Save(StoreKeys.Tv, new LgTv("LG TV", "127.0.0.1"));
+        store.Save(StoreKeys.TvKey, "tv-key");
+        var controller = AppControllerTests.Make(new FakeServices(), store, sleep: new FakeSleep());
+        Assert.True(controller.CanSignOutPsn);
+        Assert.True(controller.SetLoginPasscode("4321"));
+        await controller.StartAsync();
+        Assert.True(controller.IsRunning);
+
+        controller.SignOutPsn();
+        Assert.False(controller.IsRunning);
+        Assert.False(controller.HasAccount);
+        Assert.Null(controller.Console);
+        Assert.False(controller.HasLoginPasscode);
+        Assert.Null(store.Load<byte[]>(StoreKeys.AccountId));
+        Assert.Null(store.Load<RegisteredConsole>(StoreKeys.Console));
+        Assert.NotNull(store.Load<LgTv>(StoreKeys.Tv));
+        Assert.Equal("tv-key", store.Load<string>(StoreKeys.TvKey));
+        Assert.False(controller.CanSignOutPsn);
+        Assert.True(controller.NeedsPs5Link);
+        controller.LinkPs5Account();
+        Assert.Equal(OnboardingStep.SecondAccount, controller.Step);
         controller.Dispose();
     }
 
@@ -2354,7 +2403,7 @@ public class TvAppInstallTests
         await controller.InstallTvAppAsync("ABC123");
         Assert.Equal("192.168.1.156", controller.Tv?.Host);
         Assert.Equal("192.168.1.156", store.Load<LgTv>(StoreKeys.Tv)?.Host);
-        Assert.Contains("TV'nin adresi değişmiş: 192.168.1.153 → 192.168.1.156", services.InstallLog);
+        Assert.Contains(services.InstallLog, line => line.StartsWith("TV yeni adreste bulundu: 192.168.1.153 → 192.168.1.156 (", StringComparison.Ordinal));
         Assert.Equal(["192.168.1.156"], services.InstallHosts);
         Assert.Equal(new TvAppState(TvAppKind.UpToDate, "0.6.1"), controller.TvApp);
         Assert.False(controller.TvNotResponding);
@@ -2403,7 +2452,7 @@ public class TvAppInstallTests
         await controller.ReinstallTvAppAsync();
         Assert.Equal("192.168.1.156", controller.Tv?.Host);
         Assert.Contains("192.168.1.156", services.InstallHosts);
-        Assert.Contains("TV'nin adresi değişmiş: 192.168.1.153 → 192.168.1.156", services.InstallLog);
+        Assert.Contains(services.InstallLog, line => line.StartsWith("TV yeni adreste bulundu: 192.168.1.153 → 192.168.1.156 (", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -2580,6 +2629,36 @@ public class TvAppInstallTests
         Assert.Single(services.BrandInstalls);
     }
 
+    /// <summary>
+    /// #1223: "güncelle"ye arka arkaya basılınca aynı Samsung TV'ye birden çok kurulum başlıyordu (TV sdb bağlantılarını
+    /// kapattı). Kurulum sürerken düğmeler kapalı; yine gelen istek yeni kurulum başlatmaz, sürenin bitmesini bekler.
+    /// </summary>
+    [Fact]
+    public async Task SecondUpdatePressWaitsForTheRunningSamsungInstall()
+    {
+        var services = new FakeServices { SamsungDevMode = true };
+        services.Bundled[TvBrand.Samsung] = SamsungApp;
+        var controller = Make(services);
+        await controller.PairAsync(Samsung);
+        Assert.Single(services.BrandInstalls);
+        services.SamsungOnTv = "0.6.0";
+        var gate = new TaskCompletionSource();
+        services.SamsungInstallGate = gate.Task;
+        var first = controller.UpdateTvAppAsync();
+        Assert.False(controller.CanStartTvAppUpdate);
+        var second = controller.UpdateTvAppAsync();
+        var third = controller.ReinstallTvAppAsync();
+        await Task.Delay(50);
+        Assert.False(second.IsCompleted);
+        Assert.False(third.IsCompleted);
+        gate.SetResult();
+        await Task.WhenAll(first, second, third).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(2, services.BrandInstalls.Count);
+        Assert.Equal(2, services.InstallLog.Count(line => line.Contains("yeni kurulum başlatılmadı")));
+        Assert.Equal(new TvAppState(TvAppKind.UpToDate, "0.7.0"), controller.TvApp);
+        Assert.True(controller.CanStartTvAppUpdate);
+    }
+
     [Fact]
     public async Task OldSamsungAppOnTheTvIsUpdatedEvenIfThisComputerThinksItIsCurrent()
     {
@@ -2682,6 +2761,24 @@ public class TvAppInstallTests
         Assert.Contains("192.168.1.34", text);
         Assert.NotEqual(TvAppMessages.ComputerAddressLine, Localizer.ForLanguage("tr")[TvAppMessages.ComputerAddressLine]);
         Assert.DoesNotContain("192.168.1.34", TvAppMessages.Problem(state, TvBrand.Lg, Localizer.ForLanguage("tr"), "x.log", "192.168.1.34"));
+    }
+
+    /// <summary>LG "ipk verified failed" (-5): saat çok gerideyse saati düzeltme adımları, değilse doğrulama ipucu (Türkçesi de var).</summary>
+    [Fact]
+    public void LgVerifyFailureGivesClockSteps()
+    {
+        var tr = Localizer.ForLanguage("tr");
+        Assert.NotEqual(TvAppMessages.LgClockWrongMessage, tr[TvAppMessages.LgClockWrongMessage]);
+        Assert.NotEqual(TvAppMessages.LgVerifyFailedMessage, tr[TvAppMessages.LgVerifyFailedMessage]);
+        var clock = new TvAppState(TvAppKind.Failed, Error: DevModeError.TvClockWrong, Reason: "ipk verified failed (errorCode -5); TV saati 2020-01-01 00:23:49 UTC");
+        var text = TvAppMessages.Problem(clock, TvBrand.Lg, tr, "x.log");
+        Assert.StartsWith(tr[TvAppMessages.LgClockWrongMessage], text);
+        Assert.Contains("Saat ve Zamanlayıcı", text);
+        Assert.Contains("2020-01-01 00:23:49", text);
+        var verify = new TvAppState(TvAppKind.Failed, Error: DevModeError.InstallFailed, Reason: "ipk verified failed (errorCode -5); TV saati okunamadı");
+        Assert.StartsWith(tr[TvAppMessages.LgVerifyFailedMessage], TvAppMessages.Problem(verify, TvBrand.Lg, tr, "x.log"));
+        // Samsung'un saat metni değişmez.
+        Assert.DoesNotContain("ipk", TvAppMessages.Problem(new TvAppState(TvAppKind.Failed, Error: DevModeError.TvClockWrong), TvBrand.Samsung, tr, "x.log"));
     }
 
     /// <summary>"IP hatası" (#1158): metin menüyü, iki ayarı ve bu cihazın adresini tek satırda söyler (Türkçesi de var).</summary>
@@ -3255,6 +3352,24 @@ public class TvAppInstallTests
         controller.TvAppReported("0.6.1");
         Assert.Null(controller.TvAppOutdated);
         Assert.False(controller.ShowTvAppUpdate);
+    }
+
+    /// <summary>İki TV'li ev (X, beta.105): seçili TV LG, altyazı aynı ağdaki Android TV'nin eski uygulamasına gidiyor.
+    /// Öbür TV'nin bildirdiği sürüm LG'ninki sayılmaz: LG için güncelleme önerilmez, kurulmaya çalışılmaz. LG'nin kendi
+    /// bildirimi sayılır. Mac, iPhone ve Android ile aynı.</summary>
+    [Fact]
+    public async Task OtherTvsReportDoesNotAskToUpdateTheSelectedTv()
+    {
+        var services = new FakeServices { DevMode = true };
+        var controller = Make(services);
+        await controller.PairAsync(Tv);
+        controller.TvAppReported("0.5.0", "192.168.1.41");
+        await Task.Yield();
+        Assert.Null(controller.TvAppOutdated);
+        Assert.False(controller.ShowTvAppUpdate);
+        Assert.Equal(0, services.Installs);
+        controller.TvAppReported("0.5.0", "192.168.1.153");
+        Assert.Equal(new TvAppOutdated("0.5.0", "0.6.1"), controller.TvAppOutdated);
     }
 
     /// <summary>Eski TV uygulaması bağlı (eksik değil) ve geliştirici modu kapalı: TV adımında Developer Mode adımları

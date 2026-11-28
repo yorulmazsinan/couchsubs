@@ -20,10 +20,48 @@ public class SubtitleAccessTests
                 (origin is null ? "" : $"Origin: {origin}\r\n"))!;
             Assert.Equal(row.GetProperty("status").GetInt32(), SubtitleAccess.Authorize(request, key, row.GetProperty("legacy").GetBoolean(), out var legacy));
             Assert.Equal(row.GetProperty("usedLegacy").GetBoolean(), legacy);
-            Assert.Equal(origin is "null" or "file://" or "app://couchsubs" ? $"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n" : "", SubtitleAccess.Cors(request));
+            // Paketli (http olmayan) ve kabul edilen her Origin aynen geri yansıtılır.
+            Assert.Equal(row.GetProperty("status").GetInt32() != 403 && origin is not null && !origin.StartsWith("http") ? $"Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n" : "", SubtitleAccess.Cors(request));
         }
         foreach (var peer in fixture.RootElement.GetProperty("peers").EnumerateObject())
             Assert.Equal(peer.Value.GetBoolean(), SubtitleAccess.IsLocalPeer(IPAddress.Parse(peer.Name)));
+    }
+
+    /// <summary>
+    /// TV olay satırı (/tvlog, TV 0.9.116): nedeniyle günlüğe; eski satıra yaşı eklenir, denetim karakteri ve uzun satır
+    /// kırpılır, 10 dakikada en çok 30 satır (Mac/iPhone ve Android'de aynı).
+    /// </summary>
+    [Fact]
+    public void TvEventLineIsCleanedAndRateLimited()
+    {
+        var log = new SubtitleAccess.TvEventLog();
+        var t0 = new DateTime(2026, 11, 26, 12, 0, 0, DateTimeKind.Utc);
+        Assert.Equal("TV uygulaması olayı: hdmi rebuild (ev stalled blind 61s #1)", log.Line("hdmi rebuild (ev stalled blind 61s #1)", "0", t0));
+        Assert.Equal("TV uygulaması olayı: exit intent (keeper, running) (42 sn önce)", log.Line("exit intent (keeper, running)", "42", t0));
+        Assert.Equal("TV uygulaması olayı: a b c", log.Line("a\nb\u0000c\u0085", "-3", t0));
+        Assert.Null(log.Line("   ", "0", t0));
+        Assert.Null(log.Line(null, null, t0));
+        Assert.Equal("TV uygulaması olayı: ".Length + 200, log.Line(new string('x', 400), "x", t0)!.Length);
+        var limited = new SubtitleAccess.TvEventLog();
+        for (var i = 0; i < 35; i++) Assert.Equal(i < 30, limited.Line("hdmi tune (loop " + i + ")", "0", t0) is not null);
+        Assert.Equal("TV uygulaması olayı: page reload (stale 0.9.116>0.9.115) (sınır yüzünden 5 satır yazılmadı)",
+            limited.Line("page reload (stale 0.9.116>0.9.115)", "0", t0 + SubtitleAccess.TvEventLog.Window));
+    }
+
+    /// <summary>Reddedilen Origin günlüğe değeriyle bir kez yazılır; en çok 16 farklı değer (Mac/iPhone ve Android'de aynı).</summary>
+    [Fact]
+    public void RejectedOriginIsLoggedOnce()
+    {
+        var log = new SubtitleAccess.RejectedOrigins();
+        var request = SubtitleAccess.Parse("POST /pair HTTP/1.1\r\nHost: 192.168.1.20:8787\r\nOrigin: http://other.example\r\n")!;
+        Assert.Equal(403, SubtitleAccess.Authorize(request, "anahtar", true, out _));
+        Assert.Equal("altyazı sunucusu isteği reddetti (403): Origin \"http://other.example\" kabul edilmedi (yol /pair, Host 192.168.1.20:8787)", log.Line(request));
+        Assert.Null(log.Line(request));
+        for (var index = 0; index < 20; index++)
+        {
+            var other = SubtitleAccess.Parse($"GET /events HTTP/1.1\r\nHost: a\r\nOrigin: http://o{index}.example\r\n")!;
+            Assert.Equal(index < 15, log.Line(other) is not null);
+        }
     }
 
     [Theory]

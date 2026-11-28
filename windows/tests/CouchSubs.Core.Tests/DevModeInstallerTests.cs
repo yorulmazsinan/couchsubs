@@ -139,17 +139,19 @@ public class DevModeInstallerTests
         var package = Package();
         var remote = "/media/developer/temp/" + Path.GetFileName(package);
         await Installer(shell).InstallAsync(package, "0.6.1");
-        Assert.Equal(package, shell.Calls[0].Input);
+        // Önce TV'nin modeli ve UHD olup olmadığı sorulur (#1098; yanıt yoksa paket olduğu gibi gider).
+        Assert.Equal(LgHdPackage.SystemInfoCommand, shell.Calls[0].Command);
+        Assert.Equal(package, shell.Calls[1].Input);
         // ares-install gibi: paket kendi adıyla yüklenir, eski CouchSubs paketleri önce silinir.
-        Assert.Contains($"cat > '{remote}'", shell.Calls[0].Command);
-        Assert.Contains("rm -f /media/developer/temp/com.couchsubs.tv_*.ipk", shell.Calls[0].Command);
-        Assert.Contains($"wc -c < '{remote}'", shell.Calls[1].Command);
-        Assert.Contains("luna://com.webos.appInstallService/dev/install", shell.Calls[2].Command);
-        Assert.Contains($"\"ipkUrl\":\"{remote}\"", shell.Calls[2].Command);
+        Assert.Contains($"cat > '{remote}'", shell.Calls[1].Command);
+        Assert.Contains("rm -f /media/developer/temp/com.couchsubs.tv_*.ipk", shell.Calls[1].Command);
+        Assert.Contains($"wc -c < '{remote}'", shell.Calls[2].Command);
+        Assert.Contains("luna://com.webos.appInstallService/dev/install", shell.Calls[3].Command);
+        Assert.Contains($"\"ipkUrl\":\"{remote}\"", shell.Calls[3].Command);
         Assert.Contains($"rm -f '{remote}'", shell.Calls[^2].Command);
         // Kurulum doğrulandıktan sonra açık (eski) uygulama kapatılır (beta.89: webOS eski süreci tutuyordu).
         Assert.Equal(DevModeInstaller.CloseCommand, shell.Calls[^1].Command);
-        Assert.All(shell.Calls.Skip(1), call => Assert.Null(call.Input));
+        Assert.All(shell.Calls.Skip(2), call => Assert.Null(call.Input));
     }
 
     [Fact]
@@ -280,6 +282,56 @@ public class DevModeInstallerTests
         Assert.Equal(DevModeError.InstallFailed, error.Error);
         Assert.Contains("7/10", error.Message);
         Assert.DoesNotContain(shell.Calls, call => call.Command.Contains("appInstallService"));
+    }
+
+    /// <summary>LG OLED CX (webOS 5): "ipk verified failed" (errorCode -5); Mac, iPhone ve Android'deki testlerle aynı.</summary>
+    private const string VerifyFailedReply =
+        "{\"details\":{\"state\":\"FAILED_IPKG_INSTALL\",\"verified\":false,\"errorCode\":-5,\"reason\":\"ipk verified failed\"},\"returnValue\":true}";
+
+    [Fact]
+    public void PackageVerifyFailureIsRecognisedAndNamesBothClocks()
+    {
+        Assert.True(DevModeInstaller.IsPackageVerifyFailure("ipk verified failed (errorCode -5)"));
+        Assert.True(DevModeInstaller.IsPackageVerifyFailure("FAILED_IPKG_INSTALL (errorCode -5)"));
+        Assert.False(DevModeInstaller.IsPackageVerifyFailure("FAILED_IPKG_INSTALL (errorCode -50)"));
+        Assert.False(DevModeInstaller.IsPackageVerifyFailure("Not enough space"));
+        Assert.Equal("date +%s", DevModeInstaller.ClockCommand);
+        Assert.Equal(600, DevModeInstaller.MaxClockLag);
+        const long now = 1_795_660_080; // 2026-11-26 02:28:00 UTC
+        Assert.Equal((true, "ipk verified failed (errorCode -5); TV saati 2020-01-01 00:23:49 UTC, bu cihaz 2026-11-26 02:28:00 UTC (TV 217821851 sn geride)"),
+            DevModeInstaller.VerifyFailureDetail("ipk verified failed (errorCode -5)", "1577838229\n", now));
+        Assert.Equal((false, "r; TV saati 2026-11-26 02:27:00 UTC, bu cihaz 2026-11-26 02:28:00 UTC (TV 60 sn geride)"),
+            DevModeInstaller.VerifyFailureDetail("r", "1795660020", now));
+        Assert.EndsWith("(TV 10 sn ileride)", DevModeInstaller.VerifyFailureDetail("r", "1795660090", now).Detail);
+        Assert.Equal((false, "r; TV saati okunamadı"), DevModeInstaller.VerifyFailureDetail("r", "sh: date: not found", now));
+    }
+
+    [Fact]
+    public async Task VerifyFailureWithTheTvClockBehindAsksToFixTheClock()
+    {
+        var shell = new FakeShell
+        {
+            Answer = line => IsInstall(line) ? new CommandResult(0, VerifyFailedReply)
+                : line == DevModeInstaller.ClockCommand ? new CommandResult(0, "1577838229\n") : null,
+        };
+        var error = await Assert.ThrowsAsync<DevModeException>(() => Installer(shell).InstallAsync(Package(), "0.6.1"));
+        Assert.Equal(DevModeError.TvClockWrong, error.Error);
+        Assert.StartsWith("ipk verified failed (errorCode -5); TV saati 2020-01-01 00:23:49 UTC", error.Detail);
+        Assert.StartsWith("rm -f '/media/developer/temp/couchsubs-test-", shell.Calls[^1].Command);
+    }
+
+    [Fact]
+    public async Task VerifyFailureWithTheRightClockStaysAnInstallFailure()
+    {
+        var shell = new FakeShell
+        {
+            Answer = line => IsInstall(line) ? new CommandResult(0, VerifyFailedReply)
+                : line == DevModeInstaller.ClockCommand ? new CommandResult(0, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()) : null,
+        };
+        var error = await Assert.ThrowsAsync<DevModeException>(() => Installer(shell).InstallAsync(Package(), "0.6.1"));
+        Assert.Equal(DevModeError.InstallFailed, error.Error);
+        Assert.True(DevModeInstaller.IsPackageVerifyFailure(error.Detail!));
+        Assert.Contains("TV saati", error.Detail);
     }
 
     [Fact]

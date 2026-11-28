@@ -167,7 +167,13 @@
     <string name="packs_import_heading">Import game pack</string>
     <string name="packs_import_game_title">Game title</string>
     <string name="packs_import_usable">Usable entries</string>
-    <string name="packs_import_invalid">Invalid records</string>
+    <string name="packs_import_segments">Sentence segments</string>
+    <string name="packs_import_skipped">Skipped records</string>
+    <string name="packs_import_skipped_key">Skipped: no usable English line or key</string>
+    <string name="packs_import_skipped_empty">Skipped: empty Turkish translation</string>
+    <string name="packs_import_skipped_malformed">Skipped: malformed record</string>
+    <string name="packs_import_fuzzy">Includes OCR-tolerant matching data.</string>
+    <string name="packs_import_fuzzy_dropped">The OCR-tolerant matching data cannot be used because some lines were skipped; exact lines still work.</string>
     <string name="packs_import_duplicate">Duplicate pairs</string>
     <string name="packs_import_conflict">Conflicting entries</string>
     <string name="packs_import_install">Install pack</string>
@@ -330,12 +336,12 @@
     <string name="settings_ask_game_short">If no pack recognises the game, asked once two minutes after translation starts.</string>
     <string name="settings_game_area_presets">Use ready areas for known games</string>
     <string name="settings_game_area_presets_short">When a game with ready areas (such as GTA 6) is being played, its help box and messages are read and translated automatically. Your own extra areas take precedence.</string>
-    <string name="auto_screen_text_notice">Automatic on-screen text translation is experimental; you can turn it on in Settings.</string>
+    <string name="auto_screen_text_notice">Automatic on-screen text translation was turned off; you can turn it on in Settings › Advanced › On-screen text.</string>
     <string name="settings_screen_text_kinds">Which on-screen text to translate</string>
-    <string name="settings_screen_text_phone">Phone (GTA 6 phone)</string>
     <string name="settings_screen_text_mission">Mission and objective text</string>
     <string name="settings_screen_text_help">Help boxes and actions (button prompts)</string>
     <string name="settings_screen_text_menus">Menus (pause, map, settings)</string>
+    <string name="settings_screen_text_beside">Write the translation beside menu text</string>
     <string name="settings_screen_text_other">Other on-screen text</string>
     <string name="settings_screen_text_manual">Translate the screen always translates everything.</string>
     <string name="settings_set_text_apart_short">On-screen text keeps its own colours and place, and never looks like the subtitle box.</string>
@@ -380,7 +386,7 @@
     <string name="settings_background_area">Background area</string>
     <string name="settings_background_fit">Fit the text</string>
     <string name="settings_background_band">Full-width band</string>
-    <string name="settings_background_note">Choose Dark under Subtitle Appearance to fully hide the English subtitle in the game. A full-width band also covers the sides.</string>
+    <string name="settings_background_note">A full-width band also covers the sides of the English subtitle.</string>
     <string name="settings_target">Subtitle target</string>
     <string name="settings_placement">Subtitle position on TV</string>
     <string name="settings_placement_cover">Cover</string>
@@ -502,6 +508,8 @@
     <string name="tvinstall_lg_err_restart_needed">Developer mode looks on (the TV\'s Key Server answers), but the TV refuses the install connection. Unplug the TV for 30 seconds and plug it back in (or press RESTART in the Developer Mode app), then open the Developer Mode app, check that Dev Mode Status is on, turn on Key Server and try again. On some TVs that use webOS Hub this connection may be closed in the TV\'s software; the TV app then cannot be installed this way.</string>
     <string name="tvinstall_lg_err_dev_mode_off">The TV is on at this address, but developer mode is off. Open the Developer Mode app on the TV: Dev Mode Status must be on (it turns off by itself when its time runs out; turn it on again and the TV restarts). Then turn on Key Server and try again.</string>
     <string name="tvinstall_lg_err_tv_not_found">The TV isn\'t responding at this address (is it on and on the same network?) It wasn\'t found on the network either. Turn the TV on, check its IP address in the TV\'s Settings › Network, and pick the right TV from the list above.</string>
+    <string name="tvinstall_lg_err_clock">The TV\'s date and time are wrong, so it rejected the TV app package (ipk verified failed). On the TV, open Settings › General › System › Time &amp; Timer › Time, turn off Set Automatically, enter today\'s date and time, then restart the TV and try again.</string>
+    <string name="tvinstall_lg_err_verify">The TV could not verify the TV app package (ipk verified failed). Check that the TV\'s date and time are right (Settings › General › System › Time &amp; Timer), unplug the TV for 30 seconds, plug it back in and try again. If it fails again, send us the reason below.</string>
     <string name="tvinstall_lg_err_key_server">Key Server is off. Turn it on in the Developer Mode app and keep the app on screen.</string>
     <string name="tvinstall_lg_err_passphrase">The passphrase is not correct. Check it on the TV screen.</string>
     <string name="tvinstall_lg_err_key_refused">The TV refused the key. Open Key Server and type the passphrase again.</string>
@@ -615,6 +623,8 @@
     <string name="xbox_error_no_first_frame">No picture came from the Xbox. Trying once more…</string>
     <string name="xbox_error_server_closed">The Xbox closed the stream. Reconnecting…</string>
     <string name="xbox_stopped_no_picture">No picture came from the Xbox, so translation stopped. On the Xbox, check that remote play is on in Settings › Devices &amp; connections › Remote features, connect the Xbox with a network cable if you can (or restart it), then start translation again.</string>
+    <string name="xbox_stopped_stuck_picture">The Xbox sent sound but no picture: its picture stream is stuck. Turn the Xbox fully off by holding the power button for 10 seconds (waking it from sleep isn\'t enough), turn it back on, then start translation again.</string>
+    <string name="xbox_stopped_dropped">The Xbox connection dropped. Press Reconnect; if it keeps dropping, connect the Xbox with a network cable or restart it.</string>
     <string name="xbox_connection_lost">The Xbox stream stopped (%1$s). Start translation again; if it keeps stopping, restart the Xbox.</string>
     <string name="xbox_stopped_service">Your Xbox couldn\'t start its remote play service. Turn the Xbox fully off by holding the power button for 10 seconds, turn it back on, check that Remote features are on, then try again.</string>
     <string name="xbox_stopped_code">Your Xbox couldn\'t start the stream (code %1$s). Turn the Xbox fully off by holding the power button for 10 seconds, turn it back on, check that Remote features are on, then try again.</string>
@@ -666,6 +676,9 @@
     <string name="channel_connection">Connection</string>
     <string name="connection_lost_title">PS5 connection lost</string>
     <string name="connection_lost_body">Subtitles stopped. Open CouchSubs to reconnect.</string>
+    <string name="tv_lost_away_title">TV connection lost</string>
+    <string name="tv_lost_away_body">The TV lost the connection while CouchSubs was in the background. Keep CouchSubs open while you play; open it now and it reconnects by itself.</string>
+    <string name="tv_lost_away_note">Keep CouchSubs open: the TV lost the connection while CouchSubs was in the background, so subtitles stayed on the phone. Keep the app on screen while you play; it reconnects to the TV by itself.</string>
     <string name="psn_sign_out">Sign out of PSN and reset the account</string>
     <string name="psn_sign_out_title">Sign out of PSN?</string>
     <string name="psn_sign_out_body">The second PSN account and the PS5 pairing are removed from this phone. To translate again, sign in with Sony and pair the PS5 again.</string>
@@ -739,7 +752,7 @@
     <string name="set_appearance">Subtitle Appearance</string>
     <string name="set_appearance_hint">Size, Colors</string>
     <string name="set_advanced">Advanced</string>
-    <string name="set_advanced_hint">Engine, Experimental</string>
+    <string name="set_advanced_hint">Engine, On-Screen Text</string>
     <string name="set_area">Subtitle Area</string>
     <string name="set_area_hint">Frame, Extra Areas</string>
     <string name="set_packs">Game Packs</string>
@@ -795,6 +808,7 @@
     <string name="set_color_red">Red</string>
     <string name="set_color_blue">Blue</string>
     <string name="set_darkness">Darkness</string>
+    <string name="set_darkness_cover_note">With Cover, the newest line\'s box always stays fully dark so the English subtitle can\'t show through. Darkness applies to earlier lines and to the other placements.</string>
     <string name="set_darkness_medium">Medium</string>
     <string name="set_text_color">Text Color</string>
     <string name="set_character_name">Character Name</string>
@@ -808,11 +822,12 @@
     <string name="set_show_speaker_name">Show Speaker Name</string>
     <string name="set_gemini_paid">I use a paid Gemini API key</string>
     <string name="set_gemini_paid_note">Paid API keys may incur charges. Google still enforces quotas.</string>
-    <string name="set_experimental">Experimental</string>
-    <string name="set_experimental_note">These settings may slow down or interrupt translation. If there\'s a problem, go back to the defaults.</string>
+    <string name="set_screen_text">On-screen text</string>
+    <string name="set_reading">Subtitle reading</string>
     <string name="set_auto_screen">Translate On-Screen Text Automatically</string>
     <string name="set_auto_screen_note">Objectives, menus and other text on the screen.</string>
-    <string name="set_auto_phone">Translate the GTA 6 Phone Automatically</string>
+    <string name="set_auto_screen_full_note">Doesn\'t work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.</string>
+    <string name="set_auto_phone">Translate the GTA 6 Phone</string>
     <string name="set_auto_phone_note">Each message is translated over its own bubble.</string>
     <string name="set_apart">Set On-Screen Text Apart from Subtitles</string>
     <string name="set_fast_check">Check Unchanged Subtitle Areas More Often</string>
@@ -843,6 +858,10 @@
     <string name="set_linked">Linked</string>
     <string name="set_sent">Sent</string>
     <string name="set_pair_the_tv">Pair the TV</string>
+    <string name="set_open_on_tv">Open CouchSubs on the TV</string>
+    <string name="set_opening_on_tv">Opening on the TV…</string>
+    <string name="set_pairing_waiting">Pairing… Approve the request in the window that opens.</string>
+    <string name="set_tv_open_failed">The TV app did not connect. Make sure the TV is on and on the same network, then try again.</string>
     <string name="set_connect_tv">Connect TV</string>
     <string name="set_bold">Bold text</string>
     <string name="set_hdmi">TV input (HDMI)</string>
@@ -911,4 +930,11 @@
     <string name="tv_remove_pairing">Remove Pairing</string>
     <string name="tv_remove_pairing_title">Remove Pairing?</string>
     <string name="tv_remove_pairing_confirm">The paired TV will be removed. You can choose a TV again with Change the TV.</string>
+    <string name="online_issue_title">%1$s is not translating right now</string>
+    <string name="online_issue_invalid">%1$s did not accept this key. Copy it again from your account page.</string>
+    <string name="online_issue_quota">Your %1$s account has no credit left or has reached its limit.</string>
+    <string name="online_issue_model">%1$s did not accept the request. Choose the other model or try again later.</string>
+    <string name="online_issue_unreachable">%1$s could not be reached. Check your internet connection.</string>
+    <string name="online_issue_busy">%1$s is busy or did not answer in time. Try again in a moment, or choose the faster model.</string>
+    <string name="online_issue_meanwhile">Meanwhile the free translation is used.</string>
 </resources>

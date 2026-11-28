@@ -52,10 +52,26 @@ object ScreenTranslation {
          * eski TV kutuları yerinde çizer (Mac ile aynı).
          */
         val panel: ScreenPhoneCard.PanelPart? = null,
+        /**
+         * Panelin zemininde ([ScreenPhoneCard.PanelPart.CARD]): parçalar akışla değil kutularının yerinde çizilir; her
+         * Türkçe balon telefondaki İngilizce balonuyla aynı yükseklikte ([ScreenPhoneCard.layout], JSON `aligned`). Eski TV
+         * yok sayar (Mac ile aynı).
+         */
+        val aligned: Boolean = false,
         /** Kutunun genişleyebileceği yatay alan (simgelere ve komşu yazıya kadar; [ScreenFit]); null ise bilinmiyor. */
         val room: TextBox? = null,
         /** Özgün yazının satır sayısı ([Group.rows]). */
         val rows: Int = 1,
+        /**
+         * Yerinde birebir çizim için kareden ölçülenler (örtü kutusu, zemin/degrade, satır aralığı, boş alan, grup;
+         * [TextPainter]); null ise eski çizim.
+         */
+        val paint: TextPaint? = null,
+        /**
+         * Sohbet listesinin satırı ya da ana ekran bileşeni tek kartta (`panel == ROW`; JSON `row`). Eski TV yok sayar
+         * (iPhone ile aynı).
+         */
+        val listRow: ScreenPhoneCard.ListRow? = null,
     ) {
         /** Birden çok parça var: satır satır, sola yaslı gösterilir. */
         val paragraphs: Boolean get() = translation.contains('\n')
@@ -80,7 +96,18 @@ object ScreenTranslation {
         val all = withImages(groups(reading, wholeScreen = true, handset = phone, frame = frame, color = color), frame)
         val chat = chatTitle(all)
         val made = sortedMapOf<Int, Item>()
-        fun shown() = ScreenFit.fitted(present(made.values.toList(), phone, phoneCard, panelScale), frame, color)
+        // Telefon listesi kartlarının avatarı, rozeti ve seçim çerçevesi bu kareden ([PhoneListLook]).
+        val looks = PhoneListLook()
+        fun shown(): List<Item> {
+            var items = present(made.values.toList(), phone, phoneCard, panelScale)
+            if (frame != null && frame.isValid && items.any { it.listRow != null }) {
+                items = looks.apply(items, frame.width, frame.height,
+                    color ?: { x, y -> frame.at(x, y).let { (it shl 16) or (it shl 8) or it } })
+            }
+            // Liste kartı kendi kutusunda çizilir; yerinde birebir çizim ölçüleri ([ScreenFit]) ona uygulanmaz.
+            return ScreenFit.fitted(items.filter { it.panel != ScreenPhoneCard.PanelPart.ROW }, frame, color) +
+                items.filter { it.panel == ScreenPhoneCard.PanelPart.ROW }
+        }
         // Simgeler çeviride uydurma adlarla korunur (IconText); sözlükteki kısa etiketler çevirmene gitmez, fiyatlar
         // adla korunur (PriceText).
         val prepared = all.map { group -> group.paragraphs.map { IconText.protect(it) } }
@@ -512,14 +539,25 @@ object ScreenTranslation {
     /**
      * BÜYÜK HARFLİ satırdaki geniş boşluklar ([MENU_GAP]) ayrı sekmelerdir: her sekme kendi satırı, kutusu kendi yazısı.
      * Kare verilirse boşluklar görüntüden bulunur ([inkPieces]; yazı tanımanın sözcük kutuları boşluğu da kapsıyor), yoksa
-     * sözcük yerlerinden. Satırda simge varsa ya da satır büyük harf değilse dokunulmaz. [aspect]: kutuların oranlandığı
-     * görüntünün genişlik/yükseklik oranı. İki harfi olmayan parça atılır.
+     * sözcük yerlerinden. Satır büyük harf değilse dokunulmaz. [aspect]: kutuların oranlandığı görüntünün
+     * genişlik/yükseklik oranı. İki harfi olmayan parça atılır.
+     *
+     * Sekme şeridinin uçlarındaki geçiş simgeleri (L1/R1, #1372): yazı tanıma L1'i çoğu karede "JASON & LUCIA" ile aynı
+     * satıra katıyordu; simgeli satıra hiç dokunulmadığı için şerit tek cümle çevriliyordu ("JASON LUCIA HARİTASI ÖZET").
+     * Simgeler yalnız uçlardaysa önce ayrılır ([withoutEdgeIcons]), kalan yazı bölünür; bölünmezse satır simgeleriyle
+     * olduğu gibi kalır. Yazının arasında simge olan satıra dokunulmaz. Mac ve Windows aynı.
      */
     fun menuPieces(line: TextLine, aspect: Double = 16.0 / 9.0, frame: GrayFrame? = null): List<TextLine> {
+        if (!line.icons.isNullOrEmpty()) {
+            val trimmed = withoutEdgeIcons(line)
+            if (!trimmed.icons.isNullOrEmpty() || ButtonIcons.MARKER in trimmed.text || trimmed.text == line.text) return listOf(line)
+            val pieces = menuPieces(trimmed, aspect, frame)
+            return if (pieces.size >= 2) pieces else listOf(line)
+        }
         val box = line.box ?: return listOf(line)
-        if (!line.icons.isNullOrEmpty() || !TextStyleSampler.isUpper(line.text) ||
+        if (!TextStyleSampler.isUpper(line.text) ||
             line.text.split(Regex("\\s+")).count { it.isNotEmpty() } < 2) return listOf(line)
-        val limit = (box.bottom - box.top) * MENU_GAP / maxOf(0.1, aspect)
+        val limit = textHeight(line) * MENU_GAP / maxOf(0.1, aspect)
         if (frame != null) return inkPieces(line, frame, limit)
         val words = line.words
         if (words == null || words.size < 2) return listOf(line)
@@ -533,6 +571,69 @@ object ScreenTranslation {
             val span = run.drop(1).fold(run[0].box) { all, word -> all.union(word.box) }
             TextLine(run.joinToString(" ") { it.text }, TextBox(span.left, box.top, span.right, box.bottom), run, confidence = line.confidence)
         }
+    }
+
+    /**
+     * Bölünmeyen sekme şeridi (#1375, beta.105: "JASON LUCIA HARİTASI ÖZETİLERLEME"): görüntüdeki boşluk sekmeleri
+     * ayırmadığında (sekmeler sık, seçili sekme renkli) BÜYÜK HARFLİ satır arayüz sözlüğüne göre bölünür. Satır baştan
+     * sona sözlükteki etiketlerden (en uzun eşleşme önce: "SET DESTINATION", "ADD MARKER" tek etikettir), "AD & AD" ya da
+     * karakter adı çiftinden ("JASON LUCIA") oluşmalı; en az üç parça ya da bir ad çifti olmalı (iki sözlük sözcüklü
+     * gerçek etiket bölünmez). Her parçanın kutusu sözcük kutularından (yoksa harf sayısından kestirilir). Simgeli satıra
+     * dokunulmaz. Mac/iPhone ve Windows aynı.
+     */
+    fun glossaryPieces(line: TextLine): List<TextLine> {
+        val box = line.box ?: return listOf(line)
+        if (ButtonIcons.MARKER in line.text || !line.icons.isNullOrEmpty() || !TextStyleSampler.isUpper(line.text)) return listOf(line)
+        val words = line.text.split(' ').filter { it.isNotEmpty() }
+        if (words.size < 2) return listOf(line)
+        val segments = mutableListOf<IntRange>()
+        var names = false
+        var i = 0
+        while (i < words.size) {
+            if (i + 2 < words.size && words[i + 1] == "&" && words[i].any { it.isLetter() } && words[i + 2].any { it.isLetter() }) {
+                segments.add(i until i + 3)
+                names = true
+                i += 3
+                continue
+            }
+            if (i + 1 < words.size && isNamePair(words[i] + " " + words[i + 1])) {
+                segments.add(i until i + 2)
+                names = true
+                i += 2
+                continue
+            }
+            val end = (minOf(words.size, i + GLOSSARY_REACH) downTo i + 1).firstOrNull { end ->
+                UiCommands.translateLabel(words.subList(i, end).joinToString(" ")) != null
+            } ?: return listOf(line)
+            segments.add(i until end)
+            i = end
+        }
+        if (segments.size < 3 && !(names && segments.size >= 2)) return listOf(line)
+        val given = line.words
+        val measured = given != null && given.size == words.size
+        val spans = if (measured) given!! else ButtonIcons.estimate(line.text, box)
+        if (spans.size != words.size) return listOf(line)
+        return segments.map { range ->
+            val part = spans.subList(range.first, range.last + 1)
+            val span = part.drop(1).fold(part[0].box) { all, word -> all.union(word.box) }
+            TextLine(words.subList(range.first, range.last + 1).joinToString(" "),
+                TextBox(span.left, box.top, span.right, box.bottom), if (measured) part.toList() else null,
+                confidence = line.confidence)
+        }
+    }
+
+    /** Sözlük etiketinin en çok sözcük sayısı ([glossaryPieces]). */
+    internal const val GLOSSARY_REACH = 3
+
+    /**
+     * Satırın yazı boyu: sözcük kutularının ortanca yüksekliği (satır kutusundan büyük değil). Satıra katılan simge
+     * harflerden uzundur; satır kutusunu, onunla sekme boşluğu eşiğini de büyütüyordu (#1372). Mac ve Windows aynı.
+     */
+    internal fun textHeight(line: TextLine): Double {
+        val box = line.box ?: return 0.0
+        val full = box.bottom - box.top
+        val heights = (line.words ?: emptyList()).map { it.box.bottom - it.box.top }.filter { it > 0 }.sorted()
+        return if (heights.isEmpty()) full else minOf(full, heights[heights.size / 2])
     }
 
     /**
@@ -622,11 +723,61 @@ object ScreenTranslation {
     }
 
     /**
+     * Oyunun logosu ve stilize başlığı çevrilmez: yalnız Roma rakamı ("VI"), oyun adı ("Grand Theft Auto", "GTA VI",
+     * "Rockstar Games"). Önceden PS5 ana ekranındaki "Grand Theft Auto VI" "araba hırsızlığı." oluyordu (Sinan Bey,
+     * beta.93; Mac ve Windows ile aynı).
+     */
+    internal fun isTitleMark(text: String): Boolean {
+        val words = text.uppercase(java.util.Locale.ROOT).split(Regex("[\\s:\\-]+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return false
+        fun isRoman(word: String) = romanNumeral.matches(word)
+        if (words.all(::isRoman)) return true
+        return words.filter { !isRoman(it) }.joinToString(" ") in titleMarks
+    }
+
+    private val romanNumeral = Regex("^(?=[IVX]+$)X{0,3}(IX|IV|V?I{0,3})$")
+    private val titleMarks = setOf("GRAND THEFT AUTO", "GTA", "ROCKSTAR GAMES", "ROCKSTAR")
+
+    /**
      * Yalnız özel adlardan oluşan yazı ("JASON & LUCIA", "Bonnie & Clyde"): "&" ile bağlı, her biri bir iki sözcüklük,
      * büyük harfle başlayan adlar. Çevirmene gitmez; çevirisi aslıdır (kutusu çizilmez, özgün yazı görünür kalır).
      */
+    /**
+     * Haritadaki yer adı ("Peregrine Bay", "Key Lento") ve soluk okunan parçası ("ne Bay"): iki-üç sözcük, yalnız harf, son
+     * ya da ilk sözcük yer türü, BÜYÜK HARFLİ değil; çevrilmez (Mac/Windows ile aynı).
+     */
+    fun isPlaceName(text: String): Boolean {
+        val words = text.split(' ').filter { it.isNotEmpty() }
+        if (words.size !in 2..3 || TextStyleSampler.isUpper(text)) return false
+        if (!words.all { w -> w.all { it.isLetter() || it in "'’-." } && w.any { it.isLetter() } }) return false
+        if (!words.drop(1).all { it.first().isUpperCase() }) return false
+        return words.last() in placeWords || words.first() in placeWords
+    }
+
+    private val placeWords = setOf("Bay", "Key", "Keys", "Island", "Islands", "Beach", "Harbor", "Harbour", "Lake", "River", "Creek", "Cove", "Reef", "Springs", "Heights", "Hills", "Park", "Marina", "Inlet", "Lagoon", "Everglades", "Glades", "Shores", "Shore")
+
+    /**
+     * Ürün/marka adı ("HARBOR LAGER", "Glacier Water", "VANILLA SHAKE"): iki-üç sözcük, yalnız harf, her sözcük büyük harfle
+     * başlar, son sözcük ürün türü, hiçbiri eylem ya da bağlaç/edat değil. Çevrilmez; etkileşim listesinde de olduğu gibi
+     * kalır (Sinan Bey beta.101; Mac/Windows ile aynı).
+     */
+    fun isProductName(text: String): Boolean {
+        val body = if (text.isNotEmpty() && text.last() in "!?") text.dropLast(1) else text
+        val words = body.split(' ').filter { it.isNotEmpty() }
+        if (words.size !in 2..3) return false
+        if (!words.all { w -> w.any { it.isLetter() } && w.all { it.isLetter() || it in "'’-&" } && w.first { it.isLetter() }.isUpperCase() }) return false
+        val upper = words.map { it.uppercase(java.util.Locale.ROOT) }
+        return upper.last() in productWords && upper.none { it in productStops }
+    }
+
+    private val productWords = setOf("BEER", "LAGER", "ALE", "STOUT", "CIDER", "WINE", "VODKA", "WHISKEY", "WHISKY", "RUM", "GIN", "TEQUILA", "BOURBON", "WATER", "SODA", "COLA", "POP", "JUICE", "LEMONADE", "SHAKE", "SMOOTHIE", "MILK", "COFFEE", "TEA", "CHIPS", "CRISPS", "CEREAL")
+
+    private val productStops = setOf("DRINK", "TAKE", "EAT", "OPEN", "CLOSE", "BUY", "SELL", "GRAB", "USE", "PICK", "GET", "PUT", "DROP", "GIVE", "POUR", "SIP", "CHUG", "ORDER", "MAKE", "COOK", "CHECK", "LOOK", "INSPECT", "EXAMINE", "STEAL", "THROW", "SHARE", "OFFER", "FILL", "A", "AN", "THE", "OF", "SOME", "MORE", "NO", "AND", "OR", "WITH", "TO", "FOR", "YOUR", "MY", "ANY")
+
     fun keepsNames(text: String): Boolean {
-        val parts = IconText.plain(text).trim().split(" & ")
+        val plain = IconText.plain(text).trim()
+        if (isTitleMark(plain) || isPlaceName(plain) || isProductName(plain) || isNamePair(plain)) return true
+        val parts = plain.split(" & ")
         if (parts.size < 2) return false
         // BÜYÜK HARFLİ yazıda her ad tek sözcük: "JASON & LUCIA MAP" (sekmeler tek satır okununca) ad değildir.
         val most = if (TextStyleSampler.isUpper(IconText.plain(text))) 1 else 2
@@ -640,7 +791,53 @@ object ScreenTranslation {
         }
     }
 
+    /**
+     * "&" okunmamış karakter adı çifti ("JASON LUCIA", #1372): yazı tanıma sekme şeridindeki "&"yi çoğu karede okumuyor,
+     * ad çifti özel ad sayılmayıp motora gidiyordu. Tam iki sözcük, ikisi de bilinen karakter adı ([characterNames]);
+     * büyük/küçük harf fark etmez. Mac ve Windows aynı.
+     */
+    fun isNamePair(text: String): Boolean {
+        val words = text.split(' ').filter { it.isNotEmpty() }
+        return words.size == 2 && words.all { it.uppercase(java.util.Locale.ROOT) in characterNames }
+    }
+
+    /** Ad çifti olarak tanınan oyun karakterleri (GTA 6 ve GTA V'in oynanabilir karakterleri). */
+    private val characterNames = setOf("JASON", "LUCIA", "MICHAEL", "FRANKLIN", "TREVOR")
+
     private const val ICON_BRACKETS = " ()[]"
+
+    /**
+     * Menü satırının başındaki görev simgesi (#1365, GTA 6 haritasının görev listesi: daire içinde "KM", "KK", "W"): yazı
+     * tanıma simgeyi satırın ilk sözcüğü okuyor ("KM Collect Chemicals for Kyle"), simge çeviriye giriyor ("KM, Kyle için
+     * kimyasalları topluyor") ve kutu simgenin üstünü örtüyordu. Baştaki bir-iki BÜYÜK harflik sözcük, ardında büyük harfle
+     * başlayan ve küçük harf taşıyan (BÜYÜK HARFLİ olmayan) en az iki sözcük varsa simgedir: atılır, kutu ikinci sözcükten
+     * başlar. Gerçek kısa sözcükler ([BADGE_WORDS]: "A", "I", "OK", "TV", "DJ"…) dokunulmaz. Mac/iPhone ve Windows aynı.
+     * Büyük-küçük karışık okunan simge de ("Kh", "Kk"; beta.105) simgedir: ilk harfi büyük, ikincisi küçük, gerçek iki
+     * harfli sözcük değil ("Go", "No", "Do" [BADGE_WORDS]'te).
+     */
+    fun withoutBadge(line: TextLine): TextLine {
+        val tokens = line.text.split(' ').filter { it.isNotEmpty() }
+        if (tokens.size < 3) return line
+        val head = tokens[0]
+        if (head.length !in 1..2 || !head.all { it.isLetter() } || !head[0].isUpperCase() ||
+            head.uppercase(java.util.Locale.ROOT) in BADGE_WORDS) return line
+        val rest = tokens.drop(1)
+        if (rest[0].first().isUpperCase().not() || rest.joinToString("").none { it.isLowerCase() }) return line
+        val trimmed = line.copy(text = rest.joinToString(" "))
+        val box = line.box ?: return trimmed
+        val given = line.words
+        val measured = given != null && given.size == tokens.size && given[0].text == head
+        val words = if (measured) given!! else ButtonIcons.estimate(line.text, box)
+        if (words.size < 2) return trimmed
+        return trimmed.copy(box = TextBox(words[1].box.left, box.top, box.right, box.bottom),
+            words = if (measured) words.drop(1) else null)
+    }
+
+    /** Satır başında simge sanılmayacak kısa BÜYÜK harfli sözcükler. */
+    internal val BADGE_WORDS: Set<String> = setOf("A", "I", "O", "OK", "TV", "DJ", "UK", "US", "UN", "LA", "NY", "MR", "DR", "MS",
+        "ST", "PS", "AI", "HQ", "ID", "EU", "OF", "IN", "ON", "TO", "MY", "NO", "GO", "UP",
+        "AM", "AN", "AS", "AT", "BE", "BY", "DO", "HE", "HI", "IF", "IS", "IT", "ME", "OH",
+        "OR", "SO", "WE", "YO", "OI", "AH", "HA", "EH", "UH", "UM", "OX", "JR", "SR", "VS")
 
     /**
      * Satırın başındaki ya da sonundaki kumanda simgesi (kareden tanınmış simge ya da okunmuş tuş adı: "RECENTER L3",

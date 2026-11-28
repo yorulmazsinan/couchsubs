@@ -33,6 +33,60 @@ public class OverlayPlacementTests
         Assert.Equal(302.0, large.Value.Height);
     }
 
+    /// <summary>"Örtsün"ün güncel satırı her koyulukta tam opak (X, MertTurna19); öbür yerleşimlerde ve önceki satırda koyuluk geçerli.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(30)]
+    [InlineData(72)]
+    [InlineData(100)]
+    public void CoverBoxIsOpaqueAtEveryDarkness(int background)
+    {
+        Assert.Equal(1.0, OverlayPlacement.BoxOpacity(background, covering: true, current: true));
+        Assert.Equal(background / 100.0, OverlayPlacement.BoxOpacity(background, covering: false, current: true), 9);
+        Assert.Equal(background / 100.0 * 0.83, OverlayPlacement.BoxOpacity(background, covering: true, current: false), 9);
+    }
+
+    /// <summary>"Zeminsiz" (koyuluk 0) "Örtsün"de de zemin çizmez (X, beta.105: saydam seçen kullanıcı gri kutu görüyordu).</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void NoBackgroundIsTransparentInEveryPlacement(bool covering, bool current)
+    {
+        Assert.Equal(0.0, OverlayPlacement.BoxOpacity(0, covering, current));
+        Assert.Equal(0.0, OverlayPlacement.BoxOpacity(-5, covering, current));
+    }
+
+    /// <summary>
+    /// Ortak vakalar core/Tests/CouchSubsCoreTests/Fixtures/box-opacity.json (Mac OverlayCoverTests, Android OverlayCoverTest
+    /// aynı): kutunun opaklığı ve ayar ekranındaki "Koyuluk" notu. İki kullanıcı (X ve Google Play, beta.107) "zemin koyuluğu
+    /// ayarlanamıyor" dedi: "Örtsün"de en yeni satır her koyulukta opak kalır (İngilizce görünmesin), not bunu söyler.
+    /// </summary>
+    [Fact]
+    public void SharedBoxOpacityCases()
+    {
+        var path = System.IO.Path.GetFullPath(System.IO.Path.Combine(FixtureDirectory(), "box-opacity.json"));
+        using var fixture = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        var cases = fixture.RootElement.GetProperty("opacity").EnumerateArray().ToList();
+        Assert.NotEmpty(cases);
+        foreach (var item in cases)
+        {
+            var actual = OverlayPlacement.BoxOpacity(item.GetProperty("background").GetInt32(), item.GetProperty("covering").GetBoolean(),
+                item.GetProperty("current").GetBoolean());
+            Assert.True(Math.Abs(actual - item.GetProperty("opacity").GetDouble()) < 1e-9, item.ToString());
+        }
+        foreach (var item in fixture.RootElement.GetProperty("note").EnumerateArray())
+        {
+            var placement = Enum.Parse<CouchSubs.Core.SubtitlePlacement>(item.GetProperty("placement").GetString()!, ignoreCase: true);
+            Assert.True(OverlayPlacement.DarknessFixedByCover(placement, item.GetProperty("background").GetInt32()) == item.GetProperty("shown").GetBoolean(),
+                item.ToString());
+        }
+    }
+
+    private static string FixtureDirectory([System.Runtime.CompilerServices.CallerFilePath] string source = "") =>
+        System.IO.Path.Combine(System.IO.Path.GetDirectoryName(source)!, "..", "..", "..", "core", "Tests", "CouchSubsCoreTests", "Fixtures");
+
     /// <summary>Kutu yoksa, boşsa ya da altyazı olamayacak kadar yüksekse kutu eskisi gibi yazı kadar kalır.</summary>
     [Theory]
     [InlineData(0.4, 0.8, 0.4, 0.9)]

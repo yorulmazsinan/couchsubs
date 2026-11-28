@@ -24,14 +24,19 @@ extension AppServices {
     /// Bu Mac'teki Remote Play penceresinden (PS Remote Play ya da chiaki-ng) okuyan görüntü kaynağı (bkz. `RemotePlayWindowStream`).
     func makeWindowStream(app: RemotePlayApp) -> StreamControlling { RemotePlayWindowStream(app: app) }
     func remotePlayInstalled(_ app: RemotePlayApp) -> Bool { RemotePlayWindowStream.isInstalled(app) }
+    func runningRemotePlayApp() -> String? { RemotePlayWindowStream.runningAppName() }
     /// Kullanıcının seçtiği OBS projektörü ya da oyun penceresini okuyan kaynak; aynı ScreenCaptureKit hattı.
     func makeCaptureWindowStream(target: WindowCaptureTarget) -> StreamControlling { RemotePlayWindowStream(target: target) }
     func captureWindows() async -> [WindowCaptureTarget] { await RemotePlayWindowStream.captureWindows() }
     func screenRecordingAllowed() -> Bool { RemotePlayWindowStream.screenRecordingAllowed }
     func openScreenRecordingSettings() { RemotePlayWindowStream.openScreenRecordingSettings() }
-    /// PS5'te o an çalışan oyun: yalnız bağlı PS5'in adresine keşif sorusu gider (ortak havuz için; bkz. `RunningGame`).
-    func runningGame(host: String) async -> RunningGame? {
-        guard let info = await Console.discover(timeout: .seconds(2), host: host).first else { return nil }
+    /// PS5'te o an çalışan oyun (ortak havuz için; bkz. `RunningGame`): kayıtlı adrese keşif sorusu gider. Yanıt yoksa ya
+    /// da yanıt veren başka bir PS5'se kayıtlı PS5 ağda kimliğiyle aranır; yeni adreste bulunursa kayıt güncellenir
+    /// (`ConsoleFinder.onChange`). Eskiden yoklama hep ilk adrese bakıyordu. Yoklama yalnız PS5'e bağlıyken yapılır: ağ
+    /// taranmaz (#1366; PS5 zaten kayıtlı adreste, adresi değişirse oturumun kendi araması bulur).
+    func runningGame(finder: ConsoleFinder) async -> RunningGame? {
+        let info = await Task.detached { finder.locate(sweep: false).info }.value
+        guard let info else { return nil }
         return RunningGame(titleId: info.runningAppTitleId, name: info.runningAppName)
     }
     /// Xbox (Beta): Microsoft girişi ve jeton zinciri (testlerde sahte HTTP'li bir `XboxAuth` verilir).
@@ -74,6 +79,9 @@ protocol AppServices: AnyObject {
     func makeWindowStream(app: RemotePlayApp) -> StreamControlling
     /// Seçilen Remote Play uygulaması (PS Remote Play ya da chiaki-ng) bu Mac'te kurulu mu.
     func remotePlayInstalled(_ app: RemotePlayApp) -> Bool
+    /// Bu Mac'te açık Remote Play uygulamasının adı (PS Remote Play ya da chiaki-ng); yoksa nil. Yalnız günlük için
+    /// sorulur: CouchSubs o uygulamaya dokunmaz (varsayılanı yukarıda; testlerde sahtesi).
+    func runningRemotePlayApp() -> String?
     /// Seçilen pencereden okuma (`UserSettings.captureWindow`): kaynak, seçilebilir pencereler ve ekran kaydı izni
     /// (varsayılanları yukarıda; testlerde sahtesi).
     func makeCaptureWindowStream(target: WindowCaptureTarget) -> StreamControlling
@@ -91,6 +99,8 @@ protocol AppServices: AnyObject {
                     onMoved: @escaping (LGTV) -> Void, onKey: @escaping @Sendable (String) -> Void,
                     consolePort: @escaping @Sendable () -> Int?,
                     onOpenResult: @escaping @Sendable (TVOpenProblem?) -> Void) -> KeeperControlling
+    /// Bu Mac'in ev ağı adresini izler; değişince `onChange` (bkz. `SenderAddressWatcher`). Testlerde izlenmez.
+    func makeAddressWatcher(onChange: @escaping @Sendable ([String], [String]) -> Void) -> AddressWatching?
     /// Uygulamayla gelen TV paketinin sürümü (geliştirici derlemesinde paket olmayabilir).
     var bundledTVAppVersion: String? { get }
     func isDevModeOn(host: String) async -> Bool
@@ -209,6 +219,13 @@ extension KeeperControlling {
 }
 
 extension StreamSession: StreamControlling {}
+/// Bu cihazın ev ağı adresini izleyen görevli (gerçekte `SenderAddressWatcher`).
+protocol AddressWatching: AnyObject { func stop() }
+extension SenderAddressWatcher: AddressWatching {}
+extension AppServices {
+    /// Varsayılan: izlenmez (testlerin sahte hizmetleri).
+    func makeAddressWatcher(onChange: @escaping @Sendable ([String], [String]) -> Void) -> AddressWatching? { nil }
+}
 /// Xbox ev yayını (Beta): iPhone'la ortak oturum (remoteplay/Sources/XboxStream).
 extension XboxStreamSession: StreamControlling {}
 extension TVKeeper: KeeperControlling {}
@@ -298,6 +315,12 @@ final class LiveServices: AppServices {
         StreamSession(console: console, accountId: accountId, loginPasscode: loginPasscode)
     }
 
+    func makeAddressWatcher(onChange: @escaping @Sendable ([String], [String]) -> Void) -> AddressWatching? {
+        let watcher = SenderAddressWatcher(onChange: onChange)
+        watcher.start()
+        return watcher
+    }
+
     func makeKeeper(tv: LGTV, key: String?, params: [String: Any], appConnected: @escaping @Sendable () -> Bool,
                     onMoved: @escaping (LGTV) -> Void, onKey: @escaping @Sendable (String) -> Void,
                     consolePort: @escaping @Sendable () -> Int?,
@@ -307,7 +330,10 @@ final class LiveServices: AppServices {
             // ADB açıksa (uygulama bu Mac'ten kurulduysa) CouchSubs TV Mac'in adresiyle açılır ve bağlanana kadar arada bir
             // yeniden açılır (iPhone, Windows ve Android telefonla aynı). Eskiden Mac Android TV'ye hiç dokunmuyordu.
             guard TVHelper.executable != nil, let server = params["server"] as? String, !tv.host.isEmpty else { return IdleKeeper() }
-            return AndroidTVKeeper(host: tv.host, server: server, appConnected: appConnected, onOpenResult: onOpenResult)
+            // TV'ye ulaşılamazsa ağda yeniden aranır (LG ve Samsung'daki TVLocator gibi; iPhone ve Windows ile aynı).
+            let locator = AndroidTVLocator(tv: tv, onMoved: { moved in DispatchQueue.main.async { onMoved(moved) } },
+                                           log: { TVInstallLog.write($0) })
+            return AndroidTVKeeper(host: tv.host, server: server, appConnected: appConnected, locator: locator, onOpenResult: onOpenResult)
         case .samsung:
             SamsungAppKnowledge.installLog = { TVInstallLog.write($0) }
             let token = SamsungTokenHolder(token: key, onChange: onKey)
@@ -324,11 +350,13 @@ final class LiveServices: AppServices {
                     throw error
                 }
                 return client
-            }, search: { await SamsungDiscovery.search() }, onMoved: onMoved)
+            }, search: { await SamsungDiscovery.search() }, onMoved: onMoved, log: { TVInstallLog.write($0) })
             // Önce geliştirici bağlantısı (sdb) denenir: uzaktan kumanda bağlantısıyla açma Tizen 9.0'da (2025 Neo QLED,
             // OLED) sessizce çalışmıyor, arka plana düşen TV uygulaması geri gelmiyordu (Windows'ta #412).
             let host = tv.host
-            return TVKeeper(connect: { SamsungLauncher(openWithSdb: { await Self.openSamsungApp(host: host) },
+            // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
+            return TVKeeper(connect: { SamsungLauncher(openWithSdb: { await Self.openSamsungApp(host: host, restart: $0) },
+                                                       appConnected: appConnected,
                                                        connectRemote: { try await locator.connect() }) },
                             appId: AppIdentity.samsungAppId, params: params, appConnected: appConnected, onOpenResult: onOpenResult)
         case .lg:
@@ -343,7 +371,7 @@ final class LiveServices: AppServices {
                 throw error
             }
             return client
-        }, search: { await LGDiscovery.search() }, onMoved: onMoved)
+        }, search: { await LGDiscovery.search() }, onMoved: onMoved, log: { TVInstallLog.write($0) })
         // Açık ve bağlı TV uygulamasına yeni bağlantıda açma komutu gitmez (#1055; iPhone, Windows ve Android ile aynı).
         return TVKeeper(connect: { try await locator.connect() }, appId: AppIdentity.tvAppId, params: params, consolePort: consolePort,
                         onOpenResult: onOpenResult, tvConnected: appConnected)
@@ -386,7 +414,15 @@ final class LiveServices: AppServices {
             if replaceForeign {
                 TVInstallLog.write("LG: kullanıcı onayıyla TV'deki com.couchsubs.tv kaldırıldı: \(try await installer.removeApp())")
             }
-            try await installer.install(package: package, version: version)
+            do {
+                // TV'nin modeli ve paketin çözünürlüğü (#1098: Full HD webOS 3.x TV'ye 1280x720).
+                let note = try await installer.install(package: package, version: version)
+                TVInstallLog.write(note)
+            } catch let failure as DevModeFailure {
+                // TV'nin sebebi (luna yanıtı) ve -5'te TV'nin saati günlükte görünsün (iPhone, Android, Windows aynı).
+                TVInstallLog.write("LG kurulumu başarısız (\(failure.error)): \(failure.detail)")
+                throw failure
+            }
         }
     }
 
@@ -426,21 +462,31 @@ final class LiveServices: AppServices {
 
     func installSamsungApp(host: String, app: BundledTVApp, replaceForeign: Bool,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> (version: String, installed: Bool) {
-        let result = try await TVHelper.run(["samsung-install", "--host", host, "--package", app.url.path, "--version", app.version,
-                                    "--profiles", TVHelper.dataDirectory.appendingPathComponent("samsung").path,
-                                    "--log", TVInstallLog.file.path] + (replaceForeign ? ["--replace-foreign"] : []), onEvent: onEvent)
+        // Aynı TV'de kurulum zaten sürüyorsa yenisi başlatılmaz, sürenin sonucu döner; bekçinin sdb açması kurulum bitene
+        // kadar bekler (#1223; TVLane, Windows ve telefonlarla aynı).
+        let arguments = ["samsung-install", "--host", host, "--package", app.url.path, "--version", app.version,
+                         "--profiles", TVHelper.dataDirectory.appendingPathComponent("samsung").path,
+                         "--log", TVInstallLog.file.path] + (replaceForeign ? ["--replace-foreign"] : [])
+        let result = try await TVLane.shared.installAsync(host: host, log: { TVInstallLog.write($0) }) {
+            try await TVHelper.run(arguments, onEvent: onEvent)
+        }
         let version = result.version.flatMap { $0.isEmpty ? nil : $0 } ?? app.version
         return (version, result.installed)
     }
 
-    /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb, `was_execute`) açar. Geliştirici modu kapalıysa, Host PC IP
-    /// başka bilgisayarınsa ya da TV açmadıysa false döner.
-    static func openSamsungApp(host: String) async -> Bool {
-        guard !host.isEmpty, await isPortOpen(host: host, port: 26101) else { return false }
-        let result = try? await TVHelper.run(["samsung-open", "--host", host,
-                                              "--profiles", TVHelper.dataDirectory.appendingPathComponent("samsung").path,
-                                              "--log", TVInstallLog.file.path])
-        return result?.installed == true
+    /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb, `was_execute`) açar; `restart` ise önce kapatır (`was_kill`).
+    /// Geliştirici modu kapalıysa, Host PC IP başka bilgisayarınsa ya da TV açmadıysa `.failed`; uygulama zaten çalışıyor
+    /// ve yalnız öne geldiyse `.resumed`.
+    static func openSamsungApp(host: String, restart: Bool = false) async -> SamsungSdbOpen {
+        guard !host.isEmpty, await isPortOpen(host: host, port: 26101) else { return .failed }
+        let arguments = ["samsung-open", "--host", host,
+                         "--profiles", TVHelper.dataDirectory.appendingPathComponent("samsung").path,
+                         "--log", TVInstallLog.file.path] + (restart ? ["--restart"] : [])
+        // Aynı TV'de kurulum ya da başka bir sdb oturumu sürüyorsa sırası beklenir (#1223; TVLane).
+        let result = await TVLane.shared.runAsync(host: host, restart ? "kapatıp açma" : "açma", log: { TVInstallLog.write($0) }) {
+            try? await TVHelper.run(arguments)
+        }
+        return result.map(TVHelper.sdbOpen) ?? .failed
     }
 
     func isAndroidDebugOn(host: String) async -> Bool { await Self.isPortOpen(host: host, port: 5555) }
@@ -455,11 +501,13 @@ final class LiveServices: AppServices {
 
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
-        let result = try await TVHelper.run(["android-install", "--host", host, "--package", app.url.path, "--version", app.version,
-                                             "--key-dir", TVHelper.dataDirectory.appendingPathComponent("adb").path,
-                                             "--log", TVInstallLog.file.path] + (open ? ["--open"] : [])
-                                                + (replaceForeign ? ["--replace-foreign"] : []),
-                                            onEvent: onEvent)
+        let arguments = ["android-install", "--host", host, "--package", app.url.path, "--version", app.version,
+                         "--key-dir", TVHelper.dataDirectory.appendingPathComponent("adb").path,
+                         "--log", TVInstallLog.file.path] + (open ? ["--open"] : []) + (replaceForeign ? ["--replace-foreign"] : [])
+        // Aynı TV'de kurulum zaten sürüyorsa yenisi başlatılmaz; bekçinin ADB açması kurulum bitene kadar bekler (#1223).
+        let result = try await TVLane.shared.installAsync(host: host, log: { TVInstallLog.write($0) }) {
+            try await TVHelper.run(arguments, onEvent: onEvent)
+        }
         return result.version ?? app.version
     }
 
@@ -664,6 +712,8 @@ final class AppModel: ObservableObject {
     private var runningCheck: TVAppRunningCheck?
     /// Bağlı TV uygulamasının son bildirdiği sürüm (boş: sürüm bildirmeyen eski uygulama); bağlı uygulama yoksa nil.
     private var runningTVAppVersion: String?
+    /// Sürümünü bildiren son kayıtsız TV'nin adresi (aynı satır her bağlantıda yeniden yazılmasın).
+    private var lastOtherTVReport: String?
     /// LG geliştirici modunun kalan süresi (saat); CouchSubs uzattıktan sonra bilinir.
     @Published var devModeHoursLeft: Int?
     /// Son eşleşmede TV uygulaması açılamadı.
@@ -695,7 +745,10 @@ final class AppModel: ObservableObject {
                 server.setApart = settings.setTextApart
                 server.sendStyle(settings.style)
             }
-            if settings.autoScreenText != oldValue.autoScreenText { showsAutoScreenTextNotice = false }
+            if settings.autoScreenText != oldValue.autoScreenText {
+                showsAutoScreenTextNotice = false
+                updateNoticeCards()
+            }
             if settings.hotkeys != oldValue.hotkeys { applyHotkeys() }
             if settings.usageData != oldValue.usageData {
                 usage.setEnabled(settings.usageData)
@@ -794,8 +847,8 @@ final class AppModel: ObservableObject {
     /// Görüntü bir dakikadır geliyor ama bu çeviride tek altyazı satırı gösterilmedi: "oyunun kendi altyazısını açın"
     /// ipucu (CouchSubsCore SubtitleOffTip; GitHub #503, #566, #572).
     @Published private(set) var showsSubtitleOffTip = false
-    /// Otomatik ekran yazısı göçle kapatıldı (beta.63'te açıktı): bu oturumda bir kez "deneysel; Ayarlar'dan
-    /// açabilirsiniz" bilgisi görünür. Kullanıcı ayarı değiştirince kalkar.
+    /// Otomatik ekran yazısı göçle kapatıldı (beta.63'te açıktı): bu oturumda bir kez "kapatıldı; Ayarlar › Gelişmiş ›
+    /// Ekran yazıları'ndan açabilirsiniz" bilgisi görünür. Kullanıcı ayarı değiştirince kalkar.
     @Published private(set) var showsAutoScreenTextNotice = false
     /// Telefon çevirisi kapalıyken GTA 6'nın telefon listesi altyazı yolunda sahne yazısı sayılıp atıldı: oturumda bir kez
     /// "Telefon çevirisi kapalı, açmak ister misiniz?" (`GamePhoneHint`, #1202).
@@ -824,7 +877,8 @@ final class AppModel: ObservableObject {
     /// Yazı tanıma (Vision) takıldı ve yedek okuyucu da okuyamıyor (#507, #679); altyazı gelmez. Takılan okuma bitince
     /// kendiliğinden düzelir (macOS modeli hazırlıyorsa bir iki dakika); düzelmezse uygulama yeniden başlatılır.
     @Published var readingStuck = false
-    /// Yazı tanıma takıldı, altyazılar yedek okuyucudan (ayrı süreç) geliyor.
+    /// Yazı tanıma takıldı, altyazılar yedek okuyucudan (ayrı süreç) geliyor. Asıl okuyucu kilitli kaldıysa ve yedek
+    /// isabetli düzeyde okuyorsa yedek kalıcı okuyucudur; uyarı gösterilmez (`ReadQueue.showsRescueNotice`, #1307).
     @Published var readingRescued = false
     private var readFailures = 0
     /// Son PS5 karesi (Ayarlar'daki bölge önizlemesi). Her karede değiştiği için modelin kendi yayınına girmez; yalnız
@@ -900,8 +954,11 @@ final class AppModel: ObservableObject {
     /// Ekran yazılarını kendiliğinden bulan (ayar açık ve çeviri sürerken var); örnek arka planda, tek uçuşta alınır.
     private var screenTextDetector: ScreenTextDetector?
     private var screenTextBusy = false
-    /// Altyazı günlüğüne son yazılan menü durumu (`ScreenTextDetector.menuLog`).
-    private var loggedMenu = false
+    /// Telefon açıkken telefonun dışında kalan ekran yazısı alanı sayısı (günlüğe değişince yazılır; telefon yoksa nil).
+    private var loggedOutsidePhone: Int?
+    /// Altyazı hattının göndericisi: ekranda menü varken satırları bekletir, menü kapanınca konuşma satırını gönderir
+    /// (#1240); her karede yoklanır.
+    private var menuSender: MenuHeldSender?
     /// Altyazı hattının altyazıdan ayırdığı görev satırının bölgesi (bkz. `MissionLine`); yoksa nil.
     private var missionRegion: CropRegion?
     /// Altyazı hattının altyazıdan ayırdığı kenar bildirimlerinin alanları (bkz. `ScreenNotices`); yoksa boş.
@@ -915,6 +972,8 @@ final class AppModel: ObservableObject {
     /// Okuma sürerken atlanan son kare; okuma bitince okunur (bkz. `FrameGate.leave`).
     private var skippedFrame: (frame: CGImage, capturedAt: Int)?
     private var wakeObserver: NSObjectProtocol?
+    /// Çeviri sürerken bu Mac'in ev ağı adresini izler (bkz. `senderAddressChanged`).
+    private var addressWatcher: AddressWatching?
 
     // Oyun paketleri ve ortak havuz
     /// Uygulamayla gelen ve ~/Library/Application Support/CouchSubs/packs klasöründeki paketler.
@@ -1188,11 +1247,19 @@ final class AppModel: ObservableObject {
         RemotePlayLog.write("Paketler güncellendi: \((result.downloaded + result.removed).joined(separator: ", "))")
     }
 
+    /// Kayıtlı PS5'i (adresi değiştiyse ağda kimliğiyle) bulan arayıcı; kayıt değişirse saklanır. Kayıt yoksa nil.
+    private func consoleFinder() -> ConsoleFinder? {
+        guard let console else { return nil }
+        let finder = ConsoleFinder(console: console)
+        finder.onChange = { [weak self] moved in Task { @MainActor in self?.consoleMoved(moved) } }
+        return finder
+    }
+
     /// PS5'e bağlanınca çalışan oyun okunmaya başlar, bağlantı gidince bırakılır (havuz satırı oyunsuz gider).
     private func updateGameProbe(connected: Bool) {
         guard probesGame else { return }
         // Xbox'ta çalışan oyun sorulmaz (PS5 keşif sorusu); kayıtlı bir PS5 olsa da.
-        guard connected, !isXbox, let host = console?.host else {
+        guard connected, !isXbox, console != nil else {
             gameProbe?.cancel()
             gameProbe = nil
             gameChoice.consoleReported(nil)
@@ -1203,7 +1270,9 @@ final class AppModel: ObservableObject {
         gameProbe = Task { [weak self] in
             var last: RunningGame?
             while !Task.isCancelled {
-                let game = await services.runningGame(host: host)
+                // Her yoklamada güncel kayıt kullanılır (oturum PS5'i yeni adreste bulmuş olabilir).
+                guard let finder = self?.consoleFinder() else { break }
+                let game = await services.runningGame(finder: finder)
                 // Bu arada bağlantı bittiyse oyun yazılmaz (bırakılan oyun geri gelmesin).
                 guard !Task.isCancelled else { break }
                 self?.gameChoice.consoleReported(game)
@@ -1296,8 +1365,8 @@ final class AppModel: ObservableObject {
             }
         }
 
-        server.onTVAppVersion = { [weak self] version in
-            Task { @MainActor [weak self] in self?.tvAppReported(version) }
+        server.onTVAppVersion = { [weak self] version, host in
+            Task { @MainActor [weak self] in self?.tvAppReported(version, from: host) }
         }
         shareLatestTVAppVersion()
 
@@ -1349,6 +1418,23 @@ final class AppModel: ObservableObject {
         }
         terminateObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                                    queue: nil) { [weak self] _ in
+            // Uygulama kapanırken Xbox oturumu kapatılır (bağlantı ve Xbox hizmetindeki oturum, DELETE); en çok iki saniye
+            // beklenir. Eskiden kapatılmıyordu: Xbox oturumu açık sayıp sonraki açılışta bağlantıyı reddediyor, Xbox'ı
+            // yeniden başlatmak gerekiyordu.
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    guard let self, self.session is XboxStreamSession else { return }
+                    RemotePlayLog.write("Xbox: uygulama kapanıyor; oturum kapatılıyor")
+                    self.session?.stop()
+                    self.session = nil
+                    let closed = DispatchSemaphore(value: 0)
+                    Task.detached {
+                        _ = await XboxCloseGate.shared.waitForPending(limitMs: 2000)
+                        closed.signal()
+                    }
+                    _ = closed.wait(timeout: .now() + 2.5)
+                }
+            }
             // Çeviri sürüyorsa TV uygulaması kapanır; mesaj sunucu kapanmadan yazılsın diye en çok bir saniye beklenir.
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
@@ -1498,6 +1584,21 @@ final class AppModel: ObservableObject {
         Task { await auth.signOut() }
         store.remove(XboxStoreKey.userToken)
         xboxSignedIn = false
+    }
+
+    /// PSN hesabı ya da eşleşmiş PS5 kayıtlı: Ayarlar › Konsol'da "PSN'den çıkış yap ve hesabı sıfırla" görünür.
+    var canSignOutPSN: Bool { !isXbox && (accountId != nil || console != nil) }
+
+    /// "PSN'den çıkış yap ve hesabı sıfırla" (iPhone signOutPSN, Android PsnSignOutRow ve Windows SignOutPsn ile aynı):
+    /// çeviri durur; ikinci hesabın kimliği, PS5 eşleşmesi (PS5 o hesaba bağlıdır) ve giriş şifresi bu Mac'ten silinir.
+    /// TV, Xbox ve çeviri ayarları kalır. Başka PSN hesabıyla girmek isteyen eskiden kurulumu baştan almak zorundaydı.
+    func signOutPSN() {
+        stop()
+        [StoreKey.accountId, StoreKey.console, StoreKey.loginPasscode].forEach(store.remove)
+        accountId = nil
+        console = nil
+        hasLoginPasscode = false
+        RemotePlayLog.write("PSN hesabından çıkıldı; PS5 eşleşmesi silindi")
     }
 
     /// Konsol Xbox ama Microsoft girişi ya da Xbox seçimi eksik: Ayarlar'da "Xbox'ı bağla" görünür.
@@ -1680,9 +1781,22 @@ final class AppModel: ObservableObject {
     /// TV uygulaması altyazı akışına bağlandı ve sürümünü bildirdi (boş: 0.9.69'den eski, sürüm bildirmeyen uygulama).
     /// Eskiyse ana ekran "TV uygulamasını güncelle" der; geliştirici modu açık ve anahtar kayıtlıysa (LG) ya da TV'ye
     /// ulaşılıyorsa (Samsung, Android TV) güncelleme hemen, sorulmadan kurulur (önceki sürüm denetimiyle aynı yol).
-    func tvAppReported(_ version: String) {
+    ///
+    /// `host`: sürümü bildiren TV'nin adresi (bilinmiyorsa boş). Aynı ağda iki TV varken (LG ve Android TV) öbür TV'nin
+    /// uygulaması bağlanınca bildirdiği sürüm seçili TV'ninki sanılıyor, seçili TV'ye güncelleme kurulmaya çalışılıyor ve
+    /// kurulum önerisi kalkmıyordu (X, beta.105). Öneriler yalnız seçili TV'yi ilgilendirir; bir TV uygulaması bağlanınca
+    /// "uygulama yok" bilgisi kalkar (yeniden kurma istendiyse kalır). iPhone, Windows ve Android ile aynı.
+    func tvAppReported(_ version: String, from host: String = "") {
         runningTVAppVersion = version
         shareLatestTVAppVersion()
+        if !lgReinstallRequested { tvAppMissing = false }
+        guard SubtitleServer.isFromSavedTV(reporter: host, saved: tv?.host) else {
+            if lastOtherTVReport != host {
+                SubtitleLog.write(SubtitleServer.otherTVReportLine(reporter: host, saved: tv?.host ?? "", version: version))
+            }
+            lastOtherTVReport = host
+            return
+        }
         if tv?.brand == .lg, lgRunningReported(version) { return }
         guard let bundled = bundledVersionForTV, SubtitleServer.isTVAppOutdated(reported: version, bundled: bundled) else {
             tvAppOutdated = nil
@@ -1749,6 +1863,7 @@ final class AppModel: ObservableObject {
     /// onaylanınca aynı ana ekrana dönülüyordu.
     func updateTVApp() async {
         tvAppUpdating = true
+        if await joinRunningTVAppRefresh("\"TV uygulamasını güncelle\"") { return }
         TVInstallLog.write("--- Ana ekrandan \"TV uygulamasını güncelle\" (TV \(tvAppOutdated?.installed ?? "?") → \(tvAppOutdated?.bundled ?? "?")).")
         await reinstallTVApp()
     }
@@ -1759,9 +1874,9 @@ final class AppModel: ObservableObject {
     /// Ana ekrandaki TV uygulaması kartını kapatır ("Tamam").
     func dismissTVAppUpdate() { tvAppUpdating = false }
 
-    /// Telefon ipucundaki "Aç": GTA 6 telefonunu otomatik çevir açılır.
+    /// Telefon ipucundaki "Aç": "GTA 6 Telefonunu Çevir" açılır.
     func enableGamePhone() {
-        settings.autoReadGamePhone = true
+        settings.translatesGamePhone = true
         showsGamePhoneHint = false
     }
 
@@ -1778,12 +1893,30 @@ final class AppModel: ObservableObject {
             return
         }
         refreshingTVApp = true
-        defer { refreshingTVApp = false }
+        defer {
+            refreshingTVApp = false
+            let waiting = refreshWaiters
+            refreshWaiters = []
+            waiting.forEach { $0.resume() }
+        }
         switch tv.brand {
         case .lg: await refreshLGApp(tv)
         case .samsung: await refreshSamsungApp(tv)
         case .androidTV: await refreshAndroidApp(tv)
         }
+    }
+
+    /// Süren TV uygulaması denetiminin/kurulumunun bitmesini bekleyenler.
+    private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// Samsung ve Android TV'de denetim ya da kurulum sürüyorsa yenisi başlatılmaz: günlüğe yazılır ve sürenin bitmesi
+    /// beklenir (true). #1223: "güncelle"ye üç kez basılınca aynı TV'ye üç kurulum başlıyordu; TV sdb bağlantılarını kapattı
+    /// (Windows ile aynı).
+    func joinRunningTVAppRefresh(_ what: String) async -> Bool {
+        guard let tv, tv.brand != .lg, refreshingTVApp else { return false }
+        TVInstallLog.write("\(what): TV uygulaması denetimi/kurulumu zaten sürüyor; yeni kurulum başlatılmadı, sürenin bitmesi bekleniyor.")
+        await withCheckedContinuation { refreshWaiters.append($0) }
+        return true
     }
 
     /// Samsung ya da Android TV'ye daha önce CouchSubs'ın kurduğu sürüm.
@@ -1971,7 +2104,7 @@ final class AppModel: ObservableObject {
                 Task { @MainActor in self?.installEvent(event) }
             }
             // TV'nin adresi bundan sonra sürüm denetimi için kullanılır.
-            let located = LGTV(name: tv.name, host: host, brand: .androidTV)
+            let located = LGTV(name: tv.name, host: host, brand: .androidTV, uuid: tv.uuid, mac: tv.mac)
             let addressChanged = self.tv?.host != located.host
             if addressChanged, let old = self.tv?.host, !old.isEmpty { TVInstallLog.write(TVReach.movedLine(from: old, to: host)) }
             self.tv = located
@@ -2071,6 +2204,7 @@ final class AppModel: ObservableObject {
             await reinstallLGApp(tv)
             return
         }
+        if await joinRunningTVAppRefresh("\"TV uygulamasını yeniden kur\"") { return }
         store.remove(StoreKey.tvAppVersion)
         openTVAppAfterCheck = true
         tvApp = .unknown
@@ -2260,21 +2394,39 @@ final class AppModel: ObservableObject {
         // TV uygulaması bağlı değilse deneme altyazısı kimseye gitmiyordu: bekçi yalnız çeviri sürerken çalışır, TV
         // uygulaması kapalıysa ya da bilgisayarı arıyorsa "TV'de test et"e TV'de hiçbir şey çıkmıyordu (Samsung 65S95F).
         // Önce TV uygulaması açılır (Samsung'da geliştirici bağlantısıyla) ve bağlanması beklenir.
-        if settings.output.showsOnTV, hasTV, let tv, tv.brand != .androidTV, server.connectedClients == 0 {
-            await openTVAppForTest(tv)
-        } else if settings.output.showsOnTV, hasTV, let tv, tv.brand == .androidTV, server.connectedClients == 0 {
-            // Android TV uygulaması bilgisayarı kendisi bulur; eşleştirme onayı da gerekebilir. Yazı TV bağlanınca gitsin.
-            openingTVAppForTest = true
-            let deadline = ContinuousClock.now + testPairWait
-            while server.connectedClients == 0, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-            openingTVAppForTest = false
+        if settings.output.showsOnTV, hasTV, let tv, server.connectedClients == 0 {
+            await waitForTVApp(tv)
         }
         // Beklemeden sonra da TV bağlı değilse deneme yazısı TV'ye gitmez: TV'deki 6 haneli kodun nereye yazılacağı
         // aranıyordu (kod yazılmaz, bu bilgisayarda açılan pencerede onaylanır). Ana ekran bunu söyler.
         testTVNotConnected = settings.output.showsOnTV && hasTV && server.connectedClients == 0
         sendTestSubtitle()
+    }
+
+    /// TV uygulamasını açar (Android TV'de uygulama bilgisayarı kendisi bulur, eşleştirme onayı da gerekebilir) ve
+    /// bağlanmasını bekler. Bekleme süresince `openingTVAppForTest` açıktır (düğme ve TV kartı "TV'de açılıyor…" der).
+    private func waitForTVApp(_ tv: LGTV) async {
+        if tv.brand != .androidTV {
+            await openTVAppForTest(tv)
+            return
+        }
+        openingTVAppForTest = true
+        let deadline = ContinuousClock.now + testPairWait
+        while server.connectedClients == 0, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        openingTVAppForTest = false
+    }
+
+    /// Ayarlar › TV kartındaki "TV'de CouchSubs'ı Aç": TV eşli ama uygulama bağlı değilken eşleştirmeyi yeniden istemek
+    /// yerine TV'de uygulama açılır; iki dakikalık eşleştirme onayı da açılır (TV kod gösterirse bu Mac'te sorulur).
+    /// TV uygulaması bağlandıysa true.
+    func openTVAppOnTV() async -> Bool {
+        guard hasTV, let tv else { return false }
+        guard await ensureTVReachable() else { return false }
+        await openTVPairing()
+        if server.connectedClients == 0 { await waitForTVApp(tv) }
+        return server.connectedClients > 0
     }
 
     /// Son "TV'de test et"te TV uygulaması bağlanmadı (ana ekran eşleştirme yönergesini gösterir; TV bağlanınca kalkar).
@@ -2297,7 +2449,8 @@ final class AppModel: ObservableObject {
             let server = self.server
             let made = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
                                            appConnected: { server.connectedClients > 0 }, onMoved: { [weak self] moved in
-                Task { @MainActor in self?.tvMoved(to: moved) }
+                // Bekçinin yeniden bulucusu satırı kendisi yazdı (kimlikle mi, adla mı).
+                Task { @MainActor in self?.tvMoved(to: moved, logged: true) }
             }, onKey: { [weak self] key in
                 Task { @MainActor in self?.store.save(key, for: StoreKey.tvKey) }
             }, consolePort: { server.consolePort }, onOpenResult: { _ in })
@@ -2399,6 +2552,7 @@ final class AppModel: ObservableObject {
             session = DemoStream()
         } else if readsWindow {
             RemotePlayLog.write("Çeviri başladı; görüntü bu Mac'teki Remote Play penceresinden (\(settings.remotePlayApp.rawValue))")
+            RemotePlayLog.write(RemotePlayCoexistence.windowModeLine(app: Self.remotePlayAppName(settings.remotePlayApp)))
             session = services.makeWindowStream(app: settings.remotePlayApp)
         } else if let captureTarget {
             RemotePlayLog.write("Çeviri başladı; seçilen pencere: \(captureTarget.processName) / \(captureTarget.title)")
@@ -2409,6 +2563,7 @@ final class AppModel: ObservableObject {
             session = made
         } else if console != nil, accountId != nil {
             if let console { RemotePlayLog.write("Çeviri başladı; PS5'e bağlanılıyor: \(console.name) \(console.host)") }
+            noteRunningRemotePlay(reason: nil)
             guard let made = makeConsoleSession(xbox: nil) else { return }
             session = made
         } else {
@@ -2432,7 +2587,7 @@ final class AppModel: ObservableObject {
             // Xbox çalışan oyunu bildirmez: Xbox için son seçilen oyun (Xbox penceresinden okurken de) kendiliğinden
             // kullanılır, hiç seçim yoksa Oyun karosu vurgulanır (`GameChoice.xboxNeedsGame`).
             let consoleName = isXbox ? nil : console.map { $0.name.isEmpty ? $0.host : $0.name }
-            gameChoice.start(console: consoleName, xbox: isXbox) { [weak self] in
+            gameChoice.start(console: consoleName, xbox: isXbox, readsPhone: { [weak self] in self?.settings.readsGamePhone ?? false }) { [weak self] in
                 guard let self else { return false }
                 return self.settings.askGame && self.settings.sharePool
             }
@@ -2441,6 +2596,11 @@ final class AppModel: ObservableObject {
         // Mac uykudan uyanınca bağlantıları hemen yenile.
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.systemWoke() }
+        }
+        // Mac'in adresi değişince (modem yeniden başladı, başka ağ) TV'ye yeni adres hemen bildirilir.
+        addressWatcher?.stop()
+        addressWatcher = services.makeAddressWatcher { [weak self] old, new in
+            Task { @MainActor in self?.senderAddressChanged(old: old, new: new) }
         }
         keepAwake()
         server.pairing.setSession(true)
@@ -2453,6 +2613,21 @@ final class AppModel: ObservableObject {
                                        packs: settings.gamePacks, console: usageConsole))
         }
         applyHotkeys()
+    }
+
+    /// Günlükteki Remote Play uygulaması adı.
+    static func remotePlayAppName(_ app: RemotePlayApp) -> String {
+        switch app {
+        case .sony: "PS Remote Play"
+        case .chiaki: "chiaki-ng"
+        case .automatic: "PS Remote Play / chiaki-ng"
+        }
+    }
+
+    /// PS5 modunda bu Mac'te bir Remote Play uygulaması da açıksa günlüğe yazar (yalnız bakılır, dokunulmaz).
+    private func noteRunningRemotePlay(reason: String?) {
+        guard let running = services.runningRemotePlayApp() else { return }
+        RemotePlayLog.write(RemotePlayCoexistence.consoleConflictLine(app: running, reason: reason))
     }
 
     /// Konsola (PS5 ya da Xbox) bağlanan oturumu kurar; başlatmaz. "Çeviriyi başlat" ve "Yeniden bağlan" kullanır.
@@ -2473,12 +2648,21 @@ final class AppModel: ObservableObject {
             }
         }
         session.onConsoleMoved = { [weak self] moved in Task { @MainActor in self?.consoleMoved(moved) } }
+        // Kareler ana iş parçacığına tek gözlü kutudan gider (iPhone ile aynı, bkz. FrameMailbox): eskiden her kare
+        // (saniyede 20–60) ayrı bir ana iş parçacığı işi kuruyordu; ana iş parçacığı bir an yavaşlayınca işler 8 MB'lık
+        // kareleriyle birikiyordu (#1390 incelemesi). Yetişilemeyen kare atlanır.
+        let mailbox = FrameMailbox<(frame: CGImage, capturedAt: Int)>()
         session.onFrame = { [weak self, weak session] frame in
             // Karenin geldiği an: canlı altyazı alanındaki gecikme buradan TV'ye gidene kadar ölçülür.
-            let capturedAt = SubtitleStabilizer.uptimeMs()
+            guard mailbox.put((frame, SubtitleStabilizer.uptimeMs())) else { return }
             Task { @MainActor in
-                guard let self, let session, self.session === session else { return }
-                await self.handle(frame, capturedAt: capturedAt)
+                while let next = mailbox.take() {
+                    guard let self, let session, self.session === session else { continue }
+                    // `handle` okuma bitene dek bekler (önizleme ve telefon izleme o arada sonraki karelerle sürer);
+                    // kutuyu bekletmesin diye kendi işinde başlar, kutu bir sonraki turda boşaltılır.
+                    Task { @MainActor in await self.handle(next.frame, capturedAt: next.capturedAt) }
+                    await Task.yield()
+                }
             }
         }
         session.useCadence(frameCadence)
@@ -2525,6 +2709,19 @@ final class AppModel: ObservableObject {
         case .registrationInvalid, .loginPasscode, .loginPasscodeIncorrect, .stopped, .consoleClosedRepeatedly: return false
         default: return true
         }
+    }
+
+    /// Bu Mac'in ev ağı adresi değişti (modem yeniden başladı, Wi-Fi değişti): TV bekçisi yeni adresle yeniden kurulur;
+    /// LG ve Samsung'da açma komutu, Android TV'de adres komutu yeni sunucu adresini TV'ye hemen götürür. Eskiden TV eski
+    /// adrese bağlanmaya çalışıp ağı taramaya düşüyordu (iPhone, Windows ve Android ile aynı).
+    func senderAddressChanged(old: [String], new: [String]) {
+        guard isRunning else { return }
+        TVInstallLog.write(SenderAddressWatcher.line(old: old, new: new))
+        guard keeper != nil else { return }
+        keeper?.stop()
+        keeper = nil
+        startKeeper(refreshApp: false)
+        keeper?.reconnect()
     }
 
     /// Mac uykudan uyandı: bağlantılar hemen yenilenir. Oturum yeniden denemeyi bırakmışsa `reconnectNow` bir şey yapmaz;
@@ -2587,7 +2784,8 @@ final class AppModel: ObservableObject {
         let generation = keeperGeneration
         let keeper = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
                                          appConnected: { server.connectedClients > 0 }, onMoved: { [weak self] moved in
-            Task { @MainActor in self?.tvMoved(to: moved) }
+            // Bekçinin yeniden bulucusu satırı kendisi yazdı (kimlikle mi, adla mı).
+            Task { @MainActor in self?.tvMoved(to: moved, logged: true) }
         }, onKey: { [weak self] key in
             Task { @MainActor in self?.store.save(key, for: StoreKey.tvKey) }
         }, consolePort: { server.consolePort }, onOpenResult: { [weak self] problem in
@@ -2722,7 +2920,7 @@ final class AppModel: ObservableObject {
         do {
             result = try await RegionTranslation.translateOnce(frame, region: region, reader: reader, translator: makeTranslator())
         } catch let error as TranslatorError {
-            translatorStatus = Self.translatorStatus(after: error)
+            translatorStatus = TranslatorStatus.after(error, onlineActive: onlineTranslationActive)
             return (.translatorUnavailable, nil)
         } catch {
             return (.failed, nil)
@@ -2842,7 +3040,7 @@ final class AppModel: ObservableObject {
             } catch is CancellationError {
                 return
             } catch let error as TranslatorError {
-                self?.translatorStatus = Self.translatorStatus(after: error)
+                if let self { self.translatorStatus = TranslatorStatus.after(error, onlineActive: self.onlineTranslationActive) }
                 // İzlemenin yenilemesi başarısızsa eski kart kalır; aynı görüntü yeniden denenmez.
                 if refresh { self?.followPhone(in: frame) } else { self?.showScreenFailure(error, translator: translator) }
             } catch {
@@ -2857,7 +3055,7 @@ final class AppModel: ObservableObject {
     /// telefon kapanınca kart kalkar. Önceden kart tek karenin çevirisiydi: başka sohbete geçince eskisi kalıyor, süresi
     /// dolunca kayboluyordu.
     private func followPhone(in frame: CGImage) {
-        // Çeviriler balonların üstündeyken (kartsız) sohbet kayınca/değişince hemen kalkar (`ScreenPhoneFollow.hide`).
+        // Çeviriler balonların üstündeyken (kartsız) sohbet durulmadan değişmeyi sürdürürse kalkar (`ScreenPhoneFollow.hide`).
         let follow = screenFollow ?? ScreenPhoneFollow(hidesOnChange: !settings.phoneMessagesPanel)
         Task { [weak self] in
             guard let look = await Task.detached(priority: .utility, operation: { ScreenPhoneFollow.look(frame) }).value else {
@@ -2948,10 +3146,13 @@ final class AppModel: ObservableObject {
         server.clear()
     }
 
-    func tvMoved(to moved: LGTV) {
-        if let old = tv?.host, old != moved.host {
-            TVInstallLog.write(TVReach.movedLine(from: old, to: moved.host))
-            SubtitleLog.write(TVReach.movedLine(from: old, to: moved.host))
+    /// `how`: TV ağda nasıl tanındı (kimlikle, adla); biliniyorsa günlük satırında yazılır.
+    /// `logged`: satırı TV bekçisinin yeniden bulucusu (`TVLocator`, `AndroidTVLocator`) yazdı.
+    func tvMoved(to moved: LGTV, how: TVIdentity.Match? = nil, logged: Bool = false) {
+        if !logged, let old = tv?.host, old != moved.host {
+            let line = how.map { TVIdentity.movedLine(from: old, to: moved.host, how: $0) } ?? TVReach.movedLine(from: old, to: moved.host)
+            TVInstallLog.write(line)
+            SubtitleLog.write(line)
         }
         if moved.brand == .samsung { SamsungAppKnowledge.shared.carry(from: tv?.host, to: moved.host) }
         tv = moved
@@ -2991,17 +3192,22 @@ final class AppModel: ObservableObject {
         TVInstallLog.write("Kayıtlı TV adresi \(saved.host) yanıt vermiyor; TV ağda yeniden aranıyor.")
         let found = await services.discoverTVs()
         guard tv == saved else { return .here }
-        guard let moved = TVReach.relocated(saved, among: found) else {
+        if let learned = TVLocator.learned(saved, among: found) {
+            TVInstallLog.write(TVIdentity.learnedLine(learned))
+            tvMoved(to: learned)
+            return .here
+        }
+        guard let (moved, how) = TVLocator.locate(saved, among: found), moved.host != saved.host else {
             TVInstallLog.write("\(TVReach.notRespondingLine) (\(saved.host)); TV ağda bulunamadı.")
             return .silent
         }
-        adoptMovedTV(moved)
+        adoptMovedTV(moved, how: how)
         return .moved(moved)
     }
 
     /// Yeni adreste bulunan TV kaydedilir; çeviri sürüyorsa TV bekçisi yeni adresle yeniden kurulur.
-    private func adoptMovedTV(_ moved: LGTV) {
-        tvMoved(to: moved)
+    private func adoptMovedTV(_ moved: LGTV, how: TVIdentity.Match? = nil) {
+        tvMoved(to: moved, how: how)
         keeper?.stop()
         keeper = nil
         if isRunning && settings.output.showsOnTV { startKeeper(refreshApp: false) }
@@ -3047,7 +3253,7 @@ final class AppModel: ObservableObject {
             store.save(found, for: StoreKey.tv)
             return true
         }
-        let moved = found.brand == saved.brand ? LGTV(name: saved.name, host: found.host, brand: saved.brand) : found
+        let moved = found.brand == saved.brand ? saved.withHost(found.host).identified(from: found) : found
         if moved.brand != saved.brand { store.remove(StoreKey.tvAppVersion) }
         adoptMovedTV(moved)
         return true
@@ -3080,9 +3286,20 @@ final class AppModel: ObservableObject {
         skippedFrame = nil
         let scheduler = ReadScheduler(maxReuse: settings.fastSubtitleDetection
             ? ReadScheduler.fastMaxReuse : ReadScheduler.defaultMaxReuse)
+        // Ekranda menü varken altyazı bekletilir; menü kapanınca bekletilen konuşma satırı gönderilir (#1240).
+        let sender = MenuHeldSender(server, inMenu: { [weak self] in self?.screenTextDetector?.inMenu == true })
+        menuSender = sender
         let pipeline = SubtitlePipeline(reader: VisionReader(language: settings.sourceLanguage),
                                         translator: makeTranslator(),
-                                        server: server, scheduler: scheduler)
+                                        server: sender, scheduler: scheduler)
+        // Altyazı alanında konuşan adıyla satır okundu: ekranda menü yok (#1240).
+        pipeline.onDialogue = { [weak self] in self?.screenTextDetector?.noteDialogue(now: SubtitleStabilizer.uptimeMs()) }
+        // Altyazı alanında menünün geçmiş listesi okundu: menü sürer, listeden bekletilen satır gönderilmez.
+        pipeline.onList = { [weak self, weak sender] in
+            self?.screenTextDetector?.noteList(now: SubtitleStabilizer.uptimeMs())
+            sender?.forget()
+        }
+        pipeline.echoPaused = { [weak self] in self?.screenTextDetector?.inMenu == true }
         pipeline.showSpeakerNames = settings.showSpeakerNames
         pipeline.applyWaits(from: settings)
         pipeline.echo = .shared
@@ -3101,22 +3318,38 @@ final class AppModel: ObservableObject {
             self?.subtitleOffTip.lineShown()
             self?.updateSubtitleOffTip()
             self?.addToHistory(source: source, translation: translation, origin: pipeline?.lastOrigin == "paket" ? .pack : .engine)
-            if let self { self.gameChoice.noteLine(fromPack: pipeline?.lastOrigin == "paket", packs: self.packs) }
+            // Paketler kapalıyken satır pakette yalnız oyunu tanımak için aranır (#1443; GameChoice.noteLine).
+            if let self {
+                let packsOff = !self.demoMode && !(self.settings.gamePacks && self.settings.sourceLanguage == "en" && self.settings.targetLanguage == "tr")
+                self.gameChoice.noteLine(fromPack: pipeline?.lastOrigin == "paket", packs: self.packs, identify: packsOff ? source : nil)
+            }
             self?.countUsageLine(fromPack: pipeline?.lastOrigin == "paket")
             if let box = pipeline?.lastBox { self?.lastSubtitleBox = box }
         }
         pipeline.onMetrics = { [weak self] metrics in self?.lastMetrics = metrics }
         // Dil paketi bu arada indirilmiş olabilir; her çeviri sonucu durumu günceller.
+        // Çevrimiçi motor açıkken yerel yedeğin bu Mac'te olmaması gösterilmez: motorun hatası ayrı uyarıda (#1322).
         pipeline.onTranslationResult = { [weak self] error in
-            self?.translatorStatus = Self.translatorStatus(after: error)
+            guard let self else { return }
+            self.translatorStatus = TranslatorStatus.after(error, onlineActive: self.onlineTranslationActive)
         }
         pipeline.onReadResult = { [weak self] error in self?.noteRead(error) }
         pipeline.onSpeech = { [weak self] lines in self?.speak(lines) }
         pipeline.onLog = { SubtitleLog.write($0) }
+        // Altyazının gecikme dökümü 30 sn'de bir tek satır (kare aralığı, yazı tanıma, kararlılık, bekletme, sıra, çeviri).
+        pipeline.onTiming = { SubtitleLog.write($0) }
         pipeline.onSceneTextDropped = { [weak self] reason in
             guard let self, self.gamePhoneHint.observe(reason: reason, readsPhone: self.settings.readsGamePhone,
                                                        game: self.gameChoice.game?.name) else { return }
             SubtitleLog.write("telefon ipucu: telefon çevirisi kapalı, telefon listesi altyazı yolunda atıldı (\(reason))")
+            self.showsGamePhoneHint = true
+        }
+        // Telefon çevirisi kapalıyken de altyazı hattı GTA 6'da telefonu arar (yalnız bulmak için; okumaz, çevirmez): ekranındaki
+        // satırlar altyazı sayılmaz, telefon art arda bulunursa oturumda bir kez ipucu (#1282; iPhone, Windows, Android ile aynı).
+        pipeline.onPhoneLooked = { [weak self] found in
+            guard let self, self.gamePhoneHint.observePhone(found: found, readsPhone: self.settings.readsGamePhone,
+                                                            game: self.gameChoice.game?.name) else { return }
+            SubtitleLog.write("telefon ipucu: telefon çevirisi kapalı, GTA 6 telefonu ekranda bulundu")
             self.showsGamePhoneHint = true
         }
         watchReadQueue()
@@ -3134,18 +3367,37 @@ final class AppModel: ObservableObject {
 
     private func configureGamePhone() {
         regionWatcher?.closePhone()
-        if pipeline != nil, settings.readsGamePhone, let name = gameChoice.game?.name, GameName.key(name) == "gta 6" {
+        // Telefon GTA 6'da her zaman izlenir (telefon çevirisi kapalıyken de): açık telefonun ekranına otomatik ekran yazısı
+        // kutusu ve kenar bildirimi çizilmez (Sinan Bey, beta.100 3420–3425). Telefonun okunması ayara bağlıdır.
+        if Self.findsGamePhone(running: pipeline != nil, game: gameChoice.game?.name) {
             gamePhoneTracker = GamePhoneTracker()
         } else {
             gamePhoneTracker = nil
         }
         // Telefona yapışık çeviri: yalnız oyun görüntüsü bu Mac'teki bir pencereden okunurken (çeviri oyunun üstünde,
         // kendi yerinde çizilebilir). PS5'ten doğrudan okurken eski davranış (Sinan Bey kararı, 24 Kas: önce Mac).
-        setPhoneAnchor(gamePhoneTracker != nil && settings.drawScreenInPlace && capturedWindow != nil
+        setPhoneAnchor(gamePhoneTracker != nil && settings.readsGamePhone && settings.drawScreenInPlace && capturedWindow != nil
                        ? PhoneAnchorSession() : nil)
-        // Altyazı hattı telefonu yalnız GTA 6'da ve telefon ayarı açıkken arar: başka oyunda ya da karanlık sahnede yanlış
-        // bulunan telefon alt şeritteki altyazıyı silmesin (iPhone, Windows, Android ile aynı).
-        pipeline?.findsPhone = gamePhoneTracker != nil
+        // Altyazı hattı telefonu yalnız GTA 6'da arar: başka oyunda ya da karanlık sahnede yanlış bulunan telefon alt şeritteki
+        // altyazıyı silmesin. Telefon ayarı kapalıyken de arar (#1282): telefonun mesaj listesi altyazı olarak çevrilip
+        // gidip geliyordu; bulunan telefonun satırları altyazı sayılmaz, ipucu gösterilir (iPhone, Windows, Android ile aynı).
+        pipeline?.findsPhone = Self.findsGamePhone(running: pipeline != nil, game: gameChoice.game?.name)
+        // GTA 6'nın altyazısı beyazdır: telefon bulunamasa da sohbet balonları (açık zeminde koyu yazı) altyazı olmaz.
+        pipeline?.lightInkGame = pipeline?.findsPhone ?? false
+        updateNoticeCards()
+    }
+
+    /// GTA 6'nın sağ alttaki bildirim kartı (gelen arama, mesaj) altyazı alanından bağımsız kendi yerinde çevrilir: oyun
+    /// GTA 6 iken ve ekran yazısı ya da telefon çevirisi açıkken (`NoticeCard`, #1443; iPhone, Windows, Android aynı).
+    private func updateNoticeCards() {
+        pipeline?.findsNoticeCards = NoticeCard.enabled(running: pipeline != nil, game: gameChoice.game?.name,
+                                                        screenText: settings.autoScreenText, phone: settings.readsGamePhone)
+    }
+
+    /// Altyazı hattı telefonu arar mı: çeviri sürüyor ve oyun GTA 6 (telefon ayarından bağımsız, #1282).
+    static func findsGamePhone(running: Bool, game: String?) -> Bool {
+        guard running, let game else { return false }
+        return GameName.key(game) == "gta 6"
     }
 
     /// Çapayı değiştirir: okuma, pencere yakalaması ve çizim yeni çapaya bağlanır; eskisi bırakılır.
@@ -3189,8 +3441,11 @@ final class AppModel: ObservableObject {
         watcher.translatesUiCommands = settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
         watcher.englishPhoneMessages = settings.sourceLanguage == "en"
         watcher.onLog = { SubtitleLog.write($0) }
+        watcher.onTiming = { SubtitleLog.write($0) }
         // Okunup yazısız ya da gürültülü çıkan otomatik alan dedektöre bildirilir (o görüntüde yeniden önerilmez).
         watcher.onAutoRejected = { [weak self] id in self?.screenTextDetector?.reject(id) }
+        // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
+        watcher.onAutoHud = { [weak self] id in self?.screenTextDetector?.markHud(id) }
         return watcher
     }
 
@@ -3299,7 +3554,8 @@ final class AppModel: ObservableObject {
     /// Yapay zekâ anahtarı örnek bir satırla denenir. Anahtar kabul edildiyse (bakiye bitmiş ya da model adı yanlış olsa
     /// da) Anahtarlık'a yazılır ve bu motor seçilir.
     func setAIKey(_ key: String, for provider: AIProvider) async -> Result<String, AIFailure> {
-        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Görünmez karakterler (araya giren boşluk, satır sonu, bölünmez boşluk…) her yerden silinir (DeepL ile aynı).
+        let key = DeepLKey.clean(key)
         SubtitleLog.write("API anahtarı testi başladı: \(provider.rawValue)")
         let result = await services.testAIKey(provider: provider, key: key, model: settings.model(for: provider))
         if case .failure(let error) = result {
@@ -3411,7 +3667,7 @@ final class AppModel: ObservableObject {
         endTVReconnecting()
         pipeline?.reset()
         if pipeline != nil { SubtitleLog.write("oturum bitti") }
-        loggedMenu = false
+        menuSender = nil
         pipeline = nil
         regionWatcher?.reset()
         regionWatcher = nil
@@ -3434,6 +3690,8 @@ final class AppModel: ObservableObject {
         }
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         wakeObserver = nil
+        addressWatcher?.stop()
+        addressWatcher = nil
         if let sleepActivity { ProcessInfo.processInfo.endActivity(sleepActivity) }
         sleepActivity = nil
         server.pairing.setSession(false)
@@ -3480,6 +3738,14 @@ final class AppModel: ObservableObject {
             if state == .disconnected(.consoleRemotePlayCrashed) {
                 SubtitleLog.write("PS5: Uzaktan Oynatma PS5'te çöktü (Remote Play on Console has crashed); PS5 tamamen kapatılıp açılmalı")
             }
+            // Kendi PS5 oturumumuz başka bir Uzaktan Oynatma yüzünden bittiyse ve bu Mac'te resmi uygulama açıksa yazılır:
+            // iki bağlantı PS5'te çakışıyor (resmi uygulamanın "kendiliğinden kapanması" bundan olabilir; Windows ile aynı).
+            if sessionIsConsole, !isXbox, case .disconnected(let reason) = state {
+                switch reason {
+                case .inUse, .consoleClosed, .consoleClosedRepeatedly: noteRunningRemotePlay(reason: reason.logName)
+                default: break
+                }
+            }
         }
         sessionState = state
         reconnectOffer.update(live: state == .streaming)
@@ -3522,13 +3788,19 @@ final class AppModel: ObservableObject {
                 SubtitleLog.write("altyazı arka plan okumasını bekledi (takılma sayılmadı): \(stall.logText); sıradaki \(dropped) arka plan okuması düşürüldü; \(rescued ? "altyazı bu tur yedekten okunuyor" : "altyazı sırada öne geçti")")
             case .abandonedFinished(let still):
                 SubtitleLog.write("bırakılan takılı okuma sonunda bitti (bitmeyen bırakılmış okuma: \(still))")
+            case .abandoned(let ms, let rescued, let cancelled):
+                SubtitleLog.write("takılan okuma bırakıldı, okuyucu yeniden kuruldu: okuma \(ms) ms'dir dönmüyordu\(cancelled ? " (istek iptal edildi)" : ""); \(rescued ? "yeni okuyucu sınanıyor, altyazı yedek okuyucudan sürüyor" : "okuma yeni okuyucuda sürüyor")")
+            case .recoveredAfterRebuild(let reads):
+                SubtitleLog.write("okuma düzeldi (yeniden kurulumdan sonra): yeni okuyucu art arda \(reads) okumayı süresinde bitirdi; asıl okuyucuya dönüldü, yedek kapatıldı")
+            case .parked(let still, _):
+                SubtitleLog.write("yeni okuyucu da tek okuma bitiremeden takıldı: macOS yazı tanıma kilidi bırakılan okumada (bitmeyen: \(still)); yeniden kurma durdu, okumalar yedek okuyucuda (ayrı süreç) sürüyor; kilit serbest kalınca asıl okuyucuya dönülecek")
             }
             Task { @MainActor in self?.readQueueChanged() }
         }
     }
 
     private func readQueueChanged() {
-        let rescued = ReadQueue.shared.isRescuing
+        let rescued = ReadQueue.shared.showsRescueNotice
         if readingRescued != rescued { readingRescued = rescued }
         if ReadQueue.shared.stalledMs == nil, readingStuck { readingStuck = false }
     }
@@ -3543,7 +3815,7 @@ final class AppModel: ObservableObject {
     }
 
     private func noteRead(_ error: Error?) {
-        let rescued = ReadQueue.shared.isRescuing
+        let rescued = ReadQueue.shared.showsRescueNotice
         if readingRescued != rescued { readingRescued = rescued }
         // Yedek okuyucunun kapanması da takılmadır; disk uyarısına sayılmaz.
         if case ReadQueueError.stuck? = error { if !readingStuck { readingStuck = true }; return }
@@ -3567,11 +3839,7 @@ final class AppModel: ObservableObject {
     }
 
     static func translatorStatus(after error: TranslatorError?) -> TranslatorStatus {
-        switch error {
-        case nil: .ready
-        case .needsDownload: .needsDownload
-        case .unsupported: .unsupported
-        }
+        TranslatorStatus.after(error, onlineActive: false)
     }
 
     /// Çeviri başlamamışken bağlı olmamak bir sorun değildir; nokta gri kalır.
@@ -3697,7 +3965,7 @@ final class AppModel: ObservableObject {
         guard let host = ManualAddress.normalize(text), let current = console else { return false }
         if host != current.host {
             RemotePlayLog.write("PS5 adresi elle girildi: \(current.host) -> \(host)")
-            consoleMoved(RegisteredConsole(host: host, name: current.name, registKey: current.registKey, morning: current.morning))
+            consoleMoved(current.withHost(host))
         }
         reconnect(reason: "PS5 adresi elle girildi")
         return true
@@ -3731,28 +3999,38 @@ final class AppModel: ObservableObject {
         guard pipeline != nil, !subtitlesPaused else { return }
         // Ek alanlar altyazıyla aynı OCR kuyruğunu kullanır; saniyede bir tur yeterlidir.
         // Kullanıcının ek alanı yoksa bilinen oyunun hazır alanları (GameAreaPresets; ör. GTA 6 yardım kutusu ve mesajlar).
-        let pose = gamePhoneTracker?.sample(frame, now: capturedAt).pose
+        // Telefon görünüyorsa (`seen`) ekran yazısı ve kenar bildirimi telefona çizilmez; telefonun okunması ayarla (`pose`).
+        let tracking = DispatchTime.now().uptimeNanoseconds
+        let tracked = gamePhoneTracker?.sample(frame, now: capturedAt)
+        // Telefon izlemenin süresi ek alanların aşama süreleri satırına (StageTiming; Android ve Windows aynı).
+        if tracked?.sampled == true {
+            regionWatcher?.timing.add(RegionWatcher.stageTrack, nanoseconds: Int64(DispatchTime.now().uptimeNanoseconds - tracking))
+        }
+        let seen = tracked?.pose
+        let pose = settings.readsGamePhone ? seen : nil
         var areas = settings.watchedExtraAreas(game: gameChoice.game?.name, phoneOpen: pose != nil)
-        if settings.autoScreenText, let missionRegion {
+        // Görev satırı altyazı alanının içindedir: "Ekran yazılarını otomatik çevir" kapalıyken de kendi kutusunda çevrilir
+        // (yalnız açıkken "Görev ve hedef yazısı" türüne bakılır). Kullanıcı bildirimi (X, beta.100–104): görev satırı
+        // altyazıdan ayrılıyor ama ayar kapalı olduğu için hiç çevrilmiyordu (Windows ve Android ile aynı).
+        if settings.screenTextAllows(.mission), let missionRegion {
             areas.append(ExtraArea(id: MissionLine.areaId, name: "Mission", region: missionRegion, auto: true))
         }
         // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz.
-        if pose == nil { areas += noticeAreas }
-        areas += screenTextAreas(frame, capturedAt: capturedAt, watched: areas, phoneOpen: pose != nil)
+        if seen == nil { areas += noticeAreas }
+        areas += screenTextAreas(frame, capturedAt: capturedAt, watched: areas, phone: seen?.bounds)
         if regionWatcher == nil, !areas.isEmpty || pose != nil, let pipeline {
             regionWatcher = makeRegionWatcher(packLookup: pipeline.packLookup)
         }
         // Yapışık çeviri: pencere yakalaması her kareyi çapaya kendisi verir (okuma sıklığından bağımsız, saniyede 30);
         // konsoldan okunurken kare burada verilir.
         if let anchor = phoneAnchor, capturedWindow?.trackAnchor !== anchor { anchor.feed(frame, at: capturedAt) }
+        // "Menülerde Türkçeyi yanına yaz" kapalıyken (varsayılan) arayüz yazısı yerinde örtülür (Windows ve Android aynı).
+        regionWatcher?.writesBeside = settings.screenTextBeside
         regionWatcher?.offer(frame, areas: areas, phone: pose, capturedAt: capturedAt)
-        // Ekranda menü açık (otomatik ekran yazısı menü durumunda): menü satırları altyazıya karışmasın, altyazı okunmaz.
-        let inMenu = screenTextDetector?.inMenu == true
-        if inMenu != loggedMenu {
-            loggedMenu = inMenu
-            SubtitleLog.write(ScreenTextDetector.menuLog(inMenu))
-        }
-        if inMenu { pipeline?.skipForMenu(); return }
+        // Ekranda menü açık (otomatik ekran yazısı menü durumunda): altyazı okunur ama gönderilmez, bekletilir; menü
+        // kapanınca bekletilen konuşma satırı gönderilir (MenuHeldSender, #1240). Eskiden menüde altyazı hiç okunmuyordu;
+        // menü sanılan anlarda konuşma satırları kayboluyordu.
+        if menuSender?.poll() == true { pipeline?.skipForMenu() }
         // Önceki kare hâlâ işleniyorsa bu kare atlanır; okuma kareleri biriktirmez.
         var entry = frameGate.enter(now: SubtitleStabilizer.uptimeMs())
         if case .stuck(let ms) = entry {
@@ -3775,32 +4053,47 @@ final class AppModel: ObservableObject {
             // belirirken gelen son kare atlanınca yeni satır kamera oynatılana dek okunmuyordu (GitHub #1019).
             guard frameGate.leave(token), let skipped = skippedFrame else { return }
             skippedFrame = nil
-            guard self.pipeline === pipeline, !subtitlesPaused, screenTextDetector?.inMenu != true,
+            guard self.pipeline === pipeline, !subtitlesPaused,
                   case .enter(let again) = frameGate.enter(now: SubtitleStabilizer.uptimeMs()) else { return }
             token = again
             next = skipped
         }
     }
 
-    /// Kendiliğinden bulunan ekran yazıları (ayar açıkken, Tam ekran dışında; oyun telefonu açıkken değil). Karo örneği
+    /// Kendiliğinden bulunan ekran yazıları (ayar açıkken, Tam ekran dışında; oyun telefonu açıkken telefonun dışında). Karo örneği
     /// kare akışını tutmaz: arka planda tek uçuşta alınır, sonuç sonraki karelerde kullanılır. Altyazı alanı ve okunan
     /// ek alanlar (hazır alanlar dahil) dışlanır.
-    private func screenTextAreas(_ frame: CGImage, capturedAt: Int, watched: [ExtraArea], phoneOpen: Bool) -> [ExtraArea] {
-        guard settings.autoScreenText, !settings.extraAreasPausedByFullScreen, !phoneOpen else {
+    private func screenTextAreas(_ frame: CGImage, capturedAt: Int, watched: [ExtraArea], phone: CropRegion?) -> [ExtraArea] {
+        guard settings.autoScreenText, !settings.extraAreasPausedByFullScreen else {
             screenTextDetector = nil
             return []
         }
-        let detector = screenTextDetector ?? ScreenTextDetector()
+        let detector = screenTextDetector ?? {
+            let made = ScreenTextDetector()
+            // Harita düzeni bulundu/bitti (#1365 tanısı).
+            made.onLog = { SubtitleLog.write($0) }
+            return made
+        }()
         screenTextDetector = detector
         if !screenTextBusy, detector.due(capturedAt) {
             screenTextBusy = true
-            let excluded = [settings.region] + watched.map(\.region)
+            // Hazır alanlar (GTA 6 yardım/mesaj köşesi) dışlanmaz: üstlerine taşan yazı (haritanın konum kartı) tek alan
+            // olarak bulunur, hazır alan o sırada okunmaz (`RegionWatcher.yieldingPresets`, #1391).
+            let excluded = [settings.region] + watched.filter { !GameAreaPresets.isPreset($0.id) }.map(\.region)
+            let blocked = phone.map { [ScreenTextDetector.paddedPhone($0)] } ?? []
             Task.detached(priority: .utility) { [weak self] in
-                detector.sample(frame, now: capturedAt, excluded: excluded)
+                detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked)
                 await MainActor.run { self?.screenTextBusy = false }
             }
         }
-        return detector.areas
+        // Oyun telefonu görünürken telefonun dışındaki ekran yazısı (tuş çubuğu) yine çevrilir; telefona değen alan atılır.
+        let areas = ScreenTextDetector.outsidePhone(detector.areas, phone: phone)
+        let outside = phone == nil ? nil : areas.count
+        if outside != loggedOutsidePhone {
+            if let outside { SubtitleLog.write("telefon açık: ekran yazısı telefonun dışında aranıyor (\(outside) alan)") }
+            loggedOutsidePhone = outside
+        }
+        return areas
     }
 
     // MARK: - Geçmiş

@@ -75,10 +75,85 @@ object SubtitleAccess {
     private fun uri(value: String): URI? = try { URI(value) } catch (_: Exception) { null }
     private fun packagedOrigin(origin: String): Boolean {
         // Paketli TV uygulamaları: webOS/Android TV "null", Samsung Tizen ise (en az 5.0'da, POST isteklerinde) "file://" gönderir.
-        if (origin == "null" || origin == "file://") return true
+        // Eski webOS (4.x) "file:///" ya da yol ekli "file:///..." gönderebilir (GitHub #1132): ana makinesi boş, sorgu/parça/kullanıcı
+        // içermeyen her file: değeri kabul edilir. Web sayfaları file: Origin'i üretemez; "file://evil.example" gibi ana makineli değerler reddedilir.
+        if (origin == "null" || isFileOrigin(origin)) return true
         val url = uri(origin) ?: return false
         return url.scheme == "app" && !url.host.isNullOrEmpty() && url.rawUserInfo == null && url.rawPath in listOf("", "/") && url.rawQuery == null && url.rawFragment == null
     }
+    /**
+     * TV uygulamalarımızın kimlikleri (webOS/Android TV `com.couchsubs.tv`, Tizen `CouchSubsT.CouchSubs`). Bazı webOS
+     * sürümleri (5.x, GitHub #1058) Origin'i `file://com.couchsubs.tv` olarak gönderir: ana makine olarak yalnız bunlar kabul edilir.
+     */
+    val fileOriginHosts = setOf("com.couchsubs.tv", "CouchSubsT.CouchSubs")
+    /**
+     * file: Origin'i: "file://", "file:///", "file:///yol" ya da ana makinesi tam olarak kendi uygulama kimliğimiz olan
+     * "file://com.couchsubs.tv" / "file://com.couchsubs.tv/yol". Sorgu, parça, kullanıcı ve ters bölü yok.
+     */
+    fun isFileOrigin(origin: String): Boolean {
+        if (!origin.startsWith("file://")) return false
+        val rest = origin.substring(7)
+        if (rest.any { it in "?#@\\" }) return false
+        val host = rest.substringBefore('/')
+        return host.isEmpty() || host in fileOriginHosts
+    }
+    /** 403 alan isteğin günlük satırı (GitHub #1132): reddedilen Origin değeri olduğu gibi (en çok 120 karakter) yazılır. */
+    fun rejectedOriginLine(request: Request): String =
+        "altyazı sunucusu isteği reddetti (403): Origin \"${(request.origin ?: "").take(120)}\" kabul edilmedi (yol ${request.path}, Host ${request.host.take(80)})"
+    /** Reddedilen Origin değerlerini günlüğe bir kez yazdırır: aynı değer tekrar yazılmaz, en çok 16 farklı değer. */
+    class RejectedOrigins {
+        private val seen = HashSet<String>()
+        /** Yazılacak satır; bu Origin daha önce yazıldıysa ya da sınır dolduysa null. */
+        fun line(request: Request): String? {
+            val fresh = synchronized(seen) { seen.size < 16 && seen.add(request.origin ?: "") }
+            return if (fresh) rejectedOriginLine(request) else null
+        }
+    }
+    /**
+     * TV uygulamasının olay satırı (`GET /tvlog?m=<satır>&a=<kaç sn önce>`, TV 0.9.116): görüntüyü karartabilen her olay
+     * (HDMI'nin yeniden kurulması/açılması, sayfanın yenilenmesi, uygulamanın yeniden açılması, Android TV'de kapanma
+     * isteği) nedeniyle günlüğe yazılır. "Son TV güncellemesinden sonra ekran sürekli göz kırpıyor" (beta.102-104)
+     * bildirimlerinde neden yalnız panelin fotoğrafından okunabiliyordu. TV satırları zaten seyreltir; burada da
+     * [WINDOW_MAX] satır / [WINDOW_MS] sınırı var, denetim karakterleri atılır, en çok [TEXT_MAX] karakter. Windows ve
+     * Mac/iPhone'daki `TvEventLog` ile aynı.
+     */
+    class TvEventLog {
+        private val times = ArrayDeque<Long>()
+        private var dropped = 0
+
+        /** Yazılacak satır; boşsa ya da sınır dolduysa null. now: ms. */
+        fun line(message: String?, age: String?, now: Long): String? {
+            val text = clean(message)
+            if (text.isEmpty()) return null
+            synchronized(times) {
+                while (times.isNotEmpty() && now - times.first() >= WINDOW_MS) times.removeFirst()
+                if (times.size >= WINDOW_MAX) {
+                    dropped++
+                    return null
+                }
+                times.addLast(now)
+                val note = if (dropped > 0) " (sınır yüzünden $dropped satır yazılmadı)" else ""
+                dropped = 0
+                val seconds = age?.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toIntOrNull()
+                val ago = if (seconds != null && seconds >= 5) " ($seconds sn önce)" else ""
+                return "TV uygulaması olayı: $text$ago$note"
+            }
+        }
+
+        companion object {
+            const val WINDOW_MAX = 30
+            const val WINDOW_MS = 10 * 60_000L
+            const val TEXT_MAX = 200
+
+            /** Denetim karakterleri boşluk olur, baştaki/sondaki boşluk atılır, en çok [TEXT_MAX] karakter. */
+            fun clean(message: String?): String {
+                if (message.isNullOrEmpty()) return ""
+                val text = message.map { if (Character.isISOControl(it)) ' ' else it }.joinToString("").trim(' ')
+                return if (text.length > TEXT_MAX) text.substring(0, TEXT_MAX) else text
+            }
+        }
+    }
+
     fun originAllowed(request: Request): Boolean {
         val value = request.origin ?: return true
         if (packagedOrigin(value)) return true

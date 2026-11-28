@@ -32,6 +32,21 @@ final class FakeServices: AppServices {
     /// PS Remote Play / chiaki-ng bu Mac'te kurulu mu (Ayarlar'daki indirme satırları, ana ekran uyarısı).
     var remotePlayInstalledResult = true
     func remotePlayInstalled(_ app: RemotePlayApp) -> Bool { remotePlayInstalledResult }
+    /// Remote Play penceresi kaynağı: gerçek ScreenCaptureKit'e gidilmez.
+    var windowStreams: [RemotePlayApp] = []
+    func makeWindowStream(app: RemotePlayApp) -> StreamControlling {
+        windowStreams.append(app)
+        let stream = FakeStream()
+        streams.append(stream)
+        return stream
+    }
+    /// Bu Mac'te açık "resmi" Remote Play uygulaması (yalnız günlük için sorulur).
+    var runningRemotePlay: String?
+    var runningRemotePlayAsked = 0
+    func runningRemotePlayApp() -> String? {
+        runningRemotePlayAsked += 1
+        return runningRemotePlay
+    }
     /// Seçilen pencereden okuma: gerçek ScreenCaptureKit'e gidilmez; açık pencereler ve izin elle verilir.
     var captureWindowStreams: [WindowCaptureTarget] = []
     var openCaptureWindows: [WindowCaptureTarget] = []
@@ -182,8 +197,21 @@ final class FakeServices: AppServices {
     func checkSamsung(host: String) async -> SamsungPreflight { samsungCheck }
     /// Samsung TV'de kurulu sürüm (sahte TV'nin vd_applist'i); nil: uygulama yok.
     var samsungOnTV: String?
+    /// true ise bir sonraki Samsung kurulumu `releaseSamsungInstall`'a kadar sürer (TV'de kurulum uzun sürüyor).
+    var holdSamsungInstall = false
+    private(set) var heldSamsungInstall: CheckedContinuation<Void, Never>?
+    var samsungInstallCalls = 0
+    func releaseSamsungInstall() {
+        heldSamsungInstall?.resume()
+        heldSamsungInstall = nil
+    }
     func installSamsungApp(host: String, app: BundledTVApp,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> (version: String, installed: Bool) {
+        samsungInstallCalls += 1
+        if holdSamsungInstall {
+            holdSamsungInstall = false
+            await withCheckedContinuation { heldSamsungInstall = $0 }
+        }
         if let onTV = samsungOnTV, !DevModeInstaller.isNewer(app.version, than: onTV) { return (onTV, false) }
         events.forEach(onEvent)
         if let installError { throw installError }
@@ -1006,6 +1034,43 @@ final class AppModelRunTests: XCTestCase {
         XCTAssertEqual(services.streams.count, 2)
     }
 
+    /// PS5 eşleşmiş ve hesap bağlı olsa da Remote Play penceresi modunda PS5'e bağlanılmaz: başlatma, kopma, "Yeniden
+    /// bağlan", uykudan uyanış ve vazgeçilmiş oturum hiçbiri kendi PS5 oturumunu açmaz (resmi uygulamanın PS5 oturumu
+    /// düşmesin; Windows ile aynı).
+    func testWindowModeNeverOpensOurOwnPS5Session() async throws {
+        let services = FakeServices()
+        let model = readyModel(services)
+        model.settings.frameSource = .remotePlayWindow
+        await model.start()
+        defer { model.stop() }
+        XCTAssertTrue(model.isRunning)
+        XCTAssertEqual(services.windowStreams.count, 1)
+        let stream = try XCTUnwrap(services.streams.last)
+        stream.onState?(.disconnected(.other("pencere yok")))
+        try await Task.sleep(for: .milliseconds(50))
+        model.reconnect()
+        model.systemWoke()
+        stream.hasGivenUp = true
+        stream.onState?(.disconnected(.network))
+        try await Task.sleep(for: .milliseconds(50))
+        model.systemWoke()
+        model.reconnect(reason: "deneme")
+        XCTAssertTrue(services.streamPasscodes.isEmpty, "kendi PS5 oturumu açılmadı")
+        XCTAssertEqual(services.windowStreams.count, 1)
+    }
+
+    /// PS5 modunda bu Mac'te PS Remote Play de açıksa günlüğe uyarı düşer; PS5 bağlantısı yine kurulur.
+    func testPS5ModeWithOfficialAppOpenStillConnectsAndAsksForTheRunningApp() async {
+        let services = FakeServices()
+        services.runningRemotePlay = "PS Remote Play"
+        let model = readyModel(services)
+        await model.start()
+        defer { model.stop() }
+        XCTAssertEqual(services.streamPasscodes.count, 1)
+        XCTAssertGreaterThan(services.runningRemotePlayAsked, 0)
+        XCTAssertTrue(services.windowStreams.isEmpty)
+    }
+
     func testReconnectsOnReturnUnlessRetryingEndsTheSameWay() {
         for reason in [DisconnectReason.registrationInvalid, .loginPasscode, .loginPasscodeIncorrect, .stopped, .consoleClosedRepeatedly] {
             XCTAssertFalse(AppModel.reconnectsOnReturn(after: .disconnected(reason)), "\(reason)")
@@ -1054,6 +1119,37 @@ final class AppModelRunTests: XCTestCase {
         XCTAssertTrue(model.setLoginPasscode("1111"))
         model.resetSetup()
         XCTAssertFalse(model.hasLoginPasscode)
+    }
+
+    /// "PSN'den çıkış yap ve hesabı sıfırla" (iPhone/Android Profil ile aynı): çeviri durur; hesap, PS5 eşleşmesi ve giriş
+    /// şifresi silinir, TV kalır. Ayarlar'da "Hesabı bağla" görünür ve sihirbaz ikinci hesap adımından açılır.
+    func testSignOutOfPSNForgetsAccountAndPS5ButKeepsTheTV() async {
+        let services = FakeServices()
+        let store = MemoryStore()
+        store.save(Data(repeating: 1, count: 8), for: StoreKey.accountId)
+        store.save(RegisteredConsole(host: "192.168.1.253", name: "PS5", registKey: Data(repeating: 0x31, count: 16), morning: Data(repeating: 2, count: 16)), for: StoreKey.console)
+        store.save(LGTV(name: "LG TV", host: "127.0.0.1"), for: StoreKey.tv)
+        store.save("tv-key", for: StoreKey.tvKey)
+        let model = AppModel(services: services, store: store, defaults: .isolated())
+        XCTAssertTrue(model.canSignOutPSN)
+        XCTAssertTrue(model.setLoginPasscode("4321"))
+        await model.start()
+        XCTAssertTrue(model.isRunning)
+
+        model.signOutPSN()
+        XCTAssertFalse(model.isRunning)
+        XCTAssertNil(model.accountId)
+        XCTAssertNil(model.console)
+        XCTAssertFalse(model.hasLoginPasscode)
+        XCTAssertNil(store.load(Data.self, for: StoreKey.accountId))
+        XCTAssertNil(store.load(RegisteredConsole.self, for: StoreKey.console))
+        XCTAssertNil(store.load(String.self, for: StoreKey.loginPasscode))
+        XCTAssertNotNil(store.load(LGTV.self, for: StoreKey.tv), "TV eşleşmesi kalır")
+        XCTAssertEqual(store.load(String.self, for: StoreKey.tvKey), "tv-key")
+        XCTAssertFalse(model.canSignOutPSN)
+        XCTAssertTrue(model.needsPS5Link)
+        model.linkPS5Account()
+        XCTAssertEqual(model.step, .secondAccount)
     }
 
     func testRunningPreventsIdleSleep() async {
@@ -1323,7 +1419,7 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertEqual(model.tvApp, .upToDate("0.6.1"))
         XCTAssertEqual(model.tv?.host, "192.168.1.156")
         XCTAssertEqual(services.keyHosts, ["192.168.1.153", "192.168.1.156"])
-        XCTAssertTrue(TVInstallLog.tail().contains("TV'nin adresi değişmiş: 192.168.1.153 → 192.168.1.156"), TVInstallLog.tail())
+        XCTAssertTrue(TVInstallLog.tail().contains("TV yeni adreste bulundu: 192.168.1.153 → 192.168.1.156"), TVInstallLog.tail())
     }
 
     func testSilentTVThatIsNotFoundIsNotCalledKeyServerOff() async throws {
@@ -1451,6 +1547,18 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertTrue(TVAppCard.message(for: .installFailed, brand: .lg, reason: "Invalid package").contains(String(localized: "TV says:") + " Invalid package"))
     }
 
+    /// LG "ipk verified failed" (-5): saat çok gerideyse saati düzeltme adımları, değilse doğrulama ipucu; Samsung'un saat
+    /// metni değişmez (iPhone, Windows, Android aynı).
+    func testLgVerifyFailureGivesClockSteps() {
+        let clockSteps = String(localized: "The TV's date and time are wrong, so it rejected the TV app package (ipk verified failed). On the TV, open Settings › General › System › Time & Timer › Time, turn off Set Automatically, enter today's date and time, then restart the TV and try again.")
+        let verifyHint = String(localized: "The TV could not verify the TV app package (ipk verified failed). Check that the TV's date and time are right (Settings › General › System › Time & Timer), unplug the TV for 30 seconds, plug it back in and try again. If it fails again, send us the reason below.")
+        let clock = TVAppCard.message(for: .tvClockWrong, brand: .lg, reason: "ipk verified failed (errorCode -5); TV saati 2020-01-01 00:23:49 UTC")
+        XCTAssertTrue(clock.hasPrefix(clockSteps))
+        XCTAssertTrue(clock.contains("2020-01-01 00:23:49"))
+        XCTAssertTrue(TVAppCard.message(for: .installFailed, brand: .lg, reason: "ipk verified failed (errorCode -5); TV saati okunamadı").hasPrefix(verifyHint))
+        XCTAssertFalse(TVAppCard.message(for: .tvClockWrong, brand: .samsung, reason: nil).contains("ipk"))
+    }
+
     /// Samsung kısa basışta tam kapanmaz: "yeniden başlatın" diyen hatada güç tuşunun basılı tutulacağı yazar. Kurulum
     /// sırasında bağlantı koparsa HDMI-CEC (Anynet+) ve otomatik kaynak değiştirme anlatılır.
     func testSamsungFailureExplainsRestartAndSourceSwitching() {
@@ -1555,6 +1663,20 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertNil(model.tvAppOutdated)
         model.tvAppReported("0.6.1")
         XCTAssertNil(model.tvAppOutdated)
+    }
+
+    /// İki TV'li ev (X, beta.105): seçili TV LG, altyazı aynı ağdaki Android TV'nin eski uygulamasına gidiyor. Öbür TV'nin
+    /// bildirdiği sürüm LG'ninki sayılmaz: LG için güncelleme önerilmez, kurulmaya çalışılmaz. LG'nin kendi bildirimi sayılır.
+    func testOtherTVsReportDoesNotAskToUpdateTheSelectedTV() async throws {
+        let services = FakeServices()
+        services.devMode = true
+        let model = model(services)
+        try await model.pair(tv)
+        model.tvAppReported("0.5.0", from: "192.168.1.41")
+        XCTAssertNil(model.tvAppOutdated)
+        XCTAssertEqual(services.installs, 0)
+        model.tvAppReported("0.5.0", from: "192.168.1.153")
+        XCTAssertEqual(model.tvAppOutdated, TVAppOutdated(installed: "0.5.0", bundled: "0.6.1"))
     }
 
     /// Eski TV uygulaması bağlı (eksik değil) ve geliştirici modu kapalı: TV adımında Developer Mode adımları görünür.
@@ -1797,6 +1919,37 @@ final class TVAppInstallTests: XCTestCase {
     private let samsung = LGTV(name: "Samsung", host: "192.168.1.20", brand: .samsung)
     private let app = BundledTVApp(url: URL(fileURLWithPath: "/tmp/couchsubs-samsung_0.7.0.wgt"), version: "0.7.0")
 
+    /// #1223: "güncelle"ye arka arkaya basılınca aynı Samsung TV'ye birden çok kurulum başlıyordu (TV sdb bağlantılarını
+    /// kapattı). Kurulum sürerken düğmeler kapalı; yine gelen istek yeni kurulum başlatmaz, sürenin bitmesini bekler
+    /// (Windows ile aynı).
+    func testSecondUpdatePressWaitsForTheRunningSamsungInstall() async throws {
+        let services = FakeServices()
+        services.samsungDevMode = true
+        services.bundled[.samsung] = app
+        let model = model(services)
+        model.tv = samsung
+        await model.refreshTVApp()
+        XCTAssertEqual(services.brandInstalls.count, 1)
+        services.samsungOnTV = "0.6.0"
+        services.holdSamsungInstall = true
+        let calls = services.samsungInstallCalls
+        let first = Task { await model.updateTVApp() }
+        for _ in 0..<200 where services.heldSamsungInstall == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertNotNil(services.heldSamsungInstall)
+        let second = Task { await model.updateTVApp() }
+        let third = Task { await model.reinstallTVApp() }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(services.samsungInstallCalls, calls + 1)
+        services.releaseSamsungInstall()
+        await first.value
+        await second.value
+        await third.value
+        XCTAssertEqual(services.samsungInstallCalls, calls + 1)
+        XCTAssertEqual(services.brandInstalls.count, 2)
+        XCTAssertEqual(TVInstallLog.tail(of: TVInstallLog.file).components(separatedBy: "yeni kurulum başlatılmadı").count - 1, 2)
+        XCTAssertEqual(model.tvApp, .upToDate("0.7.0"))
+    }
+
     func testSamsungWithDevModeOffShowsTheSteps() async {
         let services = FakeServices()
         services.bundled[.samsung] = app
@@ -1981,6 +2134,19 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertEqual(TVHelper.parse(#"{"event":"done","version":"0.9.10","installed":true}"#),
                        .finished(TVHelper.Result(version: "0.9.10", installed: true)))
         XCTAssertNil(TVHelper.parse("Unhandled exception."))
+    }
+
+    /// #1248: samsung-open "resumed"i ayrı bildirir (uygulama çalışıyor, yalnız öne geldi); bekçi bunu 8002'ye düşmeden
+    /// bekler, bağlanmazsa `--restart` ile kapatıp açar. Eski yardımcı `state` yazmaz: "installed" açıldı mı demektir.
+    func testHelperSamsungOpenStateIsRead() {
+        guard case .finished(let resumed)? = TVHelper.parse(#"{"event":"done","version":"","installed":true,"state":"resumed"}"#) else {
+            return XCTFail("done okunmadı")
+        }
+        XCTAssertEqual(TVHelper.sdbOpen(resumed), .resumed)
+        XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: true, state: "launched")), .launched)
+        XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: false, state: "failed")), .failed)
+        XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: true)), .launched)
+        XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: false)), .failed)
     }
 
     func testHelperErrorCodesMapToTheirOwnErrors() {

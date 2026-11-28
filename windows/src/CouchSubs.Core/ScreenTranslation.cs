@@ -45,10 +45,25 @@ public static class ScreenTranslation
         /// çizer, eski TV kutuları yerinde çizer (Mac ile aynı).
         /// </summary>
         public ScreenPhoneCard.PanelPart? Panel { get; init; }
+        /// <summary>
+        /// Panelin zemininde (<c>Card</c>): parçalar akışla değil kutularının yerinde çizilir; her Türkçe balon telefondaki
+        /// İngilizce balonuyla aynı yükseklikte (<see cref="ScreenPhoneCard.Layout"/>, JSON <c>aligned</c>). Eski TV yok sayar.
+        /// </summary>
+        public bool Aligned { get; init; }
+        /// <summary>
+        /// Sohbet listesinin satırı ya da ana ekran bileşeni tek kartta (<c>Panel == Row</c>; JSON <c>row</c>). Eski TV yok
+        /// sayar (Mac ile aynı).
+        /// </summary>
+        public ScreenPhoneCard.ListRow? ListRow { get; init; }
         /// <summary>Kutunun genişleyebileceği yatay alan (simgelere ve komşu yazıya kadar; <see cref="ScreenFit"/>); null ise bilinmiyor.</summary>
         public TextBox? Room { get; init; }
         /// <summary>Özgün yazının satır sayısı (<see cref="Group.Rows"/>).</summary>
         public int Rows { get; init; } = 1;
+        /// <summary>
+        /// Yerinde birebir çizim için kareden ölçülenler (örtü kutusu, zemin/degrade, satır aralığı, boş alan, grup;
+        /// <see cref="TextPainter"/>); null ise eski çizim.
+        /// </summary>
+        public TextPaint? Paint { get; init; }
         /// <summary>Birden çok parça var: TV satır satır, sola yaslı gösterir.</summary>
         public bool Paragraphs => Translation.Contains('\n');
     }
@@ -115,6 +130,16 @@ public static class ScreenTranslation
         var groups = ReadGroups(reading, false, frame, wholeScreen: true, handset: phone);
         var chat = ChatTitle(groups);
         var keep = phone is not null;
+        // Telefon listesi kartlarının avatarı, rozeti ve seçim çerçevesi bu kareden (PhoneListLook).
+        var looks = new PhoneListLook();
+        IReadOnlyList<Item> Fitted(IReadOnlyList<Item> laid)
+        {
+            var items = Present(laid, phone, phoneCard, panelScale);
+            if (frame is not null) items = looks.Apply(items, frame);
+            // Liste kartı kendi kutusunda çizilir; yerinde birebir çizim ölçüleri (ScreenFit) ona uygulanmaz.
+            return [.. ScreenFit.Fitted([.. items.Where(item => item.Panel != ScreenPhoneCard.PanelPart.Row)], frame),
+                    .. items.Where(item => item.Panel == ScreenPhoneCard.PanelPart.Row)];
+        }
         if (frame is not null)
             groups = [.. groups.Select(group => group.Icons is null ? group
                 : group with { Icons = [.. group.Icons.Select(icons => ButtonIcons.WithImages(icons, frame))] })];
@@ -148,7 +173,7 @@ public static class ScreenTranslation
                     if (part.Any(text => text is null)) continue;
                     if (Build(group, protectedGroups[g], [.. part.Select(text => text!)], keep) is { } item) laid.Add(Styled(item, frame));
                 }
-                return ScreenFit.Fitted(Present(laid, phone, phoneCard, panelScale), frame);
+                return Fitted(laid);
             }
             if (asked.Count > 0)
             {
@@ -169,7 +194,7 @@ public static class ScreenTranslation
             return all;
         }
         var made = new SortedDictionary<int, Item>();
-        IReadOnlyList<Item> Shown() => ScreenFit.Fitted(Present([.. made.Values], phone, phoneCard, panelScale), frame);
+        IReadOnlyList<Item> Shown() => Fitted([.. made.Values]);
         // Önce çevirmene gitmeyecek gruplar (sözlük, bu ekranda daha önce çevrilmiş yazı): çeviri beklemeden hemen çizilir.
         var waiting = new List<int>();
         for (var g = 0; g < groups.Count; g++)
@@ -257,7 +282,7 @@ public static class ScreenTranslation
     internal static IReadOnlyList<Item> Present(IReadOnlyList<Item> items, ScreenPhoneCard.Handset? phone, bool card = true,
                                                 double textScale = 1) =>
         WithoutDuplicates([.. (phone is not null && card ? ScreenPhoneCard.Layout(items, phone, textScale)
-            : items.Select(item => item with { Bubble = item.Phone?.Role is { } role && role != ScreenPhoneCard.Role.Home }))
+            : items.Select(item => item with { Bubble = item.Phone?.Role.InCard() == true }))
             .Where(item => !item.Unchanged)]);
 
     // --- Aynı yerde tek çizim (#827) ---
@@ -552,14 +577,27 @@ public static class ScreenTranslation
     /// <summary>
     /// BÜYÜK HARFLİ satırdaki geniş boşluklar (<see cref="MenuGap"/>) ayrı sekmelerdir: her sekme kendi satırı, kutusu kendi
     /// yazısı. Kare verilirse boşluklar görüntüden bulunur (<see cref="InkPieces"/>; yazı tanımanın sözcük kutuları boşluğu
-    /// da kapsıyor), yoksa sözcük yerlerinden. Satırda simge varsa ya da satır büyük harf değilse dokunulmaz.
-    /// <paramref name="aspect"/>: kutuların oranlandığı görüntünün genişlik/yükseklik oranı. İki harfi olmayan parça atılır.
+    /// da kapsıyor), yoksa sözcük yerlerinden. Satır büyük harf değilse dokunulmaz. <paramref name="aspect"/>: kutuların
+    /// oranlandığı görüntünün genişlik/yükseklik oranı. İki harfi olmayan parça atılır.
     /// </summary>
+    /// <remarks>
+    /// Sekme şeridinin uçlarındaki geçiş simgeleri (L1/R1, #1372): yazı tanıma L1'i çoğu karede "JASON &amp; LUCIA" ile aynı
+    /// satıra katıyordu; simgeli satıra hiç dokunulmadığı için şerit tek cümle çevriliyordu ("JASON LUCIA HARİTASI ÖZET").
+    /// Simgeler yalnız uçlardaysa önce ayrılır (<see cref="WithoutEdgeIcons"/>), kalan yazı bölünür; bölünmezse satır
+    /// simgeleriyle olduğu gibi kalır. Yazının arasında simge olan satıra dokunulmaz. Mac ve Android aynı.
+    /// </remarks>
     public static IReadOnlyList<TextLine> MenuPieces(TextLine line, double aspect = 16.0 / 9.0, Frame? frame = null)
     {
-        if (line.Box is not { } box || line.Icons is { Count: > 0 } || !TextStyleSampler.IsUpper(line.Text) || WordCount(line.Text) < 2)
+        if (line.Icons is { Count: > 0 })
+        {
+            var trimmed = WithoutEdgeIcons(line);
+            if (trimmed.Icons is { Count: > 0 } || trimmed.Text.Contains(ButtonIcons.Marker) || trimmed.Text == line.Text) return [line];
+            var pieces = MenuPieces(trimmed, aspect, frame);
+            return pieces.Count >= 2 ? pieces : [line];
+        }
+        if (line.Box is not { } box || !TextStyleSampler.IsUpper(line.Text) || WordCount(line.Text) < 2)
             return [line];
-        var limit = (box.Bottom - box.Top) * MenuGap / Math.Max(0.1, aspect);
+        var limit = TextHeight(line) * MenuGap / Math.Max(0.1, aspect);
         if (frame is not null) return InkPieces(line, frame, limit);
         if (line.Words is not { Count: >= 2 } words) return [line];
         var runs = new List<List<TextWord>> { new() { words[0] } };
@@ -575,6 +613,73 @@ public static class ScreenTranslation
             return new TextLine(string.Join(' ', run.Select(word => word.Text)), new TextBox(span.Left, box.Top, span.Right, box.Bottom),
                                 line.Confidence, run);
         })];
+    }
+
+    /// <summary>
+    /// Bölünmeyen sekme şeridi (#1375, beta.105: "JASON LUCIA HARİTASI ÖZETİLERLEME"): görüntüdeki boşluk sekmeleri
+    /// ayırmadığında (sekmeler sık, seçili sekme renkli) BÜYÜK HARFLİ satır arayüz sözlüğüne göre bölünür. Satır baştan
+    /// sona sözlükteki etiketlerden (en uzun eşleşme önce: "SET DESTINATION", "ADD MARKER" tek etikettir), "AD &amp; AD" ya
+    /// da karakter adı çiftinden ("JASON LUCIA") oluşmalı; en az üç parça ya da bir ad çifti olmalı (iki sözlük sözcüklü
+    /// gerçek etiket bölünmez). Her parçanın kutusu sözcük kutularından (yoksa harf sayısından kestirilir). Simgeli satıra
+    /// dokunulmaz. Mac ve Android aynı.
+    /// </summary>
+    public static IReadOnlyList<TextLine> GlossaryPieces(TextLine line)
+    {
+        if (line.Box is not { } box || line.Text.Contains(ButtonIcons.Marker) || line.Icons is { Count: > 0 }
+            || !TextStyleSampler.IsUpper(line.Text)) return [line];
+        var words = line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 2) return [line];
+        var segments = new List<(int Start, int End)>();
+        var names = false;
+        for (var i = 0; i < words.Length;)
+        {
+            if (i + 2 < words.Length && words[i + 1] == "&" && words[i].Any(char.IsLetter) && words[i + 2].Any(char.IsLetter))
+            {
+                segments.Add((i, i + 3));
+                names = true;
+                i += 3;
+                continue;
+            }
+            if (i + 1 < words.Length && IsNamePair(words[i] + " " + words[i + 1]))
+            {
+                segments.Add((i, i + 2));
+                names = true;
+                i += 2;
+                continue;
+            }
+            var end = Math.Min(words.Length, i + GlossaryReach);
+            while (end > i && UiCommands.TranslateLabel(string.Join(' ', words[i..end])) is null) end--;
+            if (end == i) return [line];
+            segments.Add((i, end));
+            i = end;
+        }
+        if (segments.Count < 3 && !(names && segments.Count >= 2)) return [line];
+        var measured = (line.Words?.Count ?? 0) == words.Length;
+        var spans = measured ? line.Words! : ButtonIcons.Estimate(line.Text, box);
+        if (spans.Count != words.Length) return [line];
+        return [.. segments.Select(segment =>
+        {
+            var span = spans.Skip(segment.Start).Take(segment.End - segment.Start).Select(word => word.Box)
+                .Aggregate((a, b) => a.Union(b));
+            return new TextLine(string.Join(' ', words[segment.Start..segment.End]),
+                                new TextBox(span.Left, box.Top, span.Right, box.Bottom), line.Confidence,
+                                measured ? [.. spans.Skip(segment.Start).Take(segment.End - segment.Start)] : null);
+        })];
+    }
+
+    /// <summary>Sözlük etiketinin en çok sözcük sayısı (<see cref="GlossaryPieces"/>).</summary>
+    internal const int GlossaryReach = 3;
+
+    /// <summary>
+    /// Satırın yazı boyu: sözcük kutularının ortanca yüksekliği (satır kutusundan büyük değil). Satıra katılan simge
+    /// harflerden uzundur; satır kutusunu, onunla sekme boşluğu eşiğini de büyütüyordu (#1372). Mac ve Android aynı.
+    /// </summary>
+    internal static double TextHeight(TextLine line)
+    {
+        if (line.Box is not { } box) return 0;
+        var full = box.Bottom - box.Top;
+        var heights = (line.Words ?? []).Select(word => word.Box.Bottom - word.Box.Top).Where(h => h > 0).OrderBy(h => h).ToList();
+        return heights.Count == 0 ? full : Math.Min(full, heights[heights.Count / 2]);
     }
 
     /// <summary>
@@ -672,12 +777,66 @@ public static class ScreenTranslation
     }
 
     /// <summary>
+    /// Oyunun logosu ve stilize başlığı çevrilmez: yalnız Roma rakamı ("VI"), oyun adı ("Grand Theft Auto", "GTA VI",
+    /// "Rockstar Games"). Önceden PS5 ana ekranındaki "Grand Theft Auto VI" "araba hırsızlığı." oluyordu (Sinan Bey, beta.93).
+    /// </summary>
+    internal static bool IsTitleMark(string text)
+    {
+        var words = System.Text.RegularExpressions.Regex.Split(text.ToUpperInvariant(), @"[\s:\-]+")
+            .Where(word => word.Length > 0).ToList();
+        if (words.Count == 0) return false;
+        static bool IsRoman(string word) => RomanNumeral.IsMatch(word);
+        if (words.All(IsRoman)) return true;
+        return TitleMarks.Contains(string.Join(' ', words.Where(word => !IsRoman(word))));
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex RomanNumeral =
+        new("^(?=[IVX]+$)X{0,3}(IX|IV|V?I{0,3})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly HashSet<string> TitleMarks = ["GRAND THEFT AUTO", "GTA", "ROCKSTAR GAMES", "ROCKSTAR"];
+
+    /// <summary>
     /// Yalnız özel adlardan oluşan yazı ("JASON &amp; LUCIA", "Bonnie &amp; Clyde"): "&amp;" ile bağlı, her biri bir iki
     /// sözcüklük (BÜYÜK HARFLİ yazıda tek sözcüklük), büyük harfle başlayan adlar. Çevirmene gitmez; çevirisi aslıdır (kutusu çizilmez, özgün yazı görünür kalır).
     /// </summary>
+    /// <summary>Haritadaki yer adı ("Peregrine Bay", "Key Lento") ve soluk okunan parçası ("ne Bay"): iki-üç sözcük, yalnız
+    /// harf, son ya da ilk sözcük yer türü, BÜYÜK HARFLİ değil; çevrilmez (Mac/Android ile aynı).</summary>
+    public static bool IsPlaceName(string text)
+    {
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 2 || words.Length > 3 || TextStyleSampler.IsUpper(text)) return false;
+        if (!words.All(w => w.All(c => char.IsLetter(c) || "'’-.".Contains(c)) && w.Any(char.IsLetter))) return false;
+        if (!words.Skip(1).All(w => char.IsUpper(w[0]))) return false;
+        return PlaceWords.Contains(words[^1]) || PlaceWords.Contains(words[0]);
+    }
+
+    private static readonly HashSet<string> PlaceWords = new() { "Bay", "Key", "Keys", "Island", "Islands", "Beach", "Harbor", "Harbour", "Lake", "River", "Creek", "Cove", "Reef", "Springs", "Heights", "Hills", "Park", "Marina", "Inlet", "Lagoon", "Everglades", "Glades", "Shores", "Shore" };
+
+    /// <summary>
+    /// Ürün/marka adı ("HARBOR LAGER", "Glacier Water", "VANILLA SHAKE"): iki-üç sözcük, yalnız harf, her sözcük büyük harfle
+    /// başlar, son sözcük ürün türü, hiçbiri eylem ya da bağlaç/edat değil. Çevrilmez; etkileşim listesinde de olduğu gibi
+    /// kalır (Sinan Bey beta.101; Mac/Android ile aynı).
+    /// </summary>
+    public static bool IsProductName(string text)
+    {
+        var body = text.Length > 0 && "!?".Contains(text[^1]) ? text[..^1] : text;
+        var words = body.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 2 || words.Length > 3) return false;
+        if (!words.All(w => w.Any(char.IsLetter) && w.All(c => char.IsLetter(c) || "'’-&".Contains(c))
+                            && char.IsUpper(w.First(char.IsLetter)))) return false;
+        var upper = words.Select(w => w.ToUpperInvariant()).ToList();
+        return ProductWords.Contains(upper[^1]) && !upper.Any(ProductStops.Contains);
+    }
+
+    private static readonly HashSet<string> ProductWords = ["BEER", "LAGER", "ALE", "STOUT", "CIDER", "WINE", "VODKA", "WHISKEY", "WHISKY", "RUM", "GIN", "TEQUILA", "BOURBON", "WATER", "SODA", "COLA", "POP", "JUICE", "LEMONADE", "SHAKE", "SMOOTHIE", "MILK", "COFFEE", "TEA", "CHIPS", "CRISPS", "CEREAL"];
+
+    private static readonly HashSet<string> ProductStops = ["DRINK", "TAKE", "EAT", "OPEN", "CLOSE", "BUY", "SELL", "GRAB", "USE", "PICK", "GET", "PUT", "DROP", "GIVE", "POUR", "SIP", "CHUG", "ORDER", "MAKE", "COOK", "CHECK", "LOOK", "INSPECT", "EXAMINE", "STEAL", "THROW", "SHARE", "OFFER", "FILL", "A", "AN", "THE", "OF", "SOME", "MORE", "NO", "AND", "OR", "WITH", "TO", "FOR", "YOUR", "MY", "ANY"];
+
     public static bool KeepsNames(string text)
     {
-        var parts = IconText.Plain(text).Trim().Split(" & ");
+        var plain = IconText.Plain(text).Trim();
+        if (IsTitleMark(plain) || IsPlaceName(plain) || IsProductName(plain) || IsNamePair(plain)) return true;
+        var parts = plain.Split(" & ");
         if (parts.Length < 2) return false;
         // BÜYÜK HARFLİ yazıda her ad tek sözcük: "JASON & LUCIA MAP" (sekmeler tek satır okununca) ad değildir.
         var most = TextStyleSampler.IsUpper(IconText.Plain(text)) ? 1 : 2;
@@ -690,7 +849,60 @@ public static class ScreenTranslation
         });
     }
 
+    /// <summary>
+    /// "&amp;" okunmamış karakter adı çifti ("JASON LUCIA", #1372): yazı tanıma sekme şeridindeki "&amp;"yi çoğu karede
+    /// okumuyor, ad çifti özel ad sayılmayıp motora gidiyordu. Tam iki sözcük, ikisi de bilinen karakter adı
+    /// (<see cref="CharacterNames"/>); büyük/küçük harf fark etmez. Mac ve Android aynı.
+    /// </summary>
+    public static bool IsNamePair(string text)
+    {
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 2 && words.All(word => CharacterNames.Contains(word.ToUpperInvariant()));
+    }
+
+    /// <summary>Ad çifti olarak tanınan oyun karakterleri (GTA 6 ve GTA V'in oynanabilir karakterleri).</summary>
+    private static readonly HashSet<string> CharacterNames = ["JASON", "LUCIA", "MICHAEL", "FRANKLIN", "TREVOR"];
+
     private static readonly char[] IconBrackets = [' ', '(', ')', '[', ']'];
+
+    /// <summary>
+    /// Menü satırının başındaki görev simgesi (#1365, GTA 6 haritasının görev listesi: daire içinde "KM", "KK", "W"): yazı
+    /// tanıma simgeyi satırın ilk sözcüğü okuyor ("KM Collect Chemicals for Kyle"), simge çeviriye giriyor ("KM, Kyle için
+    /// kimyasalları topluyor") ve kutu simgenin üstünü örtüyordu. Baştaki bir-iki BÜYÜK harflik sözcük, ardında büyük harfle
+    /// başlayan ve küçük harf taşıyan (BÜYÜK HARFLİ olmayan) en az iki sözcük varsa simgedir: atılır, kutu ikinci sözcükten
+    /// başlar. Gerçek kısa sözcükler (<see cref="BadgeWords"/>: "A", "I", "OK", "TV", "DJ"…) dokunulmaz. Mac ve Android aynı.
+    /// Büyük-küçük karışık okunan simge de ("Kh", "Kk"; beta.105) simgedir: ilk harfi büyük, ikincisi küçük, gerçek iki
+    /// harfli sözcük değil ("Go", "No", "Do" <see cref="BadgeWords"/>'te).
+    /// </summary>
+    public static TextLine WithoutBadge(TextLine line)
+    {
+        var tokens = line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < 3) return line;
+        var head = tokens[0];
+        if (head.Length is < 1 or > 2 || !head.All(char.IsLetter) || !char.IsUpper(head[0])
+            || BadgeWords.Contains(head.ToUpperInvariant())) return line;
+        var rest = tokens[1..];
+        if (!char.IsUpper(rest[0][0]) || !string.Concat(rest).Any(char.IsLower)) return line;
+        var trimmed = line with { Text = string.Join(' ', rest) };
+        if (line.Box is not { } box) return trimmed;
+        var measured = line.Words is { } known && known.Count == tokens.Length && known[0].Text == head;
+        var words = measured ? line.Words! : ButtonIcons.Estimate(line.Text, box);
+        if (words.Count < 2) return trimmed;
+        return trimmed with
+        {
+            Box = new TextBox(words[1].Box.Left, box.Top, box.Right, box.Bottom),
+            Words = measured ? [.. words.Skip(1)] : null,
+        };
+    }
+
+    /// <summary>Satır başında simge sanılmayacak kısa BÜYÜK harfli sözcükler.</summary>
+    internal static readonly HashSet<string> BadgeWords = new(StringComparer.Ordinal)
+    {
+        "A", "I", "O", "OK", "TV", "DJ", "UK", "US", "UN", "LA", "NY", "MR", "DR", "MS",
+        "ST", "PS", "AI", "HQ", "ID", "EU", "OF", "IN", "ON", "TO", "MY", "NO", "GO", "UP",
+        "AM", "AN", "AS", "AT", "BE", "BY", "DO", "HE", "HI", "IF", "IS", "IT", "ME", "OH",
+        "OR", "SO", "WE", "YO", "OI", "AH", "HA", "EH", "UH", "UM", "OX", "JR", "SR", "VS",
+    };
 
     /// <summary>
     /// Satırın başındaki ya da sonundaki kumanda simgesi (kareden tanınmış simge ya da okunmuş tuş adı: "RECENTER L3",

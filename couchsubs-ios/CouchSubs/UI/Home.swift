@@ -193,7 +193,13 @@ struct HomeScreen: View {
             if model.readingStuck {
                 MobileNote(text: String(localized: "Text reading got stuck. It usually recovers within a minute or two: the system prepares its text model after the first launch or an update. Keep CouchSubs open. If it doesn't recover, close CouchSubs and open it again."))
             }
-            if model.translatorStatus == .unsupported, !Translator.isAvailable {
+            // Çevrimiçi motor (DeepL, yapay zekâ) çeviremiyorsa gerçek nedeni söylenir; yerel yedeğin bu iPhone'da
+            // olmaması onu gizlemez (GitHub #1322, Mac ile aynı).
+            if model.isRunning, model.onlineIssue != nil {
+                MobileNote(text: OnlineIssueText.notice(model.onlineIssue, engine: model.settings.onlineEngine, server: model.settings.localAIServer,
+                                                        keychainFailure: String(localized: "The API key could not be saved to this iPhone's keychain."),
+                                                        freeTranslation: Translator.isAvailable))
+            } else if model.translatorStatus == .unsupported, !Translator.isAvailable {
                 MobileNote(text: String(localized: "Apple's free translation needs iOS 26 or later. Game packs, DeepL and AI translation work on this device."))
             }
             LogShareButton()
@@ -334,7 +340,7 @@ struct RunningScreen: View {
                 // Görüntü bir dakikadır geliyor ama hiç altyazı satırı okunmadı (GitHub #503, #566, #572; SubtitleOffTip).
                 // Otomatik ekran yazısı beta.63'te açık geliyordu; bir kez kapatıldı, kullanıcıya söylenir.
                 if model.showsAutoScreenTextNotice {
-                    MobileNote(text: String(localized: "Automatic on-screen text translation is experimental; you can turn it on in Settings."),
+                    MobileNote(text: String(localized: "Automatic on-screen text translation was turned off; you can turn it on in Settings › Advanced › On-screen text."),
                                tone: Mobile.Palette.secondary)
                 }
                 // Telefon çevirisi kapalıyken GTA 6'nın telefon listesi altyazı yolunda atıldı (#1202): oturumda bir kez.
@@ -455,6 +461,14 @@ struct RunningScreen: View {
             } else if model.settings.output.showsOnTV, model.testTVNotConnected, model.tvClients == 0 {
                 // "Test on TV" TV'ye gitmedi: TV'deki 6 haneli kod bir yere yazılmaz, bu telefonda onaylanır.
                 MobileNote(text: String(localized: "The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don't type it anywhere: approve it in the “Pair this TV?” window that opens on this phone, then test again."))
+            }
+            // #1303: arka plandayken TV bağlantısı koptu; altyazı yalnız telefonda kalıyordu (Android ile aynı not).
+            if model.settings.output.showsOnTV, model.tvLostWhileAway, !model.demoMode {
+                Tile {
+                    MobileNote(text: String(localized: "Keep CouchSubs open: the TV lost the connection while CouchSubs was in the background, so subtitles stayed on the phone. Keep the app on screen while you play; it reconnects to the TV by itself."))
+                    Button { model.dismissTVLostWhileAway() } label: { Text("OK") }
+                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                }
             }
             // "Arka planda sürdür (Resim içinde resim)": bu önizleme uygulamadan çıkınca küçük pencereye geçer (BackgroundPiP).
             if model.backgroundPiP && BackgroundPiP.isSupported {
@@ -634,7 +648,9 @@ struct SubtitleScreen: View {
             let panel = ScreenPhoneCard.panel(placed)
             GeometryReader { proxy in
                 if let panel { PhonePanelInFrame(panel, size: proxy.size, minFont: 12) }
-                ForEach(Array((panel?.outside ?? placed).enumerated()), id: \.offset) { _, item in
+                // Kareden ölçülmüş öğeler yerinde birebir (TV, Mac, Windows, Android ile aynı: `ScreenFit.exact`).
+                ExactScreenText(items: (panel?.outside ?? placed).filter { $0.paint != nil }, size: proxy.size)
+                ForEach(Array((panel?.outside ?? placed).filter { $0.paint == nil }.enumerated()), id: \.offset) { _, item in
                   if ScreenFit.takesPart(item) {
                     Self.fittedBlock(item, size: proxy.size)
                   } else {
@@ -669,6 +685,8 @@ struct SubtitleScreen: View {
                 }
             }
             .allowsHitTesting(false)
+            // Hizalı telefon paneli solarak gelir ve gider (TV, Mac, Windows, Android ile aynı).
+            .animation(.easeOut(duration: 0.25), value: panel == nil)
             VStack(spacing: Mobile.Space.micro) {
                 Text("Drag the subtitle up or down; pinch to change the text size.")
                 Text("Keep the phone screen on while you play; translation stops when the screen turns off. Keep it plugged in.")
@@ -739,20 +757,23 @@ struct SubtitleScreen: View {
     private var scale: Double { Double(model.settings.style.fontSize) / Double(SubtitleStyle().fontSize) * liveScale }
 
     /// "#RRGGBB" → renk; geçersizse nil.
-    /// Özgün stilli ekran yazısı TV ve Mac ile aynı yerleşimle (`ScreenFit.lines`): yazı boyu satır yüksekliğinin 0,95'i ve
-    /// küçülmez; Türkçe uzunsa yatayda sıkışır, bilgisayarın verdiği alana (simgelere kadar) genişler, özgün satır sayısında
-    /// kalır. Önceden yazı en çok 28 noktayla sınırlanıyor, kutu özgün genişliğin dışına taşabiliyordu.
+    /// Özgün stilli ekran yazısı TV ve Mac ile aynı yerleşimle (`ScreenFit.lines`): yazı boyu satır yüksekliğinin 0,95'i;
+    /// kutu özgün yazının genişliğinde kalır, yana hiç genişlemez. Türkçe uzunsa yatayda biraz sıkışır, sonra küçülür, sonra
+    /// satır kırılıp kutu aşağı uzar: yandaki tuş simgesi görünür kalır (#1203).
     @ViewBuilder
     static func fittedBlock(_ item: ScreenTranslation.Item, size: CGSize) -> some View {
         let line = max(1, item.lineHeight * size.height)
-        let fontSize = line * 0.95
+        let baseSize = line * 0.95
         let boxHeight = max(0, item.box.bottom - item.box.top) * size.height
         let bold = item.look?.bold == true
-        let fit = ScreenFit.lines(item.translation, left: item.box.left * size.width,
-                                  width: max(1, item.box.right - item.box.left) * size.width,
-                                  room: item.room.map { ($0.left * size.width, $0.right * size.width) }, rows: item.rows,
-                                  align: item.look?.align ?? .left) { ScreenFit.textWidth($0, size: fontSize, bold: bold) }
+        let left = item.box.left * size.width, width = max(1, item.box.right - item.box.left) * size.width
+        let fit = ScreenFit.lines(item.translation, width: width, rows: item.rows,
+                                  floor: ScreenFit.floor(fontSize: baseSize, screenHeight: size.height)) {
+            ScreenFit.textWidth($0, size: baseSize, bold: bold)
+        }
+        let fontSize = baseSize * fit.scale
         let pitch = max(boxHeight / CGFloat(max(1, fit.lines.count)), fontSize * 1.05)
+        let height = max(boxHeight, pitch * CGFloat(fit.lines.count))
         let alignment: Alignment = switch item.look?.align {
         case .center: .center
         case .right: .trailing
@@ -771,13 +792,13 @@ struct SubtitleScreen: View {
                     .lineLimit(1)
                     .fixedSize()
                     .scaleEffect(x: fit.squeeze, y: 1, anchor: anchor)
-                    .frame(width: fit.width, height: pitch, alignment: alignment)
+                    .frame(width: width, height: pitch, alignment: alignment)
             }
         }
-        .frame(width: fit.width, alignment: alignment)
+        .frame(width: width, alignment: alignment)
         .frame(minHeight: boxHeight)
         .background(screenColor(item.style?.background) ?? .black)
-        .position(x: fit.left + fit.width / 2, y: (item.box.top + item.box.bottom) / 2 * size.height)
+        .position(x: left + width / 2, y: item.box.top * size.height + height / 2)
     }
 
     private static func screenColor(_ hex: String?) -> Color? {

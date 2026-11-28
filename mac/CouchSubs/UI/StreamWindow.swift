@@ -158,7 +158,7 @@ struct StreamWindowView: View {
                     PhoneTwinLayer(feed: model.phoneAnchorFeed)
                 } else if !model.overlayPhoneItems.isEmpty { GamePhoneBlocks(items: model.overlayPhoneItems) }
                 // Aynı yazıyı çizen iki kutudan yalnız biri: "Ekranı çevir" otomatik ekran yazısının üstüne geçer (#827).
-                let screenText = ScreenTranslation.layered(model.overlayRegions.flatMap { $0.items ?? [] } + model.overlayScreenItems)
+                let screenText = model.layeredItems
                 if !screenText.isEmpty { ScreenTextBlocks(items: screenText, avoiding: subtitleFrame) }
             }
         }
@@ -245,7 +245,8 @@ struct StreamWindowView: View {
 /// Yayın katmanının koordinatları telefondaki kaynak kutularıyla aynı, sol üst köşeye göre 0…1 aralığındadır.
 /// Yanda Panel'de telefonun mesajları sohbet panelinde (`PhonePanelView`; TV ve Windows ile aynı çizim), panel dışındaki
 /// yazılar (ana ekran) kendi yerinde. `panelFont` verilirse (saydam pencere: alan oyun karesi değil, kullanıcının seçtiği
-/// altyazı yeri) panel alanın telefon tarafındaki kenarına yaslanır, yazısı altyazı boyundan gelir.
+/// altyazı yeri) hizalı panelin balonları alanın telefon tarafındaki kenarında alt alta dizilir (`ScreenPhoneCard.stacked`),
+/// yazısı altyazı boyundan gelir.
 struct GamePhoneBlocks: View {
     let items: [ScreenTranslation.Item]
     var panelFont: CGFloat? = nil
@@ -256,11 +257,11 @@ struct GamePhoneBlocks: View {
         GeometryReader { proxy in
             if let panel {
                 if let font = panelFont {
-                    let width = min(proxy.size.width * 0.45, font * 20)
-                    let right = (panel.card.box.left + panel.card.box.right) / 2 > 0.5
-                    PhonePanelView(panel, fontSize: font, radius: max(8, font * 0.7))
-                        .frame(width: width, height: proxy.size.height)
-                        .frame(maxWidth: .infinity, alignment: right ? .trailing : .leading)
+                    // Saydam pencere: hizalı panelin kartsız balonları alanın telefon tarafındaki kenarında, alt alta.
+                    PhonePanelAligned(ScreenPhoneCard.stacked(panel, width: proxy.size.width, height: proxy.size.height,
+                                                              font: font),
+                                      size: proxy.size, minFont: max(ScreenPhoneCard.stackedMinFont, font))
+                        .transition(.opacity)
                 } else {
                     PhonePanelInFrame(panel, size: proxy.size)
                 }
@@ -283,6 +284,8 @@ struct GamePhoneBlocks: View {
         }
         .clipped()
         .allowsHitTesting(false)
+        // Hizalı telefon paneli telefon görününce solarak gelir, kalkınca solarak kaybolur (TV ile aynı, 250 ms).
+        .animation(.easeOut(duration: 0.25), value: panel == nil)
     }
 
     private static func color(_ hex: String?, fallback: Color) -> Color {
@@ -327,7 +330,7 @@ enum StyledScreenText {
 }
 
 /// Ekran yazısı blokları oyun karesindeki kendi yerlerinde (yayın penceresi 16:9 karenin kendisidir), TV ile aynı
-/// yerleşimle (`ScreenFit.lines`): yazı boyu sabit, sığmayan yazı yatayda sıkışır ya da simgeye kadar genişler.
+/// yerleşimle (`ScreenFit.lines`): sığmayan yazı küçülür, satır kırılıp aşağı uzar; yana hiç genişlemez.
 struct ScreenTextBlocks: View {
     let items: [ScreenTranslation.Item]
     /// Altyazı satırlarının yeri (pencere koordinatında); ekran yazısı kutusu onunla çakışmaz.
@@ -353,7 +356,9 @@ struct ScreenTextBlocks: View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 if let panel { PhonePanelInFrame(panel, size: proxy.size) }
-                ForEach(blocks.indices, id: \.self) { i in
+                // Kareden ölçülmüş öğeler yerinde birebir (TV, Windows, iPhone, Android ile aynı: `ScreenFit.exact`).
+                ExactScreenText(items: blocks.filter { $0.paint != nil }, size: proxy.size)
+                ForEach(blocks.indices.filter { blocks[$0].paint == nil }, id: \.self) { i in
                     block(blocks[i], size: proxy.size)
                 }
             }
@@ -361,23 +366,27 @@ struct ScreenTextBlocks: View {
         }
         .clipped()
         .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.25), value: panel == nil)
     }
 
-    /// Bir blok, TV ile aynı yerleşimle (`ScreenFit.lines`): yazı boyu satır yüksekliğinin 0,95'i ve hiç küçülmez; yazının
-    /// alanı özgün kutu, Türkçe uzunsa önce yalnız yatayda sıkıştırılır, sonra bilgisayarın verdiği alana (`room`: simgelere
-    /// ve komşu yazıya kadar) hizanın tersine genişler; özgün yazı kaç satırsa çeviri o kadar satırdadır. Önceden yazı
-    /// %20-%40 küçülüyor, kısa etiket simgeye doğru uzayabiliyordu.
+    /// Bir blok, TV ile aynı yerleşimle (`ScreenFit.lines`): yazı boyu satır yüksekliğinin 0,95'i; yazının alanı özgün kutu
+    /// ve yana hiç genişlemez. Türkçe uzunsa önce yalnız yatayda sıkıştırılır, sonra yazı küçülür, sonra satır kırılıp kutu
+    /// aşağı uzar. Kenar payı yalnız bilgisayarın verdiği alanda (`room`): yandaki tuş simgesinin üstüne binmez (#1203).
     @ViewBuilder
     private func block(_ item: ScreenTranslation.Item, size: CGSize) -> some View {
         let line = max(1, item.lineHeight * size.height)
-        let fontSize = line * 0.95
+        let baseSize = line * 0.95
         let pad = line * 0.15
         let boxHeight = max(0, item.box.bottom - item.box.top) * size.height
         let bold = item.look?.bold == true
-        let fit = ScreenFit.lines(item.translation, left: item.box.left * size.width,
-                                  width: max(1, item.box.right - item.box.left) * size.width,
-                                  room: item.room.map { ($0.left * size.width, $0.right * size.width) }, rows: item.rows,
-                                  align: item.look?.align ?? .left) { ScreenFit.textWidth($0, size: fontSize, bold: bold) }
+        let left = item.box.left * size.width, width = max(1, item.box.right - item.box.left) * size.width
+        let fit = ScreenFit.lines(item.translation, width: width, rows: item.rows,
+                                  floor: ScreenFit.floor(fontSize: baseSize, screenHeight: size.height)) {
+            ScreenFit.textWidth($0, size: baseSize, bold: bold)
+        }
+        let fontSize = baseSize * fit.scale
+        let side = ScreenFit.pads(left: left, width: width,
+                                  room: item.room.map { ($0.left * size.width, $0.right * size.width) }, pad: pad)
         let pitch = max(boxHeight / CGFloat(max(1, fit.lines.count)), fontSize * 1.05)
         let alignment = StyledScreenText.frameAlignment(item)
         let anchor: UnitPoint = switch item.look?.align {
@@ -385,22 +394,25 @@ struct ScreenTextBlocks: View {
         case .right: .trailing
         default: .leading
         }
-        let top = Self.top(CGRect(x: fit.left - pad, y: item.box.top * size.height - pad, width: fit.width + 2 * pad,
-                                  height: boxHeight + 2 * pad), avoiding: avoiding, height: size.height)
+        let top = Self.top(CGRect(x: left - side.left, y: item.box.top * size.height - pad,
+                                  width: width + side.left + side.right, height: boxHeight + 2 * pad),
+                           avoiding: avoiding, height: size.height)
         VStack(alignment: alignment.horizontal, spacing: 0) {
             ForEach(Array(fit.lines.enumerated()), id: \.offset) { _, text in
                 StyledScreenText.label(item, text: text, size: fontSize)
                     .lineLimit(1)
                     .fixedSize()
                     .scaleEffect(x: fit.squeeze, y: 1, anchor: anchor)
-                    .frame(width: fit.width, height: pitch, alignment: alignment)
+                    .frame(width: width, height: pitch, alignment: alignment)
             }
         }
-        .frame(width: fit.width, alignment: alignment)
+        .frame(width: width, alignment: alignment)
         .frame(minHeight: boxHeight, alignment: .center)
-        .padding(pad)
+        .padding(.vertical, pad)
+        .padding(.leading, side.left)
+        .padding(.trailing, side.right)
         .background(StyledScreenText.background(item))
-        .offset(x: fit.left - pad, y: top)
+        .offset(x: left - side.left, y: top)
     }
 }
 

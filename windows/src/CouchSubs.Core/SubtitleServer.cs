@@ -126,6 +126,9 @@ public interface ISubtitleSender
     /// <param name="replaces">Satır az önce gösterilenin uzamış ya da düzelmiş okumasıdır (<see cref="TextMatch.IsRevision"/>); TV onu öncekinin üstüne yığmaz.</param>
     void SendSubtitle(string text, int durationMs = 15000, TextBox? box = null, bool paragraphs = false, bool replaces = false);
     void Clear();
+
+    /// <summary>Ekrandaki görev satırının karedeki yeri (yoksa null): altyazı kutusu onu örtmez, üstüne kayar (<see cref="MissionLine.Clearance"/>).</summary>
+    void SendObjective(TextBox? box) { }
 }
 
 /// <summary>
@@ -162,6 +165,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     public event Action? LegacyClientConnected;
     public string AccessKey { get { lock (gate) return accessKey; } }
     public bool HasLegacyClient => Volatile.Read(ref legacySeen) != 0;
+    /// <summary>403 alan Origin değerleri günlüğe bir kez yazılır (GitHub #1132).</summary>
+    private readonly SubtitleAccess.RejectedOrigins rejectedOrigins = new();
+    private readonly SubtitleAccess.TvEventLog tvEvents = new();
 
     /// <summary>Anahtar değişince mevcut akışlar da kapanır; eski anahtar yeniden bağlanamaz.</summary>
     public void RotateKey(string key)
@@ -191,7 +197,21 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         public string? LinkId { get; init; }
         /// <summary>Son alındıdan beri geçen ping turu (<c>gate</c> altında); hiç alındı göndermemiş (eski) TV'de null.</summary>
         public int? AckMisses { get; set; }
+        /// <summary>TV'nin adresi (<see cref="SubtitleAccess.TvHost"/>; bilinmiyorsa boş), akışın açıldığı ve son alındının
+        /// geldiği an (<see cref="Environment.TickCount64"/>): kopma satırı için (<see cref="TvClosedLine"/>).</summary>
+        public string Host { get; init; } = "";
+        public long OpenedAt { get; } = Environment.TickCount64;
+        public long? AckAt { get; set; }
     }
+
+    /// <summary>
+    /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
+    /// dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
+    /// yoktu. Mac/iPhone ve Android ile aynı metin.
+    /// </summary>
+    public static string TvClosedLine(string why, string host, long openSeconds, long? ackSecondsAgo) =>
+        $"TV bağlantısı koptu ({why}): {(host.Length == 0 ? "?" : host)}, {Math.Max(openSeconds, 0)} sn açıktı, son alındı "
+        + (ackSecondsAgo is { } ack ? $"{Math.Max(ack, 0)} sn önce" : "yok") + "; TV yeniden bağlanacak";
 
     /// <summary>Bu kurulumun kalıcı kimliği (<c>/hello</c> yanıtında). Aynı ağda iki CouchSubs varken TV uygulaması kendi
     /// bilgisayarını ya da telefonunu adres değişse de bununla tanır; eskiden ağda ilk bulduğuna bağlanıyordu (GitHub #425).</summary>
@@ -275,6 +295,23 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private Timer? regionTimer;
     /// <summary>Gösterilen ek alanların TV'de yenilenme aralığı (TV'deki 15 sn'lik ömrün üçte biri).</summary>
     internal TimeSpan RegionRefreshInterval { get; set; } = TimeSpan.FromSeconds(5);
+    /// <summary>Ek alanların okuma turunun en son döndüğü an (<see cref="RegionsAlive"/>; Environment.TickCount64).</summary>
+    private long regionAliveAt = -1;
+
+    /// <summary>
+    /// Okuma turu bu kadar süredir dönmüyorsa (uygulama donmuş, tur takılmış) gösterilen alanlar TV'de yenilenmez ve yeni
+    /// bağlanan TV'ye yinelenmez: TV onları 15 sn'lik ömrü dolunca kendisi kaldırır. Yenileme kendi zamanlayıcısıyla döndüğü
+    /// için uygulama donsa da sürüyor, son çeviri TV'de sonsuza dek kalıyordu (#1271). Mac ve Android ile aynı.
+    /// </summary>
+    public const int RegionAliveMs = 20_000;
+
+    /// <summary>Ek alanların okuma turu döndü (<see cref="IRegionSender.RegionsAlive"/>).</summary>
+    public void RegionsAlive() => Interlocked.Exchange(ref regionAliveAt, Environment.TickCount64);
+
+    /// <summary>Gösterilen alanlar yenilenir mi: tur hiç bildirilmediyse (eski akış) ya da en son <see cref="RegionAliveMs"/> içinde döndüyse.</summary>
+    internal static bool KeepsRegions(long aliveAt, long now) => aliveAt < 0 || now - aliveAt <= RegionAliveMs;
+
+    private bool RegionsFresh() => KeepsRegions(Interlocked.Read(ref regionAliveAt), Environment.TickCount64);
     /// <summary>GET ile verilen dosyalar: dublaj sesleri ve seslendirme modelinin ses örnekleri.</summary>
     private readonly Dictionary<string, (byte[] Data, string Type)> files = new(StringComparer.Ordinal);
     private readonly Queue<string> speechPaths = new();
@@ -342,9 +379,29 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// </summary>
     public string? LatestTvAppVersion { get; set; }
 
-    /// <summary>TV uygulaması altyazı akışına her bağlandığında bildirdiği sürümle (boş: eski TV uygulaması) çağrılır
-    /// (iş parçacığı havuzunda).</summary>
-    public event Action<string>? TvAppVersionReported;
+    /// <summary>TV uygulaması altyazı akışına her bağlandığında bildirdiği sürümle (boş: eski TV uygulaması) ve bağlanan
+    /// TV'nin adresiyle (bilinmiyorsa boş; bkz. <see cref="SubtitleAccess.TvHost"/>) çağrılır (iş parçacığı havuzunda).</summary>
+    public event Action<string, string>? TvAppVersionReported;
+
+    /// <summary>
+    /// Sürümü bildiren TV kayıtlı (seçilen) TV mi? Adreslerden biri bilinmiyorsa evet sayılır (Android TV adressiz
+    /// eşlenebilir). Aynı ağda iki TV varken (LG ve Android TV) öbür TV'nin uygulaması bağlanıp sürümünü bildirince bu
+    /// sürüm kayıtlı TV'ninki sanılıyor, kayıtlı TV için güncelleme ya da kurulum öneriliyordu. Mac/iPhone ve Android ile aynı.
+    /// </summary>
+    public static bool IsFromSavedTv(string reporter, string? saved)
+    {
+        reporter = reporter.Trim();
+        saved = saved?.Trim();
+        if (reporter.Length == 0 || string.IsNullOrEmpty(saved)) return true;
+        if (string.Equals(reporter, saved, StringComparison.OrdinalIgnoreCase)) return true;
+        return System.Net.IPAddress.TryParse(saved.Trim('[', ']'), out var address)
+            && string.Equals(SubtitleAccess.TvHost(address), reporter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Kayıtlı olmayan TV'nin uygulaması bağlandı: günlük satırı (Mac/iPhone ve Android ile aynı metin).</summary>
+    public static string OtherTvReportLine(string reporter, string saved, string version) =>
+        $"TV uygulaması kayıtlı TV'den ({saved}) değil, başka bir TV'den ({reporter}) bağlandı, sürüm "
+        + $"{(version.Length == 0 ? "< 0.9.69" : version)}; kayıtlı TV için güncelleme ya da kurulum önerilmiyor.";
 
     /// <summary><c>v</c> parametresi: yalnız rakam ve nokta, en çok 20 karakter; yoksa ya da bozuksa boş (eski TV sayılır).</summary>
     public static string ParseTvAppVersion(string? value) =>
@@ -426,6 +483,10 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         if (paragraphs) json["paragraphs"] = true;
         if (replaces) json["replace"] = true;
         if (box is { } b) json["box"] = BoxJson(b);
+        // Ekrandaki görev satırının yeri: TV/OBS altyazı kutusunu onun üstüne taşır (eski TV yok sayar).
+        TextBox? keep;
+        lock (gate) keep = objective;
+        if (!paragraphs && keep is { } k) json["keep"] = BoxJson(k);
         if (SpeakerColors && Core.SpeakerColors.Speakers(text) is { Count: > 0 } speakers)
             json["speakerNames"] = speakers.Select(name => new SortedDictionary<string, object> { ["name"] = name, ["color"] = SpeakerBook.Color(name)! }).ToList();
         lock (gate)
@@ -438,9 +499,29 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     }
 
     /// <summary>Dört basamağa yuvarlanır (decimal: JSON'da 0.8 olarak yazılsın).</summary>
-    /// Bölme sondaki sıfırları atar (0.8750 → 0.875).
-    private static decimal Round(double value) =>
-        Math.Round((decimal)Math.Clamp(value, 0, 1), 4) / 1.000000000000000000000000000000000m;
+    /// Bölme sondaki sıfırları atar (0.8750 → 0.875). NaN 0 olur: <c>Math.Clamp</c> NaN'ı olduğu gibi döndürüyor, decimal'e
+    /// çevirirken OverflowException ile çöküyordu (Mac/iPhone ve Android ile aynı).
+    internal static decimal Round(double value) =>
+        Math.Round((decimal)Math.Clamp(double.IsNaN(value) ? 0 : value, 0, 1), 4) / 1.000000000000000000000000000000000m;
+
+    private TextBox? objective;
+
+    /// <summary>
+    /// Ekrandaki görev satırının karedeki yeri (yoksa null; <see cref="MissionLine.Clearance"/>). Değişince <c>objective</c>
+    /// olayı gider ve sonraki her altyazı <c>keep</c> alanında taşır (sonradan bağlanan TV de alır). TV ve OBS sayfası
+    /// altyazıyı (örtüsüyle) görev satırının üstüne taşır; eski TV uygulamaları yok sayar. Mac/iPhone ve Android aynı.
+    /// </summary>
+    public void SendObjective(TextBox? box)
+    {
+        lock (gate)
+        {
+            if (objective == box) return;
+            objective = box;
+        }
+        var json = new SortedDictionary<string, object>();
+        if (box is { } b) json["box"] = BoxJson(b);
+        Broadcast(Frame("objective", json), subtitle: true);
+    }
 
     public void Clear()
     {
@@ -761,7 +842,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     }
 
     /// <summary>Yeriyle bir çeviri ("Ekranı çevir" öğesi ya da ek alan bloğu).</summary>
-    private static SortedDictionary<string, object> ItemJson(ScreenTranslation.Item item, bool phone)
+    internal static SortedDictionary<string, object> ItemJson(ScreenTranslation.Item item, bool phone)
     {
         var json = new SortedDictionary<string, object>
         {
@@ -786,10 +867,70 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             {
                 ["align"] = look.Align, ["bold"] = look.Bold, ["condensed"] = look.Condensed, ["upper"] = look.Upper,
             };
+        // Yerinde birebir çizim (TextPaint; eski TV yok sayar): opak kutu tam örtü sınırında, ölçülen zeminle (degrade
+        // dahil), yazı özgün renk, kalınlık, büyük harf, hiza ve satır aralığıyla; grup aynı boyda, boş alana uzayabilir.
+        if (item.Paint is { } paint && item.Look is { } painted && item.Style is { } colors && IsRgb(paint.Background)
+            && IsRgb(colors.Foreground))
+        {
+            json["bg"] = paint.Background;
+            if (paint.Background2 is { } second && IsRgb(second) && paint.Direction is { } direction)
+            {
+                json["bg2"] = second;
+                json["bgDir"] = direction;
+            }
+            if (paint.Patterned) json["bgPat"] = true;
+            json["fg"] = colors.Foreground;
+            json["weight"] = painted.Bold ? 700 : 400;
+            json["upper"] = painted.Upper;
+            json["align"] = painted.Align;
+            json["lineH"] = Round(paint.Pitch);
+            json["cover"] = BoxJson(paint.Cover);
+            if (paint.Grow is { } grow) json["grow"] = BoxJson(grow);
+            if (paint.Group is { } group) json["group"] = group;
+            // Çizim kipi (TextPaint.Mode; TV uygulaması 0.9.108): yanına yazma ya da ikiz panel. Eski TV alanları yok sayıp
+            // yukarıdaki örtüyle çizer.
+            if (paint.Mode != PaintMode.Cover && paint.Spot is { } spot && paint.SpotRoom is { } spotRoom)
+            {
+                json["mode"] = paint.Mode;
+                json["spot"] = BoxJson(spot);
+                json["spotRoom"] = BoxJson(spotRoom);
+                if (paint.Mode == PaintMode.Twin && paint.Twin is { } twin)
+                {
+                    json["twinBox"] = BoxJson(twin);
+                    json["radius"] = Round(paint.Radius);
+                    json["scale"] = Round(paint.Scale);
+                    if (paint.Tail is { } tail) json["tail"] = tail;
+                    // Kenar çizgisi (TV uygulaması 0.9.109; eski TV yok sayar).
+                    if (paint.Edge is { } edge && IsRgb(edge.Color))
+                        json["edge"] = new SortedDictionary<string, object>
+                        {
+                            ["color"] = edge.Color, ["top"] = Round(edge.Top), ["right"] = Round(edge.Right),
+                            ["bottom"] = Round(edge.Bottom), ["left"] = Round(edge.Left),
+                        };
+                    if (paint.PortraitImage is { } image && paint.PortraitTwin is { } at)
+                        json["icon"] = new SortedDictionary<string, object> { ["src"] = image, ["box"] = BoxJson(at) };
+                }
+            }
+        }
         // Telefon mesajı kendi balonunda: TV çeviriyi balona sığdırır (eski TV yok sayar, özgün stilde çizer).
         if (item.Bubble) json["bubble"] = true;
         // Telefonun yanındaki sohbet panelinin parçası: yeni TV paneli akışla çizer; eski TV alanı yok sayar.
         if (item.Panel is { } panel) json["panel"] = panel.Json();
+        // Hizalı panel (TV uygulaması 0.9.106): parçalar kutularının yerinde, zeminsiz; eski TV akışla çizer (Mac ile aynı).
+        if (item.Aligned) json["aligned"] = true;
+        // Liste kartı (TV uygulaması 0.9.110): avatar, kalın ad, önizleme, rozet, seçim çerçevesi. Eski TV yok sayar,
+        // `text`'i (ad ve önizleme iki satır) yerinde çizer (Mac ile aynı).
+        if (item.ListRow is { } row) json["row"] = RowJson(row);
+        return json;
+    }
+
+    internal static SortedDictionary<string, object> RowJson(ScreenPhoneCard.ListRow row)
+    {
+        var json = new SortedDictionary<string, object> { ["name"] = row.Name, ["preview"] = row.Preview };
+        if (row.Avatar is { } avatar) json["avatar"] = avatar;
+        if (row.Badge is { } badge) json["badge"] = badge;
+        if (row.Selected is { } selected && IsRgb(selected)) json["selected"] = selected;
+        if (row.Widget) json["widget"] = true;
         return json;
     }
 
@@ -877,6 +1018,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             var checkedKey = AccessKey;
             var status = SubtitleAccess.Authorize(request, checkedKey, allowLegacy, out var legacy);
             var cors = SubtitleAccess.Cors(request);
+            if (status == 403 && rejectedOrigins.Line(request) is { } rejected) SubtitleLog.Write(rejected);
             if (status != 200) { await RespondAndClose(tcp, status == 403 ? "403 Forbidden" : "401 Unauthorized", cors: status == 403 ? "" : cors); return; }
             var method = request.Method;
             var path = request.Path;
@@ -919,7 +1061,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                     var version = ParseTvAppVersion(request.Parameter("v"));
                     lock (gate) tvAppVersion = version;
                     unreported = version.Length == 0;
-                    TvAppVersionReported?.Invoke(version);
+                    TvAppVersionReported?.Invoke(version, tcp.Client.RemoteEndPoint is System.Net.IPEndPoint reporter ? SubtitleAccess.TvHost(reporter.Address) : "");
                 }
                 await OpenStream(tcp, obs, cors, checkedKey, obs ? null : ParseHdmiPort(request.Parameter("hdmi")), unreported);
             }
@@ -931,10 +1073,21 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
                 lock (gate)
                 {
                     var client = link.Length == 0 ? null : clients.FirstOrDefault(c => c.LinkId == link);
-                    if (client is not null) client.AckMisses = 0;
+                    if (client is not null)
+                    {
+                        client.AckMisses = 0;
+                        client.AckAt = Environment.TickCount64;
+                    }
                     known = client is not null;
                 }
                 await RespondAndClose(tcp, known ? "204 No Content" : "404 Not Found", cors: cors);
+            }
+            else if (method == "GET" && path == "/tvlog")
+            {
+                // TV uygulamasının olay satırı (TV 0.9.116; bkz. SubtitleAccess.TvEventLog): HDMI'nin yeniden kurulması,
+                // sayfanın yenilenmesi, uygulamanın yeniden açılması nedeniyle günlüğe.
+                if (tvEvents.Line(request.Parameter("m"), request.Parameter("a"), DateTime.UtcNow) is { } line) SubtitleLog.Write(line);
+                await RespondAndClose(tcp, "204 No Content", cors: cors);
             }
             else if (method == "GET" && path == "/obs") await RespondAndClose(tcp, ObsOverlay, "text/html; charset=utf-8", cors);
             // Anahtar Authorize'da denetlendi (anahtarsız istek 401 aldı).
@@ -1007,7 +1160,11 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             .Append("Connection: keep-alive\r\n")
             .Append(cors).Append("\r\n")
             .Append("retry: 2000\n\n");
-        var client = new Client(tcp, viewer, legacy) { LinkId = viewer ? null : MakeLinkId() };
+        var client = new Client(tcp, viewer, legacy)
+        {
+            LinkId = viewer ? null : MakeLinkId(),
+            Host = !viewer && tcp.Client.RemoteEndPoint is IPEndPoint peer ? SubtitleAccess.TvHost(peer.Address) : "",
+        };
         int count;
         lock (gate)
         {
@@ -1038,7 +1195,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// </summary>
     private string RegionReplay(bool tv)
     {
-        var live = tv ? liveRegions.ToList() : [];
+        var live = tv && RegionsFresh() ? liveRegions.ToList() : [];
         var frames = new StringBuilder(Frame("region-sync", new SortedDictionary<string, object> { ["ids"] = live.Select(r => r.Key).ToList() }));
         foreach (var (_, data) in live) frames.Append(Frame("region", Kept(data)));
         return frames.ToString();
@@ -1053,6 +1210,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// </summary>
     internal void RefreshRegions()
     {
+        if (!RegionsFresh()) return;
         List<SortedDictionary<string, object>> live;
         lock (gate) live = [.. liveRegions.Where(r => r.Key != "game-phone").Select(r => Kept(r.Value))];
         foreach (var data in live) Broadcast(Frame("region", data), subtitle: true);
@@ -1102,21 +1260,29 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     private async Task WatchForClose(Client client)
     {
         var buffer = new byte[1024];
+        var why = "TV kapattı";
         try
         {
             while (await client.Stream.ReadAsync(buffer) > 0) { }
         }
-        catch { }
-        Remove(client);
+        catch (Exception e) { why = "okuma hatası: " + e.GetBaseException().Message; }
+        Remove(client, why);
     }
 
-    private void Remove(Client client)
+    /// <summary>Bağlantıyı listeden çıkarıp kapatır. <paramref name="why"/>: TV ya da ağ kapattıysa nedeni; TV akışıysa günlüğe
+    /// yazılır (<see cref="TvClosedLine"/>). Kendi kapattığımız (alındısız, çıkış) bağlantılar kendi satırını yazar.</summary>
+    private void Remove(Client client, string? why = null)
     {
         int count;
         lock (gate)
         {
             if (!clients.Remove(client)) return;
             count = TvCount();
+        }
+        if (why is not null && !client.Viewer)
+        {
+            var now = Environment.TickCount64;
+            SubtitleLog.Write(TvClosedLine(why, client.Host, (now - client.OpenedAt) / 1000, client.AckAt is { } ack ? (now - ack) / 1000 : null));
         }
         client.Tcp.Dispose();
         ClientsChanged?.Invoke(count);
@@ -1133,7 +1299,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         var toTvs = !subtitle || SendsToTv;
         lock (gate) targets = [.. clients.Where(c => (toTvs || c.Viewer) && (legacy is null || c.Legacy == legacy))];
         foreach (var client in targets)
-            _ = Write(client, frame).ContinueWith(t => Remove(client), TaskContinuationOptions.OnlyOnFaulted);
+            _ = Write(client, frame).ContinueWith(t => Remove(client, "yazma hatası: " + t.Exception?.GetBaseException().Message),
+                                                  TaskContinuationOptions.OnlyOnFaulted);
     }
 
     private static async Task Write(Client client, string text)

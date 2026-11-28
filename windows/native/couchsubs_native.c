@@ -39,6 +39,11 @@
 
 #define CS_LOG_MASK (CHIAKI_LOG_ERROR | CHIAKI_LOG_WARNING | CHIAKI_LOG_INFO)
 
+/* PS5 ağ taramasının seyreltilmesi (SweepPacing ile aynı). */
+#define CS_SWEEP_MIN_TARGETS 8
+#define CS_SWEEP_ROUNDS 2
+#define CS_SWEEP_PACE_MS 4
+
 static void cs_sleep_ms(unsigned int ms)
 {
 #ifdef _WIN32
@@ -124,6 +129,7 @@ typedef struct {
 	cs_console_cb cb;
 	cs_console_ex_cb ex_cb;
 	void *user;
+	cs_console_id_cb id_cb;
 } cs_discover_ctx;
 
 static void cs_discovery_cb(ChiakiDiscoveryHost *host, void *user)
@@ -133,7 +139,9 @@ static void cs_discovery_cb(ChiakiDiscoveryHost *host, void *user)
 		return;
 	const char *name = host->host_name ? host->host_name : "PS5";
 	int awake = host->state == CHIAKI_DISCOVERY_HOST_STATE_READY ? 1 : 0;
-	if(ctx->ex_cb)
+	if(ctx->id_cb)
+		ctx->id_cb(host->host_addr, name, awake, host->running_app_titleid, host->running_app_name, host->host_id, ctx->user);
+	else if(ctx->ex_cb)
 		ctx->ex_cb(host->host_addr, name, awake, host->running_app_titleid, host->running_app_name, ctx->user);
 	else
 		ctx->cb(host->host_addr, name, awake, ctx->user);
@@ -145,7 +153,7 @@ CS_API int cs_discover(const char *const *targets, int target_count, int timeout
 {
 	if(!targets || target_count <= 0 || !callback)
 		return 1;
-	cs_discover_ctx ctx = { callback, NULL, user };
+	cs_discover_ctx ctx = { callback, NULL, user, NULL };
 	return cs_discover_run(targets, target_count, timeout_ms, ctx);
 }
 
@@ -154,6 +162,14 @@ CS_API int cs_discover_ex(const char *const *targets, int target_count, int time
 	if(!targets || target_count <= 0 || !callback)
 		return 1;
 	cs_discover_ctx ctx = { NULL, callback, user };
+	return cs_discover_run(targets, target_count, timeout_ms, ctx);
+}
+
+CS_API int cs_discover_id(const char *const *targets, int target_count, int timeout_ms, cs_console_id_cb callback, void *user)
+{
+	if(!targets || target_count <= 0 || !callback)
+		return 1;
+	cs_discover_ctx ctx = { NULL, NULL, user, callback };
 	return cs_discover_run(targets, target_count, timeout_ms, ctx);
 }
 
@@ -207,12 +223,26 @@ static int cs_discover_run(const char *const *targets, int target_count, int tim
 	packet.cmd = CHIAKI_DISCOVERY_CMD_SRCH;
 	packet.protocol_version = version;
 
-	/* Yanıt kaçmasın diye arama süre dolana kadar tekrarlanır. */
+	/* Yanıt kaçmasın diye arama süre dolana kadar tekrarlanır. Ağ taraması (8'den çok adres) yalnız iki tur gönderir ve
+	 * paketler arasında 4 ms beklenir (en çok ~250 paket/sn; #1366: her turda yüzlerce paket ve ARP genel yayını birkaç
+	 * milisaniyede gidiyor, zayıf modemlerde evin Wi-Fi'ı kopuyordu). Kural SweepPacing'de (C#, Kotlin, Swift) aynı. */
 	uint64_t end = chiaki_time_now_monotonic_ms() + (uint64_t)(timeout_ms > 0 ? timeout_ms : 0);
+	int sweep = address_count > CS_SWEEP_MIN_TARGETS;
+	int round = 0;
 	do
 	{
-		for(int i = 0; i < address_count; i++)
-			chiaki_discovery_send(&discovery, &packet, (struct sockaddr *)&addresses[i], sizeof(struct sockaddr_in));
+		if(!sweep || round < CS_SWEEP_ROUNDS)
+		{
+			for(int i = 0; i < address_count; i++)
+			{
+				if(sweep && chiaki_time_now_monotonic_ms() >= end)
+					break;
+				chiaki_discovery_send(&discovery, &packet, (struct sockaddr *)&addresses[i], sizeof(struct sockaddr_in));
+				if(sweep)
+					cs_sleep_ms(CS_SWEEP_PACE_MS);
+			}
+		}
+		round++;
 		cs_sleep_ms(500);
 	} while(chiaki_time_now_monotonic_ms() < end);
 
@@ -373,6 +403,7 @@ CS_API int cs_register(const char *host, const uint8_t account_id[8], uint32_t p
 			out->nickname[sizeof(out->nickname) - 1] = '\0';
 			memcpy(out->regist_key, ctx->host.rp_regist_key, sizeof(out->regist_key));
 			memcpy(out->morning, ctx->host.rp_key, sizeof(out->morning));
+			memcpy(out->server_mac, ctx->host.server_mac, sizeof(out->server_mac));
 			result = 0;
 		}
 		else if(ctx->type == CHIAKI_REGIST_EVENT_TYPE_FINISHED_CANCELED)

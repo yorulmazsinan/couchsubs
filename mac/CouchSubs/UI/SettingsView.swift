@@ -32,7 +32,7 @@ struct AppearanceCard: View {
             }
             DSSelectRow(title: "Background area", selection: $model.settings.style.backgroundShape,
                         options: [(SubtitleBackgroundShape.fit, String(localized: "Fit the text")), (SubtitleBackgroundShape.band, String(localized: "Full-width band"))],
-                        hint: "Choose Dark under Subtitle Appearance to fully hide the English subtitle in the game. A full-width band also covers the sides.")
+                        hint: "A full-width band also covers the sides of the English subtitle.")
             SwitchRow(title: "Bold text", isOn: $model.settings.style.bold)
             SwitchRow(title: "Keep previous lines above in fast dialogue", isOn: $model.settings.style.stackPrevious,
                       hint: "When off, each new line replaces the previous one. Needs TV app 0.9.16 or later.")
@@ -89,7 +89,7 @@ struct AreaCards: View {
         }
         ExtraAreasCard()
         Card {
-            SwitchRow(title: "Automatically translate on-screen text (experimental)", isOn: $model.settings.autoScreenText)
+            SwitchRow(title: "Translate On-Screen Text Automatically", isOn: $model.settings.autoScreenText)
             HintText(text: "Text boxes that appear on screen (objectives, help, messages) are found and translated in place. Counters, the map and short labels are skipped.")
             // Türler yalnız ayar açıkken görünür; dört platformda aynı ad ve sıra (bkz. ScreenTextKind).
             if model.settings.autoScreenText { ScreenTextKindRows(settings: $model.settings) }
@@ -100,7 +100,7 @@ struct AreaCards: View {
             SwitchRow(title: "Use ready areas for known games", isOn: $model.settings.gameAreaPresets)
             HintText(text: "When a game with ready areas (such as GTA 6) is being played, its help box and messages are read and translated automatically. Your own extra areas take precedence.")
             Divider().overlay(Color.csBorder)
-            SwitchRow(title: "Automatically translate the GTA 6 phone (experimental)", isOn: $model.settings.autoReadGamePhone)
+            SwitchRow(title: "Translate the GTA 6 Phone", isOn: $model.settings.translatesGamePhone)
             // Dört platformda aynı ad ve seçenekler (iPhone: Profile, Windows: SettingsWindow, Android: ProfileScreens);
             // otomatik telefon okumasına ve "Ekranı çevir"e uygulanır, varsayılan Yanda Panel.
             DSTabs(selection: $model.settings.phoneMessagesPanel, items: [(true, "Side Panel"), (false, "On the Bubbles")])
@@ -826,6 +826,8 @@ struct GamePacksPage: View {
                     guard size <= GamePackImporter.maxFileBytes else { throw GamePackImporter.ImportError.fileTooLarge }
                     let data = try GamePackImporter.read(fileAt: sourceURL)
                     let preview = try GamePackImporter.parse(data, fileName: sourceURL.lastPathComponent)
+                    // Kaç satır kabul edildi, kaçı neden atlandı (#1355).
+                    SubtitleLog.write(preview.logLine(fileName: sourceURL.lastPathComponent))
                     return GamePackImportSelection(sourceURL: sourceURL, preview: preview)
                 }.value
             } catch is GamePackImporter.ImportError {
@@ -862,6 +864,7 @@ struct GamePackImportSheet: View {
     }
 
     var body: some View {
+        let preview = selection.preview
         VStack(alignment: .leading, spacing: Theme.space("m")) {
             Text("Import game pack").font(.csTitle)
             VStack(alignment: .leading, spacing: Theme.space("xs")) {
@@ -871,11 +874,20 @@ struct GamePackImportSheet: View {
                     .labelsHidden()
                     .disabled(installing)
             }
+            // Kabul edilen ve nedenine göre atlanan kayıtlar (#1355; telefonlar ve Windows aynı satırlar).
             Grid(alignment: .leading, horizontalSpacing: Theme.space("gap"), verticalSpacing: Theme.space("xs")) {
-                countRow("Usable entries", selection.preview.entries.count)
-                countRow("Invalid records", selection.preview.invalidCount)
-                countRow("Duplicate pairs", selection.preview.duplicateCount)
-                countRow("Conflicting entries", selection.preview.conflictCount)
+                countRow("Usable entries", preview.acceptedCount)
+                if !preview.segments.isEmpty { countRow("Sentence segments", preview.segments.count) }
+                countRow("Skipped records", preview.skippedCount)
+                ForEach(PackImportReport.reasons(preview), id: \.label) { row in
+                    countRow(LocalizedStringKey(row.label), row.count)
+                }
+                countRow("Duplicate pairs", preview.duplicateCount)
+                countRow("Conflicting entries", preview.conflictCount)
+            }
+            if let note = PackImportReport.fuzzyNote(preview) {
+                Text(LocalizedStringKey(note)).font(.dsCaption).foregroundStyle(preview.fuzzyDropped ? Color.csWarning : Color.dsMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if selection.preview.entries.isEmpty {
                 Text("The file contains no usable translations.")
@@ -931,6 +943,7 @@ struct GamePackImportSheet: View {
                     defer { if access { sourceURL.stopAccessingSecurityScopedResource() } }
                     try GamePackImporter.install(selection.preview, title: title, directory: GamePackLibrary.userDirectory,
                                                  replacing: replacing, sourceURL: sourceURL)
+                    SubtitleLog.write(selection.preview.installLog(title: title))
                     packs.reload()
                     return packs.packs
                 }.value
@@ -1052,10 +1065,11 @@ struct ScreenTextKindRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.space("s")) {
             Text("Which on-screen text to translate").font(.dsBodyStrong).foregroundStyle(Color.dsText)
-            SwitchRow(title: "Phone (GTA 6 phone)", isOn: $settings.screenTextPhone)
+            // Telefon türü ayrı satır değil: tek "GTA 6 Telefonunu Çevir" anahtarı onu da yazar (`translatesGamePhone`).
             SwitchRow(title: "Mission and objective text", isOn: $settings.screenTextMission)
             SwitchRow(title: "Help boxes and actions (button prompts)", isOn: $settings.screenTextHelp)
             SwitchRow(title: "Menus (pause, map, settings)", isOn: $settings.screenTextMenus)
+            SwitchRow(title: "Write the translation beside menu text", isOn: $settings.screenTextBeside)
             SwitchRow(title: "Other on-screen text", isOn: $settings.screenTextOther)
             HintText(text: "Translate the screen always translates everything.")
         }
@@ -1179,17 +1193,8 @@ struct TranslationCard: View {
     /// Çevrimiçi motor hatasının kullanıcıya söylenişi (ayarlar ve ana ekran aynı metni kullanır). Yerel modelde
     /// `server` sunucunun adresini ve modeli iletiye koyar.
     static func describe(_ state: OnlineKeyState, engine: TranslationEngine, server: LocalAIServer? = nil) -> String {
-        if engine == .local { return describeLocal(state, server: server) }
-        let name = engine.displayName
-        return switch state {
-        case .valid: String(localized: "It works.")
-        case .invalid: String(format: String(localized: "%@ did not accept this key. Copy it again from your account page."), name)
-        case .quotaExceeded: String(format: String(localized: "Your %@ account has no credit left or has reached its limit."), name)
-        case .modelRejected: String(format: String(localized: "%@ did not accept the request. Choose the other model or try again later."), name)
-        case .unreachable: String(format: String(localized: "%@ could not be reached. Check your internet connection."), name)
-        case .busy: String(format: String(localized: "%@ is busy or did not answer in time. Try again in a moment, or choose the faster model."), name)
-        case .keychainWriteFailed: String(localized: "The API key could not be saved to the Mac keychain.")
-        }
+        OnlineIssueText.describe(state, engine: engine, server: server,
+                                 keychainFailure: String(localized: "The API key could not be saved to the Mac keychain."))
     }
 
     /// Yerel model sunucusunun (Ollama, LM Studio) hatası; sunucunun türüne göre ne yapılacağı söylenir (Windows ile aynı).

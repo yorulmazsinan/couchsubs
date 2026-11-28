@@ -23,6 +23,15 @@ class XboxFirstFrameWatch {
         const val STATS_INTERVAL_MS = 10_000L
         /** Kontrol kanalı iletisi (Control.ts `requestKeyframeRequest`). */
         const val KEYFRAME_REQUEST = "{\"message\":\"videoKeyframeRequested\",\"ifrRequested\":true}"
+
+        /**
+         * İlk kare sınırı dolunca bağlantıyı bitiren neden. [audioOnly]: son tanıda ses geliyordu, görüntü 0 bayttı
+         * ([XboxStreamStats.audioOnly]); nedene [XboxSessionMachine.AUDIO_ONLY_NOTE] eklenir, ekranda "Xbox'u tam kapatıp
+         * açın" çıkar ve yeniden denenmez (#1432, #1416).
+         */
+        fun noPictureReason(audioOnly: Boolean): String =
+            "Xbox'tan ${FIRST_FRAME_LIMIT_MS / 1000} sn içinde görüntü gelmedi" +
+                if (audioOnly) " (${XboxSessionMachine.AUDIO_ONLY_NOTE})" else ""
     }
 
     private var lastKeyframe: Long? = null
@@ -68,19 +77,41 @@ object XboxStreamStats {
     /** Telefonda video öğesi yok: görüntü parçasının durumu (LIVE, ENDED). */
     fun picture(trackState: String): String = "görüntü parça $trackState"
 
-    fun describe(sinceConnectedMs: Long, frameSeen: Boolean, keyframes: Int, stats: List<XboxStat>, picture: String): String = buildString {
+    /** Görüntü verisi hiç gelmediyse (bayt 0) libwebrtc çözücüyü kurmaz; "çözücü" alanı bunu söyler. */
+    const val DECODER_NOT_STARTED = "kurulmadı, görüntü verisi gelmedi"
+
+    /**
+     * [negotiatedCodec]: Xbox'ın SDP yanıtında seçtiği görüntü kodeği (getStats kodeği ilk kareye kadar boştur).
+     * [decoder]: uygulamanın bildiği çözücü durumu (ad, donanım/yazılım, başlatma hatası); getStats'ta yoksa kullanılır.
+     */
+    fun describe(
+        sinceConnectedMs: Long, frameSeen: Boolean, keyframes: Int, stats: List<XboxStat>, picture: String,
+        negotiatedCodec: String? = null, decoder: String? = null,
+    ): String = buildString {
         append("tanı (${sinceConnectedMs / 1000} sn, ${if (frameSeen) "ilk kare geldi" else "ilk kare yok"}): keyframe isteği $keyframes; ")
         val video = stats.firstOrNull { it.type == "inbound-rtp" && (text(it, "kind") ?: text(it, "mediaType")) == "video" }
         if (video != null) {
             append("video paket ${number(video, "packetsReceived")}, bayt ${number(video, "bytesReceived")}, kayıp ${number(video, "packetsLost")}, ")
             append("çözülen ${number(video, "framesDecoded")}, düşen ${number(video, "framesDropped")}, anahtar kare ${number(video, "keyFramesDecoded")}, ")
-            append("PLI ${number(video, "pliCount")}, çözücü ${text(video, "decoderImplementation") ?: "?"}")
-            byId(stats, text(video, "codecId"))?.let { codec ->
+            val noData = number(video, "bytesReceived") == "0"
+            append("PLI ${number(video, "pliCount")}, çözücü ${text(video, "decoderImplementation") ?: decoder ?: if (noData) DECODER_NOT_STARTED else "?"}")
+            val codec = byId(stats, text(video, "codecId"))
+            if (codec != null) {
                 append(", kodek ${text(codec, "mimeType") ?: "?"} ${text(codec, "sdpFmtpLine") ?: ""}".trimEnd())
+            } else if (negotiatedCodec != null) {
+                append(", kodek $negotiatedCodec (SDP yanıtı)")
             }
             append("; ")
         } else {
             append("video yok; ")
+        }
+        // Ses de geliyor mu (#1416): video yalnız dolgu paketiyken (bayt 0) ses akıyorsa Xbox yayını başlatmış, yalnız
+        // görüntüyü kodlamıyor; ses de yoksa Xbox'ın yayın hizmeti hiç başlamamış.
+        val audio = stats.firstOrNull { it.type == "inbound-rtp" && (text(it, "kind") ?: text(it, "mediaType")) == "audio" }
+        if (audio != null) {
+            append("ses paket ${number(audio, "packetsReceived")}, bayt ${number(audio, "bytesReceived")}; ")
+        } else {
+            append("ses yok; ")
         }
         val pair = selectedPair(stats)
         if (pair != null) {
@@ -92,6 +123,22 @@ object XboxStreamStats {
             append("aday seçilmedi; ")
         }
         append(picture)
+    }
+
+    /**
+     * Xbox ses gönderiyor ama görüntü göndermiyor (#1432, #1416): ses verisi var (bayt > 0), görüntü parçası yok ya da
+     * yalnız boş (dolgu) paketleri geliyor (bayt 0). Aynı Xbox'ta aynı SDP yanıtıyla birkaç dakika önce görüntü gelen
+     * oturumlar vardı: kodek ya da çözünürlük değil, Xbox'ın görüntü yayını takılı kalmış.
+     */
+    fun audioOnly(stats: List<XboxStat>): Boolean {
+        fun bytes(kind: String): Double? {
+            val entry = stats.firstOrNull { it.type == "inbound-rtp" && (text(it, "kind") ?: text(it, "mediaType")) == kind } ?: return null
+            return (entry.members["bytesReceived"] as? Number)?.toDouble() ?: -1.0
+        }
+        val audio = bytes("audio") ?: return false
+        if (audio <= 0) return false
+        val video = bytes("video") ?: return true
+        return video == 0.0
     }
 
     private fun selectedPair(stats: List<XboxStat>): XboxStat? {

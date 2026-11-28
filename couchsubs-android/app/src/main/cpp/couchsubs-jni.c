@@ -158,12 +158,14 @@ static void cs_discovery_cb(ChiakiDiscoveryHost *host, void *user)
 	cs_discover_ctx *ctx = user;
 	if(!host || !host->host_addr || !chiaki_discovery_host_is_ps5(host))
 		return;
-	/* Sona PS5'te çalışan uygulamanın kimliği ve adı eklenir (yoksa boş): ortak havuz satırı oyunla gider. */
+	/* Sona PS5'te çalışan uygulamanın kimliği ve adı (ortak havuz satırı oyunla gider) ve PS5'in değişmeyen kimliği
+	 * (host-id, yani MAC; adresi değişen PS5 bununla tanınır) eklenir; yoksa boş. */
 	char line[512];
-	snprintf(line, sizeof(line), "%s\t%s\t%d\t%s\t%s", host->host_addr, host->host_name ? host->host_name : "PS5",
+	snprintf(line, sizeof(line), "%s\t%s\t%d\t%s\t%s\t%s", host->host_addr, host->host_name ? host->host_name : "PS5",
 			host->state == CHIAKI_DISCOVERY_HOST_STATE_READY ? 1 : 0,
 			host->running_app_titleid ? host->running_app_titleid : "",
-			host->running_app_name ? host->running_app_name : "");
+			host->running_app_name ? host->running_app_name : "",
+			host->host_id ? host->host_id : "");
 	for(char *c = line; *c; c++)
 		if(*c == '\n' || *c == '\r') *c = ' ';
 	for(char *c = line; *c; c++)
@@ -182,6 +184,11 @@ static void cs_discovery_cb(ChiakiDiscoveryHost *host, void *user)
 		ctx->found[ctx->count++] = strdup(line);
 	chiaki_mutex_unlock(&ctx->mutex);
 }
+
+/* PS5 ağ taramasının seyreltilmesi (SweepPacing ile aynı). */
+#define CS_SWEEP_MIN_TARGETS 8
+#define CS_SWEEP_ROUNDS 2
+#define CS_SWEEP_PACE_MS 4
 
 static void cs_sleep_ms(unsigned int ms)
 {
@@ -237,12 +244,26 @@ JNIEXPORT jobjectArray JNICALL JNI_FCN(discover)(JNIEnv *env, jclass cls, jobjec
 	memset(&packet, 0, sizeof(packet));
 	packet.cmd = CHIAKI_DISCOVERY_CMD_SRCH;
 	packet.protocol_version = version;
-	/* Yanıt kaçmasın diye arama süre dolana kadar yinelenir. */
+	/* Yanıt kaçmasın diye arama süre dolana kadar yinelenir. Ağ taraması (8'den çok adres) yalnız iki tur gönderir ve
+	 * paketler arasında 4 ms beklenir (en çok ~250 paket/sn; #1366: her turda 254 paket ve ARP genel yayını birkaç
+	 * milisaniyede gidiyor, zayıf modemlerde evin Wi-Fi'ı kopuyordu). Kural SweepPacing'de (Kotlin, Swift, C#) aynı. */
 	uint64_t end = chiaki_time_now_monotonic_ms() + (uint64_t)(timeout_ms > 0 ? timeout_ms : 0);
+	int sweep = address_count > CS_SWEEP_MIN_TARGETS;
+	int round = 0;
 	do
 	{
-		for(int i = 0; i < address_count; i++)
-			chiaki_discovery_send(&discovery, &packet, (struct sockaddr *)&addresses[i], sizeof(struct sockaddr_in));
+		if(!sweep || round < CS_SWEEP_ROUNDS)
+		{
+			for(int i = 0; i < address_count; i++)
+			{
+				if(sweep && chiaki_time_now_monotonic_ms() >= end)
+					break;
+				chiaki_discovery_send(&discovery, &packet, (struct sockaddr *)&addresses[i], sizeof(struct sockaddr_in));
+				if(sweep)
+					cs_sleep_ms(CS_SWEEP_PACE_MS);
+			}
+		}
+		round++;
 		cs_sleep_ms(500);
 	} while(chiaki_time_now_monotonic_ms() < end);
 
@@ -387,6 +408,7 @@ JNIEXPORT void JNICALL JNI_FCN(register)(JNIEnv *env, jclass cls, jstring host_s
 			set_object(env, outcome, "nickname", "Ljava/lang/String;", (*env)->NewStringUTF(env, nickname));
 			set_object(env, outcome, "registKey", "[B", byte_array(env, ctx.host.rp_regist_key, sizeof(ctx.host.rp_regist_key)));
 			set_object(env, outcome, "morning", "[B", byte_array(env, ctx.host.rp_key, sizeof(ctx.host.rp_key)));
+			set_object(env, outcome, "serverMac", "[B", byte_array(env, ctx.host.server_mac, sizeof(ctx.host.server_mac)));
 			result = 0;
 		}
 		else if(ctx.type == CHIAKI_REGIST_EVENT_TYPE_FINISHED_CANCELED)

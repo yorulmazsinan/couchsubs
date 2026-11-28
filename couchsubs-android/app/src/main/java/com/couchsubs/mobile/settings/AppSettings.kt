@@ -255,7 +255,7 @@ class AppSettings(context: Context) : AreaStore {
 
     /**
      * "Ekran yazılarını otomatik çevir": ekranda beliren yazı kutuları (görev, yardım, mesaj) bulunup kendi yerinde
-     * çevrilir; oyundan bağımsızdır. Deneysel: varsayılan kapalı (beta.63'te açık geliyordu; oyun dünyasındaki poster ve
+     * çevrilir; oyundan bağımsızdır. Varsayılan kapalı (beta.63'te açık geliyordu; oyun dünyasındaki poster ve
      * plakaları da çeviriyordu). Kullanıcı Ayarlar'dan açar. Değiştirilince göç bilgisi kalkar.
      */
     var autoScreenText: Boolean
@@ -284,6 +284,14 @@ class AppSettings(context: Context) : AreaStore {
     var screenTextOther: Boolean
         get() = prefs.getBoolean("screenTextOther", false)
         set(value) = prefs.edit().putBoolean("screenTextOther", value).apply()
+    /**
+     * "Menülerde Türkçeyi yanına yaz" (varsayılan kapalı): kapalıyken menü, görev kutusu, kart ve istem Türkçesi özgün
+     * yazının kendi dikdörtgenine, o kutunun ölçülen zemin renginde örtülerek çizilir ([com.couchsubs.mobile.core.RegionWatcher.writesBeside]).
+     * Mac/iPhone (screenTextBeside) ve Windows (ScreenTextBeside) aynı.
+     */
+    var screenTextBeside: Boolean
+        get() = prefs.getBoolean("screenTextBeside", false)
+        set(value) = prefs.edit().putBoolean("screenTextBeside", value).apply()
 
     /** Türlerin şu anki hali. */
     val screenTextKinds: com.couchsubs.mobile.core.ScreenTextKinds
@@ -295,10 +303,29 @@ class AppSettings(context: Context) : AreaStore {
     /** GTA 6 telefonu okunur mu: kendi ayarı ya da otomatik ekran yazısında Telefon türü açık. */
     val readsGamePhone: Boolean get() = screenTextKinds.readsGamePhone(autoReadGamePhone, autoScreenText)
 
+    /**
+     * Ayarlardaki tek "GTA 6 Telefonunu Çevir" anahtarı (dört platformda aynı; Mac/iPhone translatesGamePhone). İki eski
+     * alan (autoReadGamePhone ve Telefon türü screenTextPhone) birlikte yazılır, kayıt anahtarları değişmez. Okunan değer
+     * [readsGamePhone]'dur (iki alan eşitken onların değeri).
+     */
+    fun setGamePhone(on: Boolean) {
+        prefs.edit().putBoolean("autoReadGamePhone", on).putBoolean("screenTextPhone", on).apply()
+    }
+
     init {
         migrateAutoScreenText()
         migrateScreenTextExtras()
         migrateGamePhone()
+        mergeGamePhoneSwitches()
+    }
+
+    /**
+     * Eski iki telefon anahtarı tek "GTA 6 Telefonunu Çevir"de birleşir (Windows GamePhoneSwitchMerge, Mac/iPhone
+     * mergingGamePhoneSwitches): ikisi farklıysa telefonun o an gerçekten okunup okunmadığı ([readsGamePhone]) ikisine de
+     * yazılır; kullanıcının açık seçimi korunur. Her açılışta güvenle çalışır.
+     */
+    private fun mergeGamePhoneSwitches() {
+        if (autoReadGamePhone != screenTextPhone) setGamePhone(readsGamePhone)
     }
 
     /** Hazır alanlar bir kerelik göçü ([ScreenTextExtrasMigration]). */
@@ -312,13 +339,13 @@ class AppSettings(context: Context) : AreaStore {
     /** GTA 6 telefonu bir kez açılır ([GamePhoneMigration]). */
     private fun migrateGamePhone() {
         if (!GamePhoneMigration.apply(gamePhoneReenabled)) return
-        prefs.edit().putBoolean("gamePhoneReenabled", true).putBoolean("autoReadGamePhone", true).apply()
+        prefs.edit().putBoolean("gamePhoneReenabled", true).putBoolean("autoReadGamePhone", true).putBoolean("screenTextPhone", true).apply()
     }
 
     /**
      * Bir kerelik göç (Windows AutoScreenTextMigration, Mac/iPhone migratingAutoScreenText ile aynı kural): işaret yoksa
      * ayar kapatılır, işaret konur. Ayar açıktıysa (beta.63'te açık kaydedilmiş ya da hiç değiştirilmemiş eski kurulum)
-     * bu süreçte bir kez "deneysel; Ayarlar'dan açabilirsiniz" bilgisi gösterilir. Yeni kurulumda bilgi yok.
+     * bu süreçte bir kez "kapatıldı; Ayarlar › Gelişmiş › Ekran yazıları'ndan açabilirsiniz" bilgisi gösterilir. Yeni kurulumda bilgi yok.
      */
     private fun migrateAutoScreenText() {
         val stored = if (prefs.contains("autoScreenText")) prefs.getBoolean("autoScreenText", false) else null
@@ -386,7 +413,7 @@ class AppSettings(context: Context) : AreaStore {
         set(value) = prefs.edit().putInt("partialWaitMs", value).apply()
 
     /**
-     * "GTA 6'daki telefonu otomatik çevir (deneysel)": GTA 6 oynanırken oyun içi telefon açılınca ekranı okunup çevrilir
+     * "GTA 6 telefonunu otomatik çevir" (Ayarlar'da tek "GTA 6 Telefonunu Çevir" anahtarı, [setGamePhone]): GTA 6 oynanırken oyun içi telefon açılınca ekranı okunup çevrilir
      * (Mac/Windows autoReadGamePhone); varsayılan açık (telefon yalnız GTA 6'da okunur).
      */
     var autoReadGamePhone: Boolean
@@ -697,22 +724,8 @@ class AppSettings(context: Context) : AreaStore {
         set(value) = secrets.put("accountId", value?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
 
     var console: RegisteredConsole?
-        get() = secrets.get("console")?.let {
-            try {
-                val json = JSONObject(it)
-                RegisteredConsole(
-                    json.getString("host"), json.getString("name"),
-                    Base64.decode(json.getString("registKey"), Base64.NO_WRAP), Base64.decode(json.getString("morning"), Base64.NO_WRAP),
-                )
-            } catch (error: Exception) {
-                null
-            }
-        }
-        set(value) = secrets.put("console", value?.let {
-            JSONObject().put("host", it.host).put("name", it.name)
-                .put("registKey", Base64.encodeToString(it.registKey, Base64.NO_WRAP))
-                .put("morning", Base64.encodeToString(it.morning, Base64.NO_WRAP)).toString()
-        })
+        get() = secrets.get("console")?.let(RegisteredConsole::fromJson)
+        set(value) = secrets.put("console", value?.toJson())
 
     /** Konsol türü; seçilmediyse null (kurulumda sorulur). Eski kurulumlar PlayStation sayılır. */
     var platformChoice: ConsolePlatform?
@@ -828,12 +841,13 @@ class AppSettings(context: Context) : AreaStore {
         get() {
             val brand = prefs.getString("tvApp.brand", null)?.let { runCatching { enumValueOf<TvBrand>(it) }.getOrNull() } ?: return null
             val host = prefs.getString("tvApp.host", null)?.takeIf { it.isNotBlank() } ?: return null
-            return InstalledTv(brand, host, prefs.getInt("tvApp.port", 0), prefs.getString("tvApp.version", null))
+            return InstalledTv(brand, host, prefs.getInt("tvApp.port", 0), prefs.getString("tvApp.version", null),
+                prefs.getString("tvApp.uuid", null), prefs.getString("tvApp.mac", null))
         }
         set(value) = prefs.edit().apply {
-            if (value == null) listOf("tvApp.brand", "tvApp.host", "tvApp.port", "tvApp.version").forEach { remove(it) }
+            if (value == null) listOf("tvApp.brand", "tvApp.host", "tvApp.port", "tvApp.version", "tvApp.uuid", "tvApp.mac").forEach { remove(it) }
             else putString("tvApp.brand", value.brand.name).putString("tvApp.host", value.host).putInt("tvApp.port", value.port)
-                .putString("tvApp.version", value.version)
+                .putString("tvApp.version", value.version).putString("tvApp.uuid", value.uuid).putString("tvApp.mac", value.mac)
         }.apply()
 
     /** LG geliştirici modu için son başarılı uzatma zamanı (ms), TV adresine göre saklanır. */

@@ -52,7 +52,6 @@ public sealed class LiveServices : IAppServices
     // Oyun paketleri: uygulamaya gömülü olanlar ve %LOCALAPPDATA%\CouchSubs\packs klasöründekiler.
     public GamePackLibrary? GamePacks { get; } = new(GamePackLibrary.EmbeddedPacks, GamePackLibrary.UserDirectory);
     public PackMatch? FindInPacks(string text) => GamePacks is { } packs ? PackLookup.Match(packs, text) : null;
-    public PackPartial? FindPartialInPacks(string text) => GamePacks is { } packs ? PackLookup.MatchPartial(packs, text) : null;
     public LinePool? Pool { get; } = new(Path.Combine(AppPaths.Data, "pool.json"),
         AppVersion.Current(System.Reflection.Assembly.GetEntryAssembly() ?? typeof(LiveServices).Assembly));
     public string? HistoryFile { get; } = Path.Combine(AppPaths.Data, "history.json");
@@ -62,7 +61,7 @@ public sealed class LiveServices : IAppServices
             AppVersion.Current(System.Reflection.Assembly.GetEntryAssembly() ?? typeof(LiveServices).Assembly),
             "Windows " + Environment.OSVersion.Version)
         : null;
-    public Task<RunningGame?> RunningGameAsync(string host) => ConsoleDiscovery.RunningGameAsync(host);
+    public Task<RunningGame?> RunningGameAsync(ConsoleFinder finder) => ConsoleDiscovery.RunningGameAsync(finder);
     // Paket sunucusu ve uygulama sırrı yapılandırıldıysa (COUCHSUBS_PACKS_URL ya da derlemedeki CouchSubsPacksUrl;
     // CouchSubsPacksSecret) indirilen paketler kullanıcının paket klasörüne gider. Adres ya da sır yoksa (yerel geliştirici
     // derlemesi; sunucu imzasız isteği reddeder) kapalı.
@@ -139,6 +138,7 @@ public sealed class LiveServices : IAppServices
     public IStreamSession MakeCaptureWindowStream(WindowCaptureTarget target) => new RemotePlayWindowStream(target);
     public IReadOnlyList<WindowCaptureTarget> CaptureWindows() => RemotePlayWindowStream.ListCaptureWindows();
     public bool RemotePlayInstalled(RemotePlayApp app) => RemotePlayWindowStream.IsInstalled(app);
+    public string? RunningRemotePlayApp() => RemotePlayWindowStream.RunningApp();
 
     public IKeeper MakeKeeper(LgTv tv, string? key, IReadOnlyDictionary<string, string> parameters, Func<bool> appConnected, Action<LgTv> onMoved,
                               Action<string> onKey, Func<int?>? consolePort = null,
@@ -149,11 +149,16 @@ public sealed class LiveServices : IAppServices
             // Android TV: ADB açıksa (uygulama bu bilgisayardan kurulduysa) CouchSubs TV bilgisayarın adresiyle açılır ve
             // bağlanana kadar arada bir yeniden açılır (iPhone ve Android telefonla aynı). Eskiden bilgisayar Android TV'ye
             // hiç dokunmuyordu. TV yine ekrandaki kodun onayıyla (/pair) eşleşir; erişim anahtarı gitmez.
-            var host = tv.Host;
             var launch = parameters.TryGetValue("server", out var address)
                 ? JsonSerializer.Serialize(new Dictionary<string, string> { ["server"] = address }) : null;
-            return new AndroidKeeper(new AndroidTvKeeper(() => AndroidTvInstaller.OpenAsync(host, DataDirectory("adb"), launch),
-                appConnected, AndroidOpenProblem, onOpenResult, new TvInstall.InstallLog(TvInstallLogPath).Write));
+            Action<string> installLog = new TvInstall.InstallLog(TvInstallLogPath).Write;
+            // TV'ye ulaşılamazsa ağda yeniden aranır (LG ve Samsung'daki TvLocator gibi; Mac ve iPhone ile aynı).
+            var androidLocator = new AndroidTvLocator(tv, onMoved, log: installLog);
+            // Uygulama çalışıyor ama 10 sn'de bağlanmazsa bir kez kapatılıp (am force-stop) temiz açılır (Samsung'daki #1248 ile
+            // aynı; AndroidTvLauncher). ADB işlemleri TV başına sıradadır: kurulum sürerken açma denemesi bekler (#1223).
+            return new AndroidKeeper(new AndroidTvKeeper(() => new AndroidTvLauncher(restart => AndroidTvInstaller.OpenAsync(androidLocator.Host,
+                    DataDirectory("adb"), launch, restart, log: installLog), appConnected, log: installLog).OpenAsync(),
+                appConnected, AndroidOpenProblem, onOpenResult, installLog, locator: androidLocator));
         }
         if (tv.Brand == TvBrand.Samsung)
         {
@@ -174,10 +179,12 @@ public sealed class LiveServices : IAppServices
                     client.Dispose();
                     throw;
                 }
-            }, () => SamsungDiscovery.SearchAsync(), onMoved);
+            }, () => SamsungDiscovery.SearchAsync(), onMoved, log: new TvInstall.InstallLog(TvInstallLogPath).Write);
             // Önce geliştirici bağlantısı (sdb) denenir; uzaktan kumanda bağlantısıyla açma bazı TV'lerde sessizce çalışmıyordu.
+            // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
             var host = tv.Host;
-            return new Keeper(new TvKeeper(() => Task.FromResult<ITvControl>(new SamsungLauncher(() => OpenSamsungAppAsync(host), samsungLocator.ConnectAsync)),
+            return new Keeper(new TvKeeper(() => Task.FromResult<ITvControl>(new SamsungLauncher(restart => OpenSamsungAppAsync(host, restart),
+                    appConnected, samsungLocator.ConnectAsync)),
                 SamsungClient.AppId, parameters, appConnected, onOpenResult: onOpenResult));
         }
         var locator = new TvLocator(tv, async target =>
@@ -193,7 +200,7 @@ public sealed class LiveServices : IAppServices
                 client.Dispose();
                 throw;
             }
-        }, () => LgDiscovery.SearchAsync(), onMoved);
+        }, () => LgDiscovery.SearchAsync(), onMoved, log: new TvInstall.InstallLog(TvInstallLogPath).Write);
         // Açık ve bağlı TV uygulamasına yeni bağlantıda açma komutu gitmez (#1055; Mac, iPhone ve Android ile aynı).
         return new Keeper(new TvKeeper(locator.ConnectAsync, AppController.TvAppId, parameters, consolePort: consolePort, onOpenResult: onOpenResult,
                                        tvConnected: appConnected));
@@ -246,7 +253,8 @@ public sealed class LiveServices : IAppServices
                 // Kullanıcı "Kaldırıp Kur" dedi: CouchSubs'ın kimliğini kullanan başka uygulama önce kaldırılır.
                 if (replaceForeign)
                     WriteTvInstallLog($"LG: kullanıcı onayıyla TV'deki com.couchsubs.tv kaldırıldı: {await Installer(host, file).RemoveAppAsync()}");
-                await Installer(host, file).InstallAsync(package, version);
+                // TV'nin modeli ve paketin çözünürlüğü (#1098: Full HD webOS 3.x TV'ye 1280x720).
+                WriteTvInstallLog(await Installer(host, file).InstallAsync(package, version));
                 return null;
             }));
         }
@@ -301,42 +309,29 @@ public sealed class LiveServices : IAppServices
     public Task<bool> IsSamsungDevModeOnAsync(string host) => SamsungTvInstaller.IsDevModeOnAsync(host);
 
     /// <summary>
-    /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb) açar. Geliştirici modu kapalıysa, Host PC IP başka
-    /// bilgisayarınsa ya da TV açmadıysa false döner.
+    /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb) açar; <paramref name="restart"/> ise önce kapatır. Geliştirici
+    /// modu kapalıysa, Host PC IP başka bilgisayarınsa ya da TV açmadıysa Failed; uygulama zaten çalışıyorsa Resumed.
     /// </summary>
-    private static async Task<bool> OpenSamsungAppAsync(string host)
+    private static async Task<SamsungSdbOpen> OpenSamsungAppAsync(string host, bool restart)
     {
-        if (string.IsNullOrEmpty(host) || !await SamsungTvInstaller.IsDevModeOnAsync(host)) return false;
+        if (string.IsNullOrEmpty(host) || !await SamsungTvInstaller.IsDevModeOnAsync(host)) return SamsungSdbOpen.Failed;
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         var log = new TvInstall.InstallLog(TvInstallLogPath);
         var installer = new SamsungTvInstaller(host, DataDirectory("samsung"), new SamsungCertificates(http, log)) { Log = log };
         try
         {
-            return await Task.Run(() => installer.OpenAsync());
+            return await Task.Run(() => installer.OpenAsync(restart)) switch
+            {
+                SamsungAppLaunch.Launched => SamsungSdbOpen.Launched,
+                SamsungAppLaunch.Resumed => SamsungSdbOpen.Resumed,
+                _ => SamsungSdbOpen.Failed,
+            };
         }
         catch (Exception error)
         {
             log.Write($"Uygulama açılamadı: {error.Message}");
-            return false;
+            return SamsungSdbOpen.Failed;
         }
-    }
-
-    /// <summary>
-    /// Bekçinin Samsung'da TV uygulamasını açma yolu: önce geliştirici bağlantısı (sdb), olmazsa uzaktan kumanda
-    /// bağlantısı (8002, ilk bağlantıda TV izin sorar). Samsung önplandaki uygulamayı söylemez; bekçi yalnız açar.
-    /// </summary>
-    private sealed class SamsungLauncher(Func<Task<bool>> openWithSdb, Func<Task<ITvControl>> connectRemote) : ITvControl
-    {
-        public async Task LaunchAsync(string appId, IReadOnlyDictionary<string, string> parameters, CancellationToken cancellationToken = default)
-        {
-            if (await openWithSdb()) return;
-            using var remote = await connectRemote();
-            await remote.LaunchAsync(appId, parameters, cancellationToken);
-        }
-
-        public Task<string> ForegroundAppIdAsync(CancellationToken cancellationToken = default) => Task.FromResult("");
-
-        public void Dispose() { }
     }
 
     public async Task<SamsungPreflight> CheckSamsungAsync(string host)
@@ -440,6 +435,12 @@ public sealed class LiveServices : IAppServices
                 AndroidInstallError.ForeignApp => DevModeError.ForeignApp,
                 _ => DevModeError.InstallFailed,
             }, error.Message);
+        }
+        catch (TvInstall.TvStepTimeoutException error)
+        {
+            // İki denemede de takıldı (TvStall): kart "Kurulum sırasında TV bağlantısı koptu" ve "Tekrar dene" gösterir.
+            StartupGuard.Log("Android TV kurulumu", error);
+            throw new DevModeException(DevModeError.ConnectionLost, TvInstall.TvStall.GaveUp(error));
         }
         catch (Exception error) when (error is not DevModeException)
         {

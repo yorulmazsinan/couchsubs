@@ -68,8 +68,9 @@ Tuvalde küçük düzeltme olursa önce tuval dosyası okunur, sonra bu belge g�
 - **Reklam bandı** (`DSAdBand`): Ana Ekran, Geçmiş, Ayarlar ve diğer uygulama sayfalarının altında sabit (kenarlardan 24,
   alttan 16). Kurulum, açılış, oyun görüntüsü/yayın pencerelerinde **yok**. İçerik şimdilik yerel örnek; uzaktan liste sonra.
   **Çeviri sürerken ve deneme modunda gizli**, çeviri durunca geri gelir (dört platformda aynı: Windows `AdBandPolicy`,
-  Mac `AdCatalog.bandVisible`, iPhone/Android `PromoPolicy.adBandVisible`). Masaüstünde şerit yumuşakça söner, cam alt çubuk
-  ve yeri kalır (düzen zıplamaz); telefonda çeviri ekranı ayrı sayfa olduğundan şerit yeri hiç ayrılmaz.
+  Mac `AdCatalog.bandVisible`, iPhone/Android `PromoPolicy.adBandVisible`). Masaüstünde şerit cam alt çubuğu ve alt boşluğuyla
+  birlikte yumuşakça kalkar, içerik pencerenin altına kadar uzanır (boş şerit kalmaz); çeviri durunca yer açılır ve şerit
+  aşağıdan kayarak gelir. Telefonda çeviri ekranı ayrı sayfa olduğundan şerit yeri hiç ayrılmaz.
 - **Açılır reklam**: yalnız görsel (yazı/düğme yok); görselin oranına göre yatay ya da dikey açılır; tıklanınca bağlantı;
   köşede × ve küçük REKLAM etiketi. Günde en fazla 1; yalnız uygulama açılışında ya da çeviri durunca; çeviri sürerken,
   kurulumda ve görüntü penceresinde asla. Üçüncü taraf reklam ağı, izleme yok.
@@ -527,7 +528,7 @@ kartı: "%lld SN SESSİZ", neden başlığı, açıklama, çözüm düğmeleri v
 Solda 240 genişlikte gezinme kartı: üstte üç bölüm (64 yükseklik, başlık + gri ipucu), ayraç, altında altı sayfa
 (44 yükseklik). En altta gri not "Ayarlar tek yerde. Profil sayfası kaldırıldı." Sağda iki sütun kartlar.
 
-Gelişmiş › Deneysel kartında "GTA 6 Telefonunu Otomatik Çevir" satırının altında **GTA 6 Telefon Mesajları** seçicisi
+Gelişmiş › Ekran yazıları kartında "GTA 6 Telefonunu Çevir" satırının altında (Windows; Mac, iPhone ve Android'de Altyazı Alanı sayfasında) **GTA 6 Telefon Mesajları** seçicisi
 (`DSTabs`: Yanda Panel / Balonların Üstünde, varsayılan Yanda Panel; ayar Mac `phoneMessagesPanel`, Windows
 `PhoneMessagesPanel`) ve altında gri açıklaması. Otomatik telefon okumasına ve "Ekranı Çevir"e birlikte uygulanır.
 
@@ -538,7 +539,7 @@ Gelişmiş › Deneysel kartında "GTA 6 Telefonunu Otomatik Çevir" satırını
 | Subtitle Appearance | Altyazı Görünümü |
 | Size, Colors | Boyut, Renkler |
 | Advanced | Gelişmiş |
-| Engine, Experimental | Motor, Deneysel |
+| Engine, On-Screen Text | Motor, Ekran Yazıları |
 | Subtitle Area | Altyazı Alanı |
 | Game Packs | Oyun Paketleri |
 | Turkish Dubbing | Türkçe Seslendirme |
@@ -613,11 +614,11 @@ Gelişmiş › Deneysel kartında "GTA 6 Telefonunu Otomatik Çevir" satırını
 | OpenAI or Claude with your own key. | Kendi anahtarınızla OpenAI ya da Claude. |
 | API Key | API Anahtarı |
 | Stored only on this device. | Yalnız bu cihazda saklanır. |
-| Experimental | Deneysel |
-| These settings may slow down or interrupt translation. If there's a problem, go back to the defaults. | Bu ayarlar çeviriyi yavaşlatabilir ya da kesebilir. Sorun olursa varsayılana dönün. |
+| On-screen text | Ekran yazıları |
 | Translate On-Screen Text Automatically | Ekran Yazılarını Otomatik Çevir |
 | Objectives, menus and other text on the screen. | Görev, menü ve ekrandaki diğer yazılar. |
-| Translate the GTA 6 Phone Automatically | GTA 6 Telefonunu Otomatik Çevir |
+| Translate the GTA 6 Phone | GTA 6 Telefonunu Çevir |
+| Subtitle reading | Altyazı okuma |
 | Each message is translated over its own bubble. | Her mesaj kendi balonunun üstünde çevrilir. |
 | GTA 6 Phone Messages | GTA 6 Telefon Mesajları |
 | Side Panel | Yanda Panel |
@@ -814,7 +815,8 @@ install CouchSubs?", "Remove And Install", "Cancel".
 | Characters you meet while playing appear here. | Oynarken karşılaştığınız karakterler burada görünür. |
 | Check Unchanged Subtitle Areas More Often | Değişmeyen Altyazı Alanını Daha Sık Oku |
 | Set On-Screen Text Apart from Subtitles | Ekran Yazılarını Altyazıdan Ayır |
-| Choose Dark under Subtitle Appearance to fully hide the English subtitle in the game. A full-width band also covers the sides. | Oyundaki İngilizce altyazıyı tamamen gizlemek için Altyazı Görünümü'nde Koyu'yu seçin. Tam genişlik bant yanları da örter. |
+| A full-width band also covers the sides of the English subtitle. | Tam genişlik bant İngilizce altyazının yanlarını da örter. |
+| With Cover, the newest line's box always stays fully dark so the English subtitle can't show through. Darkness applies to earlier lines and to the other placements. | Örtsün'de en yeni satırın kutusu, İngilizce altyazı alttan görünmesin diye hep tam koyudur. Koyuluk önceki satırlarda ve öbür yerleşimlerde geçerlidir. |
 | Xbox · Beta | Xbox · Beta |
 | Beta | Beta |
 | Live Preview | Canlı Önizleme |

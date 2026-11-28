@@ -499,9 +499,15 @@
     }
   }
 
+  // TV olay günlüğü (app.js tvLog, 0.9.116; yoksa sessiz): görüntüyü yeniden çizdiren her şey nedeniyle yazılır.
+  function tvLog(text) {
+    try { if (typeof window.COUCHSUBS_TVLOG === 'function') window.COUCHSUBS_TVLOG(text); } catch (e) {}
+  }
+
   // HDMI açıkken pencere yeniden istenir (sinyal değişti ya da Samsung ölçüyü bozdu).
   function rewindow(why) {
     if (shownPort === null || !customWindow()) return;
+    tvLog('hdmi rewindow (' + why + ')');
     try {
       showWindow(function () {}, function () {}, why);
     } catch (e) {}
@@ -783,12 +789,18 @@
 
     launchParams: requestedParams,
 
+    // Çalışan uygulama yeniden açıldı (appcontrol). Geliştirici bağlantısıyla açmada (sdb was_execute) parametre gelmez;
+    // eskiden yalnız parametreli açılış bildiriliyordu ve "resumed" ile öne getirilen sayfa kopan akışı yeniden kurmuyordu
+    // (#1248). Artık her yeniden açılış bildirilir (parametre yoksa null).
     onRelaunch: function (callback) {
       window.addEventListener('appcontrol', function () {
-        var params = requestedParams();
-        if (params) callback(params);
+        tvLog('relaunch (appcontrol)');
+        callback(requestedParams());
       });
     },
+    // Bilgisayar/telefon Samsung'da uygulamayı yalnız TV'yi bağlı görmediğinde açar: yeniden açılışta bağlantı açık görünse
+    // de yeniden kurulur (app.js).
+    reconnectOnRelaunch: true,
 
     // onStatus: 'loading' | 'ready' | 'playing' | 'inputError' | 'sourceError'
     showHdmi: function (port, host, onStatus) {
@@ -801,6 +813,7 @@
         // Pencere yöntemi panelin gerçek ölçüsüne göre seçilir; okunmadıysa önce okunur.
         readPanel(function () {
           try {
+            tvLog('hdmi open ' + port + (shownPort === null ? ' (start)' : shownPort === port ? ' (same input reselected)' : ' (input changed)'));
             tizen.tvwindow.setSource(source, function () {
               shownPort = port;
               resetTimes = [];
@@ -821,7 +834,8 @@
       function read(property, otherwise) {
         try {
           tizen.systeminfo.getPropertyValue(property, function (info) {
-            if (info && info.ipAddress) callback(info.ipAddress); else otherwise();
+            // subnetMask: app.js /24'ten büyük ağları da tarar (en çok /22).
+            if (info && info.ipAddress) callback(info.ipAddress, info.subnetMask || null); else otherwise();
           }, otherwise);
         } catch (e) {
           otherwise();

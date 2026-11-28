@@ -35,6 +35,9 @@ protocol KeeperControlling: AnyObject {
 }
 
 extension StreamSession: StreamControlling {}
+/// Bu cihazın ev ağı adresini izleyen görevli (gerçekte `SenderAddressWatcher`).
+protocol AddressWatching: AnyObject { func stop() }
+extension SenderAddressWatcher: AddressWatching {}
 /// Xbox ev yayını (Beta): Mac uygulamasıyla ortak oturum (remoteplay/Sources/XboxStream).
 extension XboxStreamSession: StreamControlling {}
 extension TVKeeper: KeeperControlling {}
@@ -74,7 +77,14 @@ struct TVPairing: Equatable {
 
 /// Dış dünyayla (PS5, PSN, TV, çeviri hizmetleri) konuşan her şey; testlerde sahtesi kullanılır.
 /// Mac'teki `AppServices`'in telefonda çalışan kısmı: TV uygulamasını kurmak (ssh, sdb, adb) iOS'ta yapılamaz.
+extension PhoneServices {
+    /// Varsayılan: izlenmez (testlerin sahte hizmetleri).
+    func makeAddressWatcher(onChange: @escaping @Sendable ([String], [String]) -> Void) -> AddressWatching? { nil }
+}
+
 protocol PhoneServices: AnyObject {
+    /// Bu telefonun ev ağı adresini izler; değişince `onChange` (bkz. `SenderAddressWatcher`).
+    func makeAddressWatcher(onChange: @escaping @Sendable ([String], [String]) -> Void) -> AddressWatching?
     func discoverConsoles() async -> [ConsoleInfo]
     func accountId(fromRedirect url: URL) async throws -> Data
     func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole
@@ -102,9 +112,13 @@ extension PhoneServices {
     func identifyTV(host: String) async -> LGTV? { await PairedTV.identify(host: host) }
     func tvResponds(host: String, brand: TVBrand) async -> Bool { await TVReach.responds(host: host, brand: brand) }
 
-    /// PS5'te o an çalışan oyun: yalnız bağlı PS5'in adresine keşif sorusu gider (ortak havuz için; bkz. `RunningGame`).
-    func runningGame(host: String) async -> RunningGame? {
-        guard let info = await Console.discover(timeout: .seconds(2), host: host).first else { return nil }
+    /// PS5'te o an çalışan oyun (ortak havuz için; bkz. `RunningGame`): kayıtlı adrese keşif sorusu gider. Yanıt yoksa ya
+    /// da yanıt veren başka bir PS5'se kayıtlı PS5 ağda kimliğiyle aranır; yeni adreste bulunursa kayıt güncellenir
+    /// (`ConsoleFinder.onChange`). Eskiden yoklama hep ilk adrese bakıyordu. Yoklama yalnız PS5'e bağlıyken yapılır: ağ
+    /// taranmaz (#1366; PS5 zaten kayıtlı adreste, adresi değişirse oturumun kendi araması bulur).
+    func runningGame(finder: ConsoleFinder) async -> RunningGame? {
+        let info = await Task.detached { finder.locate(sweep: false).info }.value
+        guard let info else { return nil }
         return RunningGame(titleId: info.runningAppTitleId, name: info.runningAppName)
     }
 }
@@ -163,6 +177,12 @@ final class LivePhoneServices: PhoneServices {
         StreamSession(console: console, accountId: accountId, loginPasscode: loginPasscode)
     }
 
+    func makeAddressWatcher(onChange: @escaping @Sendable ([String], [String]) -> Void) -> AddressWatching? {
+        let watcher = SenderAddressWatcher(onChange: onChange)
+        watcher.start()
+        return watcher
+    }
+
     func makeKeeper(tv: LGTV, key: String?, params: [String: Any], appConnected: @escaping @Sendable () -> Bool,
                     onMoved: @escaping (LGTV) -> Void, onKey: @escaping @Sendable (String) -> Void,
                     consolePort: @escaping @Sendable () -> Int?,
@@ -170,8 +190,11 @@ final class LivePhoneServices: PhoneServices {
         switch tv.brand {
         case .androidTV:
             guard let server = params["server"] as? String, !tv.host.isEmpty else { return IdleKeeper() }
+            // TV'ye ulaşılamazsa ağda yeniden aranır (LG ve Samsung'daki TVLocator gibi; Mac ve Windows ile aynı).
+            let locator = AndroidTVLocator(tv: tv, onMoved: { moved in DispatchQueue.main.async { onMoved(moved) } },
+                                           log: { InstallLog.shared.write($0) })
             return AndroidTVKeeper(host: tv.host, port: InstalledTVApp.adbPort(for: tv.host), server: server, appConnected: appConnected,
-                                   onOpenResult: onOpenResult)
+                                   locator: locator, onOpenResult: onOpenResult)
         case .samsung:
             SamsungAppKnowledge.installLog = { InstallLog.shared.write($0) }
             let token = SamsungTokenHolder(token: key, onChange: onKey)
@@ -188,11 +211,13 @@ final class LivePhoneServices: PhoneServices {
                     throw error
                 }
                 return client
-            }, search: { await SamsungDiscovery.search() }, onMoved: onMoved)
+            }, search: { await SamsungDiscovery.search() }, onMoved: onMoved, log: { InstallLog.shared.write($0) })
             // Önce geliştirici bağlantısı (sdb) denenir (Mac ve Windows ile aynı): uzaktan kumanda bağlantısıyla açmayı bazı
             // TV'ler sessizce yok sayıyor, kullanıcı CouchSubs'ı kumandayla açmak zorunda kalıyordu (TestFlight build 27).
             let host = tv.host
-            return TVKeeper(connect: { SamsungLauncher(openWithSdb: { await Self.openSamsungApp(host: host) },
+            // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
+            return TVKeeper(connect: { SamsungLauncher(openWithSdb: { await Self.openSamsungApp(host: host, restart: $0) },
+                                                       appConnected: appConnected,
                                                        connectRemote: { try await locator.connect() }) },
                             appId: AppIdentity.samsungAppId, params: params, appConnected: appConnected, onOpenResult: onOpenResult)
         case .lg:
@@ -200,17 +225,24 @@ final class LivePhoneServices: PhoneServices {
                 let client = SSAPClient(tv: tv, clientKey: key)
                 do { _ = try await client.connect() } catch { client.close(); throw error }
                 return client
-            }, search: { await LGDiscovery.search() }, onMoved: onMoved)
+            }, search: { await LGDiscovery.search() }, onMoved: onMoved, log: { InstallLog.shared.write($0) })
             // Açık ve bağlı TV uygulamasına yeni bağlantıda açma komutu gitmez (#1055; Mac, Windows ve Android ile aynı).
             return TVKeeper(connect: { try await locator.connect() }, appId: AppIdentity.tvAppId, params: params, consolePort: consolePort,
                             onOpenResult: onOpenResult, tvConnected: appConnected)
         }
     }
 
-    /// Kurulu Samsung TV uygulamasını geliştirici bağlantısıyla açar; sdb portu (26101) kapalıysa beklemeden false.
-    static func openSamsungApp(host: String) async -> Bool {
-        guard !host.isEmpty, await DevModeInstaller.isPortOpen(host: host, port: 26101) else { return false }
-        return await Task.detached(priority: .utility) { SamsungInstaller(host: host, signIn: nil).openApp() }.value
+    /// Kurulu Samsung TV uygulamasını geliştirici bağlantısıyla açar (`restart`: önce kapatır); sdb portu (26101) kapalıysa
+    /// beklemeden `.failed`.
+    static func openSamsungApp(host: String, restart: Bool = false) async -> SamsungSdbOpen {
+        guard !host.isEmpty, await DevModeInstaller.isPortOpen(host: host, port: 26101) else { return .failed }
+        // openApp bloklar (sdb; aynı TV'de kurulum sürüyorsa sırası beklenir, #1223): iş parçacığı havuzunu tıkamasın diye
+        // ayrı kuyrukta çalışır.
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: SamsungInstaller(host: host, signIn: nil).openApp(restart: restart))
+            }
+        }
     }
 
     func checkDeepLKey(_ key: String) async -> OnlineKeyCheck { await DeepLTranslator.check(key: key) }

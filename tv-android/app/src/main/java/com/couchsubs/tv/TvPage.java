@@ -21,6 +21,7 @@ import android.webkit.WebViewClient;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.util.Collections;
 
@@ -53,6 +54,12 @@ final class TvPage {
          * Sayfanın iş parçacığından çağrılır; yalnız iş parçacığı güvenli alanlar okunmalı.
          */
         String diagnostics();
+
+        /**
+         * Sayfanın bilgisayar/telefon bağlantısı açıldı ya da koptu (platform.js). Katman bununla boşta kaldığını anlar ve
+         * kendini kapatır (bkz. OverlayIdle); uygulama içi modda kullanılmaz.
+         */
+        void connectionChanged(boolean open);
     }
 
     private static final String TAG = "CouchSubsPage";
@@ -95,6 +102,12 @@ final class TvPage {
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
+        // Yazı boyunu yalnız sayfa belirler (#1255, #1259): cihazın yazı ölçeği (Ayarlar › Erişilebilirlik › Yazı boyutu)
+        // ve WebView'in yazı otomatik boyutlandırması altyazıyı büyütüp küçültmez; Katman ve Uygulama içinde aynı.
+        settings.setTextZoom(100);
+        settings.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.NORMAL);
+        settings.setMinimumFontSize(1);
+        settings.setMinimumLogicalFontSize(1);
         // Ölçek fiziksel piksel başına yüzde: 1920 CSS pikseli ekranın tam genişliğine sığar (1080p'de %100).
         webView.setInitialScale(fitScalePercent());
         webView.addJavascriptInterface(new Bridge(), "AndroidTV");
@@ -199,6 +212,17 @@ final class TvPage {
         return true;
     }
 
+    private static final String KEY_OVERLAY_BROKEN = "overlayBroken";
+
+    /** Katman bu TV'de açılamadı ya da sayfası art arda çöktü (bkz. DisplayMode.rescueToOverlay). */
+    static boolean overlayBroken(Context context) {
+        return prefs(context).getBoolean(KEY_OVERLAY_BROKEN, false);
+    }
+
+    static void markOverlayBroken(Context context) {
+        prefs(context).edit().putBoolean(KEY_OVERLAY_BROKEN, true).apply();
+    }
+
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -242,8 +266,39 @@ final class TvPage {
             return "";
         }
 
+        /** localAddress'in ağ öneki (ör. 22); bilinemezse 0. Uygulama /24'ten büyük ağları da tarar (en çok /22). */
+        @JavascriptInterface
+        public int localPrefix() {
+            try {
+                for (NetworkInterface face : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (!face.isUp() || face.isLoopback()) continue;
+                    for (InterfaceAddress entry : face.getInterfaceAddresses()) {
+                        InetAddress address = entry.getAddress();
+                        if (address instanceof Inet4Address && address.isSiteLocalAddress()) return entry.getNetworkPrefixLength();
+                    }
+                }
+            } catch (Exception ignored) {
+                return 0;
+            }
+            return 0;
+        }
+
         @JavascriptInterface
         public void exit() { ui.post(host::exit); }
+
+        /** Sayfanın bağlantısı açıldı/koptu (bkz. Host.connectionChanged). */
+        @JavascriptInterface
+        public void connection(boolean open) { ui.post(() -> host.connectionChanged(open)); }
+
+        /** Bekleyen TV olay satırları (TvEvents), satır satır; sayfa bilgisayara/telefona gönderir (app.js tvLog). */
+        @JavascriptInterface
+        public String takeEvents() {
+            StringBuilder out = new StringBuilder();
+            for (String line : TvEvents.of(context).take(System.currentTimeMillis())) {
+                out.append(out.length() == 0 ? "" : "\n").append(line);
+            }
+            return out.toString();
+        }
 
         /** Sayfa katman penceresinde mi çalışıyor (kumanda yok, bekleme kutusu gizlenir). */
         @JavascriptInterface
@@ -266,8 +321,11 @@ final class TvPage {
             } catch (RuntimeException e) {
                 state = "";
             }
+            // TV'nin bildirdiği bütün girişler (#1292): HDMI girişi farklı türde görünen TV/projektörler buradan anlaşılır.
+            String inputs = HdmiInputs.describe(context);
             return (state == null || state.isEmpty() ? "" : state + " · ") + Build.MANUFACTURER + " " + Build.MODEL
-                    + " · Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ")";
+                    + " · Android " + Build.VERSION.RELEASE + " (" + Build.VERSION.SDK_INT + ")"
+                    + (inputs.isEmpty() ? "" : " · inputs " + inputs);
         }
 
         /** Panelde görünen sürüm: Android uygulamasının kendi sürümü (ortak sayfadaki sayı diğer TV'lerinkidir). */

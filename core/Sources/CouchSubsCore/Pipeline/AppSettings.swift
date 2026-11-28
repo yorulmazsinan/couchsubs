@@ -196,7 +196,7 @@ public struct UserSettings: Codable, Equatable {
     /// ayarı kullanır. Kullanıcı bildirimi (X, monitörde oynayan): balonların üstündeki çeviriler kayıyor, küçük kalıyor,
     /// kimin ne dediği belli olmuyordu. Eski `phoneChatCard` kaydı (varsayılanı kapalıydı) okunmaz; herkes panelle başlar.
     public var phoneMessagesPanel = true
-    /// "Ekranı yerinde Türkçe çiz (deneysel)": GTA 6 telefonunun yazıları zeminden silinir, Türkçesi aynı yere çizilir ve
+    /// "Ekranı yerinde Türkçe çiz": GTA 6 telefonunun yazıları zeminden silinir, Türkçesi aynı yere çizilir ve
     /// telefonun görüntüsüne çapayla yapışık, oyun penceresinin üstünde gösterilir (`PhoneAnchorSession`, `PhoneTwin`;
     /// docs/ekran-capasi.md). Telefon sarsılsa da kaysa da çizim onunla gider; OCR yalnız yazı değişince çalışır. Önce
     /// yalnız Mac'te (Sinan Bey kararı, 24 Kas): Mac'te varsayılan açık, öbür platformlar bu ayarı henüz okumaz.
@@ -209,7 +209,7 @@ public struct UserSettings: Codable, Equatable {
     /// altyazı kutusuna benzemez (zemin yoksa zeminsiz, koyu gölgeli). Eski kayıtlarda yoktur; açık başlar.
     public var setTextApart = true
     /// Ekran yazıları kendiliğinden bulunup yerinde çevrilir (görev, yardım, mesaj; bütün oyunlarda, bkz.
-    /// `ScreenTextDetector`). Altyazı alanı Tam ekranken çalışmaz. Deneysel: varsayılan kapalı (beta.63'te açık geliyordu;
+    /// `ScreenTextDetector`). Altyazı alanı Tam ekranken çalışmaz. Varsayılan kapalı (beta.63'te açık geliyordu;
     /// oyun dünyasındaki poster ve plakaları da çeviriyordu). Kullanıcı Ayarlar'dan açar.
     public var autoScreenText = false
     /// Bir kerelik göç yapıldı (bkz. `migratingAutoScreenText()`). Eski kayıtlarda yoktur (false).
@@ -226,6 +226,11 @@ public struct UserSettings: Codable, Equatable {
     public var screenTextHelp = true
     public var screenTextMenus = false
     public var screenTextOther = false
+    /// "Menülerde Türkçeyi yanına yaz" (varsayılan kapalı): kapalıyken menü, görev kutusu, kart ve istem Türkçesi özgün
+    /// yazının kendi dikdörtgenine, o kutunun ölçülen zemin renginde örtülerek çizilir (`RegionWatcher.writesBeside`).
+    /// Sinan Bey: #1300/#1320'den beri yanına yazma ve ikiz kutu ekranda kararlı durmuyordu; yanına yazma yalnız isteğe bağlı.
+    /// Eski kayıtlarda yoktur (kapalı).
+    public var screenTextBeside = false
     /// iPhone Xbox ev yayınında oyun sesi telefonda çalınır. Xbox uzaktan oynatma sürerken sesi istemciye verip TV'yi
     /// susturabilir; kapalıyken ses hiçbir yerden gelmeyebilir, bu yüzden varsayılan açık. PS5'i etkilemez.
     public var xboxAudioOnDevice = true
@@ -304,6 +309,7 @@ public struct UserSettings: Codable, Equatable {
         screenTextHelp = try values.decodeIfPresent(Bool.self, forKey: .screenTextHelp) ?? defaults.screenTextHelp
         screenTextMenus = try values.decodeIfPresent(Bool.self, forKey: .screenTextMenus) ?? defaults.screenTextMenus
         screenTextOther = try values.decodeIfPresent(Bool.self, forKey: .screenTextOther) ?? defaults.screenTextOther
+        screenTextBeside = (try? values.decodeIfPresent(Bool.self, forKey: .screenTextBeside)) ?? defaults.screenTextBeside
         xboxAudioOnDevice = try values.decodeIfPresent(Bool.self, forKey: .xboxAudioOnDevice) ?? defaults.xboxAudioOnDevice
         appearance = (try? values.decodeIfPresent(AppAppearance.self, forKey: .appearance)) ?? defaults.appearance
         startupSound = (try? values.decodeIfPresent(Bool.self, forKey: .startupSound)) ?? defaults.startupSound
@@ -316,6 +322,8 @@ public struct UserSettings: Codable, Equatable {
             .suffix(AreaProfiles.maxCount))
         activeAreaProfile = try? values.decodeIfPresent(String.self, forKey: .activeAreaProfile)
         generalAreas = try? values.decodeIfPresent(AreaSet.self, forKey: .generalAreas)
+        // Eski iki telefon anahtarı tek "GTA 6 Telefonunu Çevir"de birleşir (`mergingGamePhoneSwitches`).
+        mergingGamePhoneSwitches()
     }
 
     /// Hazır bölge seçilir; Özel seçilince kayıtlı bölge olduğu gibi kalır.
@@ -437,7 +445,7 @@ extension UserSettings {
 
     /// "Ekran yazılarını otomatik çevir" bir kerelik göçü (Windows AutoScreenTextMigration, Android aynı kural): göç
     /// işareti olmayan kayıtta ayar kapatılır, işaret konur. Dönüş true ise ayar açıktı (beta.63 varsayılanı); kullanıcıya
-    /// bir kez "deneysel; Ayarlar'dan açabilirsiniz" bilgisi gösterilir.
+    /// bir kez "kapatıldı; Ayarlar › Gelişmiş › Ekran yazıları'ndan açabilirsiniz" bilgisi gösterilir.
     @discardableResult
     public mutating func migratingAutoScreenText() -> Bool {
         guard !autoScreenTextReset else { return false }
@@ -471,7 +479,7 @@ extension UserSettings {
         guard !gamePhoneReenabled else { return false }
         gamePhoneReenabled = true
         let changed = !autoReadGamePhone
-        autoReadGamePhone = true
+        translatesGamePhone = true
         return changed
     }
 }

@@ -185,13 +185,15 @@ public static class ButtonIcons
     /// <summary>Sözcük bir kumanda tuşunun adı ya da simgesi mi ("R3", "(L1)", "△").</summary>
     public static bool IsButtonName(string text) => Names.Contains(text.Trim(Brackets.ToCharArray()));
 
-    private static bool IsIconToken(string text)
+    internal static bool IsIconToken(string text)
     {
         var core = text.Trim(Brackets.ToCharArray()).TrimEnd(Punctuation.ToCharArray()).Trim(Brackets.ToCharArray());
         if (Names.Contains(core)) return true;
         if (core.Length != 1) return false;
         var c = core[0];
-        if (char.IsDigit(c) || c is 'a' or 'I' or '-' or '–' or '—' or '&') return false;
+        // Para simgesi ("$ in your mailbox") yazının kendisidir, kumanda simgesi değil (beta.100: listede "$" düşüyordu).
+        if (char.IsDigit(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.CurrencySymbol
+            || c is 'a' or 'I' or '-' or '–' or '—' or '&') return false;
         return char.IsUpper(c) || c is 'o' or 'x' || !char.IsLetter(c);
     }
 

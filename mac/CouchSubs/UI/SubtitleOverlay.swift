@@ -326,8 +326,10 @@ struct SubtitleOverlayView: View {
                     Spacer(minLength: 0)
                 } else {
                     GamePhoneBlocks(items: model.overlayPhoneItems,
-                                    panelFont: max(13, CGFloat(model.settings.style.fontSize) * scale * 0.55))
+                                    panelFont: CGFloat(model.settings.style.fontSize) * scale * 0.55)
                         .layoutPriority(-1)
+                        // Telefon görününce solarak gelir, kalkınca solarak kaybolur (yayın penceresi ve TV ile aynı, 250 ms).
+                        .transition(.opacity)
                 }
                 if lines.isEmpty, adjusting {
                     line(SubtitleStack.Line(id: 0, text: String(localized: "Subtitles appear here."), role: .current,
@@ -335,6 +337,7 @@ struct SubtitleOverlayView: View {
                 }
                 ForEach(lines) { line($0) }
             }
+            .animation(.easeOut(duration: 0.25), value: model.overlayPhoneItems.isEmpty || model.drawsPhoneInPlace)
             .padding(.horizontal, model.settings.style.backgroundShape == .band ? 0 : 24 * scale)
             .padding(.bottom, 8 * scale)
         }
@@ -431,7 +434,9 @@ struct SubtitleOverlayView: View {
         // yazı seçilen boyda kalır, hiç küçülmez; sığmazsa daha çok satıra bölünür (CoverFontScale).
         let wrapped = coverLine.map { SubtitleWrap.fit(line.text, scale: $0.scale) } ?? line.wrapped
         let size = CGFloat(style.fontSize) * scale * (current ? 1 : 0.8) * CGFloat(wrapped.scale)
-        let alpha = Double(max(0, min(100, style.background))) / 100 * (current ? 1 : 0.83)
+        // "Örtsün"de güncel satırın zemini tam opak (OverlayCover.boxOpacity).
+        let alpha = OverlayCover.boxOpacity(background: style.background, covering: style.placement == .cover && !line.paragraphs,
+                                            current: current)
         let opacity: Double = switch line.role {
         case .current: 1
         case .previous: 0.6

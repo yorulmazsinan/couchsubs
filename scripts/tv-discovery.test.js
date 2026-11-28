@@ -67,8 +67,8 @@ function element() {
 // {"app":"couchsubs"} döner. savedId: TV'nin kayıtlı CouchSubs kimliği. params: başlatma parametreleri.
 // auth: sunucunun eşleştirme durumu; storedKeys/identities: TV'de kayıtlı anahtarlar ve sunucu kimlikleri.
 // noPicture: görüntü vermeyen girişler; noPictureHelp: görüntü gelmezse app.js kutuyu açar (LG, Samsung gibi);
-// labels: platform.inputLabel'ın verdiği giriş adları.
-function startTv({ saved, alive, localIp, hasLocalAddress, consolePort, savedHdmi, resolution, closeWhenHidden, panelTips, hello, savedId, params,
+// labels: platform.inputLabel'ın verdiği giriş adları. reconnectOnRelaunch: yeniden açılışta bağlantı yeniden kurulur (Samsung).
+function startTv({ saved, alive, localIp, localMask, hasLocalAddress, consolePort, savedHdmi, resolution, closeWhenHidden, reconnectOnRelaunch, panelTips, hello, savedId, params,
                    auth = null, storedKeys = null, identities = null, noPicture = [], noPictureHelp = false, labels = null,
                    subtitleBand = 0 }) {
   const clock = makeClock();
@@ -176,8 +176,9 @@ function startTv({ saved, alive, localIp, hasLocalAddress, consolePort, savedHdm
   if (resolution !== undefined) {
     platform.videoResolution = (cb) => { resolutionCallback = cb; clock.setTimeout(() => cb(resolution), 5); };
   }
-  if (hasLocalAddress) platform.localAddress = (cb) => clock.setTimeout(() => cb(localIp || null), 10);
+  if (hasLocalAddress) platform.localAddress = (cb) => clock.setTimeout(() => cb(localIp || null, localMask || null), 10);
   if (closeWhenHidden) platform.closeWhenHidden = true;
+  if (reconnectOnRelaunch) platform.reconnectOnRelaunch = true;
   if (noPictureHelp) platform.noPictureHelp = true;
   if (labels) platform.inputLabel = (port) => labels[port] || '';
   if (subtitleBand) platform.subtitleBand = subtitleBand;
@@ -227,6 +228,7 @@ function startTv({ saved, alive, localIp, hasLocalAddress, consolePort, savedHdm
 
   return {
     clock,
+    document,
     saved: () => storage.get('couchsubs.server'),
     requests,
     storage,
@@ -254,10 +256,22 @@ function startTv({ saved, alive, localIp, hasLocalAddress, consolePort, savedHdm
     probed: () => probes.slice(),
     exits: () => exits,
     pickServer: (found, savedId, current) => window.__pickServer(found, savedId, current),
+    subnetsFor: (ip, mask) => Array.from(window.__subnetsFor(ip, mask)),
     // Bilgisayar açık uygulamayı yeniden açar (Samsung DEEP_LINK, parametreler PAYLOAD'da).
     relaunch(params) { relaunchCallback(params); },
     // Açık (kapatılmamış) bağlantılar.
     openStreams: () => streams.filter((s) => !s.closed),
+    // i. açılan akış (kapatılmış olsa da): tarayıcının sırada beklettiği geç geri çağrılar bunun üzerinden verilir.
+    stream(i) {
+      const s = streams[i];
+      return {
+        url: s.url,
+        closed: () => s.closed,
+        open: () => { if (s.onopen) s.onopen({}); },
+        fail: () => { if (s.onerror) s.onerror({}); },
+        emit(name, data) { for (const fn of s.listeners[name] || []) fn({ data: name === 'ping' ? '' : JSON.stringify(data) }); }
+      };
+    },
     // TV uygulamayı arka plana atar ya da öne getirir.
     setHidden(hidden) {
       document.hidden = hidden;
@@ -371,6 +385,47 @@ test('sürekli bağlantı hatası taramayı ertelemez (zamanlayıcı her hatada 
   // Üç hata ~6 sn, tarama ~3 sn sonra başlar; 254 adresin taranması ~13 sn sürer.
   tv.clock.advance(30000);
   assert.strictEqual(tv.saved(), 'http://192.168.1.200:8787');
+});
+
+test('kayıtlı adres ilk hatada yanıt vermezse arama hemen başlar (üç hata beklenmez)', () => {
+  const tv = startTv({
+    saved: 'http://192.168.1.109:8787',
+    alive: new Set(['http://192.168.1.7:8787']),
+    hasLocalAddress: true,
+    localIp: '192.168.1.30'
+  });
+  // İlk hata ~1,3 sn, tarama 3 sn sonra başlar, 254 adres ~13 sn sürer. Üç hata beklenseydi tarama ~10 sn'de başlar,
+  // kayıt 19. saniyede henüz değişmemiş olurdu.
+  tv.clock.advance(19000);
+  assert.strictEqual(tv.saved(), 'http://192.168.1.7:8787');
+});
+
+test('tarama aralığı TV\'nin ağ maskesine göre: /24 ve dar tek blok, /23 ve /22 bütün ağ, daha genişi en çok /22', () => {
+  const tv = startTv({ saved: 'http://192.168.1.109:8787', alive: new Set(['http://192.168.1.109:8787']) });
+  assert.deepStrictEqual(tv.subnetsFor('192.168.5.20', null), ['192.168.5']);
+  assert.deepStrictEqual(tv.subnetsFor('192.168.5.20', '255.255.255.0'), ['192.168.5']);
+  assert.deepStrictEqual(tv.subnetsFor('192.168.5.20', 25), ['192.168.5']);
+  assert.deepStrictEqual(tv.subnetsFor('192.168.5.20', '255.255.254.0'), ['192.168.5', '192.168.4']);
+  assert.deepStrictEqual(tv.subnetsFor('192.168.5.20', 22), ['192.168.5', '192.168.4', '192.168.6', '192.168.7']);
+  assert.deepStrictEqual(tv.subnetsFor('10.0.9.2', '255.255.0.0'), ['10.0.9', '10.0.8', '10.0.10', '10.0.11']);
+  assert.deepStrictEqual(tv.subnetsFor('10.0.9.2', '/8'), ['10.0.9', '10.0.8', '10.0.10', '10.0.11']);
+  assert.deepStrictEqual(tv.subnetsFor('10.0.9.2', 'çöp'), ['10.0.9']);
+  assert.deepStrictEqual(tv.subnetsFor('10.0.9.2', '255.0.255.0'), ['10.0.9']);
+  assert.deepStrictEqual(tv.subnetsFor(null, 22), []);
+});
+
+test('/22 ağda gönderici TV\'nin /24\'ü dışındaki blokta da bulunur', () => {
+  const tv = startTv({
+    saved: 'http://192.168.4.109:8787',
+    alive: new Set(['http://192.168.6.40:8787']),
+    hasLocalAddress: true,
+    localIp: '192.168.4.30',
+    localMask: '255.255.252.0'
+  });
+  tv.clock.advance(60000);
+  assert.strictEqual(tv.saved(), 'http://192.168.6.40:8787');
+  // Ağın dışına (/22'den sonrası) sorulmaz.
+  assert.ok(!tv.probed().some((url) => url.indexOf('192.168.8.') >= 0));
 });
 
 test('TV başka ağa geçtiyse TV\'nin kendi ağı taranır', () => {
@@ -680,6 +735,48 @@ test('Samsung: arka plana düşen uygulama bağlantıyı kapatır, yeniden bağl
   assert.strictEqual(tv.lastOpened(), 'http://192.168.1.109:8787/events');
 });
 
+// #1248 (Samsung 2020): bilgisayar akışı "alındı gelmedi" diye kapatmıştı, TV bağlantıyı açık görüp "Bağlı" diyordu.
+// Bilgisayar uygulamayı sdb ile öne getirdi (was_execute "resumed", parametresiz appcontrol): bağlantı yeniden kurulur.
+test('Samsung: parametresiz yeniden açılışta açık görünen bağlantı da yeniden kurulur', () => {
+  const tv = startTv({ saved: 'http://192.168.1.109:8787', alive: new Set(['http://192.168.1.109:8787']),
+    hasLocalAddress: false, closeWhenHidden: true, reconnectOnRelaunch: true });
+  tv.clock.advance(1000);
+  const count = tv.streamCount();
+  assert.strictEqual(tv.openStreams().length, 1);
+  tv.relaunch(null);
+  tv.clock.advance(150);
+  assert.strictEqual(tv.streamCount(), count + 1, 'yeniden açılışta bağlantı kurulmadı');
+  assert.strictEqual(tv.openStreams().length, 1);
+  assert.strictEqual(tv.lastOpened(), 'http://192.168.1.109:8787/events');
+  // Arka plandayken gelen açılışa dokunulmaz (öne gelince visibilitychange kurar).
+  tv.setHidden(true);
+  tv.relaunch(null);
+  tv.clock.advance(150);
+  assert.strictEqual(tv.openStreams().length, 0);
+});
+
+test('Samsung: öne gelişin visibilitychange\'i gelmese de yeniden açılış arka planda bırakılan bağlantıyı kurar', () => {
+  const tv = startTv({ saved: 'http://192.168.1.109:8787', alive: new Set(['http://192.168.1.109:8787']),
+    hasLocalAddress: false, closeWhenHidden: true, reconnectOnRelaunch: true });
+  tv.clock.advance(1000);
+  tv.setHidden(true);
+  assert.strictEqual(tv.openStreams().length, 0);
+  // TV sayfayı görünür yaptı ama olay göndermedi; bilgisayar uygulamayı yeniden açtı.
+  tv.document.hidden = false;
+  tv.relaunch(null);
+  tv.clock.advance(150);
+  assert.strictEqual(tv.openStreams().length, 1);
+});
+
+test('LG: yeniden açılışta açık bağlantıya dokunulmaz (reconnectOnRelaunch yalnız Samsung)', () => {
+  const tv = startTv({ saved: 'http://192.168.1.109:8787', alive: new Set(['http://192.168.1.109:8787']), hasLocalAddress: false });
+  tv.clock.advance(1000);
+  const count = tv.streamCount();
+  tv.relaunch(null);
+  tv.clock.advance(150);
+  assert.strictEqual(tv.streamCount(), count);
+});
+
 // X (TCL Q6C Google TV): PS5 60 Hz'e geçince TV kendi HDMI oynatıcısını öne çekiyor, CouchSubs arka planda kalıyordu;
 // bağlantı açık kaldığı için telefon "TV bağlı" görüyor, deneme yazısı bile görünmeyen sayfaya gidiyordu.
 test('Android TV uygulama içi: Activity arka plana düşünce bağlantı bırakılır, öne gelince kurulur', () => {
@@ -837,6 +934,21 @@ test('webOS: yeni hizmet hata dönerse ya da yanıtsız kalırsa eski webOS\'un 
   assert.deepStrictEqual(failed.asked, [NEW_CM, OLD_CM]);
   const silent = webosAddress({ [OLD_CM]: { wifi: { state: 'connected', ipAddress: '10.0.0.8' } } });
   assert.strictEqual(silent.result, '10.0.0.8');
+});
+
+test('webOS: ağ maskesi de verilir (app.js /22\'ye kadar tarar)', () => {
+  const clock = makeClock();
+  class PalmServiceBridge {
+    call() { clock.setTimeout(() => this.onservicecallback(JSON.stringify({ wifi: { state: 'connected', ipAddress: '10.1.2.3', netmask: '255.255.252.0' } })), 50); }
+  }
+  const window = {};
+  const context = { window, document: {}, PalmServiceBridge, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, JSON };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root, 'platform.js'), 'utf8'), context, { filename: 'platform.js' });
+  let got = null;
+  window.COUCHSUBS_PLATFORM.localAddress((ip, mask) => { got = [ip, mask]; });
+  clock.advance(3000);
+  assert.deepStrictEqual(got, ['10.1.2.3', '255.255.252.0']);
 });
 
 test('webOS: iki hizmet de adres vermezse null, 3 sn içinde', () => {
@@ -1170,4 +1282,88 @@ test('Tizen 2.3 şeridi: kumandayla altyazı şeridin dışına çıkmaz; şerit
   assert.ok(press(band) <= 10, band.element('subtitle').style.bottom);
   const free = startTv({ alive: new Set() });
   assert.ok(press(free) > 30, free.element('subtitle').style.bottom);
+});
+
+// PR #971'de anlatılan hata: TV başka bilgisayara/telefona geçince eski akış kapatılıyor, ama tarayıcının sırada beklettiği
+// geri çağrılar yine geliyordu. Eski akışın geç hatası o anki bağlantı numarasını okuyup 5 sn sonra eski adrese yeniden
+// bağlanıyor, geç gelen altyazısı yeni bilgisayarın altyazısının üstüne yazılıyordu.
+test('kapatılan eski akıştan geç gelen hata, ping ve olaylar yok sayılır; TV yeni kaynakta kalır', () => {
+  const oldServer = 'http://192.168.1.109:8787';
+  const newServer = 'http://192.168.1.39:8787';
+  const tv = startTv({ saved: oldServer, alive: new Set([oldServer, newServer]), hasLocalAddress: false });
+  tv.clock.advance(1000);
+  assert.strictEqual(tv.lastOpened(), oldServer + '/events');
+  const first = tv.streamCount() - 1;
+  tv.relaunch({ server: newServer });
+  tv.clock.advance(1000);
+  assert.strictEqual(tv.lastOpened(), newServer + '/events');
+  assert.ok(tv.stream(first).closed(), 'eski akış kapatılmadı');
+  tv.emit('subtitle', { text: 'Yeni kaynağın satırı.', duration: 8000 });
+  const opened = tv.streamCount();
+
+  const stale = tv.stream(first);
+  stale.fail();
+  stale.emit('subtitle', { text: 'Eski kaynağın satırı.', duration: 8000 });
+  stale.emit('clear', {});
+  stale.emit('ping');
+  stale.open();
+  assert.strictEqual(tv.element('subtitle-text').textContent, 'Yeni kaynağın satırı.');
+  assert.strictEqual(tv.element('subtitle').className, '');
+  assert.notStrictEqual(tv.element('st-conn').textContent, '', 'bağlantı durumu boş');
+  tv.clock.advance(6000);
+  // Eski adrese yeniden bağlanılmadı; yeni akış açık kaldı.
+  assert.strictEqual(tv.streamCount(), opened, 'eski akışın geç hatası yeniden bağlantı kurdu');
+  assert.strictEqual(tv.lastOpened(), newServer + '/events');
+  assert.strictEqual(tv.openStreams().length, 1);
+  assert.strictEqual(tv.server(), newServer);
+  assert.strictEqual(tv.saved(), newServer);
+
+  // Güncel akışın hatası yine yeniden bağlanır (koruma yalnız eski akışları susturur).
+  tv.failStream();
+  tv.clock.advance(6000);
+  assert.ok(tv.streamCount() > opened, 'güncel akışın hatası yeniden bağlanmadı');
+  assert.strictEqual(tv.lastOpened(), newServer + '/events');
+});
+
+// Beta-106/107 (X, 28 Kas): "bağlantı 3 dakikada bir kopuyor, TV bağlı görünüyor ama çeviri gelmiyor". Uzun oturum: ping
+// (15 sn) ve alındı akarken TV 30 dk boyunca bağlantıyı yenilemez; ping kesilince TV yeniden bağlanır ve kopmanın nedeni,
+// akışın ne kadar açık kaldığı ve ne kadar sessiz kaldığı bilgisayarın/telefonun günlüğüne gider (/tvlog).
+// Bu sahte sayfada window.XMLHttpRequest yok: satırlar gönderilmeyip TV'de bekler (localStorage "tvlog", bağlanınca gider).
+function tvLogLines(tv) {
+  return JSON.parse(tv.stored('tvlog') || '[]').map((item) => item.m);
+}
+
+test('uzun oturum: ping ve alındı akarken 30 dk yeniden bağlanılmaz; ping kesilince kopma nedeni günlüğe gider', () => {
+  const server = 'http://192.168.1.39:8787';
+  const tv = startTv({ saved: server, alive: new Set([server]), hasLocalAddress: false });
+  tv.clock.advance(1000);
+  assert.strictEqual(tv.lastOpened(), server + '/events');
+  const opened = tv.streamCount();
+  tv.emit('link', { id: 'abc123' });
+  for (let second = 0; second < 30 * 60; second += 15) {
+    tv.emit('ping');
+    tv.clock.advance(15000);
+  }
+  assert.strictEqual(tv.streamCount(), opened, '30 dk içinde bağlantı yenilendi');
+  assert.ok(tv.requests.filter((r) => r.url.indexOf('/ack?c=abc123') >= 0).length >= 100, 'alındı gitmedi');
+  assert.deepStrictEqual(tvLogLines(tv).filter((m) => /link drop/.test(m)), []);
+
+  // Bilgisayar/telefon susar (ping gelmez): TV ~45-55 sn sonra yeniden bağlanır, nedeni günlükte.
+  tv.clock.advance(60000);
+  assert.ok(tv.streamCount() > opened, 'susan bağlantı yenilenmedi');
+  tv.clock.advance(15000);
+  const drops = tvLogLines(tv).filter((m) => /link drop/.test(m));
+  assert.strictEqual(drops.length, 1, JSON.stringify(tvLogLines(tv)));
+  assert.match(drops[0], /^link drop \(no ping; open 18\d\ds, quiet [45]\ds\)$/);
+});
+
+test('akış hata verince TV kopma nedenini ve akışın ne kadar açık kaldığını günlüğe yazar', () => {
+  const server = 'http://192.168.1.39:8787';
+  const tv = startTv({ saved: server, alive: new Set([server]), hasLocalAddress: false });
+  tv.clock.advance(1000);
+  tv.clock.advance(200000);
+  tv.failStream();
+  tv.clock.advance(20000);
+  assert.ok(tvLogLines(tv).some((m) => /^link drop \(stream error rs\d; open 20\ds, quiet \d+s\)$/.test(m)),
+    JSON.stringify(tvLogLines(tv)));
 });

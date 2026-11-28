@@ -28,7 +28,7 @@ enum SettingsSection: Hashable, CaseIterable {
         switch self {
         case .basics: "Translation, Sound"
         case .appearance: "Size, Colors"
-        case .advanced: "Engine, Experimental"
+        case .advanced: "Engine, On-Screen Text"
         case .area: "Frame, Extra Areas"
         case .packs: "Ready Translations"
         case .dubbing: "Voices, Characters"
@@ -173,7 +173,7 @@ private struct SettingsNav: View {
                         .opacity(selected || hovering ? 1 : 0.85)
                     VStack(alignment: .leading, spacing: DS.space("line")) {
                         Text(item.title).font(.dsBodyStrong).foregroundStyle(Color.dsText).lineLimit(1).minimumScaleFactor(0.8)
-                        Text(item.hint).font(.dsCaption).foregroundStyle(selected ? Color.dsMuted : Color.dsFaint).lineLimit(1)
+                        Text(item.hint).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -314,7 +314,7 @@ private struct BasicsSettings: View {
         } right: {
             DSCard(scrolls: false) {
                 DSCardHeader("Subtitle appearance")
-                SubtitlePreviewBox(lines: [SubtitleSample.lines[0]], height: 180).frame(maxWidth: .infinity)
+                SubtitlePreviewBox(lines: [SubtitleSample.lines[0]])
                 Text("Text size, background, text and character name colors. The settings apply the same on the TV, phone and computer screen.")
                     .dsMuted(.system(size: 14))
                 Spacer(minLength: 0)
@@ -337,7 +337,6 @@ private struct BasicsSettings: View {
 struct SubtitlePreviewBox: View {
     @EnvironmentObject private var model: AppModel
     let lines: [(who: String, text: String)]
-    var height: CGFloat?
 
     var body: some View {
         let style = model.settings.style
@@ -350,7 +349,7 @@ struct SubtitlePreviewBox: View {
                 VStack(spacing: DS.space("unitHint")) {
                     Spacer(minLength: 0)
                     ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        sample(line, index: index, style: style, size: CGFloat(display) * 0.5)
+                        sample(line, index: index, current: index == lines.count - 1, style: style, size: CGFloat(display) * 0.5)
                     }
                 }
                 .padding(DS.space("m"))
@@ -362,19 +361,26 @@ struct SubtitlePreviewBox: View {
             }
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color.white.opacity(0.06)))
-            .frame(height: height)
-            .aspectRatio(height == nil ? 16 / 9 : nil, contentMode: .fit)
+            // Kart genişliğini doldur, 16:9 kal. Oran hiçbir zaman nil olmamalı: nil oran Perde sahnesinin
+            // ideal boyutundan (≈ birkaç pt genişlik) hesaplanıyor ve kutu ince dikey bir şeride dönüşüyordu.
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
             .animation(DS.animation(.medium, reduced: !model.settings.transitionAnimations), value: style)
     }
 
     /// Tek örnek satır: ad (ayarın renginde) + metin, zemin rengi ve koyuluğu; zeminsizken okunurluk gölgesi.
-    private func sample(_ line: (who: String, text: String), index: Int, style: SubtitleStyle, size: CGFloat) -> some View {
+    /// Zemin TV'deki gibi (OverlayCover.boxOpacity): "Örtsün"de en alttaki (en yeni) satır her koyulukta tam opak, üstteki
+    /// önceki satırlar koyuluğun %83'ü; öbür yerleşimlerde en yeni satır koyuluğun kendisi. Eskiden hepsi koyulukla
+    /// çiziliyordu, önizleme TV'de görünmeyen bir saydamlık gösteriyordu.
+    private func sample(_ line: (who: String, text: String), index: Int, current: Bool, style: SubtitleStyle, size: CGFloat) -> some View {
         let name = Text(verbatim: model.settings.showSpeakerNames ? line.who + ": " : "").foregroundColor(nameColor(line.who, index: index, style: style))
         let textColor: Color = model.settings.speakerColors && style.nameColorMode == .line
             ? nameColor(line.who, index: index, style: style)
             : SubtitlePalette.color(SubtitlePalette.textHex(style)) ?? .white
         let body = Text(verbatim: line.text).foregroundColor(textColor)
-        let plate: Color = (SubtitlePalette.color(style.backgroundColor) ?? .black).opacity(Double(style.background) / 100)
+        let plate: Color = (SubtitlePalette.color(style.backgroundColor) ?? .black)
+            .opacity(OverlayCover.boxOpacity(background: style.background, covering: style.placement == .cover, current: current))
         let bare = style.background == 0
         return (name + body)
             .font(.system(size: size, weight: .semibold))
@@ -483,7 +489,12 @@ private struct SubtitleLookSettings: View {
             update { $0.background = value }
             model.sendTestSubtitle()
         })
-        return DSUnit(title: "Darkness") {
+        // "Örtsün"de en yeni satır her koyulukta tam opak (OverlayCover.boxOpacity); ayar bunu söylemeyince "koyuluk
+        // ayarlanamıyor" sanılıyordu (X ve Google Play, beta.107). Yerleşim seçimi yalnız TV/OBS'de görünse de altyazı
+        // penceresi de "Örtsün"ü uygular, not yerleşime göre çıkar.
+        let note: LocalizedStringKey? = OverlayCover.darknessFixedByCover(placement: style.placement, background: style.background)
+            ? "With Cover, the newest line's box always stays fully dark so the English subtitle can't show through. Darkness applies to earlier lines and to the other placements." : nil
+        return DSUnit(title: "Darkness", hint: note) {
             DSTabs(selection: level, items: [(Int?.some(45), "Light"), (Int?.some(75), "Medium"), (Int?.some(100), "Dark")])
                 .disabled(style.background == 0)
         }
@@ -616,16 +627,31 @@ private struct AdvancedSettings: View {
                 engineDetails.padding(.top, DS.space("s"))
             }
         } right: {
-            DSCard(accent: .dsLive, scrolls: false) {
-                DSCardHeader("Experimental", color: .dsLive)
-                Text("These settings may slow down or interrupt translation. If there's a problem, go back to the defaults.").dsMuted()
+            // Ekran yazıları ve altyazı okuma: dört platformda aynı başlık, aynı ad ve sıra (Windows, iPhone, Android).
+            DSCard(scrolls: false) {
+                DSCardHeader("On-screen text")
                 DSSwitchRow(title: "Translate On-Screen Text Automatically", subtitle: "Objectives, menus and other text on the screen.",
                             isOn: $model.settings.autoScreenText)
+                // Altyazı alanı Tam ekranken otomatik ekran yazısı çalışmaz (`extraAreasPausedByFullScreen`); seçenekler
+                // tepki vermiyor sanılıyordu (#1385). Nota tıklayınca Altyazı Alanı açılır (iPhone, Windows, Android aynı).
+                if model.settings.extraAreasPausedByFullScreen {
+                    Button { model.openSettings(.area) } label: {
+                        Text("Doesn't work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.").dsMuted().multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("Subtitle Area"))
+                }
                 if model.settings.autoScreenText { ScreenTextKindRows(settings: $model.settings) }
-                DSSwitchRow(title: "Translate the GTA 6 Phone Automatically", subtitle: "Each message is translated over its own bubble.",
-                            isOn: $model.settings.autoReadGamePhone)
+                // Tek telefon anahtarı: eski "GTA 6 telefonunu otomatik çevir" ve "Telefon" türü birlikte yazılır.
+                DSSwitchRow(title: "Translate the GTA 6 Phone", subtitle: "Each message is translated over its own bubble.",
+                            isOn: $model.settings.translatesGamePhone)
                 DSSwitchRow(title: "Set On-Screen Text Apart from Subtitles", subtitle: "On-screen text keeps its own colours and place, and never looks like the subtitle box.",
                             isOn: $model.settings.setTextApart)
+                Button("Restore Defaults") { restoreScreenTextDefaults() }
+                    .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+            }
+            DSCard(scrolls: false) {
+                DSCardHeader("Subtitle reading")
                 DSSwitchRow(title: "Check Unchanged Subtitle Areas More Often",
                             subtitle: "When the subtitle area looks unchanged, read it again after 2 frames instead of 20. Uses more CPU.",
                             isOn: $model.settings.fastSubtitleDetection)
@@ -637,25 +663,30 @@ private struct AdvancedSettings: View {
                                hint: "If a line shows only in part, the whole line is awaited for at most this long. Recommended: 0.3 s.",
                                ms: $model.settings.partialWaitMs)
                 }
-                Button("Restore Defaults") { restoreDefaults() }
+                Button("Restore Defaults") { restoreReadingDefaults() }
                     .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
             }
         }
     }
 
-    private func restoreDefaults() {
+    /// Ekran yazıları kartı varsayılana döner (iPhone, Android ve Windows ile aynı alanlar).
+    private func restoreScreenTextDefaults() {
         let defaults = UserSettings()
         model.settings.autoScreenText = defaults.autoScreenText
-        model.settings.autoReadGamePhone = defaults.autoReadGamePhone
+        model.settings.translatesGamePhone = defaults.translatesGamePhone
         model.settings.setTextApart = defaults.setTextApart
-        model.settings.fastSubtitleDetection = defaults.fastSubtitleDetection
-        model.settings.misreadWaitMs = SubtitlePipeline.packWaitMs
-        model.settings.partialWaitMs = SubtitlePipeline.cleanWaitMs
-        model.settings.screenTextPhone = defaults.screenTextPhone
         model.settings.screenTextMission = defaults.screenTextMission
         model.settings.screenTextHelp = defaults.screenTextHelp
         model.settings.screenTextMenus = defaults.screenTextMenus
         model.settings.screenTextOther = defaults.screenTextOther
+        model.settings.screenTextBeside = defaults.screenTextBeside
+    }
+
+    /// Altyazı okuma kartı varsayılana döner.
+    private func restoreReadingDefaults() {
+        model.settings.fastSubtitleDetection = UserSettings().fastSubtitleDetection
+        model.settings.misreadWaitMs = SubtitlePipeline.packWaitMs
+        model.settings.partialWaitMs = SubtitlePipeline.cleanWaitMs
     }
 
     private func title(_ engine: TranslationEngine) -> LocalizedStringKey {
@@ -744,7 +775,7 @@ private struct AreaSettings: View {
                     DSTabs(selection: $model.settings.phoneMessagesPanel, items: [(true, "Side Panel"), (false, "On the Bubbles")])
                 }
                 // Önce yalnız Mac'te deneniyor (Sinan Bey kararı, 24 Kas); varsayılan açık.
-                DSSwitchRow(title: "Redraw the Screen in Turkish in Place (Experimental)",
+                DSSwitchRow(title: "Redraw the Screen in Turkish in Place",
                             subtitle: "GTA 6 phone: the original text is erased and the translation is drawn in its place, right on the phone in the game window, and it moves with the phone. Works when the picture is read from a window on this Mac (Remote Play, chiaki-ng or OBS).",
                             isOn: $model.settings.drawScreenInPlace, divider: false)
             }
@@ -792,6 +823,19 @@ private struct OutputSettings: View {
     @State private var address = ""
     @State private var confirmRemove = false
     @State private var checking = false
+    /// Kartta basılıp süren eylem (düğme bitene kadar yükleniyor görünür, tekrar basılamaz).
+    @State private var busy: TVCardAction?
+    /// Biten işin kısa süre görünen sonucu ("Bağlandı", "Güncellendi: 0.9.98") ya da açık hata metni.
+    @State private var outcome: TVCardOutcome?
+    /// Önceki durumlar: sonuç ancak bir geçişte (bağlandı, kurulum bitti) gösterilir.
+    @State private var lastClients = 0
+    @State private var wasInstalling = false
+
+    private enum TVCardAction { case test, open }
+    private struct TVCardOutcome: Equatable {
+        let text: String
+        let failed: Bool
+    }
 
     var body: some View {
         TwoColumns {
@@ -837,6 +881,24 @@ private struct OutputSettings: View {
                  status: model.hasTV ? "Linked" : nil, statusTone: model.tvClients > 0 ? .ok : .muted,
                  selected: model.tvClients > 0)
         Text(tvState).dsMuted()
+        // Süren iş (kendiliğinden başlayan TV uygulaması güncellemesi dahil): hangi adımda olunduğu.
+        if let phase = tvPhase {
+            HStack(spacing: DS.space("xs")) {
+                ProgressView().controlSize(.small)
+                Text(phase.title).font(.dsSmall).foregroundStyle(Color.dsMuted)
+            }
+            if let step = phase.step {
+                Text(tvStepLine(current: step)).font(.dsSmall).foregroundStyle(Color.dsMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        if let outcome {
+            if outcome.failed {
+                DSNoticeBox(tone: .error, text: LocalizedStringKey(outcome.text)) { EmptyView() }
+            } else {
+                DSSuccessBadge(text: LocalizedStringKey(outcome.text))
+            }
+        }
         // "TV'yi Eşleştir" ve "Deneme Altyazısı Gönder" önce TV'ye ulaşılıyor mu bakar (adresi değiştiyse TV yeni adreste
         // bulunur); ulaşılamazsa açık hata, "TV'yi Yeniden Ara" ve "IP Adresi Gir". Önceden düğmeye basınca hiçbir şey olmuyordu.
         if let host = model.tvUnreachableHost {
@@ -864,29 +926,38 @@ private struct OutputSettings: View {
                     .font(.dsSmall).foregroundStyle(Color.dsLiveText).fixedSize(horizontal: false, vertical: true)
             }
         }
+        // Düğmeler TV'nin durumuna göre: TV yoksa "TV'yi Bağla", seçili ama eşli değilse "TV'yi Eşleştir", eşli ama TV
+        // uygulaması bağlı değilse "TV'de CouchSubs'ı Aç", bağlıyken eşleştirme düğmesi yok (önceden eşli ve bağlı TV'de de
+        // "TV'yi Eşleştir" duruyordu).
         HStack(spacing: DS.space("xs")) {
             if sent {
                 DSSuccessBadge(text: "Sent")
             } else {
-                Button("Send Test Subtitle") {
-                    run {
+                Button(busy == .test ? "Sending…" : "Send Test Subtitle") {
+                    act(.test) {
                         guard await model.ensureTVReachable() else { return }
                         model.sendTestSubtitle()
                         sent = true
                     }
                 }
-                .buttonStyle(.dsSecondary)
+                .buttonStyle(DSButtonStyle(kind: .secondary, busy: busy == .test))
             }
-            Button(model.hasTV ? "Pair the TV" : "Connect TV") {
-                if model.hasTV {
-                    run { if await model.ensureTVReachable() { await model.openTVPairing() } }
-                } else {
-                    model.step = .tv
+            if !model.hasTV {
+                Button("Pair the TV") { model.step = .tv }.buttonStyle(.dsSecondary)
+            } else if model.tvClients == 0 {
+                Button(busy == .open ? "Opening on the TV…" : "Open CouchSubs on the TV") {
+                    act(.open) {
+                        let connected = await model.openTVAppOnTV()
+                        // TV'ye ulaşılamadıysa kartta zaten açık hata ve çözümler var.
+                        if !connected, model.tvUnreachableHost == nil {
+                            show(TVCardOutcome(text: String(localized: "The TV app did not connect. Make sure the TV is on and on the same network, then try again."), failed: true))
+                        }
+                    }
                 }
+                .buttonStyle(DSButtonStyle(kind: .secondary, busy: busy == .open))
             }
-            .buttonStyle(.dsSecondary)
         }
-        .disabled(checking)
+        .disabled(checking || model.tvApp == .working)
         .task(id: sent) {
             guard sent else { return }
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -899,12 +970,40 @@ private struct OutputSettings: View {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
             }
         }
-        // Eşli TV her zaman değiştirilebilir ve kaldırılabilir (önceden eşli TV hiçbir yerden kaldırılamıyordu).
+        // Biten işin sonucu kısa süre görünür.
+        .onAppear {
+            lastClients = model.tvClients
+            wasInstalling = model.tvApp == .working
+        }
+        .onChange(of: model.tvClients) { count in
+            if lastClients == 0, count > 0 { show(TVCardOutcome(text: String(localized: "Connected"), failed: false)) }
+            lastClients = count
+        }
+        .onChange(of: model.tvApp) { state in
+            defer { wasInstalling = state == .working }
+            guard wasInstalling else { return }
+            switch state {
+            case .upToDate(let version):
+                show(TVCardOutcome(text: String(format: String(localized: "Updated: %@"), version), failed: false))
+            case .failed:
+                show(TVCardOutcome(text: String(localized: "The TV app could not be installed. The details are in the TV app card below."), failed: true))
+            default: break
+            }
+        }
+        .task(id: outcome) {
+            guard let shown = outcome, !shown.failed else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if outcome == shown { outcome = nil }
+        }
+        // Eşli TV her zaman değiştirilebilir; eşleşme yalnız eşliyken kaldırılabilir.
         if model.tv != nil {
             HStack(spacing: DS.space("xs")) {
                 Button("Change the TV") { model.step = .tv }.buttonStyle(.dsSecondary)
-                Button("Remove Pairing") { confirmRemove = true }.buttonStyle(.dsSecondary)
+                if model.hasTV {
+                    Button("Remove Pairing") { confirmRemove = true }.buttonStyle(.dsSecondary)
+                }
             }
+            .disabled(busy != nil)
             .confirmationDialog("Remove Pairing?", isPresented: $confirmRemove) {
                 Button("Remove Pairing", role: .destructive) { model.removeTVPairing() }
             } message: {
@@ -914,6 +1013,45 @@ private struct OutputSettings: View {
         if model.settings.style.placement == .fixed {
             Text("In fixed position you can also move subtitles with the ▲ and ▼ buttons on the TV remote.").dsMuted()
         }
+    }
+
+    /// Kart eylemi: düğme iş bitene kadar yükleniyor durumunda kalır, öteki düğmelere basılamaz.
+    private func act(_ action: TVCardAction, _ work: @escaping @MainActor () async -> Void) {
+        guard busy == nil else { return }
+        busy = action
+        outcome = nil
+        run {
+            await work()
+            busy = nil
+        }
+    }
+
+    private func show(_ result: TVCardOutcome) {
+        withAnimation(DS.animation(.medium, reduced: !model.settings.transitionAnimations)) { outcome = result }
+    }
+
+    /// TV kartında süren iş: başlık ve (kurulum/açma akışındaysa) üç adımdan hangisinde olunduğu.
+    private var tvPhase: (title: LocalizedStringKey, step: Int?)? {
+        if model.tvApp == .working {
+            return (model.tvAppOutdated != nil ? "Updating the TV app…" : "Installing the TV app…", 1)
+        }
+        if model.openingTVAppForTest { return ("Opening on the TV…", 2) }
+        if model.tvPairingRequest != nil { return ("Pairing… Approve the request in the window that opens.", nil) }
+        if checking, busy != nil { return ("Connecting to the TV…", 0) }
+        return nil
+    }
+
+    /// "TV'ye bağlanılıyor → Uygulama kuruluyor → Açılıyor"; şu anki adım vurgulu.
+    private func tvStepLine(current: Int) -> AttributedString {
+        let steps = [String(localized: "Connecting to the TV"), String(localized: "Installing the app"), String(localized: "Opening")]
+        var line = AttributedString()
+        for (index, step) in steps.enumerated() {
+            if index > 0 { line += AttributedString(" → ") }
+            var part = AttributedString(step)
+            if index == current { part.swiftUI.foregroundColor = Color.dsAmber }
+            line += part
+        }
+        return line
     }
 
     private func run(_ action: @escaping @MainActor () async -> Void) {

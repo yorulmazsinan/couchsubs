@@ -23,6 +23,12 @@ internal class TestPhoneImage(override val width: Int, override val height: Int,
         fun rgb(r: Int, g: Int, b: Int) = ((r and 0xff) shl 16) or ((g and 0xff) shl 8) or (b and 0xff)
         fun gray(g: Int) = rgb(g, g, g)
 
+        /**
+         * Telefon indirildi: telefonun yerinde düz zemin. Kamerasız telefon (`phone(camera = false)`) yalnız sıkı aramayı
+         * ıskalatır; izleyici onu iziyle ([PhonePrint]) yerinde tutar.
+         */
+        fun gone() = TestPhoneImage(400, 225) { _, _ -> gray(85) }
+
         /** 400×225 karede dik duran telefon: gövde, ekran, hoparlör yuvası, kamera ve alt yuva. [patch]: sol, üst, en, boy. */
         fun phone(casing: Int = 110, slot: Int = 25, camera: Boolean = true, patch: IntArray? = null) = TestPhoneImage(400, 225) { x, y ->
             var gray = 85
@@ -53,13 +59,14 @@ class GamePhoneTrackerTest {
         assertNull(tracker.sample(image, 0).pose)
         assertFalse(tracker.sample(image, 250).sampled)
         assertNotNull(tracker.sample(image, 330).pose)
-        // Açık telefon kısa süre bulunamayınca kapanmaz (panel kaybolup gelmesin); art arda dördüncü ıskada (~1,3 sn) kapanır.
-        val missing = TestPhoneImage.phone(camera = false)
+        // Açık telefon kısa süre bulunamayınca kapanmaz (panel kaybolup gelmesin); son görülmeden ~1 sn sonra, üçüncü
+        // ıskada kapanır (#1334; önceden dördüncü ıskada, ~1,3 sn).
+        val missing = TestPhoneImage.gone()
         assertNotNull(tracker.sample(missing, 660).pose)
         assertNotNull(tracker.sample(image, 990).pose)
         assertNotNull(tracker.sample(missing, 1320).pose)
         assertNotNull(tracker.sample(missing, 1650).pose)
-        assertNotNull(tracker.sample(missing, 1980).pose)
+        assertNull(tracker.sample(missing, 1980).pose)
         assertNull(tracker.sample(missing, 2310).pose)
         // Kapandıktan sonra yeniden açılış yine iki gözlem ister.
         assertNull(tracker.sample(image, 2640).pose)
@@ -283,13 +290,146 @@ class GamePhoneTextTest {
     }
 
     @Test
-    fun contactsOnlyRemovedInRecognizableMessageListAndCutWordsAreNeverCompleted() {
+    fun contactsAreMarkedOnlyInRecognizableMessageListAndCutWordsAreNeverCompleted() {
         val rows = listOf(line("Suggestions", 0.04), line("Chase", 0.12), line("call me after ...", 0.16),
             line("May", 0.25), line("Don't leave yet.", 0.29), line("Messages", 0.42),
             line("Rose", 0.54), line("Meet me at 06:40.", 0.58))
         val kept = GamePhoneText.forTranslation(Reading(rows))
-        assertEquals(listOf("Suggestions", "call me after...", "Don't leave yet.", "Messages", "Meet me at 06:40."), kept.lines.map { it.text })
-        assertTrue(GamePhoneText.forTranslation(Reading(rows.drop(1))).lines.map { it.text }.contains("May"))
+        assertEquals(listOf("Suggestions", "Chase", "call me after...", "May", "Don't leave yet.", "Messages", "Rose",
+            "Meet me at 06:40."), kept.lines.map { it.text })
+        assertEquals(listOf(HEADING, CONTACT, PREVIEW, CONTACT, PREVIEW, HEADING, CONTACT, PREVIEW), kept.lines.map { it.listRole })
+        // Tek başlık da yeter: sallanan telefonda biri bir okumada kaçabilir.
+        assertEquals(listOf(CONTACT, PREVIEW, CONTACT, PREVIEW, HEADING, CONTACT, PREVIEW),
+            GamePhoneText.forTranslation(Reading(rows.drop(1))).lines.map { it.listRole })
+        // Başlıksız ve kesik önizlemesiz üç ad-yanıt çifti liste sayılmaz.
+        val plain = rows.filter { GamePhoneText.section(it.text) == null && !it.text.endsWith("...") }
+        assertTrue(GamePhoneText.forTranslation(Reading(plain)).lines.all { it.listRole == null })
+    }
+
+    /**
+     * Başlığın simgesi yazı tanımada tek harf ya da işaret olarak okunur ("g Suggested"): artık atılır, satır yine
+     * başlıktır. Başlık içeren gerçek cümle başlık değildir.
+     */
+    @Test
+    fun headingIconResidueIsDropped() {
+        for (text in listOf("g Suggested", "✱ Suggested", "Suggested", "Messages ☆", "• Messages", "O Messages")) {
+            assertNotNull(text, GamePhoneText.section(text))
+        }
+        for (text in listOf("Suggested items", "My Messages", "Messages from Joey", "Send Messages now")) {
+            assertNull(text, GamePhoneText.section(text))
+        }
+    }
+
+    /**
+     * LG, beta.93: GTA 6 Mesajlar ekranı (fotoğraftaki sıra). Telefon sallanırken her okuma başka: başlığın simgesi bir
+     * "g" okunur, bir okunmaz; "Messages" bir okumada kaçar; kutular birkaç piksel oynar. Liste her okumada liste, satırlar
+     * aynı sırada ve aynı rolde kalır; kişi adları ayrı satırdır.
+     */
+    @Test
+    fun swayingMessageListKeepsItsRolesInEveryRead() {
+        fun rows(dy: Double, suggested: String?, messages: Boolean): Reading {
+            fun flat(text: String, y: Double, left: Double, right: Double = 0.95): TextLine {
+                val box = TextBox(left + dy / 2, y + dy, right + dy / 2, y + dy + 0.031)
+                return TextLine(text, box, phoneBox = box)
+            }
+            val lines = mutableListOf<TextLine>()
+            if (suggested != null) lines += flat(suggested, 0.04, 0.05, 0.40)
+            lines += listOf(flat("Cal", 0.10, 0.30, 0.38), flat("$ in your mailbox. You bailed", 0.14, 0.30),
+                flat("Brian", 0.22, 0.30, 0.42), flat("Ok. There's some cash in t...", 0.26, 0.30))
+            if (messages) lines += flat("Messages", 0.33, 0.03, 0.30)
+            lines += listOf(flat("Donnie", 0.40, 0.30, 0.45),
+                flat("Joey", 0.50, 0.30, 0.40), flat("Hey this is Joey from Coa...", 0.54, 0.30),
+                flat("Lucia (Yolanda phone)", 0.62, 0.30, 0.70), flat("Outside living better than ...", 0.66, 0.30),
+                flat("Shirley", 0.74, 0.30, 0.45), flat("Oh that's nice hon. aren't ...", 0.78, 0.30),
+                flat("Rusty Anchor", 0.88, 0.30, 0.62))
+            return Reading(lines)
+        }
+        val expected = listOf(
+            "Suggested" to HEADING, "Cal" to CONTACT, "$ in your mailbox. You bailed" to PREVIEW, "Brian" to CONTACT,
+            "Ok. There's some cash in t..." to PREVIEW, "Messages" to HEADING, "Donnie" to CONTACT, "Joey" to CONTACT,
+            "Hey this is Joey from Coa..." to PREVIEW, "Lucia (Yolanda phone)" to CONTACT,
+            "Outside living better than..." to PREVIEW, "Shirley" to CONTACT, "Oh that's nice hon. aren't..." to PREVIEW,
+            "Rusty Anchor" to CONTACT)
+        val reads = listOf<Pair<String?, Boolean>>("Suggested" to true, "g Suggested" to true, "✱ Suggested" to false,
+            null to true, null to false)
+        for ((index, read) in reads.withIndex()) {
+            val (suggested, messages) = read
+            val groups = GamePhoneText.groups(GamePhoneText.forTranslation(rows(0.002 * index, suggested, messages)))
+            val wanted = expected.filter { (suggested != null || it.first != "Suggested") && (messages || it.first != "Messages") }
+            assertEquals("$index", wanted.map { it.first }, groups.map { it.paragraphs.joinToString("") })
+            assertEquals("$index", wanted.map { it.second }, groups.map { it.phone?.role })
+        }
+    }
+
+    /** Kesik önizleme kesik çevrilir: yarım son sözcük ve sarkan edat çeviriye gitmez, çeviri "..." ile biter. */
+    @Test
+    fun cutPreviewIsTranslatedWithoutTheBrokenWord() {
+        assertEquals("Hey this is Joey", GamePhoneText.cutInput("Hey this is Joey from Coa..."))
+        assertEquals("Ok. There's some cash", GamePhoneText.cutInput("Ok. There's some cash in t..."))
+        assertEquals("Outside living better", GamePhoneText.cutInput("Outside living better than..."))
+        assertEquals("Oh that's nice hon.", GamePhoneText.cutInput("Oh that's nice hon. aren't..."))
+        assertEquals("Call me", GamePhoneText.cutInput("Call me, then…"))
+        assertNull(GamePhoneText.cutInput("Meet me at 6."))
+        assertNull(GamePhoneText.cutInput("Coa..."))
+        assertEquals("Selam, ben Joey...", GamePhoneText.cutTranslation("Selam, ben Joey."))
+        assertEquals("Dışarıda yaşamak daha iyi...", GamePhoneText.cutTranslation("Dışarıda yaşamak daha iyi"))
+    }
+
+    /**
+     * Sinan Bey (beta.100, 3399): "…" koymadan satır sonunda kesilen önizleme ("$ in your mailbox. You bailed") bağlamsız
+     * çevrilip uyduruluyordu ("Posta kutunda. Beni aradın"; "$" düşmüş). Sohbette tam çevirisi bilinen mesajın önizlemesi o
+     * çevirinin başı + "..."; bilinmiyorsa kesik metin "..." ipucuyla gider, sonu tamamlanmaz; baştaki "$" düşmez (iPhone
+     * ile aynı).
+     */
+    @Test
+    fun clippedPreviewUsesTheKnownChatTranslationOrStaysCut() {
+        assertEquals("$ in your mailbox. You bailed", GamePhoneText.clippedInput("$ in your mailbox. You bailed"))
+        assertEquals("Meet me", GamePhoneText.clippedInput("Meet me at the"))
+        assertNull(GamePhoneText.clippedInput("See you there."))
+        assertNull(GamePhoneText.clippedInput("Okay"))
+        assertEquals("Meet me...", GamePhoneText.cutHint("Meet me"))
+        assertEquals("$ Posta kutunda", GamePhoneText.keepingLeadingSymbol("$ in your mailbox", "Posta kutunda"))
+        assertEquals("$ posta kutunda", GamePhoneText.keepingLeadingSymbol("$ in your mailbox", "$ posta kutunda"))
+        assertEquals("Posta kutunda", GamePhoneText.keepingLeadingSymbol("in your mailbox", "Posta kutunda"))
+        val known = mapOf("$ in your mailbox. You bailed me out again bro! You got away right? Tell me you got away. LMK!" to
+            "$ posta kutunda. Beni yine kurtardın, kanka! Kaçtın, değil mi? Kaçtığını söyle bana. Haber ver!",
+            "I'm good. Thanks for the cash." to "İyiyim. Para için sağ ol.")
+        val preview = GamePhoneText.knownPreview("$ in your mailbox. You bailed", known)!!
+        assertTrue(preview, preview.startsWith("$ posta kutunda."))
+        assertTrue(preview, preview.endsWith("..."))
+        assertTrue(preview, preview.length < 50)
+        assertEquals("her seferinde aynı", preview, GamePhoneText.knownPreview("$ in your mailbox. You bailed", known))
+        // "…" ile kesik önizlemenin yarım sözcüğü eşleşmeye girmez.
+        assertNotNull(GamePhoneText.knownPreview("$ in your mailbox. You bai...", known))
+        assertNull("bilinmeyen mesaj uydurulmaz", GamePhoneText.knownPreview("Hey this is Joey from Coa...", known))
+        assertNull("çok kısa önizleme eşleşmez", GamePhoneText.knownPreview("I'm good", known))
+        // Para simgesi kumanda simgesi değildir; telefon yolunda tek başına "$" okuma çöpü sayılmaz.
+        assertFalse(ButtonIcons.isIconToken("$"))
+        assertEquals("$ in your mailbox", OcrNoise.clean("$ in your mailbox", keepIdentifiers = true))
+    }
+
+    /**
+     * Ana ekran bileşeni (Sinan Bey, beta.100 3397): başlık ve sayaç tek grup, iki parça ("Reminders", "6 Notifications");
+     * rolü WIDGET. Tek satır okunan "Reminders 6 Notifications" de ikiye ayrılır. Uygulama adı ("WhatUp") çevrilmez.
+     */
+    @Test
+    fun homeWidgetIsOneGroupWithTitleAndCounter() {
+        fun flat(text: String, left: Double, top: Double, right: Double): TextLine {
+            val box = TextBox(left, top, right, top + 0.028)
+            return TextLine(text, box, phoneBox = box)
+        }
+        val lines = listOf(flat("Reminders", 0.16, 0.12, 0.45), flat("6 Notifications", 0.05, 0.155, 0.5), flat("WhatUp", 0.38, 0.86, 0.62))
+        val groups = GamePhoneText.groups(Reading(lines))
+        assertEquals(listOf(listOf("Reminders", "6 Notifications")), groups.map { it.paragraphs })
+        assertEquals(ScreenPhoneCard.Role.WIDGET, groups.first().phone?.role)
+        assertEquals("6 Notifications", GamePhoneText.widgetParts("Reminders 6 Notifications")?.second)
+        assertNull(GamePhoneText.widgetParts("Call me 6 times"))
+    }
+
+    private companion object {
+        val HEADING = ScreenPhoneCard.Role.HEADING
+        val CONTACT = ScreenPhoneCard.Role.CONTACT
+        val PREVIEW = ScreenPhoneCard.Role.PREVIEW
     }
 
     @Test
@@ -315,8 +455,11 @@ class PhoneRegionSessionTest {
         /** Sonraki okuma hata verir (okunamayan kare). */
         @Volatile var failNext = false
         val count = java.util.concurrent.atomic.AtomicInteger()
+        /** Her okumada (OCR sürerken) çağrılır: elde sallanan telefonun yeni karesi gibi. */
+        @Volatile var onRead: (() -> Unit)? = null
         fun read(): Reading {
             count.incrementAndGet()
+            onRead?.invoke()
             if (failNext) {
                 failNext = false
                 throw IllegalStateException("okunamadı")
@@ -392,6 +535,22 @@ class PhoneRegionSessionTest {
         RegionWatcher.Crop(Unit, ByteArray(RegionSignature.WIDTH * RegionSignature.HEIGHT))
     }) { work.execute(it) }
 
+    /** #1251: eğik ekranın düzeltilmiş okuması boş gelince günlüğe yazılır (önceden sessizdi; Windows, Mac/iPhone ile aynı). */
+    @Test
+    fun emptyStraightenedPhoneReadingIsLogged() {
+        val reader = Reader()
+        val watcher = watcher(reader, Translator(), Server())
+        val log = java.util.Collections.synchronizedList(mutableListOf<String>())
+        watcher.onLog = { log.add(it) }
+        val a = TestPhoneImage.phone()
+        val pose = GamePhoneGeometry.locate(a)!!
+        watcher.observePhone(PhoneCapture(a, pose))
+        watcher.offer()
+        wait { !watcher.isBusy }
+        assertTrue(reader.count.get() > 0)
+        assertTrue(log.toString(), log.contains("düşen satır [PhoneTrace] eğik ekran düzeltilmiş okuması boş: \"Phone\""))
+    }
+
     @Test
     fun changedBubbleDropsOldTextWhileKeepingItsTranslatedNeighbor() {
         val reader = Reader()
@@ -457,6 +616,111 @@ class PhoneRegionSessionTest {
         watcher.offer()
         wait { !watcher.isBusy }
         assertEquals(listOf("Kamerayı aç."), server.sent.map { it.text })
+    }
+
+    /**
+     * GTA 6'nın telefonu elde durur, her karede birkaç piksel sallanır: okuma sürerken gelen her yeni karenin yazı
+     * pikselleri değişir. Okuma son karede yeniden okunur ve kabul edilir; o okuma sürerken bir kare daha geldi diye
+     * atılmaz. Önceden mesajlar ancak telefon tam durduğu nadir anlarda çevriliyordu (#1202, #1197, #1193, #1170; Mac/iPhone
+     * ve Windows ile aynı).
+     */
+    @Test
+    fun swayingPhoneStillTranslatesAndShowsNewMessages() {
+        val reader = Reader()
+        val translator = Translator()
+        val server = Server()
+        val watcher = watcher(reader, translator, server)
+        val pose = GamePhoneGeometry.locate(TestPhoneImage.phone())!!
+        val frames = (0 until 4).map { TestPhoneImage.phone(patch = intArrayOf(170 + 12 * it, 94, 10, 12)) }
+        val sway = java.util.concurrent.atomic.AtomicInteger()
+        reader.onRead = { watcher.observePhone(PhoneCapture(frames[sway.incrementAndGet() % frames.size], pose)) }
+        reader.lines = listOf(TextLine("Reply today.", first))
+        watcher.observePhone(PhoneCapture(frames[0], pose))
+        watcher.offer()
+        wait { !watcher.isBusy }
+        assertEquals(listOf("Bugün yanıtla."), server.sent.lastOrNull()?.items?.map { it.translation })
+
+        reader.lines = listOf(TextLine("Reply today.", first), TextLine("Meet me tomorrow.", second))
+        clock = 450
+        watcher.observePhone(PhoneCapture(frames[sway.get() % frames.size], pose))
+        watcher.offer()
+        wait { !watcher.isBusy }
+        assertEquals(listOf("Bugün yanıtla.", "Yarın buluşalım."), server.sent.lastOrNull()?.items?.map { it.translation })
+    }
+
+    /**
+     * LG, beta.93: GTA 6 Mesajlar ekranı elde sallanırken TV'deki panel her saniye liste ile sohbet balonları arasında
+     * gidip geliyordu. Pikselleri biraz farklı, başlığı bir "g" ile bir simgesiz okunan art arda okumalarda sayfa liste
+     * kalır, aynı görüntü yeniden gönderilmez; tek bir sohbet gibi okunan kare türü değiştirmez, art arda iki okuma
+     * değiştirir (iPhone ile aynı).
+     */
+    @Test
+    fun swayingMessageListKeepsTheListLayout() {
+        val reader = Reader()
+        val translator = Translator()
+        val server = Server()
+        // Yanda Panel açık: liste satırları panelde sola yaslı dizilir.
+        val watcher = RegionWatcher({ reader.read() }, translator, server, clock = { clock }, readPhone = { reader.read() })
+        val pose = GamePhoneGeometry.locate(TestPhoneImage.phone())!!
+        fun row(text: String, y: Double, left: Double, right: Double, dy: Double) =
+            TextLine(text, TextBox(left, y + dy, right, y + dy + 0.031))
+        fun list(heading: String, dy: Double) = listOf(
+            row(heading, 0.04, 0.05, 0.40, dy), row("Cal", 0.10, 0.30, 0.38, dy), row("$ in your mailbox. You bailed", 0.14, 0.30, 0.95, dy),
+            row("Brian", 0.22, 0.30, 0.42, dy), row("Ok. There's some cash in t...", 0.26, 0.30, 0.95, dy),
+            row("Messages", 0.33, 0.03, 0.30, dy), row("Donnie", 0.40, 0.30, 0.45, dy),
+            row("Joey", 0.50, 0.30, 0.40, dy), row("Hey this is Joey from Coa...", 0.54, 0.30, 0.95, dy),
+            row("Shirley", 0.74, 0.30, 0.45, dy), row("Oh that's nice hon. aren't ...", 0.78, 0.30, 0.95, dy),
+            row("Rusty Anchor", 0.88, 0.30, 0.62, dy))
+        // Liste gibi okunamayan kare: yalnız iki ad-önizleme çifti, başlık ve kesik önizleme yok.
+        val chat = listOf(row("Joey", 0.50, 0.30, 0.40, 0.0), row("Hey this is Joey from home.", 0.54, 0.30, 0.95, 0.0),
+            row("Shirley", 0.74, 0.30, 0.45, 0.0), row("Oh that's nice hon.", 0.78, 0.30, 0.95, 0.0))
+        var step = 0
+        fun read(lines: List<TextLine>) {
+            reader.lines = lines
+            clock = 450L * step
+            val frame = TestPhoneImage.phone(patch = intArrayOf(170 + 6 * (step % 10), 60 + 4 * step, 10, 12))
+            watcher.observePhone(PhoneCapture(frame, pose))
+            watcher.offer()
+            step++
+            wait { !watcher.isBusy }
+        }
+        read(list("Suggested", 0.0))
+        // Bölüm başlıkları küçük başlık (sola yaslı, kalın not); her kişi satırı tek kart (ad + önizleme; Sinan Bey, beta.100
+        // 3399). "…" ile ya da satır sonunda kesilmiş önizleme kesik çevrilir, "$" düşmez (iPhone ile aynı).
+        val shown = server.sent.last().items
+        val notes = shown.filter { it.panel == ScreenPhoneCard.PanelPart.NOTE }
+        assertEquals(listOf("Çevrildi: Suggested", "Çevrildi: Messages"), notes.map { it.translation })
+        assertTrue("başlık sola yaslı, kalın", notes.all { it.look?.align == "left" && it.look?.bold == true })
+        val cards = shown.mapNotNull { it.listRow }
+        assertEquals(listOf("Cal", "Brian", "Donnie", "Joey", "Shirley", "Rusty Anchor"), cards.map { it.name })
+        assertEquals(listOf("Çevrildi: $ in your mailbox. You bailed...", "Çevrildi: Ok. There's some cash...", "",
+            "Çevrildi: Hey this is Joey...", "Çevrildi: Oh that's nice hon...", ""), cards.map { it.preview })
+        val rows = shown.filter { it.panel == ScreenPhoneCard.PanelPart.NOTE || it.panel == ScreenPhoneCard.PanelPart.ROW }
+        assertEquals("telefondaki sıra, üst üste binmez", 0, rows.zipWithNext().count { (a, b) -> a.box.bottom > b.box.top + 1e-9 })
+        val names = setOf("Cal", "Brian", "Joey", "Donnie", "Shirley", "Rusty Anchor")
+        assertFalse("adlar çevrilmez", translator.calls.any { it in names })
+        assertFalse("yarım sözcük çeviriye gitmez", translator.calls.any { it.contains("Coa") })
+        val sent = server.sent.size
+
+        // Sallanan telefon: kutular birkaç piksel oynar, başlığın simgesi bir "g" okunur; görüntü aynı, yeniden gönderilmez.
+        read(list("g Suggested", 0.003))
+        read(list("✱ Suggested", -0.002))
+        assertEquals(sent, server.sent.size)
+        assertFalse(translator.calls.any { it.contains("g Suggested") })
+
+        // Tek bir okuma sohbet gibi geldi: liste kalır.
+        read(chat)
+        read(list("Suggested", 0.002))
+        assertEquals(sent, server.sent.size)
+
+        // Sayfa gerçekten değişti (art arda iki okuma): yeni tür çizilir.
+        read(chat)
+        assertEquals(sent, server.sent.size)
+        read(chat)
+        assertTrue(server.sent.size > sent)
+        assertFalse(server.sent.last().items.any {
+            it.panel == ScreenPhoneCard.PanelPart.ROW || (it.panel == ScreenPhoneCard.PanelPart.NOTE && it.look?.align == "left")
+        })
     }
 
     @Test

@@ -560,12 +560,20 @@ class StreamSession(
     /** PS5 bu hesap için giriş şifresi isterse gönderilecek 4 hane (Ayarlar'da kayıtlıysa). */
     private val loginPasscode: String? = null,
 ) : FrameSource {
-    private companion object {
+    internal companion object {
         const val TAG = "CouchSubsSession"
-        const val RELOCATE_INTERVAL_MS = 30_000L
+
+        /** CouchSubs'ın kendi PS5 oturumunu kapattığı satır. Yalnız kendi bağlantımız kapanır; başka bir Remote Play
+         *  uygulamasına (PS Remote Play) dokunulmaz. */
+        fun closingLine(why: String) = "PS5 oturumu: CouchSubs kendi PS5 bağlantısını kapatıyor ($why)"
     }
 
-    @Volatile private var console = console
+    /**
+     * Kayıtlı PS5'i kayıtlı adreste ya da (adresi değiştiyse) ağda kimliğiyle bulur; kayıt değişince [onConsoleMoved]. Tüm ağı
+     * taramak pahalı; PS5 kapalıyken her yeniden denemede yapılmaz ([RelocateSchedule]).
+     */
+    private val finder = ConsoleFinder(console).also { it.onChange = onConsoleMoved }
+    private val console: RegisteredConsole get() = finder.console
     private val queue = Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs session").apply { isDaemon = true } }
     private val policy = ReconnectPolicy()
     /** Dinlenmedeki PS5 yalnız çeviri başlarken uyandırılır (yalnız kuyrukta). */
@@ -583,7 +591,6 @@ class StreamSession(
     private val stateLock = Any()
     private var running = false
     private var generation = 0
-    private var nextRelocate = 0L
     /** Son aramanın sonucu ve "bulunamadı" etiketi (yalnız kuyrukta). */
     private val search = ConsoleSearchState()
 
@@ -607,7 +614,7 @@ class StreamSession(
     /** Bloklamaz: oturum arka planda kapatılır. */
     fun stop() {
         bump(false)
-        queue.execute(::closeNative)
+        queue.execute { closeNative("çeviri durdu") }
     }
 
     override fun dispose() {
@@ -620,7 +627,7 @@ class StreamSession(
         if (!isRunning) return
         val current = bump(true)
         queue.execute {
-            closeNative()
+            closeNative("uyku ya da ağ değişti; yeniden bağlanılıyor")
             policy.reset()
             watchdog.reset()
             crashLimit.reset()
@@ -663,13 +670,12 @@ class StreamSession(
     private fun connect(current: Int) {
         if (!isCurrent(current) || native != 0L) return
         emit(SessionState.Connecting)
-        // Kayıtlı adreste başka bir PS5 yanıt verirse (aynı evde iki PS5, modem adresleri değiştirmiş; GitHub #425)
-        // kayıtlı PS5 adıyla ağda aranır; bulunamazsa eskisi gibi o adrese bağlanılır.
-        val atHost = ConsoleDiscovery.discover(console.host, 2000).firstOrNull()
-        val info = if (atHost != null && ConsoleDiscovery.isRegistered(atHost, console.name)) atHost else {
-            if (atHost != null) Log.i(TAG, "PS5 ${console.host} adresinde başka PS5 yanıt verdi (${atHost.name}), ${console.name} aranıyor")
-            relocate() ?: atHost
-        }
+        // Kayıtlı adreste yanıt yoksa ya da başka bir PS5 yanıt verirse (aynı evde iki PS5, modem adresleri değiştirmiş;
+        // GitHub #425) kayıtlı PS5 ağda kimliğiyle (eski kayıtta adıyla) aranır. Bulunamazsa ve kayıtlı adreste yanıt veren
+        // PS5'in başka bir PS5 olduğu kimlikten belli değilse eskisi gibi o adrese bağlanılır.
+        val located = finder.locate()
+        val info = located.info
+            ?: located.atHost?.takeIf { console.hostId == null || it.hostId == null }
         if (search.searched(answered = info != null)) {
             val text = "PS5 aranıyor: art arda ${search.unanswered}. yanıtsız arama; bu cihaz: ${DeviceDiagnostics.line()}"
             Log.w(TAG, text)
@@ -703,23 +709,18 @@ class StreamSession(
         }
     }
 
-    private fun relocate(): ConsoleInfo? {
-        val now = System.currentTimeMillis()
-        if (now < nextRelocate) return null
-        nextRelocate = now + RELOCATE_INTERVAL_MS
-        val moved = ConsoleDiscovery.pickMoved(ConsoleDiscovery.discover(null, 3000), console.name)
-        if (moved == null || moved.host == console.host) return null
-        Log.i(TAG, "PS5 yeni adreste: ${console.host} -> ${moved.host}")
-        console = console.withHost(moved.host)
-        onConsoleMoved(console)
-        return moved
-    }
-
     private fun waitForWake(current: Int, deadline: Long) {
         queue.schedule({
             if (!isCurrent(current)) return@schedule
+            val atHost = ConsoleDiscovery.discover(console.host, 2000)
             when {
-                ConsoleDiscovery.discover(console.host, 2000).any { it.isAwake } -> {
+                atHost.any { it.isAwake } -> {
+                    step = com.couchsubs.mobile.core.ConnectStep.OPENING
+                    openSession(current)
+                }
+                // Kayıtlı adreste hiç yanıt yok: uyanan PS5 yeni adres almış olabilir (modem yeniden başladı); ağda kimliğiyle
+                // bulunduysa oraya bağlanılır.
+                atHost.isEmpty() && finder.relocate()?.let { it.isAwake && it.host == console.host } == true -> {
                     step = com.couchsubs.mobile.core.ConnectStep.OPENING
                     openSession(current)
                 }
@@ -769,12 +770,18 @@ class StreamSession(
         nativeGeneration = current
     }
 
-    /** Oturumu kapatır (join içerir; yalnız kuyrukta, asla yerel geri çağrıdan değil). */
-    private fun closeNative() {
+    /**
+     * Oturumu kapatır (join içerir; yalnız kuyrukta, asla yerel geri çağrıdan değil). Kapatılan her oturum nedeniyle
+     * günlüğe yazılır (Windows ve Mac/iPhone'daki closingLine ile aynı).
+     */
+    private fun closeNative(why: String) {
         streaming = false
         val ptr = native
         if (ptr != 0L) {
             native = 0L
+            val line = closingLine(why)
+            Log.i(TAG, line)
+            Backend.breadcrumb(line)
             // Çözücünün çıkış iş parçacığını da bekler: dönünce [onFrame] bir daha çağrılmaz.
             NativeBridge.sessionStop(ptr)
         }
@@ -810,7 +817,7 @@ class StreamSession(
                         // Şifre yok ya da yanlış: yeniden denemek aynı yere çıkar.
                         is LoginPasscode.Reply.Stop -> {
                             giveUp()
-                            closeNative()
+                            closeNative("PS5 giriş şifresi yok ya da yanlış")
                             emit(SessionState.Disconnected(reply.kind))
                         }
                     }
@@ -844,7 +851,7 @@ class StreamSession(
                         Backend.breadcrumb(note)
                     }
                     val wasStreaming = streaming
-                    closeNative()
+                    closeNative("PS5 ya da ağ oturumu kapattı")
                     policy.ended(SystemClock.elapsedRealtime())
                     if (wasStreaming && QualityFallback.countsAsDrop(kind)) noteDrop()
                     if (kind == DisconnectKind.REGISTRATION_INVALID) {
@@ -868,7 +875,8 @@ class StreamSession(
                     }
                     // PS5'in adresi TCP bağlantısını reddetti: PS5 yeni uyanıyor olabilir ya da adres başka bir cihaza geçmiş
                     // olabilir. Bir sonraki denemede beklemeden ağda da aranır (eşlemeyi yenilemek bunu çözmez).
-                    if (kind == DisconnectKind.REFUSED) nextRelocate = 0L
+                    // Akış sürerken koptuysa da ilk yeniden denemede beklemeden aranır (PS5 ya da modem yeniden başlamış olabilir).
+                    if (kind == DisconnectKind.REFUSED || wasStreaming) finder.connectionFailed()
                     scheduleReconnect(eventGeneration, state)
                 }
             }
@@ -896,7 +904,7 @@ class StreamSession(
                 Log.w(TAG, text)
                 Backend.breadcrumb(text)
                 Telemetry.event("no_picture", "next" to next.name.lowercase(), "streak" to streak, "frames" to framesReceived)
-                closeNative()
+                closeNative("görüntü gelmiyor; oturum yeniden kuruluyor")
                 policy.ended(SystemClock.elapsedRealtime())
                 noteDrop()
                 if (next == PictureWatchdog.Next.GIVE_UP) {
@@ -923,6 +931,7 @@ class StreamSession(
     }
 
     private fun scheduleReconnect(current: Int, state: SessionState.Disconnected) {
+        NetworkLoad.shared.retry()
         // Ağ hatasıyla düştüyse ve PS5 aramaya da yanıt vermediyse neden "bulunamadı"dır.
         val classified = search.classify(state, console.host)
         // PS5 kapattı ya da ağ denemeleri bitti: sınırsız döngü yerine dur, nedeni ve "Yeniden bağlan"ı göster (GitHub #353).
@@ -938,7 +947,14 @@ class StreamSession(
         }
         emit(classified)
         if (!isCurrent(current)) return
-        queue.schedule({ connect(current) }, policy.nextDelaySeconds(inUse = state.kind == DisconnectKind.IN_USE).toLong(), TimeUnit.SECONDS)
+        val delay = policy.nextDelaySeconds(inUse = state.kind == DisconnectKind.IN_USE)
+        // Kopmanın nedeni ve kaçıncı sessiz deneme olduğu tek satırda (Mac/iPhone ve Windows'ta aynı biçim).
+        val text = "PS5 oturumu: kopma nedeni ${classified.kind}; sessiz yeniden bağlanma (ağ ${retryLimit.networkFailures}/" +
+            "${ReconnectLimit.MAX_NETWORK_RETRIES}, PS5 kapattı ${retryLimit.consoleClosed}/${ReconnectLimit.MAX_CONSOLE_CLOSED_RETRIES}): " +
+            "$delay sn sonra yeniden denenecek"
+        Log.i(TAG, text)
+        Backend.breadcrumb(text)
+        queue.schedule({ connect(current) }, delay.toLong(), TimeUnit.SECONDS)
     }
 
     private fun emit(state: SessionState) {

@@ -253,7 +253,7 @@ public enum RemotePlayApp { Automatic, Sony, Chiaki }
 /// <summary>
 /// "Ekran yazılarını otomatik çevir" bir kerelik göçü (Mac/iPhone AutoScreenTextMigration, Android aynı kural):
 /// işareti olmayan ayar dosyasında ayar kapatılır ve işaret konur. Ayar açıksa (beta.63 varsayılanı) kullanıcıya bir
-/// kez "deneysel; Ayarlar'dan açabilirsiniz" bilgisi gösterilir.
+/// kez "kapatıldı; Ayarlar › Gelişmiş › Ekran yazıları'ndan açabilirsiniz" bilgisi gösterilir.
 /// </summary>
 public static class AutoScreenTextMigration
 {
@@ -285,7 +285,19 @@ public static class ScreenTextExtrasMigration
 public static class GamePhoneMigration
 {
     public static UserSettings Apply(UserSettings settings) => settings.GamePhoneReenabled ? settings
-        : settings with { AutoReadGamePhone = true, GamePhoneReenabled = true };
+        : settings with { TranslatesGamePhone = true, GamePhoneReenabled = true };
+}
+
+/// <summary>
+/// Eski iki telefon anahtarı ("GTA 6 telefonunu otomatik çevir" ve otomatik ekran yazısında "Telefon" türü) tek
+/// "GTA 6 Telefonunu Çevir"de birleşir (Mac/iPhone mergingGamePhoneSwitches, Android aynı kural). İkisi farklıysa telefonun o
+/// an gerçekten okunup okunmadığı (<see cref="UserSettings.ReadsGamePhone"/>) ikisine de yazılır; kullanıcının açık seçimi
+/// korunur. Her açılışta güvenle uygulanır; kayıt anahtarları değişmez.
+/// </summary>
+public static class GamePhoneSwitchMerge
+{
+    public static UserSettings Apply(UserSettings settings) => settings.AutoReadGamePhone == settings.ScreenTextPhone ? settings
+        : settings with { TranslatesGamePhone = settings.ReadsGamePhone };
 }
 
 /// <summary>"oturum başladı" günlük satırının ekran yazısı kısmı (Mac/iPhone SubtitleLog.areaSummary'nin sonu).</summary>
@@ -352,7 +364,7 @@ public sealed record UserSettings
     public bool PhoneChatCard { get => PhoneMessagesPanel; init => PhoneMessagesPanel = value; }
     /// <summary>
     /// Ekran yazıları kendiliğinden bulunup yerinde çevrilir (görev, yardım, mesaj; bütün oyunlarda, bkz.
-    /// <see cref="ScreenTextDetector"/>). Altyazı alanı Tam ekranken çalışmaz. Deneysel: varsayılan kapalı (beta.63'te açık
+    /// <see cref="ScreenTextDetector"/>). Altyazı alanı Tam ekranken çalışmaz. Varsayılan kapalı (beta.63'te açık
     /// geliyordu; oyun dünyasındaki poster ve plakaları da çeviriyordu). Kullanıcı Ayarlar'dan açar.
     /// </summary>
     public bool AutoScreenText { get; init; }
@@ -378,6 +390,12 @@ public sealed record UserSettings
     public bool ScreenTextHelp { get; init; } = true;
     public bool ScreenTextMenus { get; init; }
     public bool ScreenTextOther { get; init; }
+    /// <summary>
+    /// "Menülerde Türkçeyi yanına yaz" (varsayılan kapalı): kapalıyken menü, görev kutusu, kart ve istem Türkçesi özgün
+    /// yazının kendi dikdörtgenine, o kutunun ölçülen zemin renginde örtülerek çizilir (RegionWatcher.WritesBeside). Eski
+    /// ayar dosyalarında yoktur (kapalı). Mac/iPhone (screenTextBeside) ve Android aynı.
+    /// </summary>
+    public bool ScreenTextBeside { get; init; }
 
     /// <summary>
     /// Bu tür ekran yazısı çevrilir mi. "Ekran yazılarını otomatik çevir" kapalıyken türler uygulanmaz (hazır alanlar ve
@@ -398,6 +416,20 @@ public sealed record UserSettings
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool ReadsGamePhone => AutoReadGamePhone || (AutoScreenText && ScreenTextPhone);
+    /// <summary>
+    /// Ayarlardaki tek "GTA 6 Telefonunu Çevir" anahtarı (dört platformda aynı): iki eski alan birlikte yazılır, kayıt
+    /// anahtarları değişmez. Okunan değer <see cref="ReadsGamePhone"/>'dur (iki alan eşitken onların değeri).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TranslatesGamePhone
+    {
+        get => ReadsGamePhone;
+        init
+        {
+            AutoReadGamePhone = value;
+            ScreenTextPhone = value;
+        }
+    }
     /// <summary>
     /// "Ekran yazılarını altyazıdan ayır": ek alan ve otomatik ekran yazısı kutuları özgün rengini ve zeminini korur,
     /// altyazı kutusuna benzemez (zemin yoksa zeminsiz, koyu gölgeli). Eski ayar dosyalarında yoktur; açık başlar.
@@ -850,6 +882,9 @@ public interface IAppServices
     IReadOnlyList<WindowCaptureTarget> CaptureWindows() => [];
     /// <summary>Seçilen Remote Play uygulaması (PS Remote Play ya da chiaki-ng) bu bilgisayarda kurulu mu.</summary>
     bool RemotePlayInstalled(RemotePlayApp app) => true;
+    /// <summary>Bu bilgisayarda açık olan Remote Play uygulamasının adı (PS Remote Play ya da chiaki-ng); yoksa null. Yalnız
+    /// günlük için sorulur: CouchSubs o uygulamaya dokunmaz.</summary>
+    string? RunningRemotePlayApp() => null;
     /// <param name="appConnected">TV uygulaması bilgisayara bağlı mı (Samsung'da bağlıyken TV'ye dokunulmaz).</param>
     /// <param name="onMoved">TV ağda yeni bir adreste bulununca çağrılır.</param>
     /// <param name="onKey">TV bağlantıda yeni jeton verdi (Samsung); saklanır.</param>
@@ -966,14 +1001,13 @@ public interface IAppServices
     GamePackLibrary? GamePacks => null;
     /// <summary>Satırın paketteki Türkçesi: konuşmacı etiketi, satır ve cümle parçalarıyla (CouchSubs.Translation.PackLookup).</summary>
     PackMatch? FindInPacks(string text) => null;
-    /// <summary>Çok satırlı okumanın yalnız bir satırı pakette yoksa satır satır sonuç (CouchSubs.Translation.PackLookup.MatchPartial).</summary>
-    PackPartial? FindPartialInPacks(string text) => null;
     /// <summary>Ortak havuz; testlerde null (hiçbir şey gönderilmez).</summary>
     LinePool? Pool => null;
     /// <summary>Kullanım verisi (GA4 Measurement Protocol); derlemede kimlik yoksa ve testlerde null (hiçbir şey gönderilmez).</summary>
     UsageStats? Usage => null;
-    /// <summary>PS5'te o an çalışan oyun (yalnız bağlı PS5'e keşif sorusu); bilinmiyorsa ve testlerde null.</summary>
-    Task<RunningGame?> RunningGameAsync(string host) => Task.FromResult<RunningGame?>(null);
+    /// <summary>PS5'te o an çalışan oyun (kayıtlı PS5'e keşif sorusu; adresi değiştiyse ağda kimliğiyle aranır ve kayıt
+    /// <see cref="ConsoleFinder.Changed"/> ile güncellenir); bilinmiyorsa ve testlerde null.</summary>
+    Task<RunningGame?> RunningGameAsync(ConsoleFinder finder) => Task.FromResult<RunningGame?>(null);
     /// <summary>Paket sunucusundan yeni paketler; adres yapılandırılmadıysa ve testlerde null.</summary>
     PackUpdater? PackUpdates => null;
     /// <summary>Altyazı geçmişinin dosyası (%LOCALAPPDATA%\CouchSubs\history.json); testlerde null (diske yazılmaz).</summary>

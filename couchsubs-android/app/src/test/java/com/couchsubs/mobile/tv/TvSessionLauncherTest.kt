@@ -119,7 +119,7 @@ class TvSessionLauncherTest {
         var rounds = 0
         TvSessionLauncher.keepAndroidTvOpen(InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120", 41235), "http://192.168.1.124:8787",
             active = { rounds < 4 }, connected = { rounds >= 2 },
-            open = { host, port, params -> opened += "$host:$port $params"; "Starting" }, log = { logged += it },
+            open = { host, port, params, _ -> opened += "$host:$port $params"; "Starting" }, log = { logged += it },
             sleep = { rounds++; false }, now = { rounds * 30_000L })
         assertEquals(List(2) { """192.168.1.120:41235 {"server":"http://192.168.1.124:8787"}""" }, opened)
         assertEquals(1, logged.size)
@@ -134,7 +134,7 @@ class TvSessionLauncherTest {
         var rounds = 0
         var opens = 0
         TvSessionLauncher.keepAndroidTvOpen(InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120"), "http://192.168.1.124:8787",
-            active = { rounds < 40 }, connected = { rounds == 3 }, open = { _, _, _ -> opens++; "Starting" },
+            active = { rounds < 40 }, connected = { rounds == 3 }, open = { _, _, _, _ -> opens++; "Starting" },
             sleep = { rounds++; false }, now = { rounds * 5_000L })
         assertEquals(1, opens)
 
@@ -142,8 +142,12 @@ class TvSessionLauncherTest {
         var tries = 0
         TvSessionLauncher.keepAndroidTvOpen(InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120"), "http://192.168.1.124:8787",
             active = { rounds < 120 }, connected = { false },
-            open = { _, _, _ -> tries++; if (rounds < 30) com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING else "Starting" },
-            sleep = { rounds++; rounds == 100 }, now = { rounds * 5_000L })
+            open = { _, _, _, restart ->
+                // Çalışan ama bağlanmayan uygulama bir kez kapatılıp açılır (#1248 yolu); o aynı denemenin parçası, sayılmaz.
+                if (!restart) tries++
+                if (restart || rounds >= 30) "Starting" else com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING
+            },
+            sleep = { rounds++; rounds == 100 }, now = { rounds * 5_000L }, resumeWaitMs = 0)
         // X (beta.77), "izni sürekli yeniden istiyor": "zaten açık" da bir ADB bağlantısıdır ve sayılır (eskiden sayılmıyor,
         // 30 sn'de bir sınırsız bağlantı açılıyordu). İlk 3 deneme; 100. turda yeniden dene: 3 deneme daha.
         assertEquals(3 + 3, tries)
@@ -155,7 +159,7 @@ class TvSessionLauncherTest {
         var tries = 0
         TvSessionLauncher.keepAndroidTvOpen(InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120"), "http://192.168.1.124:8787",
             active = { rounds < 720 }, connected = { false },
-            open = { _, _, _ -> tries++
+            open = { _, _, _, _ -> tries++
                 throw com.couchsubs.mobile.tv.android.AndroidInstallException(com.couchsubs.mobile.tv.android.AndroidInstallError.NOT_APPROVED) },
             sleep = { rounds++; false }, now = { rounds * 5_000L })
         assertEquals(3, tries)
@@ -172,7 +176,7 @@ class TvSessionLauncherTest {
         var saved = InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120")
         TvSessionLauncher.keepAndroidTvOpen(saved, "http://192.168.1.124:8787",
             active = { rounds < 12 }, connected = { false },
-            open = { host, port, _ -> opened += "$host:$port"; throw java.io.IOException("ADB kapalı") }, log = { logged += it },
+            open = { host, port, _, _ -> opened += "$host:$port"; throw java.io.IOException("ADB kapalı") }, log = { logged += it },
             sleep = { rounds++; if (rounds == 4) saved = InstalledTv(TvBrand.ANDROID_TV, "192.168.1.121"); false },
             now = { rounds * 30_000L }, current = { saved })
         assertEquals(listOf("192.168.1.120:5555", "192.168.1.120:5555", "192.168.1.120:5555",
@@ -184,9 +188,48 @@ class TvSessionLauncherTest {
         var rounds = 0
         var tries = 0
         TvSessionLauncher.keepAndroidTvOpen(InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120"), "http://192.168.1.124:8787",
-            active = { rounds < 720 }, connected = { true }, open = { _, _, _ -> tries++; "Starting" },
+            active = { rounds < 720 }, connected = { true }, open = { _, _, _, _ -> tries++; "Starting" },
             sleep = { rounds++; false }, now = { rounds * 5_000L })
         assertEquals(0, tries)
+    }
+
+    /**
+     * Android TV bekçisi Samsung'daki #1248 yolunu izler: uygulama çalışıyor ama 10 sn'de bağlanmıyorsa bir kez kapatılıp
+     * (am force-stop) temiz açılır; bağlanırsa dokunulmaz (Windows AndroidTvLauncherTests, Mac/iPhone AndroidTVLauncherTests).
+     */
+    @Test fun runningAndroidTvAppThatDoesNotConnectIsForceStoppedAndStartedOnce() {
+        val opens = mutableListOf<Boolean>()
+        val logged = mutableListOf<String>()
+        var clock = 0L
+        val output = TvSessionLauncher.openAndroidTv({ restart -> opens += restart
+            if (restart) "Starting: Intent" else com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING },
+            connected = { false }, now = { clock }, sleep = { clock += it }, log = { logged += it })
+        assertEquals(listOf(false, true), opens)
+        assertEquals("Starting: Intent", output)
+        assertEquals(TvSessionLauncher.SAMSUNG_RESUME_WAIT_MS, clock)
+        assertTrue(logged.single().contains("am force-stop"))
+    }
+
+    @Test fun runningAndroidTvAppThatConnectsIsLeftAlone() {
+        val opens = mutableListOf<Boolean>()
+        var clock = 0L
+        TvSessionLauncher.openAndroidTv({ opens += it; com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING },
+            connected = { clock >= 2_000 }, now = { clock }, sleep = { clock += it })
+        assertEquals(listOf(false), opens)
+    }
+
+    @Test fun closedOrBroughtToFrontAndroidTvApp() {
+        val opens = mutableListOf<Boolean>()
+        TvSessionLauncher.openAndroidTv({ opens += it; "Starting: Intent { cmp=com.couchsubs.tv/.MainActivity }" }, connected = { false },
+            sleep = { })
+        assertEquals(listOf(false), opens)
+        opens.clear()
+        var clock = 0L
+        TvSessionLauncher.openAndroidTv({ opens += it; "Warning: Activity not started, its current task has been brought to the front" },
+            connected = { false }, now = { clock }, sleep = { clock += it })
+        assertEquals(listOf(false, true), opens)
+        assertTrue(TvSessionLauncher.androidTvResumed(com.couchsubs.mobile.tv.android.AndroidTvInstaller.ALREADY_RUNNING))
+        assertFalse(TvSessionLauncher.androidTvResumed("Starting: Intent"))
     }
 
     @Test fun runningTvAppIsRecognised() {
@@ -204,7 +247,7 @@ class TvSessionLauncherTest {
         var rounds = 0
         TvSessionLauncher.keepAndroidTvOpen(InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120"), "http://192.168.1.124:8787",
             active = { rounds < 3 }, connected = { false },
-            open = { _, port, _ -> assertEquals(5555, port); throw java.io.IOException("ADB kapalı") }, log = { logged += it },
+            open = { _, port, _, _ -> assertEquals(5555, port); throw java.io.IOException("ADB kapalı") }, log = { logged += it },
             sleep = { rounds++; false }, now = { rounds * 30_000L })
         assertEquals(listOf("Android TV (192.168.1.120:5555) telefonun adresiyle açılamadı: ADB kapalı"), logged)
     }
@@ -217,7 +260,7 @@ class TvSessionLauncherTest {
             com.couchsubs.mobile.tv.android.AndroidInstallException(com.couchsubs.mobile.tv.android.AndroidInstallError.NOT_APPROVED), null))
         TvSessionLauncher.keepAndroidTvOpen(InstalledTv(TvBrand.ANDROID_TV, "192.168.1.120"), "http://192.168.1.124:8787",
             active = { rounds < 3 }, connected = { false },
-            open = { _, _, _ -> failures.removeFirst()?.let { throw it }; "Starting" }, sleep = { rounds++; false },
+            open = { _, _, _, _ -> failures.removeFirst()?.let { throw it }; "Starting" }, sleep = { rounds++; false },
             onOpenResult = { results += it }, now = { rounds * 30_000L })
         assertEquals(listOf(TvOpenProblem.DEBUG_OFF, TvOpenProblem.DEBUG_NOT_APPROVED, null), results)
     }
@@ -264,16 +307,61 @@ class TvSessionLauncherTest {
 
     /** Samsung: eskiden Android telefon uygulamayı yalnız bir kez açmayı deniyordu; bağlı değilken yeniden açılır. */
     @Test fun samsungIsReopenedWhileTheAppIsAway() {
-        // Her turda iki bekleme: 15 sn (açıldı mı) ve 30 sn'ye kalan.
-        var sleeps = 0
+        // 15 sn'de bir bakılır; ilk açma launch()'ta (0. sn), ikincisi 30. sn'de, 60. sn'de uygulama bağlanır.
+        var time = 0L
         var opens = 0
         var notOpened = 0
-        TvSessionLauncher.keepSamsungOpen(InstalledTv(TvBrand.SAMSUNG, "192.168.1.50"), connected = { sleeps >= 4 }, active = { sleeps < 6 },
-            sleep = { sleeps++; false }, notOpened = { notOpened++ }) { opens++ }
+        TvSessionLauncher.keepSamsungOpen(InstalledTv(TvBrand.SAMSUNG, "192.168.1.50"), connected = { time >= 60_000 },
+            active = { time < 90_000 }, sleep = { time += it; false }, now = { time }, notOpened = { notOpened++ }) { opens++ }
         assertEquals(1, opens)
         assertEquals(2, notOpened)
         TvSessionLauncher.keepSamsungOpen(InstalledTv(TvBrand.LG, "192.168.1.50"), connected = { false }, active = { true }) { opens++ }
         assertEquals(1, opens)
+    }
+
+    /**
+     * Samsung: TV uygulaması hiç bağlanmazsa açma seyrelir (30 sn, 1, 2, 5 dk) ve en çok 6 deneme olur; eskiden çeviri boyunca
+     * 30 sn'de bir yeni uzaktan kumanda bağlantısı açılıyordu, TV bir süre sonra "Otomatik açılamadı" diyordu. "Otomatik
+     * açmayı dene" sayacı sıfırlar (Mac/iPhone ve Windows ile aynı).
+     */
+    @Test fun samsungOpenBacksOffAndStops() {
+        var time = 0L
+        val opens = mutableListOf<Long>()
+        val labels = mutableListOf<String>()
+        val logs = mutableListOf<String>()
+        var retryAt: Long? = null
+        TvSessionLauncher.keepSamsungOpen(InstalledTv(TvBrand.SAMSUNG, "192.168.1.50"), connected = { false },
+            active = { time < 60 * 60_000L }, now = { time }, log = { logs += it },
+            sleep = { time += it; if (retryAt != null && time >= retryAt!!) { retryAt = null; true } else false }) {
+            opens += time
+            labels += it
+        }
+        // ilk deneme launch()'ta (0. sn); sonra 30, 90, 210, 510, 810. sn; bir saat boyunca başka deneme yok.
+        assertEquals(listOf(30_000L, 90_000L, 210_000L, 510_000L, 810_000L), opens)
+        assertEquals(listOf("2/6", "3/6", "4/6", "5/6", "6/6"), labels)
+        assertEquals(1, logs.count { it.contains("otomatik açma durdu") })
+
+        time = 0L
+        opens.clear()
+        retryAt = 20 * 60_000L
+        TvSessionLauncher.keepSamsungOpen(InstalledTv(TvBrand.SAMSUNG, "192.168.1.50"), connected = { false },
+            active = { time < 25 * 60_000L }, now = { time }, sleep = { time += it; if (retryAt != null && time >= retryAt!!) { retryAt = null; true } else false }) {
+            opens += time
+        }
+        // 20. dk'da "Otomatik açmayı dene": hemen açılır, aralık yeniden 30 sn'den başlar.
+        assertEquals(listOf(30_000L, 90_000L, 210_000L, 510_000L, 810_000L, 1_200_000L, 1_230_000L, 1_290_000L, 1_410_000L), opens)
+    }
+
+    @Test fun samsungOpenRuleResetsAfterAHealthyConnection() {
+        val rule = SamsungOpenRule(maxAttempts = 2)
+        assertTrue(rule.shouldTry(false, 0))
+        assertTrue(rule.shouldTry(false, 30_000))
+        assertFalse(rule.shouldTry(false, 10 * 60_000))
+        assertTrue(rule.exhausted)
+        assertFalse(rule.shouldTry(true, 11 * 60_000))   // bağlandı: TV'ye dokunulmaz
+        assertFalse(rule.shouldTry(true, 21 * 60_000))   // 10 dk kesintisiz bağlı: sayaç sıfırlandı
+        assertFalse(rule.exhausted)
+        assertTrue(rule.shouldTry(false, 22 * 60_000))   // sonradan kapandı: yeniden açılır
     }
 
     /** "Otomatik açmayı dene" beklemeyi keser: "açmadı" denetimi atlanır, hemen açılır. */

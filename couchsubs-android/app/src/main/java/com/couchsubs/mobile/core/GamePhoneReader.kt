@@ -94,6 +94,8 @@ object GamePhoneReader {
             fun y(n: Double) = ((n / frame.height - region.top) / (region.bottom - region.top)).coerceIn(0.0, 1.0)
             return TextBox(x(q[0]), y(q[1]), x(q[2]), y(q[3]))
         }
+        // Koyu ekran (koyu tema, gece, kısılmış ekran): gerilmiş ve ters çevrilmiş okunur ([PhoneDarkScreen]).
+        PhoneDarkScreen.prepare(out, width * height)
         val flat = Flat(out, width, height)
         val reading = rescue?.read(flat, reader) ?: reader(flat)
         return Reading(reading.lines.map { original ->
@@ -153,6 +155,10 @@ class TailRescue(private val clock: () -> Long = { System.nanoTime() / 1_000_000
         val recoveredBox = map(line.box!!)
         // İlk okuma aynı satırın yalnız son sözcüklerini bulmuş olabilir: üstüne ikinci bir kutu konmaz.
         if (reading.lines.any { it !== tail && it.box?.let { existing -> sameRow(existing, recoveredBox) } == true }) return reading
+        // Kurtarılan satır okumada zaten varsa (başka yerde okunmuş aynı yazı) ikinci kez eklenmez: balonda aynı cümle iki
+        // kez görünüyordu (X, 22 Kas; Mac ile aynı).
+        val recoveredText = TextMatch.normalize(line.text)
+        if (reading.lines.any { PhoneSteady.sameReading(it.text, line.text) || TextMatch.normalize(it.text).contains(recoveredText) }) return reading
         failedTail = null
         val recovered = line.copy(
             box = recoveredBox,

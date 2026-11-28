@@ -6,10 +6,48 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **GTA 6 telefonu:** Oyun içi telefonun otomatik çevirisi artık varsayılan açık; daha önce kapalı kalmışsa bir kez açılıyor. Telefonda mesajları kaydırınca çeviri yenileniyor, ek alan çevirisi tek karelik ıskada silinmiyor (Windows, Mac, iPhone, Android).
-- **Kalan ekran yazısı çevirisi:** Menü, tabela ve yardım kutusu yazısı oyundan kalkınca çevirisi de TV'den ve ekrandan kalkıyor, oyunun önünde asılı kalmıyor (Windows, Mac, iPhone, Android; TV uygulaması 0.9.96).
-- **Eski TV uygulaması:** TV'deki uygulama eskiyse telefonda güncelleme önerisi çeviri ekranında da çıkıyor ve tek dokunuşla kuruluyor; TV'deki panelde "TV uygulaması eski" uyarısı görünüyor (iPhone, Android; TV uygulaması 0.9.95).
-- **Altyazı günlüğü:** Bir satır gösterilmeyip düşürülünce ya da bekletilince nedeni altyazı günlüğüne yazılıyor; sorun bildiriminde nedeni bulmayı kolaylaştırıyor.
+- **GTA 6 telefonu karanlıkta** (#1454, #1455): Telefon karanlık sahnede gidip gelmiyor; telefon açıkken görev satırı ve ekran yazısı telefonun üstüne çizilmiyor, telefon mesajları ikinci kez altyazı olarak çevrilmiyor.
+- **GTA 6 bildirim kartı** (#1445): Sağ alttaki bildirim kartının gövdesi de kartın yerinde çevriliyor.
+- **Harita ve görev kutuları** (#1446): Harita ve görev listesi kutuları üst üste binmiyor, bölünmüyor.
+- **Aynı anda konuşanlar** (#1457): Alttaki kişinin adı okunamasa da cevabı kendi satırında çıkıyor.
+- **Paket çevirisi** (#1448): Yarım okunan satıra uzun satırın çevirisi gelmiyor, tabelalar tam çevriliyor; dört platform aynı eşleştirmeyi kullanıyor. GTA 6 paketi v10'da bozuk satırlar temizlendi.
+- **Paketler kapalıyken GTA 6** (#1444): Oyun paketleri kapalıyken de oyun tanınıyor, telefon çevirisi çalışıyor.
+- **Gemini anahtarı** (#1447): Anahtara karışan görünmez karakterler temizleniyor; telefonda reddin nedeni yazıyor.
+- **Android paket ekranı** (#1466): Paketler her açılışta baştan okunmuyor, "Paketler yükleniyor" beklemesi yok.
+- **Ayarlar** (#1441, #1458): Zemin koyuluğu notu ve önizlemesi düzeltildi; altyazı alanı Tam ekranken otomatik ekran yazısının çalışmadığı yazıyor.
+- **LG günlüğü** (#1459): TV günlüğüne görüntü modu ve enerji tasarrufu yazılıyor. TV uygulaması 0.9.128.
+
+**beta.108'de gelenler:** Ekran yazısı kilidi, karanlıkta telefon, Xbox görüntü uyarısı, bağlantı kopması günlüğü, tabela/kitap kapağı, TV kurulumunda klavye, Mac'te tekrarlayan güncelleme, LG ölçekleme.
+
+**beta.107'de gelenler:** GTA 6 menü ve görev kutularında Türkçe yazının üstünde, telefon/görev/ekran yazılarının birbirinin yerine geçmemesi, tabela/plaka sızması, bilgisayarda PSN çıkışı, büyük telefon paneli.
+
+**beta.106'da gelenler:** Mac donması, GTA 6 haritası, Wi-Fi kopması, LG eşleşme kodu, eski Full HD LG, "Zeminsiz"de gri kutu, iki TV'li evlerde "kur" uyarısı, GTA 6 telefonu sol elde.
+
+**beta.105'te gelenler:** GTA 6 telefonu, görev satırı, menüler ve harita, uzun konuşmalar, "Üstünü ört" kutusu, Mac/iPhone çökmesi, LG, Xbox, içe aktarılan paketler.
+
+**beta.104'te gelenler:** telefonun tanınması, beta.103'te kaçan altyazılar, dev tuş ipucu kutusu, akıcılık.
+
+**beta.103'te gelenler:** Xbox kararlılığı, "Ekranı çevir" çevirisinin kaybolmaması, gösterge/silah çarkı/dükkân yazılarının altyazıya karışmaması, menü hizası, Philips HDMI, projektör, eski LG yarım ekran, LG kurulum hatası, DeepL uyarısı.
+
+**beta.102'de gelenler:** telefonun sosyal akış, haber ve hava ekranları telefonun yanında kartlarla; telefon yazısı altyazıya karışmıyor; kalabalıkta üst üste binme yok; ürün yazıları çevrilmiyor; LG kararma; Mac'te okuma takılması.
+
+**beta.101'de gelenler:** menülerin örtülmeden yanına yazılması, kutuların ikizi, telefon mesaj listesi kartları, görev yazısının ayrı kutuda gösterilmesi, menü geçmişi düzeltmesi, "Deneysel" bölümünün kalkması.
+
+**beta.100'de gelenler:** TV'de basık ya da küçük altyazı düzeltmesi, GTA 6 telefonunun hizalı balonları, Windows koyu tema ve motor işareti, Android Xbox ve bellek düzeltmeleri.
+
+**beta.99'da gelenler:** Samsung'da ara ara kopma (TV uygulaması 0.9.104), GTA 6 telefonu çevirisinin oynamaması (0.9.105), kamerayla kayan plaka ve tabelaların çevrilmemesi, TV uygulaması güncellemesinin takılmaması, ekranda kalan yazılar, harita tuş listesi ve görev kartı, menü simgelerinin örtülmemesi.
+
+**beta.98'de gelenler:** ekran yazısı çevirisi açıkken uygulamanın donması düzeltmesi.
+
+**beta.97'de gelenler:** kısa konuşma satırlarının TV'de dar ya da basık çizilmemesi (TV uygulaması 0.9.103).
+
+**beta.96'da gelenler:** menü ve kart yazılarının yerinde birebir Türkçe çizilmesi (TV uygulaması 0.9.102), adresi değişen TV'nin kimliğiyle yeniden bulunması (TV uygulaması 0.9.100), menü sanılınca kaybolan altyazı, GTA 6 Mesajlar listesinin TV'de sabit kalması (TV uygulaması 0.9.101), Samsung TV açma denemelerinin seyrelmesi, Xbox yeniden bağlanma döngüsü, "yazı okuma yanıt vermiyor" takılması, geçersiz ölçü değerinde çökme.
+
+**beta.95'te gelenler:** GTA 6 telefon mesajlarının her seferinde çevrilmesi, sabit yazının çeviri kutusunun yanıp sönmemesi, reklam şeridinin boşluk bırakmaması, TV kartı metinlerinin her platformda aynı olması.
+
+**beta.94'te gelenler:** koyu zeminin OLED'de tam siyah olması (TV uygulaması 0.9.97), Mac'te yanlış "yazı okuma yanıt vermiyor" uyarısı, her replikte konuşan adı ve on ad rengi, TV'de ses durumu (TV uygulaması 0.9.98), tuş simgelerini örtmeyen ekran yazısı çevirisi (TV uygulaması 0.9.99), Xbox yayınının kendiliğinden yeniden bağlanması, PS5'in adresi değişince kimliğiyle yeniden bulunması, Mac'te altyazı önizlemesinin ince şerit olmaması, TV kartında doğru eşleştirme düğmeleri ve süren iş göstergesi, yumuşatılmayan küfür, çevrimdışı kuyruk.
+
+**beta.93'te gelenler:** GTA 6 telefonu çevirisinin varsayılan açık gelmesi, oyundan kalkan ekran yazısı çevirisinin TV'de kalmaması (TV uygulaması 0.9.96), eski TV uygulaması için çeviri ekranında güncelleme önerisi (TV uygulaması 0.9.95), altyazı günlüğü.
 
 **beta.92'de gelenler:** Karakter Adı "Tüm Satır" (TV uygulaması 0.9.93), kare sayacı olmayan LG'lerde kararma (TV uygulaması 0.9.94), telefonda "Çevirileri kaldır", Windows hata pencereleri.
 

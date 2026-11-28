@@ -26,7 +26,7 @@ enum PhoneSettingsSection: String, Hashable, CaseIterable {
         switch self {
         case .basics: "Translation, Sound"
         case .appearance: "Size, Colors"
-        case .advanced: "Engine, Experimental"
+        case .advanced: "Engine, On-Screen Text"
         case .area: "Frame, Extra Areas"
         case .packs: "Ready Translations"
         case .dubbing: "Voices, Characters"
@@ -101,7 +101,7 @@ struct SettingsPageScreen: View {
             switch section {
             case .basics: BasicsPage(path: $path)
             case .appearance: AppearancePage()
-            case .advanced: AdvancedPage()
+            case .advanced: AdvancedPage(path: $path)
             case .area: AreaPage()
             case .packs: PackSettingsTile()
             case .dubbing: DubbingTile()
@@ -201,7 +201,11 @@ struct PhoneSubtitlePreview: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Mobile.Space.inline)
                         .padding(.vertical, Mobile.Space.micro)
-                        .background((SubtitlePalette.color(style.backgroundColor) ?? .black).opacity(Double(style.background) / 100),
+                        // Zemin TV'deki gibi (OverlayCover.boxOpacity; Mac SubtitlePreviewBox, Android aynı): "Örtsün"de en
+                        // alttaki (en yeni) satır her koyulukta tam opak, önceki satırlar koyuluğun %83'ü.
+                        .background((SubtitlePalette.color(style.backgroundColor) ?? .black)
+                                        .opacity(OverlayCover.boxOpacity(background: style.background, covering: style.placement == .cover,
+                                                                         current: index == lines.count - 1)),
                                     in: RoundedRectangle(cornerRadius: DS.radius("small")))
                         .shadow(color: style.background == 0 ? .black.opacity(0.85) : .clear, radius: 1.5, y: 1)
                 }
@@ -313,7 +317,11 @@ private struct AppearancePage: View {
             update { $0.background = value }
             model.sendTestSubtitle()
         })
-        return SettingUnit(title: "Darkness") {
+        // "Örtsün"de en yeni satır her koyulukta tam opak; ayar bunu söylemeyince "koyuluk ayarlanamıyor" sanılıyordu
+        // (X ve Google Play, beta.107). Mac ve Android aynı not.
+        let note: LocalizedStringKey? = OverlayCover.darknessFixedByCover(placement: style.placement, background: style.background)
+            ? "With Cover, the newest line's box always stays fully dark so the English subtitle can't show through. Darkness applies to earlier lines and to the other placements." : nil
+        return SettingUnit(title: "Darkness", hint: note) {
             DSTabs(selection: level, items: [(Int?.some(45), "Light"), (Int?.some(75), "Medium"), (Int?.some(100), "Dark")])
                 .disabled(style.background == 0)
                 .opacity(style.background == 0 ? 0.5 : 1)
@@ -462,32 +470,48 @@ private struct CharacterColors: View {
 // MARK: - Gelişmiş
 
 private struct AdvancedPage: View {
+    @Binding var path: [Route]
     @EnvironmentObject private var model: PhoneModel
 
     var body: some View {
         EngineTile()
-        Tile(emphasis: .danger, spacing: Mobile.Space.unit) {
-            Text("Experimental").font(Mobile.TypeScale.cardTitle).foregroundStyle(Color.dsLiveText)
-            Text("These settings may slow down or interrupt translation. If there's a problem, go back to the defaults.").dsMuted()
+        // Ekran yazıları ve altyazı okuma: dört platformda aynı başlık, aynı ad ve sıra (Mac, Windows, Android).
+        Tile(spacing: Mobile.Space.unit) {
+            Text("On-screen text").font(Mobile.TypeScale.cardTitle).foregroundStyle(Mobile.Palette.text)
             SettingSwitch(title: "Translate On-Screen Text Automatically", subtitle: "Objectives, menus and other text on the screen.",
                           isOn: $model.settings.autoScreenText)
-            // Türler yalnız ayar açıkken görünür; dört platformda aynı ad ve sıra (bkz. ScreenTextKind).
+            // Altyazı alanı Tam ekranken otomatik ekran yazısı çalışmaz (`extraAreasPausedByFullScreen`); seçenekler tepki
+            // vermiyor sanılıyordu (#1385). Nota dokununca Altyazı Alanı açılır (Mac, Windows, Android aynı).
+            if model.settings.extraAreasPausedByFullScreen {
+                Button { path.append(.settingsPage(.area)) } label: {
+                    Text("Doesn't work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.").dsMuted().multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Subtitle Area"))
+            }
+            // Türler yalnız ayar açıkken görünür; dört platformda aynı ad ve sıra (bkz. ScreenTextKind). Telefon türü ayrı
+            // satır değil: tek "GTA 6 Telefonunu Çevir" anahtarı onu da yazar (`translatesGamePhone`).
             if model.settings.autoScreenText {
                 VStack(alignment: .leading, spacing: Mobile.Space.gap) {
                     Text("Which on-screen text to translate").font(Font.dsLabel).foregroundStyle(Mobile.Palette.secondary)
-                    SettingSwitch(title: "Phone (GTA 6 phone)", isOn: $model.settings.screenTextPhone)
                     SettingSwitch(title: "Mission and objective text", isOn: $model.settings.screenTextMission)
                     SettingSwitch(title: "Help boxes and actions (button prompts)", isOn: $model.settings.screenTextHelp)
                     SettingSwitch(title: "Menus (pause, map, settings)", isOn: $model.settings.screenTextMenus)
+                    SettingSwitch(title: "Write the translation beside menu text", isOn: $model.settings.screenTextBeside)
                     SettingSwitch(title: "Other on-screen text", isOn: $model.settings.screenTextOther)
                     Text("Translate the screen always translates everything.").dsMuted()
                 }
                 .padding(.leading, Mobile.Space.gap)
             }
-            SettingSwitch(title: "Translate the GTA 6 Phone Automatically", subtitle: "Each message is translated over its own bubble.",
-                          isOn: $model.settings.autoReadGamePhone)
+            SettingSwitch(title: "Translate the GTA 6 Phone", subtitle: "Each message is translated over its own bubble.",
+                          isOn: $model.settings.translatesGamePhone)
             SettingSwitch(title: "Set On-Screen Text Apart from Subtitles", subtitle: "On-screen text keeps its own colours and place, and never looks like the subtitle box.",
                           isOn: $model.settings.setTextApart)
+            Button("Restore Defaults") { restoreScreenTextDefaults() }
+                .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+        }
+        Tile(spacing: Mobile.Space.unit) {
+            Text("Subtitle reading").font(Mobile.TypeScale.cardTitle).foregroundStyle(Mobile.Palette.text)
             SettingSwitch(title: "Check Unchanged Subtitle Areas More Often",
                           subtitle: "When the subtitle area looks unchanged, read it again after 2 frames instead of 20. Uses more CPU.",
                           isOn: $model.settings.fastSubtitleDetection)
@@ -497,25 +521,29 @@ private struct AdvancedPage: View {
             WaitSlider(title: "Wait for a Half-Read Line",
                        hint: "If a line shows only in part, the whole line is awaited for at most this long. Recommended: 0.3 s.",
                        ms: $model.settings.partialWaitMs)
-            Button("Restore Defaults") { restoreDefaults() }
+            Button("Restore Defaults") { restoreReadingDefaults() }
                 .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
         }
     }
 
-    /// Deneysel ayarların hepsi varsayılana döner (Mac'teki Varsayılana Dön ile aynı alanlar).
-    private func restoreDefaults() {
+    /// Ekran yazıları kartı varsayılana döner (Mac, Windows ve Android ile aynı alanlar).
+    private func restoreScreenTextDefaults() {
         let defaults = UserSettings()
         model.settings.autoScreenText = defaults.autoScreenText
-        model.settings.autoReadGamePhone = defaults.autoReadGamePhone
+        model.settings.translatesGamePhone = defaults.translatesGamePhone
         model.settings.setTextApart = defaults.setTextApart
-        model.settings.fastSubtitleDetection = defaults.fastSubtitleDetection
-        model.settings.misreadWaitMs = SubtitlePipeline.packWaitMs
-        model.settings.partialWaitMs = SubtitlePipeline.cleanWaitMs
-        model.settings.screenTextPhone = defaults.screenTextPhone
         model.settings.screenTextMission = defaults.screenTextMission
         model.settings.screenTextHelp = defaults.screenTextHelp
         model.settings.screenTextMenus = defaults.screenTextMenus
         model.settings.screenTextOther = defaults.screenTextOther
+        model.settings.screenTextBeside = defaults.screenTextBeside
+    }
+
+    /// Altyazı okuma kartı varsayılana döner.
+    private func restoreReadingDefaults() {
+        model.settings.fastSubtitleDetection = UserSettings().fastSubtitleDetection
+        model.settings.misreadWaitMs = SubtitlePipeline.packWaitMs
+        model.settings.partialWaitMs = SubtitlePipeline.cleanWaitMs
     }
 }
 
@@ -597,6 +625,11 @@ private struct OutputsPage: View {
     @State private var typedAddress = ""
     @State private var addressRejected = false
     @State private var applyingAddress = false
+    /// "TV'de CouchSubs'ı Aç" sürüyor (düğme yükleniyor görünür, tekrar basılamaz).
+    @State private var openingApp = false
+    /// Biten işin kısa süre görünen sonucu ("Bağlandı") ya da açık hata metni.
+    @State private var outcome: (text: String, failed: Bool)?
+    @State private var lastClients = 0
 
     var body: some View {
         Tile(spacing: Mobile.Space.gap) {
@@ -657,12 +690,36 @@ private struct OutputsPage: View {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             sent = false
         }
+        .onAppear { lastClients = model.tvClients }
+        .onChange(of: model.tvClients) { count in
+            if lastClients == 0, count > 0 { outcome = (String(localized: "Connected"), false) }
+            lastClients = count
+        }
+        .task(id: outcome?.text) {
+            guard let shown = outcome, !shown.failed else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if outcome?.text == shown.text { outcome = nil }
+        }
         // Eşli TV yanıt vermiyorsa kart kendiliğinden yeniden arar (~10 sn'de bir yoklama, ağ araması en çok 30 sn'de bir).
         .task(id: model.tv?.host) {
             while !Task.isCancelled {
                 await model.checkTVReachable()
                 try? await Task.sleep(for: .seconds(10))
             }
+        }
+        if model.tvPairingRequest != nil {
+            HStack(spacing: Mobile.Space.inline) {
+                ProgressView().controlSize(.small)
+                Text("Pairing… Approve the request in the window that opens.").dsMuted()
+            }
+        } else if openingApp {
+            HStack(spacing: Mobile.Space.inline) {
+                ProgressView().controlSize(.small)
+                Text("Opening on the TV…").dsMuted()
+            }
+        }
+        if let outcome {
+            if outcome.failed { MobileNote(text: outcome.text) } else { DSSuccessBadge(text: LocalizedStringKey(outcome.text)) }
         }
         if let host = model.tvUnreachableHost, model.tvClients == 0 { unreachableBox(host) }
         if model.hasTV {
@@ -744,10 +801,27 @@ private struct OutputsPage: View {
             }
             .buttonStyle(DSButtonStyle(kind: .secondary))
         }
-        Button(model.hasTV ? "Pair the TV" : "Connect TV") {
-            if model.hasTV { Task { await model.openTVPairing() } } else { path.append(.target) }
+        // TV yoksa "TV'yi Bağla", eşli ama TV uygulaması bağlı değilse "TV'de CouchSubs'ı Aç", bağlıyken eşleştirme düğmesi
+        // yok (önceden eşli ve bağlı TV'de de "TV'yi Eşleştir" duruyordu; Mac ve Windows ile aynı).
+        if !model.hasTV {
+            Button("Pair the TV") { path.append(.target) }
+                .buttonStyle(DSButtonStyle(kind: .secondary))
+        } else if model.tvClients == 0 {
+            Button(openingApp ? "Opening on the TV…" : "Open CouchSubs on the TV") {
+                openingApp = true
+                outcome = nil
+                Task {
+                    let connected = await model.openTVAppOnTV()
+                    openingApp = false
+                    // TV'ye ulaşılamadıysa kartta zaten açık hata ve çözümler var.
+                    if !connected, model.tvUnreachableHost == nil {
+                        outcome = (String(localized: "The TV app did not connect. Make sure the TV is on and on the same network, then try again."), true)
+                    }
+                }
+            }
+            .buttonStyle(DSButtonStyle(kind: .secondary, busy: openingApp))
+            .disabled(openingApp)
         }
-        .buttonStyle(DSButtonStyle(kind: .secondary))
     }
 
     private var outputHint: LocalizedStringKey {

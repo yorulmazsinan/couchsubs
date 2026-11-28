@@ -25,6 +25,9 @@ enum LGInstallError: Equatable {
     /// TV'de com.couchsubs.tv kimliğiyle başka bir uygulama kurulu (appinfo.json'daki ad ya da yapımcı bizim değil);
     /// kullanıcı onaylamadan kaldırılmaz.
     case foreignApp
+    /// TV paketi "ipk verified failed" (errorCode -5) ile reddetti ve TV'nin saati çok geride (paketteki dosya tarihleri
+    /// ona göre gelecekte). Kullanıcı TV'nin saatini düzeltir (masaüstündeki DevModeError.tvClockWrong).
+    case tvClockWrong
 }
 
 struct LGInstallFailure: Error, CustomStringConvertible {
@@ -429,7 +432,15 @@ struct LGInstaller {
     }
 
     /// Paketi TV'ye yükler ve ares-install gibi kurar; sürüm appinfo.json'dan doğrulanır.
-    func install(ipk: [UInt8], packageName: String, version: String) throws {
+    /// Full HD webOS 3.x TV'ye (#1098) paket 1280x720 çözünürlükle gider (`LgHdPackage`, core); diğer TV'lere olduğu gibi.
+    func install(ipk original: [UInt8], packageName: String, version: String) throws {
+        let screen = LgHdPackage.screen(reply: (try? shell.run(LgHdPackage.systemInfoCommand, input: nil).output) ?? "")
+        var ipk = original
+        var note = "LG paketi: \(screen.summary)"
+        if screen.hd {
+            if let adapted = LgHdPackage.adapt(original) { ipk = adapted } else { note += " (paket uyarlanamadı, 1920x1080 kuruluyor)" }
+        }
+        log.write(note)
         let remote = Self.remotePackage(packageName)
         // Önceki denemelerden kalan paketler TV'de yer kaplamasın.
         let upload = try shell.run("mkdir -p \(Self.tempDir) && rm -f \(Self.tempDir)/com.couchsubs.tv_*.ipk \(Self.tempDir)/couchsubs.ipk && cat > '\(remote)'", input: ipk)
@@ -443,8 +454,18 @@ struct LGInstaller {
         log.write("Kurulum yanıtı (\(response.status)):\n\(response.output.trimmingCharacters(in: .whitespacesAndNewlines))")
         let outcome = Self.parseInstallReplies(response.output)
         if outcome.failed {
+            let reason = outcome.reason.flatMap { $0.isEmpty ? nil : $0 } ?? "kurulum başarısız: \(Self.short(response.output))"
+            // "ipk verified failed" (-5): TV'nin saati okunur ve günlüğe yazılır; çok gerideyse kullanıcıya saati
+            // düzeltmesi söylenir (masaüstündeki DevModeInstaller ile aynı komut, eşik ve ayrıntı).
+            if DevModeInstaller.isPackageVerifyFailure(reason) {
+                let clock = try? shell.run(DevModeInstaller.clockCommand, input: nil).output
+                remove(remote)
+                let result = DevModeInstaller.verifyFailureDetail(reason: reason, tvClock: clock, now: Date())
+                log.write("LG paket doğrulaması reddedildi: \(result.detail)")
+                throw LGInstallFailure(error: result.clockWrong ? .tvClockWrong : .installFailed, detail: result.detail)
+            }
             remove(remote)
-            throw failure(outcome.reason.flatMap { $0.isEmpty ? nil : $0 } ?? "kurulum başarısız: \(Self.short(response.output))", evidence: response.output)
+            throw failure(reason, evidence: response.output)
         }
         let limit = verifyTimeout ?? (outcome.installed ? 30 : 60)
         let started = Date()
@@ -784,7 +805,10 @@ struct LGInstallSection: View {
         case .notEnoughSpace: TVText.errSpace
         case .connectionLost: TVText.errConnection
         case .packageMissing: TVText.errPackageMissing
+        // "ipk verified failed" (-5): saat yerindeyse de ne yapılacağı söylenir (Mac, Windows, Android aynı).
+        case .installFailed where failure.detail.map(DevModeInstaller.isPackageVerifyFailure) == true: TVText.lgErrVerify
         case .installFailed: TVText.errFailed
+        case .tvClockWrong: TVText.lgErrClock
         case .foreignApp: TVText.foreignMessage
         }
         guard failure.error != .wrongPassphrase, failure.error != .foreignApp, let detail = failure.detail, !detail.isEmpty else { return advice }

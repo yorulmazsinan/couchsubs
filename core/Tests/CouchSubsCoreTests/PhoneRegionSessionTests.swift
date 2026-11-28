@@ -10,15 +10,20 @@ final class PhoneRegionSessionTests: XCTestCase {
         private let lock = NSLock()
         private var lines: [TextLine] = []
         private var reads = 0
+        /// Her okumada (OCR sürerken) çağrılır: elde sallanan telefonun yeni karesi gibi.
+        private var hook: (@Sendable () -> Void)?
         var count: Int { lock.withLock { reads } }
         func set(_ lines: [TextLine]) { lock.withLock { self.lines = lines } }
+        func onRead(_ hook: (@Sendable () -> Void)?) { lock.withLock { self.hook = hook } }
         func read(_ image: CGImage) throws -> String { try readLines(image, deep: false).text }
         func read(_ image: CGImage, deep: Bool) throws -> String { try read(image) }
         func readLines(_ image: CGImage, deep: Bool) throws -> Reading {
-            lock.withLock {
+            let (reading, hook) = lock.withLock {
                 reads += 1
-                return Reading(lines: lines)
+                return (Reading(lines: lines), self.hook)
             }
+            hook?()
+            return reading
         }
     }
 
@@ -136,6 +141,42 @@ final class PhoneRegionSessionTests: XCTestCase {
         XCTAssertEqual(server.sent.map(\.text), ["Kamerayı aç."])
     }
 
+    /// GTA 6'nın telefonu elde durur, her karede birkaç piksel sallanır: okuma sürerken gelen her yeni karenin yazı
+    /// pikselleri değişir. Okuma sonraki karede yeniden okunur ve kabul edilir; o okuma sürerken bir kare daha geldi diye
+    /// atılmaz. Önceden yeniden okuma da her seferinde "doğrulanamadı" sayılıyordu: mesajlar ancak telefon tam durduğu
+    /// nadir anlarda çevriliyor, ilk çeviriden sonra yeni mesaj gelmiyordu (#1202, #1197, #1193, #1170; Windows ve Android
+    /// ile aynı).
+    func testSwayingPhoneStillTranslatesAndShowsNewMessages() async throws {
+        let reader = Reader(), translator = Translator(), server = Server()
+        var clock = 0
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
+        watcher.phonePanel = { PhonePanelOptions(enabled: false) }
+        let still = GamePhoneTestFrame.phone()
+        let pose = try XCTUnwrap(GamePhoneGeometry.locate(still))
+        // Sallanan telefonun kareleri: yazının pikselleri her karede biraz başka yerde.
+        let frames = (0..<4).map { GamePhoneTestFrame.phone(patch: CGRect(x: 170 + 12 * $0, y: 94, width: 10, height: 12)) }
+        final class Sway: @unchecked Sendable { var next = 0 }
+        let sway = Sway()
+        reader.onRead {
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    sway.next += 1
+                    watcher.offer(frames[sway.next % frames.count], areas: [], phone: pose)
+                }
+            }
+        }
+        reader.set([TextLine("Reply today.", box: first)])
+        watcher.offer(frames[0], areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.last?.items.map(\.translation), ["Bugün yanıtla."])
+
+        reader.set([TextLine("Reply today.", box: first), TextLine("Meet me tomorrow.", box: second)])
+        clock = 450
+        watcher.offer(frames[sway.next % frames.count], areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.last?.items.map(\.translation), ["Bugün yanıtla.", "Yarın buluşalım."])
+    }
+
     func testClosingPhoneWhileTranslationIsPendingLeavesManualRegionAlone() async throws {
         let reader = Reader(), translator = Translator(), server = Server()
         var clock = 0
@@ -220,7 +261,7 @@ final class PhoneRegionSessionTests: XCTestCase {
         let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
         // Bu sınamalar balonların üstündeki düzeni (kararlılık) ölçer; panel ayrı sınanır.
         watcher.phonePanel = { PhonePanelOptions(enabled: false) }
-        let a = GamePhoneTestFrame.phone(), gone = GamePhoneTestFrame.phone(camera: false)
+        let a = GamePhoneTestFrame.phone(), gone = GamePhoneTestFrame.gone()
         let pose = try XCTUnwrap(GamePhoneGeometry.locate(a))
         reader.set([TextLine("Where are you man", box: first)])
         watcher.offer(a, areas: [], phone: pose)
@@ -244,7 +285,7 @@ final class PhoneRegionSessionTests: XCTestCase {
         let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
         // Bu sınamalar balonların üstündeki düzeni (kararlılık) ölçer; panel ayrı sınanır.
         watcher.phonePanel = { PhonePanelOptions(enabled: false) }
-        let a = GamePhoneTestFrame.phone(), gone = GamePhoneTestFrame.phone(camera: false)
+        let a = GamePhoneTestFrame.phone(), gone = GamePhoneTestFrame.gone()
         let pose = try XCTUnwrap(GamePhoneGeometry.locate(a))
         reader.set([TextLine("Reply today.", box: first)])
         await translator.delay("Reply today.")
@@ -311,23 +352,26 @@ final class PhoneRegionSessionTests: XCTestCase {
         watcher.offer(a, areas: [], phone: pose)
         try await wait { !watcher.isBusy }
         let items = try XCTUnwrap(server.sent.last?.items)
-        XCTAssertEqual(items.map(\.panel), [.card, .title, .theirs, .mine])
-        XCTAssertEqual(items.map { SubtitleServer.json($0, phone: true)["panel"] as? String }, ["card", "title", "theirs", "mine"])
-        XCTAssertEqual(items.map(\.translation), [ScreenPhoneCard.backdropText, "Lucia", "Bugün yanıtla.", "Kamerayı aç."])
+        // Sohbetin üstündeki kişi adı çizilmez (Sinan Bey, beta.100 3400/3402).
+        XCTAssertEqual(items.map(\.panel), [.card, .theirs, .mine])
+        XCTAssertEqual(items.map { SubtitleServer.json($0, phone: true)["panel"] as? String }, ["card", "theirs", "mine"])
+        XCTAssertEqual(items.map(\.translation), [ScreenPhoneCard.backdropText, "Bugün yanıtla.", "Kamerayı aç."])
         let calls = await translator.calls
         XCTAssertFalse(calls.contains("Lucia"), "kişinin adı çevrilmez")
-        XCTAssertEqual(server.sent.last?.text, "Lucia\nBugün yanıtla.\nKamerayı aç.")
+        XCTAssertEqual(server.sent.last?.text, "Bugün yanıtla.\nKamerayı aç.")
         let card = items[0].box, phone = pose.bounds
         XCTAssertTrue(card.left >= phone.right || card.right <= phone.left || card.top >= phone.bottom, "panel telefonun yanında")
         for item in items.dropFirst() {
             XCTAssertTrue(item.box.left >= card.left - 1e-9 && item.box.right <= card.right + 1e-9
                           && item.box.top >= card.top - 1e-9 && item.box.bottom <= card.bottom + 1e-9)
         }
-        XCTAssertEqual(items[2].style, ScreenPhoneCard.incomingColor)
-        XCTAssertEqual(items[3].style, ScreenPhoneCard.outgoingColor)
-        XCTAssertLessThan(items[2].box.left, items[3].box.left, "karşı taraf solda, oyuncu sağda")
-        XCTAssertLessThan(items[2].box.top, items[3].box.top)
-        XCTAssertGreaterThanOrEqual(items[2].lineHeight, ScreenPhoneCard.minLine - 1e-9)
+        // Balonlar telefondaki balonun renginde (deneme karesinin balonları gri), panel hizalı.
+        XCTAssertEqual(items[1].style?.background, "#C0C0C0")
+        XCTAssertEqual(items[2].style?.background, "#C0C0C0")
+        XCTAssertTrue(items[0].aligned)
+        XCTAssertLessThan(items[1].box.left, items[2].box.left, "karşı taraf solda, oyuncu sağda")
+        XCTAssertLessThan(items[1].box.top, items[2].box.top)
+        XCTAssertGreaterThanOrEqual(items[1].lineHeight, ScreenPhoneCard.minLine - 1e-9)
 
         // Balonların Üstünde: her çeviri kendi balonunun yerinde, adı aslıyla aynı olduğu için çizilmez.
         watcher.phonePanel = { PhonePanelOptions(enabled: false) }
@@ -337,6 +381,78 @@ final class PhoneRegionSessionTests: XCTestCase {
         let bubbles = try XCTUnwrap(server.sent.last?.items)
         XCTAssertEqual(bubbles.map(\.translation), ["Bugün yanıtla.", "Kamerayı aç."])
         XCTAssertTrue(bubbles.allSatisfy { $0.panel == nil && $0.box.left >= phone.left && $0.box.right <= phone.right })
+    }
+
+    /// LG, beta.93: GTA 6 Mesajlar ekranı elde sallanırken TV'deki panel her saniye liste ile sohbet balonları arasında
+    /// gidip geliyordu. Pikselleri biraz farklı, başlığı bir "g" ile bir simgesiz okunan art arda okumalarda sayfa liste
+    /// kalır, aynı görüntü yeniden gönderilmez; tek bir sohbet gibi okunan kare türü değiştirmez, art arda iki okuma değiştirir.
+    func testSwayingMessageListKeepsTheListLayout() async throws {
+        let reader = Reader(), translator = Translator(), server = Server()
+        var clock = 0
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
+        let still = GamePhoneTestFrame.phone()
+        let pose = try XCTUnwrap(GamePhoneGeometry.locate(still))
+        func row(_ text: String, _ y: Double, _ left: Double, _ right: Double, _ dy: Double) -> TextLine {
+            TextLine(text, box: TextBox(left: left, top: y + dy, right: right, bottom: y + dy + 0.031))
+        }
+        func list(_ heading: String, _ dy: Double) -> [TextLine] {
+            [row(heading, 0.04, 0.05, 0.40, dy), row("Cal", 0.10, 0.30, 0.38, dy), row("$ in your mailbox. You bailed", 0.14, 0.30, 0.95, dy),
+             row("Brian", 0.22, 0.30, 0.42, dy), row("Ok. There's some cash in t...", 0.26, 0.30, 0.95, dy),
+             row("Messages", 0.33, 0.03, 0.30, dy), row("Donnie", 0.40, 0.30, 0.45, dy),
+             row("Joey", 0.50, 0.30, 0.40, dy), row("Hey this is Joey from Coa...", 0.54, 0.30, 0.95, dy),
+             row("Shirley", 0.74, 0.30, 0.45, dy), row("Oh that's nice hon. aren't ...", 0.78, 0.30, 0.95, dy),
+             row("Rusty Anchor", 0.88, 0.30, 0.62, dy)]
+        }
+        // Liste gibi okunamayan kare: yalnız iki ad-önizleme çifti, başlık ve kesik önizleme yok.
+        let chat = [row("Joey", 0.50, 0.30, 0.40, 0), row("Hey this is Joey from home.", 0.54, 0.30, 0.95, 0),
+                    row("Shirley", 0.74, 0.30, 0.45, 0), row("Oh that's nice hon.", 0.78, 0.30, 0.95, 0)]
+        var step = 0
+        func read(_ lines: [TextLine]) async throws {
+            reader.set(lines)
+            clock = 450 * step
+            let patch = CGRect(x: 170 + 6 * (step % 10), y: 60 + 4 * step, width: 10, height: 12)
+            watcher.offer(GamePhoneTestFrame.phone(patch: patch), areas: [], phone: pose)
+            step += 1
+            try await wait { !watcher.isBusy }
+        }
+        try await read(list("Suggested", 0))
+        let shown = try XCTUnwrap(server.sent.last?.items)
+        // Bölüm başlıkları küçük başlık (sola yaslı, kalın not); her kişi satırı tek kart (ad + önizleme; Sinan Bey, beta.100
+        // 3399). "…" ile ya da satır sonunda kesilmiş önizleme kesik çevrilir, "$" düşmez.
+        let notes = shown.filter { $0.panel == .note }
+        XCTAssertEqual(notes.map(\.translation), ["Çevrildi: Suggested", "Çevrildi: Messages"])
+        XCTAssertTrue(notes.allSatisfy { $0.look?.align == .left && $0.look?.bold == true }, "başlık sola yaslı, kalın")
+        let cards = shown.compactMap(\.listRow)
+        XCTAssertEqual(cards.map(\.name), ["Cal", "Brian", "Donnie", "Joey", "Shirley", "Rusty Anchor"])
+        XCTAssertEqual(cards.map(\.preview), ["Çevrildi: $ in your mailbox. You bailed...", "Çevrildi: Ok. There's some cash...", "",
+                                             "Çevrildi: Hey this is Joey...", "Çevrildi: Oh that's nice hon...", ""])
+        let rows = shown.filter { $0.panel == .note || $0.panel == .row }
+        XCTAssertEqual(zip(rows, rows.dropFirst()).filter { $0.box.bottom > $1.box.top + 1e-9 }.count, 0, "telefondaki sıra, üst üste binmez")
+        let calls = await translator.calls
+        let names: Set<String> = ["Cal", "Brian", "Joey", "Donnie", "Shirley", "Rusty Anchor"]
+        XCTAssertFalse(calls.contains { names.contains($0) }, "adlar çevrilmez")
+        XCTAssertFalse(calls.contains { $0.contains("Coa") }, "yarım sözcük çeviriye gitmez")
+        let sent = server.sent.count
+
+        // Sallanan telefon: kutular birkaç piksel oynar, başlığın simgesi bir "g" okunur; görüntü aynı, yeniden gönderilmez.
+        try await read(list("g Suggested", 0.003))
+        try await read(list("✱ Suggested", -0.002))
+        XCTAssertEqual(server.sent.count, sent)
+        let later = await translator.calls
+        XCTAssertFalse(later.contains { $0.contains("g Suggested") })
+
+        // Tek bir okuma sohbet gibi geldi: liste kalır.
+        try await read(chat)
+        try await read(list("Suggested", 0.002))
+        XCTAssertEqual(server.sent.count, sent)
+
+        // Sayfa gerçekten değişti (art arda iki okuma): yeni tür çizilir.
+        try await read(chat)
+        XCTAssertEqual(server.sent.count, sent)
+        try await read(chat)
+        XCTAssertGreaterThan(server.sent.count, sent)
+        let after = try XCTUnwrap(server.sent.last?.items)
+        XCTAssertFalse(after.contains { $0.panel == .row || ($0.panel == .note && $0.look?.align == .left) })
     }
 
     /// Panelin yazısı altyazı boyutu ayarıyla büyür.

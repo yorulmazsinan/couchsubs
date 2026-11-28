@@ -56,6 +56,15 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
         let last = IconText.plain(paragraphs.first ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"'\u{201D}\u{2019}"))
         return words >= 2 && paragraphs.count == 1 && last.last.map { ".!?".contains($0) } == true ? .mission : .other
     }
+
+    /// Menü durumundaki alanın yazısı tuş ipucu ya da görev/HUD yazısı: bütün parçaları tuş ipucu ya da tuş simgeli, ya da
+    /// noktalamayla biten kısa tek cümle (`.mission`). Böyle alan menü bileşeni sayılmaz (`ScreenTextDetector.markHud`,
+    /// #1240; Windows ve Android ile aynı).
+    public static func isHud(_ paragraphs: [String]) -> Bool {
+        guard !paragraphs.isEmpty else { return false }
+        return paragraphs.allSatisfy { $0.contains(ButtonIcons.marker) || ButtonPrompts.isPrompt(IconText.plain($0)) }
+            || of(paragraphs: paragraphs) == .mission
+    }
 }
 
 extension UserSettings {
@@ -75,4 +84,24 @@ extension UserSettings {
     /// GTA 6 telefonu okunur mu: kendi ayarı ("GTA 6 telefonunu otomatik çevir") ya da otomatik ekran yazısında Telefon
     /// türü açık.
     public var readsGamePhone: Bool { autoReadGamePhone || (autoScreenText && screenTextPhone) }
+
+    /// Ayarlardaki tek "GTA 6 Telefonunu Çevir" anahtarı (dört platformda aynı). Eskiden aynı işi yapan iki anahtar vardı
+    /// ("GTA 6 telefonunu otomatik çevir" ve otomatik ekran yazısında "Telefon" türü); ikisi birlikte yazılır, kayıt
+    /// anahtarları değişmez. Okunan değer `readsGamePhone`'dur: iki alan eşitken onların değeri.
+    public var translatesGamePhone: Bool {
+        get { readsGamePhone }
+        set {
+            autoReadGamePhone = newValue
+            screenTextPhone = newValue
+        }
+    }
+
+    /// İki eski telefon anahtarını birleştirir (göç; her açılışta güvenle çalışır): ikisi farklıysa telefonun o an gerçekten
+    /// okunup okunmadığı (`readsGamePhone`) ikisine de yazılır, böylece kullanıcının açık seçimi korunur. Dönüş: değişti.
+    @discardableResult
+    public mutating func mergingGamePhoneSwitches() -> Bool {
+        guard autoReadGamePhone != screenTextPhone else { return false }
+        translatesGamePhone = readsGamePhone
+        return true
+    }
 }

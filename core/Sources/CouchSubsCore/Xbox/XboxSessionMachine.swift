@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Ev yayını oturumunun durum makinesi ve veri kanalı iletileri (Android: XboxSessionMachine.kt, XboxChannels.kt).
 // Kurallar Windows'taki XboxStreamSession ile aynı; iletiler xbox-xcloud-player 0.2.11'inkilerle birebir (MIT, unknownskl).
-// Hata ya da kopmada bir kez, 5 sn sonra baştan denenir; o da olmazsa durulur ("Yeniden bağlan" hemen görünür). Eskiden
+// Görüntü gelmeden biten bağlantıda bir kez, 5 sn sonra baştan denenir; o da olmazsa durulur ("Yeniden bağlan" hemen görünür). Eskiden
 // 5, 15, 45 sn aralarla üç deneme vardı; her biri Xbox'ta "uzaktan yürütme başlatıldı / durduruldu" bildirimi çıkarıyor,
 // kullanıcı bunu bitmeyen bir döngü olarak görüyordu (Play, Android beta.85). Konsol `Failed` ya da `errorDetails` dönerse
 // hiç denenmez; yalnız görüntü gelmiş bir yayın koptuktan sonraki ilk ret bir kez, `reconnectGraceMs` sonra denenir.
-// Yayın `healthyStreamMs` ayakta kaldıysa deneme sayısı sıfırlanır.
+// Yayın `healthyStreamMs` (10 dk) ayakta kaldıysa deneme sayısı sıfırlanır.
+// Görüntü gelmiş (oynanan) bir yayın beklenmedik koparsa sessiz yeniden bağlanma `dropRetryDelaysMs` kadar (5, 15 sn;
+// en çok iki) denenir. Tek deneme yetmiyordu: kısa bir Wi-Fi takılmasında ilk deneme Xbox eski oturumu bırakmadan
+// düşünce yayın duruyor, kullanıcı birkaç dakikada bir "Yeniden bağlan"a basmak zorunda kalıyordu (App Store, Play,
+// X; GitHub #1185, #1190). Görüntü hiç gelmemiş bağlantılarda kural eskisi gibi (bir deneme). Sessiz yeniden bağlanma
+// oturum boyunca `dropRetryWindowMs` (10 dk) içinde en çok `maxDropRetries` (iki) kez yapılır; sınır dolunca durulur
+// (`dropLimitReached`, ekranda "Xbox bağlantısı koptu" ve "Yeniden bağlan"). beta.94'te (#1216) üç deneme ve 60 sn'de
+// sıfırlanan sayaç birlikte, birkaç dakikada bir kopan yayında Xbox'ta bitmeyen "uzaktan yürütme durdu / başladı"
+// bildirimi döngüsü yaratıyordu (#1252).
 
 import Foundation
 
@@ -34,6 +42,16 @@ public struct XboxSessionMachine {
     public let maxPolls: Int
     public let pollIntervalMs: Int
     public let retryDelaysMs: [Int]
+    /// Görüntü gelmiş yayın koptuktan sonraki sessiz yeniden bağlanma aralıkları (Windows `XboxRetryPlan.DropDelaysMs`,
+    /// Android `dropRetryDelaysMs` ile aynı).
+    public let dropRetryDelaysMs: [Int]
+    public static let defaultDropRetryDelaysMs = [5000, 15_000]
+    /// Yayın bu kadar sağlıklı sürdüyse kopma yeni bir dizinin ilkidir (eskiden 60 sn: birkaç dakikada bir kopan yayın
+    /// döngüye giriyordu, #1252).
+    public static let defaultHealthyStreamMs = 600_000
+    /// Sessiz yeniden bağlanma oturum sınırı: `dropRetryWindowMs` içinde en çok `maxDropRetries` deneme.
+    public static let dropRetryWindowMs = 600_000
+    public static let maxDropRetries = 2
     public let healthyStreamMs: Int
     private let clock: () -> Double
     public private(set) var phase: Phase = .idle
@@ -49,12 +67,21 @@ public struct XboxSessionMachine {
     private var graceUsed = false
     /// Kopmadan sonra Xbox yeni oturumu reddederse (eski oturum Xbox'ta henüz kapanmadı) beklenen süre.
     public static let reconnectGraceMs = 15_000
+    /// Görüntü gelmiş yayından sonraki sessiz yeniden bağlanmaların anları (son `dropRetryWindowMs` içindekiler).
+    private var dropRetries: [Double] = []
+    /// Son kopmada sessiz yeniden bağlanma sınırı doldu (görüntü gelmiş yayın `dropRetryDelaysMs` kadar ya da
+    /// `dropRetryWindowMs` içinde `maxDropRetries` kez yeniden bağlandı ve yine koptu): yeniden denenmez, kullanıcıya
+    /// "Xbox bağlantısı koptu" gösterilir.
+    public private(set) var dropLimitReached = false
 
-    public init(maxPolls: Int = 90, pollIntervalMs: Int = 1000, retryDelaysMs: [Int] = [5000], healthyStreamMs: Int = 60_000,
+    public init(maxPolls: Int = 90, pollIntervalMs: Int = 1000, retryDelaysMs: [Int] = [5000],
+         dropRetryDelaysMs: [Int] = XboxSessionMachine.defaultDropRetryDelaysMs,
+         healthyStreamMs: Int = XboxSessionMachine.defaultHealthyStreamMs,
          clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime * 1000 }) {
         self.maxPolls = maxPolls
         self.pollIntervalMs = pollIntervalMs
         self.retryDelaysMs = retryDelaysMs
+        self.dropRetryDelaysMs = dropRetryDelaysMs.isEmpty ? retryDelaysMs : dropRetryDelaysMs
         self.healthyStreamMs = healthyStreamMs
         self.clock = clock
     }
@@ -117,26 +144,46 @@ public struct XboxSessionMachine {
     /// açılıp kapanıyordu (Windows'taki XboxRetryPlan ile aynı).
     public mutating func fail(_ kind: XboxErrorKind, _ message: String, permanent: Bool = false) -> Action {
         guard phase != .stopped else { return .nothing }
+        let now = clock()
         // Yayın en az `healthyStreamMs` sürdüyse bu kopma yeni bir dizinin ilkidir.
-        if streamingSince > 0 && clock() - streamingSince >= Double(healthyStreamMs) { failures = 0 }
+        if streamingSince > 0 && now - streamingSince >= Double(healthyStreamMs) { failures = 0 }
         streamingSince = 0
         failures += 1
         if kind == .noFirstFrame { noPictureConnections += 1 }
+        // Xbox ses gönderip görüntü göndermediyse (#1432) yeniden denemek aynı sonucu verir; her deneme Xbox'ta bildirim çıkarır.
+        if kind == .noFirstFrame && XboxStop.isAudioOnly(message) { noPictureConnections = max(noPictureConnections, Self.maxNoPictureAttempts) }
         // Xbox uzaktan oynatma hizmetini başlatamadı (HTTP hatası olarak gelse de): yeniden denemek işe yaramaz (#871).
         let refused = permanent || XboxStop.isPermanent(message)
         // Görüntü gelmiş yayın koptuktan hemen sonra Xbox eski oturumu bırakmadan yenisini reddedebiliyor ("bir kez
         // kopunca Xbox yeniden başlatılmadan bağlanmıyor"): bu ret bir kez, eski oturum kapansın diye uzun beklenip denenir.
         let grace = refused && hadPicture && !graceUsed
-        // Kopma dizisinde en çok `retryDelaysMs` kadar (bir) yeniden bağlanma; kopmadan sonraki ret için tanınan tek
-        // deneme bu sınırın dışındadır (reddedilen oturumda Xbox yayın açmaz).
-        let retry = ((!refused && failures <= retryDelaysMs.count) || grace) && !Self.fatal.contains(kind)
+        // Kopma dizisinde görüntü gelmiş yayından sonra en çok `dropRetryDelaysMs` kadar (üç), görüntü hiç gelmediyse
+        // `retryDelaysMs` kadar (bir) yeniden bağlanma; kopmadan sonraki ret için tanınan tek deneme bu sınırın dışındadır
+        // (reddedilen oturumda Xbox yayın açmaz).
+        let delays = retryLimit
+        var retry = ((!refused && failures <= delays.count) || grace) && !Self.fatal.contains(kind)
             && noPictureConnections < Self.maxNoPictureAttempts
+        // Oturum sınırı: görüntü gelmiş yayından sonra `dropRetryWindowMs` içinde en çok `maxDropRetries` sessiz yeniden
+        // bağlanma (kopmadan sonraki ret için tanınan deneme de sayılır; her biri Xbox'ta bildirim çıkarır).
+        dropRetries.removeAll { now - $0 >= Double(Self.dropRetryWindowMs) }
+        let limited = hadPicture && !Self.fatal.contains(kind) && noPictureConnections < Self.maxNoPictureAttempts
+            && (!refused || grace) && (!retry || dropRetries.count >= Self.maxDropRetries)
+        if limited { retry = false }
+        dropLimitReached = limited
+        if retry && hadPicture { dropRetries.append(now) }
         if retry && grace { graceUsed = true }
         phase = .failed(kind, message: message, willRetry: retry, attempt: retry ? failures : 0)
         guard retry else { return .retry(delayMs: nil) }
-        let backoff = retryDelaysMs[min(failures, retryDelaysMs.count) - 1]
+        let backoff = delays[min(failures, delays.count) - 1]
         return .retry(delayMs: grace ? max(Self.reconnectGraceMs, backoff) : backoff)
     }
+
+    /// Bu kopma dizisindeki yeniden bağlanma aralıkları: görüntü gelmiş yayından sonra `dropRetryDelaysMs`, yoksa
+    /// `retryDelaysMs`.
+    private var retryLimit: [Int] { hadPicture ? dropRetryDelaysMs : retryDelaysMs }
+
+    /// Sessiz yeniden bağlanmanın en çok deneme sayısı (günlükte "deneme 2/3").
+    public var maxRetries: Int { retryLimit.count }
 
     /// `errorDetails` gerçek bir hata mı (boş nesne ya da tüm alanları null olan nesne sayılmaz).
     public static func hasErrorDetails(_ details: String?) -> Bool {
@@ -189,6 +236,19 @@ public enum XboxChannels {
         data.append(maxTouchpoints)
         return data
     }
+
+    /// `input` kanalından gelen ikili iletinin günlük metni (#1416): tür, uzunluk ve ilk `inputHexBytes` bayt onaltılı.
+    /// Xbox el sıkışmadan sonra 16 (ServerMetadata) gönderir; içeriği Xbox'ın görüntü ayarını gösterebilir (görüntü hiç
+    /// gelmeyen oturumu çalışan oturumla karşılaştırmak için). 128 (titreşim) her an gelir, yazılmaz (nil).
+    public static func describeInput(_ data: Data) -> String? {
+        let type = data.first.map { Int($0) } ?? -1
+        if type == 128 { return nil }
+        let name = type == 16 ? " (ServerMetadata)" : ""
+        let hex = data.prefix(inputHexBytes).map { String(format: "%02x", $0) }.joined(separator: " ")
+        return "ikili ileti, tür \(type)\(name), \(data.count) bayt" + (hex.isEmpty ? "" : ": \(hex)") + (data.count > inputHexBytes ? " …" : "")
+    }
+
+    public static let inputHexBytes = 32
 
     /// Oynatıcı bir pakette en çok 29 kare onaylar (Input.ts `getMetadataQueue(30)` → `splice(0, 29)`).
     public static let maxFrameAcks = 29

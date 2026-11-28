@@ -54,13 +54,18 @@ public enum SceneText {
         let words = wordCount(block.text)
         let middle = (box.top + box.bottom) / 2
         // Plaka ve tabela altyazının yerinde de atılır (GitHub #1052).
-        if isSign(block) { return "plaka/tabela (kısa büyük harfli satırlar)" }
-        if isNumber(block.text) { return "harfsiz sayı" }
-        // Bu oturumda altyazının okunduğu yükseklik: yalnız eğik tabela atılır.
+        if isSign(block) { return signReason }
+        if isNumber(block.text) { return numberReason }
+        // Plaka numarası ("HV85.", "BN25 32."; #1411) altyazının yerinde de atılır.
+        if isPlateNumber(block.text) { return plateNumberReason }
+        // Bu oturumda altyazının okunduğu yükseklik: yalnız eğik tabela ve tuş simgeli menü eylemi atılır.
         let learned = band.contains(box)
+        // Silah çarkı, mağaza ve menü satırı (GitHub #1285, #1293); rakamlı büyük harfli ad yalnız altyazının yüksekliği
+        // dışında (beta.103 kaçan altyazı).
+        if isMenuItem(block, learned: learned) { return menuItemReason }
         // Altyazı biçimi: ortalanmış, karenin alt şeridinde, en az iki sözcük.
         let subtitleLike = isCentered(box) && middle >= 1 - edgeBand && words >= 2
-        if block.lines.contains(where: isTilted), !subtitleLike { return "eğik satır (tabela)" }
+        if block.lines.contains(where: isTilted), !subtitleLike { return tiltedReason }
         if learned || subtitleLike { return nil }
         if let confidence = block.confidence, confidence < lowConfidence, words <= lowConfidenceWords {
             return "düşük tanıma güveni (\(String(format: "%.2f", confidence)))"
@@ -69,6 +74,51 @@ public enum SceneText {
             return "karenin ortasında kısa satır"
         }
         return nil
+    }
+
+    static let menuItemReason = "menü/mağaza satırı (tuş simgeli eylem ya da rakamlı büyük harfli ad)"
+    static let signReason = "plaka/tabela (kısa büyük harfli satırlar)"
+    static let numberReason = "harfsiz sayı"
+    static let plateNumberReason = "plaka numarası (harfli rakamlı kısa yazı)"
+    static let tiltedReason = "eğik satır (tabela)"
+
+    /// Silah çarkı, mağaza ve menü satırı (GitHub #1285, #1293; GTA 6, ekran yazısı çevirisi kapalıyken): altyazı alanına
+    /// düşen "srow LONGARMS O TAKE AMMO", "SHOW SHIRT (1/3) A BUY O BU", "IN LJ TYPE 9 SMG" konuşma sanılıp bozuk
+    /// çevriliyordu. Hiçbir satırı konuşma izi (`looksSpoken`: cümle sonu, virgül, tırnak) taşımayan blokta:
+    /// - tuş simgesinin okunuşunun ("O", "X", "A", "•", simge) hemen ardından menü eylemi (`menuActions`: "BUY", "TAKE") ya da
+    /// - küçük harfsiz, en az bir sözcüklü ve rakamlı yazı (ürün/silah adı, fiyat, sayaç: "TYPE 9 SMG", "1 555 0127").
+    /// Konuşan adlı blok (`reason` onu hiç incelemez) ve noktalamalı bağırma ("GET DOWN!", "THREE OF THEM, 2 CARS!")
+    /// altyazı kalır. Windows (SceneText.IsMenuItem) ve Android (isMenuItem) aynı.
+    /// Rakamlı büyük harfli yazı yalnız kanıtla atılır (beta.103, iki kullanıcı: "bazı altyazıları kaçırıyor"): bu oturumda
+    /// altyazının okunduğu yükseklikteyse (`learned`) ya da kişi zamiri taşıyorsa ("I NEED 50 GRAND") noktalamasız bağırma
+    /// altyazıdır. Tuş simgesi + menü eylemi her yerde atılır.
+    static func isMenuItem(_ block: Reading, learned: Bool = false) -> Bool {
+        guard !block.lines.contains(where: { looksSpoken($0.text) }) else { return false }
+        let tokens = block.lines.flatMap { $0.text.split(whereSeparator: \.isWhitespace).map(String.init) }
+        if zip(tokens, tokens.dropFirst()).contains(where: { isGlyph($0) && menuActions.contains($1) }) { return true }
+        guard !learned, !tokens.contains(where: { pronouns.contains($0.replacingOccurrences(of: "’", with: "'")) }) else { return false }
+        let text = block.text
+        return text.contains(where: \.isUppercase) && !text.contains(where: \.isLowercase)
+            && tokens.contains { $0.contains(where: \.isNumber) } && tokens.contains { $0.filter(\.isLetter).count >= 2 }
+    }
+
+    /// Büyük harfli konuşmanın kişi zamirleri: ürün, silah ve menü adında geçmez (`isMenuItem`).
+    static let pronouns: Set<String> = [
+        "I", "I'M", "I'LL", "I'VE", "I'D", "ME", "MY", "YOU", "YOU'RE", "YOUR", "WE", "WE'RE", "US", "OUR",
+        "HE", "SHE", "HIM", "HER", "THEY", "THEM",
+    ]
+
+    /// Menünün tuş eylemleri ("△ BUY", "○ TAKE AMMO", "□ ADD TO TRUNK"); büyük harfle yazılır.
+    static let menuActions: Set<String> = [
+        "BUY", "SELL", "TAKE", "EQUIP", "ADD", "REMOVE", "RENAME", "DELETE", "CUSTOMIZE", "PREVIEW", "PURCHASE",
+    ]
+
+    /// Tuş simgesinin yazı tanımadaki okunuşu: "O" (○), "X" (✕), "A" (△) ya da harf ve rakam olmayan tek karakter
+    /// ("•", "□", `ButtonIcons.marker`).
+    /// Konuşmanın tiresi ("- TAKE IT EASY") tuş simgesi sayılmaz.
+    static func isGlyph(_ token: String) -> Bool {
+        if token == "O" || token == "X" || token == "A" { return true }
+        return token.count == 1 && !token.contains(where: { $0.isLetter || $0.isNumber || "-–—".contains($0) })
     }
 
     /// Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır.
@@ -112,6 +162,24 @@ public enum SceneText {
     /// Plaka/tabela satırının en çok karakteri ("C118 DISCOVER 76").
     static let signLineLength = 20
 
+    /// Plaka numarası: en çok `plateTokens` parça, harfleri yalnız büyük Latin harfi (A–Z) ve en az bir parçada hem harf
+    /// hem rakam ("HV85.", "EN25.", "BN25 32.", "A80 3."). Kullanıcı bildirimi (#1411, GTA 6, Mac, beta-105): arabanın
+    /// plakası altyazı alanına girince numarası tek satır okunuyor, noktalı okunduğu için konuşma sanılıp çevriliyordu.
+    /// Küçük harfli satır ("855, on scene now."), dört ve daha çok parçalı bağırma ("I NEED 50 GRAND") ve Latin dışı yazı
+    /// (Japonca "あと3分だ") altyazı kalır. Windows (SceneText.IsPlateNumber) ve Android (isPlateNumber) aynı.
+    static func isPlateNumber(_ text: String) -> Bool {
+        let tokens = text.split(whereSeparator: \.isWhitespace)
+            .map { $0.filter { $0.isLetter || $0.isNumber } }.filter { !$0.isEmpty }
+        guard !tokens.isEmpty, tokens.count <= plateTokens,
+              tokens.allSatisfy({ $0.allSatisfy { ("A"..."Z").contains($0) || ("0"..."9").contains($0) } }) else { return false }
+        return tokens.contains { token in
+            token.contains(where: { ("A"..."Z").contains($0) }) && token.contains(where: { ("0"..."9").contains($0) })
+        }
+    }
+
+    /// Plaka numarasının en çok parçası (`isPlateNumber`).
+    static let plateTokens = 3
+
     /// Harfsiz sayı ("82403610."): plaka numarası, sayaç; altyazı değildir.
     static func isNumber(_ text: String) -> Bool {
         !text.contains(where: \.isLetter) && text.contains(where: \.isNumber)
@@ -143,6 +211,8 @@ public struct SubtitleBand: Equatable, Sendable {
         var top: Double
         var bottom: Double
         var line: Double
+        /// Öğrenildiği bloğun satırları (`holds`).
+        var texts: [String] = []
     }
 
     private(set) var spans: [Span] = []
@@ -154,10 +224,26 @@ public struct SubtitleBand: Equatable, Sendable {
     /// "karenin ortasında kısa satır" sayılıp atılıyordu (gerçek kare pencere-kare-2-gorev).
     public static let margin = 1.5
 
+    /// Bu oturumda hiç altyazı yüksekliği öğrenilmedi.
+    public var isEmpty: Bool { spans.isEmpty }
+
     /// Kutunun (karede) dikey ortası hatırlanan bir altyazı yüksekliğine (`margin` satır boyu payla) düşüyor mu.
     public func contains(_ box: TextBox) -> Bool {
         let middle = (box.top + box.bottom) / 2
         return spans.contains { middle >= $0.top - Self.margin * $0.line && middle <= $0.bottom + Self.margin * $0.line }
+    }
+
+    /// Kutunun tamamı (üstü ve altı) oyunun konuşma altyazısının okunduğu tek bir yüksekliğin içinde mi (`margin` satır boyu
+    /// payla; `SceneTextMemory.filter`). Yalnız konuşma izi taşıyan (konuşan adı ya da konuşma noktalaması,
+    /// `SceneText.looksSpoken`) bloktan öğrenilen yükseklik sayılır: noktalamasız dört sözcük ("A LIBERTY CITY MEMOIR")
+    /// altyazı sanılıp öğrenilebiliyor. Satırlarından biri `sceneText` olan yükseklik de sayılmaz (altyazı sanılıp
+    /// öğrenilen telefon/tabela yazısı). Windows ve Android aynı.
+    public func holds(_ box: TextBox, sceneText: ((String) -> Bool)? = nil) -> Bool {
+        spans.contains { span in
+            box.top >= span.top - Self.margin * span.line && box.bottom <= span.bottom + Self.margin * span.line
+                && span.texts.contains { SpeakerPrefix.split($0) != nil || SceneText.looksSpoken($0) }
+                && !(sceneText.map { span.texts.contains(where: $0) } ?? false)
+        }
     }
 
     /// Seçilen altyazı bloğu kesin altyazıysa yüksekliği hatırlanır. Satır kutuları `area`'ya oranlıdır.
@@ -166,7 +252,8 @@ public struct SubtitleBand: Equatable, Sendable {
         let sure = SpeakerPrefix.split(first.text) != nil || SceneText.wordCount(block.text) >= Self.sureWords
             || block.lines.contains { SceneText.looksSpoken($0.text) }
         guard sure, !SceneText.isSceneText(block, in: area) else { return }
-        let span = Span(top: box.top, bottom: box.bottom, line: (box.bottom - box.top) / Double(block.lines.count))
+        let span = Span(top: box.top, bottom: box.bottom, line: (box.bottom - box.top) / Double(block.lines.count),
+                        texts: block.lines.map(\.text))
         if let index = spans.firstIndex(where: { abs($0.top - span.top) < span.line / 2 && abs($0.bottom - span.bottom) < span.line / 2 }) {
             spans.remove(at: index)
         }

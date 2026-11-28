@@ -30,10 +30,11 @@ function render() {
     <div id="subtitle"><span id="subtitle-text">Lucia: Bunu bir daha yapmayacağız.</span></div>
     <div id="subtitle-cover" class="hidden"></div><div id="regions"></div><pre id="result"></pre><script>
     function $(id) { return document.getElementById(id); }
-    var regionBoxes = {};
+    var regionBoxes = {}, MISSION_ID = 'auto-mission';
     var hideTimer = null, shownAt = 0, diag = {};
     function renderDiag() {}
     function hidePrevious() {}
+    ${app.indexOf('  var pageProbe = null;') >= 0 ? app.slice(app.indexOf('  var pageProbe = null;'), app.indexOf('\n  var server = null;')) : ''}
     ${app.slice(start, end)}
     ${app.slice(hideStart, hideEnd)}
     function box(id, left, top, w, h) {

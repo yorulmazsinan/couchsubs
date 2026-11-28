@@ -3,8 +3,10 @@ package com.couchsubs.mobile.service
 
 import com.couchsubs.mobile.core.GameAreas
 import com.couchsubs.mobile.core.GameCatalog
+import com.couchsubs.mobile.core.GameName
 import com.couchsubs.mobile.core.GamePackLibrary
 import com.couchsubs.mobile.core.GameSense
+import com.couchsubs.mobile.core.PackLookup
 import com.couchsubs.mobile.core.RunningGame
 import com.couchsubs.mobile.core.restoreAreas
 import com.couchsubs.mobile.settings.AppSettings
@@ -24,6 +26,8 @@ object PlayedGame {
     @Volatile private var settings: AppSettings? = null
     @Volatile private var startedAt = 0L
     @Volatile private var last: RunningGame? = null
+    /** Günlüğe son yazılan paket sınırı ([GameName.key]). */
+    @Volatile private var loggedLimit: String? = null
     /** Oyun değişti (servis havuza ve paket sunucusuna bağlar); oturum yokken null. */
     @Volatile var onChange: ((RunningGame?) -> Unit)? = null
     /**
@@ -54,7 +58,20 @@ object PlayedGame {
         set(value) {
             field = value
             value?.limitToGame(sense.packLimit)
+            // Yeni kitaplık (yeni oturum): sınır yeniden yazılır.
+            loggedLimit = null
+            logLimit()
         }
+
+    /** Seçilen oyunda hangi paketlerde aranacağı, değişince günlüğe bir kez (#1355: içe aktarılan paket okunuyor mu?). */
+    private fun logLimit() {
+        val library = packs ?: return
+        val limit = sense.packLimit
+        val key = limit?.let { GameName.key(it) }
+        if (key == loggedLimit) return
+        loggedLimit = key
+        library.limitLog(limit)?.let { log(it) }
+    }
 
     /**
      * Çeviri başladı. [xbox]: Xbox oturumu; Xbox çalışan oyunu bildirmez, son oyun [GameSense.XBOX_CONSOLE] adıyla
@@ -79,6 +96,10 @@ object PlayedGame {
     fun stop() {
         sense.endSession()
         onChange = null
+        // Bitmiş oturumun paket kitaplığı (bütün paketler açılmış hâlde) burada tutulmaz: tutulursa sonraki oturum yeni
+        // kitaplığı eskisi bellekteyken açar, büyük pakette (GTA 6) bellek yetmez ve oturum paketsiz sürer (#1282).
+        packs = null
+        packTitles = { emptyList() }
         xbox = false
         areas.stop()
         LiveState.update { it.copy(askingGame = false, xboxNeedsGame = false) }
@@ -87,16 +108,25 @@ object PlayedGame {
     /** Servis periyodik olarak sorar (15 saniyede bir): süre doldu ve oyun bilinmiyorsa kart açılır. */
     fun checkAsk(now: Long) {
         val settings = settings ?: return
+        if (sense.shouldLogPhoneIdle(now - startedAt, settings.readsGamePhone)) log(GameSense.PHONE_IDLE_LOG)
         if (!sense.shouldAsk(now - startedAt, settings.askGame && settings.sharePool)) return
         sense.markAsked()
         LiveState.update { it.copy(askingGame = true) }
     }
 
-    /** Ekrana bir satır geldi; [fromPack]: hazır paketten. */
-    fun noteLine(fromPack: Boolean, library: GamePackLibrary) {
-        val hit = library.takeDistinctiveHit()
-        val pack = if (fromPack) hit else null
+    /**
+     * Ekrana bir satır geldi; [fromPack]: hazır paketten. [identify]: paketler kapalıyken motorla çevrilen satır; pakette
+     * yalnız oyunu tanımak için aranır, çeviri paketten gelmez (#1443: paketler kapalı ve PS5 oyunu bildirmeyince oyun hiç
+     * tanınmıyor, GTA 6 telefonu hiç aranmıyordu; Windows, Mac ve iPhone ile aynı).
+     */
+    fun noteLine(fromPack: Boolean, library: GamePackLibrary, identify: String? = null) {
+        var pack = library.takeDistinctiveHit()
+        if (!fromPack) {
+            pack = null
+            if (identify != null && PackLookup.match(library, identify) != null) pack = library.takeDistinctiveHit()
+        }
         if (!sense.noteLine(pack?.id, pack?.title)) return
+        sense.current?.name?.let { log(GameSense.recognizedLog(it)) }
         LiveState.update { it.copy(askingGame = false) }
         publish()
     }
@@ -138,6 +168,7 @@ object PlayedGame {
 
     private fun publish() {
         packs?.limitToGame(sense.packLimit)
+        logLimit()
         val current = sense.current
         val needs = xbox && current == null
         LiveState.update { it.copy(game = current?.name, xboxNeedsGame = needs) }

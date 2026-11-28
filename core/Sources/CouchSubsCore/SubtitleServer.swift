@@ -204,6 +204,13 @@ public final class SubtitleServer: @unchecked Sendable {
     private var regionTimer: DispatchSourceTimer?
     /// Gösterilen ek alanların TV'de yenilenme aralığı (TV'deki 15 sn'lik ömrün üçte biri).
     var regionRefreshInterval: TimeInterval = 5
+    /// Ek alanların okuma turunun (`RegionWatcher.pass`) en son döndüğü an (`regionsAlive`; sunucunun kuyruğunda).
+    private var regionAliveAt: Int?
+    /// Okuma turu bu kadar süredir dönmüyorsa (uygulama donmuş, tur takılmış) gösterilen alanlar TV'de yenilenmez ve yeni
+    /// bağlanan TV'ye yinelenmez: TV onları 15 sn'lik ömrü dolunca kendisi kaldırır. Yenileme kendi zamanlayıcısıyla
+    /// döndüğü için uygulama donsa da sürüyor, son çeviri ("ARKANA BAK") TV'de sonsuza dek kalıyordu (#1271). En uzun tur
+    /// (okuma + 8 sn'lik çeviri sınırı, yavaşlatılmış aralık) bunun altında kalır. Windows ve Android aynı.
+    public static let regionAliveMs = 20_000
     /// `GET` ile verilen dosyalar: dublaj sesleri ve seslendirme modelinin ses örnekleri.
     private var files: [String: (data: Data, type: String)] = [:]
     private var speechPaths: [String] = []
@@ -211,6 +218,9 @@ public final class SubtitleServer: @unchecked Sendable {
     private var key: String
     private let allowLegacy: Bool
     public let pairing: SubtitlePairing
+    /// 403 alan Origin değerleri günlüğe bir kez yazılır (GitHub #1132).
+    private let rejectedOrigins = SubtitleAccess.RejectedOrigins()
+    private let tvEvents = SubtitleAccess.TvEventLog()
     public var onPairingRequest: (@Sendable (SubtitlePairing.Ticket) -> Void)?
     private var legacySeen = false
     public var onLegacyClient: (@Sendable () -> Void)?
@@ -227,6 +237,7 @@ public final class SubtitleServer: @unchecked Sendable {
             legacyClients.removeAll()
             linkIds.removeAll()
             ackMisses.removeAll()
+            tvLinks.removeAll()
             notifyClientsChanged()
         }
     }
@@ -300,6 +311,18 @@ public final class SubtitleServer: @unchecked Sendable {
     static func ackTimeout(pingInterval: TimeInterval) -> TimeInterval { pingInterval * Double(ackMissLimit) }
     /// Bu kadar ping turu alındısız geçerse bağlantı kopmuş sayılır.
     static let ackMissLimit = 3
+
+    /// Açık TV akışının adresi, açıldığı ve son alındısının geldiği an (ms, `uptimeMs`): akış TV ya da ağ tarafından
+    /// kapanınca nedeniyle günlüğe yazılır (`tvClosedLine`).
+    private var tvLinks: [ObjectIdentifier: (host: String, openedAt: Int, ackAt: Int?)] = [:]
+
+    /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
+    /// dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
+    /// yoktu. Windows ve Android ile aynı metin.
+    public static func tvClosedLine(why: String, host: String, openSeconds: Int, ackSecondsAgo: Int?) -> String {
+        "TV bağlantısı koptu (\(why)): \(host.isEmpty ? "?" : host), \(max(openSeconds, 0)) sn açıktı, son alındı "
+            + (ackSecondsAgo.map { "\(max($0, 0)) sn önce" } ?? "yok") + "; TV yeniden bağlanacak"
+    }
 
     /// Alındısı kesilen TV bağlantısı kapatıldı (ana iş parçacığında). Çağıran "Yeniden bağlanılıyor" gösterip TV
     /// bekçisini yeniler (uygulama arka plandaysa öne getirilir).
@@ -379,8 +402,9 @@ public final class SubtitleServer: @unchecked Sendable {
     /// hiç "TV uygulamasını güncelle" çıkmıyordu (GitHub #884, #891). Windows ve Android ile aynı.
     public var tvAppVersion: String? { queue.sync { reportedVersion } }
 
-    /// TV uygulaması altyazı akışına her bağlandığında bildirdiği sürümle (boş: eski TV uygulaması) ana iş parçacığında çağrılır.
-    public var onTVAppVersion: (@Sendable (String) -> Void)?
+    /// TV uygulaması altyazı akışına her bağlandığında bildirdiği sürümle (boş: eski TV uygulaması) ve bağlanan TV'nin
+    /// adresiyle (bilinmiyorsa boş; bkz. `SubtitleAccess.tvHost`) ana iş parçacığında çağrılır.
+    public var onTVAppVersion: (@Sendable (_ version: String, _ host: String) -> Void)?
 
     /// `v` parametresi: yalnız rakam ve nokta, en çok 20 karakter; yoksa ya da bozuksa boş (eski TV sayılır).
     static func tvAppVersion(_ value: String?) -> String {
@@ -390,6 +414,22 @@ public final class SubtitleServer: @unchecked Sendable {
 
     /// 0.9.69'den eski TV uygulamaları sürüm bildirmez; ekranda böyle görünür.
     public static let unreportedTVAppVersion = "< 0.9.69"
+
+    /// Sürümü bildiren TV kayıtlı (seçilen ya da bu cihazın kurduğu) TV mi? Adreslerden biri bilinmiyorsa evet sayılır
+    /// (Android TV adressiz eşlenebilir). Aynı ağda iki TV varken (LG ve Android TV) öbür TV'nin uygulaması bağlanıp
+    /// sürümünü bildirince bu sürüm kayıtlı TV'ninki sanılıyor, kayıtlı TV için güncelleme ya da kurulum öneriliyordu.
+    /// Windows ve Android ile aynı.
+    public static func isFromSavedTV(reporter: String, saved: String?) -> Bool {
+        let reporter = reporter.trimmingCharacters(in: .whitespaces)
+        guard !reporter.isEmpty, let saved = saved?.trimmingCharacters(in: .whitespaces), !saved.isEmpty else { return true }
+        return SubtitleAccess.tvHost(fromPeer: saved).lowercased() == reporter.lowercased() || saved.lowercased() == reporter.lowercased()
+    }
+
+    /// Kayıtlı olmayan TV'nin uygulaması bağlandı: günlük satırı (Windows ve Android ile aynı metin).
+    public static func otherTVReportLine(reporter: String, saved: String, version: String) -> String {
+        "TV uygulaması kayıtlı TV'den (\(saved)) değil, başka bir TV'den (\(reporter)) bağlandı, sürüm "
+            + "\(version.isEmpty ? unreportedTVAppVersion : version); kayıtlı TV için güncelleme ya da kurulum önerilmiyor."
+    }
 
     /// TV'nin bildirdiği sürüm (boş: sürüm bildirmeyen eski TV uygulaması) bu cihazdaki TV paketinden eski mi?
     public static func isTVAppOutdated(reported: String, bundled: String) -> Bool {
@@ -514,6 +554,7 @@ public final class SubtitleServer: @unchecked Sendable {
             legacyClients.removeAll()
             linkIds.removeAll()
             ackMisses.removeAll()
+            tvLinks.removeAll()
             if !keepPairing { liveRegions.removeAll() }
         }
     }
@@ -532,6 +573,8 @@ public final class SubtitleServer: @unchecked Sendable {
         if let box { json["box"] = Self.json(box) }
         if paragraphs { json["paragraphs"] = true }
         if replaces { json["replace"] = true }
+        // Ekrandaki görev satırının yeri: TV/OBS altyazı kutusunu onun üstüne taşır (eski TV yok sayar).
+        if !paragraphs, let keep = objectiveLock.withLock({ objective }) { json["keep"] = Self.json(keep) }
         if speakerColors {
             let speakers = SpeakerColors.speakers(in: text, book: speakerBook)
             if !speakers.isEmpty { json["speakerNames"] = speakers.map { ["name": $0.name, "color": $0.color] } }
@@ -542,13 +585,13 @@ public final class SubtitleServer: @unchecked Sendable {
 
     /// Dört basamağa yuvarlanır; Decimal, JSON'da 0.80000000000000004 yerine 0.8 yazılsın diye.
     static func json(_ box: TextBox) -> [String: Decimal] {
-        let round = { (value: Double) in Decimal(Int((max(0, min(1, value)) * 10000).rounded())) / 10000 }
+        let round = unitNumber
         return ["left": round(box.left), "top": round(box.top), "right": round(box.right), "bottom": round(box.bottom)]
     }
 
     /// Yeriyle bir çeviri ("Ekranı çevir" öğesi ya da ek alan bloğu).
     static func json(_ item: ScreenTranslation.Item, phone: Bool = false) -> [String: Any] {
-        let line = Decimal(Int((max(0, min(1, item.lineHeight)) * 10000).rounded())) / 10000
+        let line = unitNumber(item.lineHeight)
         var result: [String: Any] = ["box": Self.json(item.box), "line": line, "text": item.translation]
         if item.paragraphs { result["paragraphs"] = true }
         // Yerleşim (`ScreenFit`): kutunun genişleyebileceği alan ve özgün satır sayısı (eski TV yok sayar).
@@ -564,11 +607,64 @@ public final class SubtitleServer: @unchecked Sendable {
             result["style"] = ["align": look.align.rawValue, "bold": look.bold, "condensed": look.condensed, "upper": look.upper]
         }
         if let icons = item.icons, !icons.isEmpty { result["icons"] = Self.json(icons) }
+        // Yerinde birebir çizim (`TextPaint`; eski TV yok sayar): opak kutu tam örtü sınırında, ölçülen zeminle (degrade
+        // dahil), yazı özgün renk, kalınlık, büyük harf, hiza ve satır aralığıyla; grup aynı boyda, boş alana uzayabilir.
+        if let paint = item.paint, let look = item.look, let style = item.style, isRGB(paint.background), isRGB(style.foreground) {
+            result["bg"] = paint.background
+            if let second = paint.background2, isRGB(second), let direction = paint.direction {
+                result["bg2"] = second
+                result["bgDir"] = direction.rawValue
+            }
+            if paint.patterned { result["bgPat"] = true }
+            result["fg"] = style.foreground
+            result["weight"] = look.bold ? 700 : 400
+            result["upper"] = look.upper
+            result["align"] = look.align.rawValue
+            result["lineH"] = Decimal(Int((max(0, min(1, paint.pitch)) * 10000).rounded())) / 10000
+            result["cover"] = Self.json(paint.cover)
+            if let grow = paint.grow { result["grow"] = Self.json(grow) }
+            if let group = paint.group { result["group"] = group }
+            // Çizim kipi (`TextPaint.mode`; TV uygulaması 0.9.108): yanına yazma ya da ikiz panel. Eski TV alanları yok sayıp
+            // yukarıdaki örtüyle çizer.
+            if paint.mode != .cover, let spot = paint.spot, let room = paint.spotRoom {
+                result["mode"] = paint.mode.rawValue
+                result["spot"] = Self.json(spot)
+                result["spotRoom"] = Self.json(room)
+                if paint.mode == .twin, let twin = paint.twin {
+                    result["twinBox"] = Self.json(twin)
+                    result["radius"] = unitNumber(paint.radius)
+                    result["scale"] = unitNumber(paint.scale)
+                    if let tail = paint.tail { result["tail"] = tail }
+                    // Kenar çizgisi (TV uygulaması 0.9.109; eski TV yok sayar).
+                    if let edge = paint.edge, isRGB(edge.color) {
+                        result["edge"] = ["color": edge.color, "top": unitNumber(edge.top), "right": unitNumber(edge.right),
+                                          "bottom": unitNumber(edge.bottom), "left": unitNumber(edge.left)] as [String: Any]
+                    }
+                    if let image = paint.portraitImage, let at = paint.portraitTwin {
+                        result["icon"] = ["src": image, "box": Self.json(at)] as [String: Any]
+                    }
+                }
+            }
+        }
         // Telefon mesajı kendi balonunda: TV çeviriyi balona sığdırır (eski TV yok sayar, özgün stilde çizer).
         if item.bubble { result["bubble"] = true }
         // Telefonun yanındaki sohbet panelinin parçası: yeni TV paneli akışla, yuvarlak köşeli yarı saydam kartta çizer;
         // eski TV alanı yok sayar, öğeyi stilli kutu olarak yerinde çizer.
         if let panel = item.panel { result["panel"] = panel.rawValue }
+        // Hizalı panel (TV uygulaması 0.9.106): parçalar kutularının yerinde, zeminsiz; eski TV akışla çizer.
+        if item.aligned { result["aligned"] = true }
+        // Liste kartı (TV uygulaması 0.9.110): avatar, kalın ad, önizleme, rozet, seçim çerçevesi. Eski TV yok sayar,
+        // `text`'i (ad ve önizleme iki satır) yerinde çizer.
+        if let row = item.listRow { result["row"] = Self.json(row) }
+        return result
+    }
+
+    static func json(_ row: ScreenPhoneCard.ListRow) -> [String: Any] {
+        var result: [String: Any] = ["name": row.name, "preview": row.preview]
+        if let avatar = row.avatar { result["avatar"] = avatar }
+        if let badge = row.badge { result["badge"] = badge }
+        if let selected = row.selected, isRGB(selected) { result["selected"] = selected }
+        if row.widget { result["widget"] = true }
         return result
     }
 
@@ -583,6 +679,22 @@ public final class SubtitleServer: @unchecked Sendable {
     public func clear() {
         broadcast(event: "clear", json: [:])
         onEvent?(.clear)
+    }
+
+    private let objectiveLock = NSLock()
+    private var objective: TextBox?
+
+    /// Ekrandaki görev satırının karedeki yeri (yoksa nil; `MissionLine.clearance`). Değişince `objective` olayı gider ve
+    /// sonraki her altyazı `keep` alanında taşır (sonradan bağlanan TV de alır). TV ve OBS sayfası altyazıyı (örtüsüyle)
+    /// görev satırının üstüne taşır; eski TV uygulamaları yok sayar. Windows ve Android aynı olayı gönderir.
+    public func sendObjective(_ box: TextBox?) {
+        let changed = objectiveLock.withLock { () -> Bool in
+            guard objective != box else { return false }
+            objective = box
+            return true
+        }
+        guard changed else { return }
+        broadcast(event: "objective", json: box.map { ["box": Self.json($0)] } ?? [:])
     }
 
     /// TV uygulamasını kapatır; çeviri durduğunda TV kendi girişine (HDMI) döner (#268, Windows ile aynı). Yalnız
@@ -681,7 +793,7 @@ public final class SubtitleServer: @unchecked Sendable {
         if let icons, !icons.isEmpty { json["icons"] = Self.json(icons) }
         if let blocks, !blocks.isEmpty, !text.isEmpty { json["blocks"] = blocks.map { Self.json($0, phone: id == "game-phone") } }
         if let box { json["box"] = Self.json(box) }
-        if let lineHeight { json["line"] = Decimal(Int((max(0, min(1, lineHeight)) * 10000).rounded())) / 10000 }
+        if let lineHeight { json["line"] = Self.unitNumber(lineHeight) }
         broadcast(event: "region", json: json)
         if id == "game-phone" { onEvent?(.gamePhone(text.isEmpty ? [] : blocks ?? [])) }
         else if let blocks, !blocks.isEmpty, !text.isEmpty, blocks.contains(where: { $0.look != nil }) {
@@ -803,7 +915,7 @@ public final class SubtitleServer: @unchecked Sendable {
         if let all = blocks, !all.isEmpty {
             let kept = all.filter { area($0.box) <= maxBoxArea }
             // Sohbet panelinin balonları panelin zemininin içindedir: toplam alana bir kez (zemin olarak) girer.
-            let inside: Set<ScreenPhoneCard.PanelPart> = [.title, .theirs, .mine, .note]
+            let inside: Set<ScreenPhoneCard.PanelPart> = [.title, .theirs, .mine, .note, .row]
             if kept.filter({ $0.panel.map { !inside.contains($0) } ?? true }).reduce(0, { $0 + area($1.box) }) > maxBoxArea {
                 return ("", nil)
             }
@@ -820,12 +932,32 @@ public final class SubtitleServer: @unchecked Sendable {
     /// oranlı, merkezi `region` olayındaki `anchor.ref` dörtgeninin ortası. Kaybolunca `{"gen": kuşak, "lost": true}`:
     /// o kuşağın balon çevirileri hemen gizlenir. Olayı tanımayan TV yok sayar. Son olay yeni bağlanan TV'ye bölgelerden
     /// sonra yinelenir.
+    /// Sonlu olmayan (NaN, sonsuz) dönüşüm gönderilmez: TV son geçerli yerde kalır.
     public func sendAnchor(_ change: PhoneAnchorSession.Change) {
+        if case .moved(let pose) = change, !Self.isFinite(pose.motion) { return }
         broadcast(event: "anchor", json: Self.json(change))
     }
 
+    static func isFinite(_ m: ScreenAnchor.Motion) -> Bool {
+        [m.a, m.b, m.c, m.d, m.dx, m.dy, m.g, m.h].allSatisfy(\.isFinite)
+    }
+
+    /// Çapa dönüşümünün bir sayısı, altı basamağa yuvarlanmış. NaN ya da sonsuz 0 olur, çok büyük değer ±1e6'ya kırpılır:
+    /// eskiden `Int(...)` NaN, sonsuz ya da ~9e12'den büyük değerde uygulamayı çökertiyordu (yalnız deneysel "yerinde çizim").
+    static func anchorNumber(_ value: Double) -> Decimal {
+        guard value.isFinite else { return 0 }
+        let clamped = max(-1_000_000, min(1_000_000, value))
+        return Decimal(Int((clamped * 1_000_000).rounded())) / 1_000_000
+    }
+
+    /// Ekrana oranlı değer [0, 1]'e kırpılmış, dört basamağa yuvarlanmış. NaN 0 olur (Windows ve Android ile aynı; Windows'ta
+    /// decimal'e, Android'de BigDecimal'e çevirirken çöküyordu).
+    static func unitNumber(_ value: Double) -> Decimal {
+        Decimal(Int((max(0, min(1, value.isNaN ? 0 : value)) * 10000).rounded())) / 10000
+    }
+
     static func json(_ change: PhoneAnchorSession.Change) -> [String: Any] {
-        func rounded(_ value: Double) -> Decimal { Decimal(Int((value * 1_000_000).rounded())) / 1_000_000 }
+        let rounded = anchorNumber
         switch change {
         case .moved(let pose):
             let m = pose.motion
@@ -922,6 +1054,7 @@ public final class SubtitleServer: @unchecked Sendable {
         let access = SubtitleAccess.authorize(request, key: key, allowLegacy: allowLegacy)
         let cors = SubtitleAccess.cors(request)
         guard access.status == 200 else {
+            if access.status == 403, let line = rejectedOrigins.line(request) { SubtitleLog.write(line) }
             respondAndClose(connection, status: access.status == 403 ? "403 Forbidden" : "401 Unauthorized", cors: access.status == 403 ? "" : cors)
             return
         }
@@ -970,17 +1103,25 @@ public final class SubtitleServer: @unchecked Sendable {
                 let version = Self.tvAppVersion(request.parameter("v"))
                 reportedVersion = version
                 unreported = version.isEmpty
-                if let handler = onTVAppVersion { DispatchQueue.main.async { handler(version) } }
+                var peer = ""
+                if case let .hostPort(host, _) = connection.endpoint { peer = SubtitleAccess.tvHost(fromPeer: "\(host)") }
+                if let handler = onTVAppVersion { DispatchQueue.main.async { handler(version, peer) } }
             }
             openStream(connection, viewer: obs, legacy: unreported, cors: cors)
         } else if method == "GET" && path == "/ack" {
             // TV'nin alındısı (bkz. ackTimeout). Bilinmeyen kimlik: sunucuda bu bağlantı yok, TV yeniden bağlanmalı.
             if let id = linkIds[request.parameter("c") ?? ""], clients[id] != nil {
                 ackMisses[id] = 0
+                tvLinks[id]?.ackAt = Self.uptimeMs()
                 respondAndClose(connection, status: "204 No Content", data: Data(), type: nil, cors: cors)
             } else {
                 respondAndClose(connection, status: "404 Not Found", cors: cors)
             }
+        } else if method == "GET" && path == "/tvlog" {
+            // TV uygulamasının olay satırı (TV 0.9.116; bkz. SubtitleAccess.TvEventLog): HDMI'nin yeniden kurulması,
+            // sayfanın yenilenmesi, uygulamanın yeniden açılması nedeniyle günlüğe.
+            if let line = tvEvents.line(message: request.parameter("m"), age: request.parameter("a"), now: Date()) { SubtitleLog.write(line) }
+            respondAndClose(connection, status: "204 No Content", data: Data(), type: nil, cors: cors)
         } else if method == "GET" && path == "/obs" {
             respondAndClose(connection, status: "200 OK", data: Self.obsOverlay, type: "text/html; charset=utf-8", cors: cors)
         } else if method == "GET" && path == SecondScreen.path {
@@ -1036,7 +1177,11 @@ public final class SubtitleServer: @unchecked Sendable {
         connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
 
         clients[id] = connection
-        if viewer { viewers.insert(id) }
+        if viewer { viewers.insert(id) } else {
+            var host = ""
+            if case let .hostPort(peer, _) = connection.endpoint { host = SubtitleAccess.tvHost(fromPeer: "\(peer)") }
+            tvLinks[id] = (host, Self.uptimeMs(), nil)
+        }
         if legacy { legacyClients.insert(id) }
         notifyClientsChanged()
         watchForClose(connection, id: id)
@@ -1047,15 +1192,22 @@ public final class SubtitleServer: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] _, _, isComplete, error in
             guard let self else { return }
             if isComplete || error != nil {
-                self.drop(connection, id: id)
+                self.drop(connection, id: id, why: error.map { "okuma hatası: \($0)" } ?? "TV kapattı")
             } else {
                 self.watchForClose(connection, id: id)
             }
         }
     }
 
-    /// Bağlantıyı kapatır ve listelerden çıkarır (sunucunun kuyruğunda).
-    private func drop(_ connection: NWConnection, id: ObjectIdentifier) {
+    /// Bağlantıyı kapatır ve listelerden çıkarır (sunucunun kuyruğunda). `why`: TV ya da ağ kapattıysa nedeni; açık TV
+    /// akışıysa günlüğe yazılır (`tvClosedLine`). Kendi kapattığımız (alındısız, çıkış) bağlantılar kendi satırını yazar.
+    private func drop(_ connection: NWConnection, id: ObjectIdentifier, why: String? = nil) {
+        if let why, clients[id] != nil, let link = tvLinks[id] {
+            let now = Self.uptimeMs()
+            SubtitleLog.write(Self.tvClosedLine(why: why, host: link.host, openSeconds: (now - link.openedAt) / 1000,
+                                                ackSecondsAgo: link.ackAt.map { (now - $0) / 1000 }))
+        }
+        tvLinks[id] = nil
         connection.cancel()
         viewers.remove(id)
         legacyClients.remove(id)
@@ -1129,7 +1281,7 @@ public final class SubtitleServer: @unchecked Sendable {
     }
 
     static let subtitleEvents: Set<String> = ["subtitle", "clear", "screen", "screen-clear", "style", "region", "region-clear",
-                                              "anchor"]
+                                              "anchor", "objective"]
 
     /// Gönderim hatası alan bağlantı kopmuş sayılır ve listeden çıkarılır. `includingTVs` false ise yalnız izleyiciler
     /// (OBS) alır.
@@ -1138,8 +1290,8 @@ public final class SubtitleServer: @unchecked Sendable {
         for (id, connection) in clients where (includingTVs || viewers.contains(id)) && !except.contains(id)
             && (only?.contains(id) ?? true) {
             connection.send(content: data, completion: .contentProcessed { [weak self] error in
-                guard let self, error != nil else { return }
-                self.drop(connection, id: id)
+                guard let self, let error else { return }
+                self.drop(connection, id: id, why: "yazma hatası: \(error)")
             })
         }
     }
@@ -1148,7 +1300,8 @@ public final class SubtitleServer: @unchecked Sendable {
     /// kopukken kaçan temizleme komutları), sonra her alanın son `region` olayı `keep` bayrağıyla (TV'de duran aynı alan
     /// yeniden çizilmez). Sunucunun kuyruğunda.
     func regionReplay(tv: Bool) -> String {
-        let live = tv ? liveRegions.sorted { $0.key < $1.key } : []
+        let fresh = Self.keepsRegions(aliveAt: regionAliveAt, now: Self.uptimeMs())
+        let live = tv && fresh ? liveRegions.sorted { $0.key < $1.key } : []
         var frames = Self.frame(event: "region-sync", json: ["ids": live.map(\.key)])
         for (_, json) in live {
             var kept = json
@@ -1164,12 +1317,23 @@ public final class SubtitleServer: @unchecked Sendable {
     /// Gösterilen ek alanları (telefon kartı hariç) `keep` bayrağıyla yeniden gönderir: TV'de sahnede kalan yazının
     /// çevirisi 15 sn'lik ömrü dolup kalkmasın. Sunucunun kuyruğunda.
     func refreshRegions() {
-        guard tvEnabled || !viewers.isEmpty else { return }
+        guard tvEnabled || !viewers.isEmpty, Self.keepsRegions(aliveAt: regionAliveAt, now: Self.uptimeMs()) else { return }
         for (id, json) in liveRegions.sorted(by: { $0.key < $1.key }) where id != "game-phone" {
             var kept = json
             kept["keep"] = true
             sendToAll(Data(Self.frame(event: "region", json: kept).utf8), includingTVs: tvEnabled)
         }
+    }
+
+    /// Ek alanların okuma turu döndü (`RegionSending.regionsAlive`).
+    public func regionsAlive() {
+        let now = Self.uptimeMs()
+        queue.async { self.regionAliveAt = now }
+    }
+
+    /// Gösterilen alanlar yenilenir mi: tur hiç bildirilmediyse (eski akış) ya da en son `regionAliveMs` içinde döndüyse.
+    static func keepsRegions(aliveAt: Int?, now: Int) -> Bool {
+        aliveAt.map { now - $0 <= regionAliveMs } ?? true
     }
 
     private func startPing() {

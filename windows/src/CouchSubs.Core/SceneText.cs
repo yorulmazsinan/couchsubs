@@ -58,13 +58,18 @@ public static class SceneText
         var words = WordCount(block.Text);
         var middle = (box.Top + box.Bottom) / 2;
         // Plaka ve tabela altyazının yerinde de atılır (GitHub #1052).
-        if (IsSign(block)) return "plaka/tabela (kısa büyük harfli satırlar)";
-        if (IsNumber(block.Text)) return "harfsiz sayı";
-        // Bu oturumda altyazının okunduğu yükseklik: yalnız eğik tabela atılır.
+        if (IsSign(block)) return SignReason;
+        if (IsNumber(block.Text)) return NumberReason;
+        // Plaka numarası ("HV85.", "BN25 32."; #1411) altyazının yerinde de atılır.
+        if (IsPlateNumber(block.Text)) return PlateNumberReason;
+        // Bu oturumda altyazının okunduğu yükseklik: yalnız eğik tabela ve tuş simgeli menü eylemi atılır.
         var learned = band?.Contains(box) == true;
+        // Silah çarkı, mağaza ve menü satırı (GitHub #1285, #1293); rakamlı büyük harfli ad yalnız altyazının yüksekliği
+        // dışında (beta.103 kaçan altyazı).
+        if (IsMenuItem(block, learned)) return MenuItemReason;
         // Altyazı biçimi: ortalanmış, karenin alt şeridinde, en az iki sözcük.
         var subtitleLike = IsCentered(box) && middle >= 1 - EdgeBand && words >= 2;
-        if (block.Lines.Any(IsTilted) && !subtitleLike) return "eğik satır (tabela)";
+        if (block.Lines.Any(IsTilted) && !subtitleLike) return TiltedReason;
         if (learned || subtitleLike) return null;
         if (block.Confidence is { } confidence && confidence < LowConfidence && words <= LowConfidenceWords)
             return $"düşük tanıma güveni ({confidence.ToString("0.00", CultureInfo.InvariantCulture)})";
@@ -122,7 +127,71 @@ public static class SceneText
     internal const int SignLineLength = 20;
 
     /// <summary>Harfsiz sayı ("82403610."): plaka numarası, sayaç; altyazı değildir.</summary>
+    internal const string MenuItemReason = "menü/mağaza satırı (tuş simgeli eylem ya da rakamlı büyük harfli ad)";
+    internal const string SignReason = "plaka/tabela (kısa büyük harfli satırlar)";
+    internal const string NumberReason = "harfsiz sayı";
+    internal const string PlateNumberReason = "plaka numarası (harfli rakamlı kısa yazı)";
+    internal const string TiltedReason = "eğik satır (tabela)";
+
+    /// <summary>
+    /// Silah çarkı, mağaza ve menü satırı (GitHub #1285, #1293; GTA 6, ekran yazısı çevirisi kapalıyken): altyazı alanına
+    /// düşen "srow LONGARMS O TAKE AMMO", "SHOW SHIRT (1/3) A BUY O BU", "IN LJ TYPE 9 SMG" konuşma sanılıp bozuk
+    /// çevriliyordu. Hiçbir satırı konuşma izi (<see cref="LooksSpoken"/>) taşımayan blokta: tuş simgesinin okunuşunun
+    /// ("O", "X", "A", "•", simge) hemen ardından menü eylemi (<see cref="MenuActions"/>) ya da küçük harfsiz, en az bir
+    /// sözcüklü ve rakamlı yazı (ürün/silah adı, fiyat). Konuşan adlı blok ve noktalamalı bağırma altyazı kalır (Mac:
+    /// SceneText.isMenuItem, Android: isMenuItem). Rakamlı büyük harfli yazı yalnız kanıtla atılır (beta.103, iki kullanıcı:
+    /// "bazı altyazıları kaçırıyor"): bu oturumda altyazının okunduğu yükseklikteyse (<paramref name="learned"/>) ya da
+    /// kişi zamiri taşıyorsa ("I NEED 50 GRAND") noktalamasız bağırma altyazıdır. Tuş simgesi + menü eylemi her yerde atılır.
+    /// </summary>
+    internal static bool IsMenuItem(Reading block, bool learned = false)
+    {
+        if (block.Lines.Any(line => LooksSpoken(line.Text))) return false;
+        var tokens = block.Lines.SelectMany(line => line.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToList();
+        for (var i = 0; i + 1 < tokens.Count; i++)
+            if (IsGlyph(tokens[i]) && MenuActions.Contains(tokens[i + 1])) return true;
+        if (learned || tokens.Any(token => Pronouns.Contains(token.Replace('’', '\'')))) return false;
+        var text = block.Text;
+        return text.Any(char.IsUpper) && !text.Any(char.IsLower) && tokens.Any(token => token.Any(char.IsDigit))
+            && tokens.Any(token => token.Count(char.IsLetter) >= 2);
+    }
+
+    /// <summary>Menünün tuş eylemleri ("△ BUY", "○ TAKE AMMO", "□ ADD TO TRUNK"); büyük harfle yazılır.</summary>
+    internal static readonly HashSet<string> MenuActions =
+        ["BUY", "SELL", "TAKE", "EQUIP", "ADD", "REMOVE", "RENAME", "DELETE", "CUSTOMIZE", "PREVIEW", "PURCHASE"];
+
+    /// <summary>
+    /// Tuş simgesinin yazı tanımadaki okunuşu: "O" (○), "X" (✕), "A" (△) ya da harf ve rakam olmayan tek karakter
+    /// ("•", "□", <see cref="ButtonIcons.Marker"/>).
+    /// </summary>
+    internal static bool IsGlyph(string token) =>
+        token is "O" or "X" or "A" || (new System.Globalization.StringInfo(token).LengthInTextElements == 1
+            && !token.Any(char.IsLetterOrDigit) && token is not ("-" or "–" or "—"));
+
+    /// <summary>Büyük harfli konuşmanın kişi zamirleri: ürün, silah ve menü adında geçmez (<see cref="IsMenuItem"/>).</summary>
+    internal static readonly HashSet<string> Pronouns =
+        ["I", "I'M", "I'LL", "I'VE", "I'D", "ME", "MY", "YOU", "YOU'RE", "YOUR", "WE", "WE'RE", "US", "OUR",
+         "HE", "SHE", "HIM", "HER", "THEY", "THEM"];
+
     internal static bool IsNumber(string text) => !text.Any(char.IsLetter) && text.Any(char.IsDigit);
+
+    /// <summary>
+    /// Plaka numarası: en çok <see cref="PlateTokens"/> parça, harfleri yalnız büyük Latin harfi (A–Z) ve en az bir parçada
+    /// hem harf hem rakam ("HV85.", "EN25.", "BN25 32.", "A80 3."). Kullanıcı bildirimi (#1411, GTA 6, Mac, beta-105):
+    /// arabanın plakası altyazı alanına girince numarası tek satır okunuyor, noktalı okunduğu için konuşma sanılıp
+    /// çevriliyordu. Küçük harfli satır ("855, on scene now."), dört ve daha çok parçalı bağırma ("I NEED 50 GRAND") ve
+    /// Latin dışı yazı (Japonca "あと3分だ") altyazı kalır (Mac: SceneText.isPlateNumber, Android: isPlateNumber).
+    /// </summary>
+    internal static bool IsPlateNumber(string text)
+    {
+        var tokens = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(token => new string(token.Where(char.IsLetterOrDigit).ToArray())).Where(token => token.Length > 0).ToList();
+        if (tokens.Count == 0 || tokens.Count > PlateTokens) return false;
+        if (!tokens.All(token => token.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9'))) return false;
+        return tokens.Any(token => token.Any(c => c is >= 'A' and <= 'Z') && token.Any(c => c is >= '0' and <= '9'));
+    }
+
+    /// <summary>Plaka numarasının en çok parçası (<see cref="IsPlateNumber"/>).</summary>
+    internal const int PlateTokens = 3;
 
     internal static bool IsCentered(TextBox box) => Math.Abs((box.Left + box.Right) / 2 - 0.5) <= CenterTolerance;
 
@@ -147,7 +216,10 @@ public sealed class SubtitleBand
     /// <summary>Kesin altyazı sayılmak için en az sözcük (noktalaması ya da konuşan adı yoksa).</summary>
     public const int SureWords = 4;
 
-    private readonly List<(double Top, double Bottom, double Line)> spans = [];
+    private readonly List<(double Top, double Bottom, double Line, string[] Texts)> spans = [];
+
+    /// <summary>Bu oturumda hiç altyazı yüksekliği öğrenilmedi.</summary>
+    public bool IsEmpty => spans.Count == 0;
 
     /// <summary>
     /// Hatırlanan yüksekliğin her yanındaki pay (satır boyuna oranla). GTA 6'da görev satırı ("Follow the plane") altyazının
@@ -162,6 +234,18 @@ public sealed class SubtitleBand
         return spans.Any(span => middle >= span.Top - Margin * span.Line && middle <= span.Bottom + Margin * span.Line);
     }
 
+    /// <summary>
+    /// Kutunun tamamı (üstü ve altı) oyunun konuşma altyazısının okunduğu tek bir yüksekliğin içinde mi (<see cref="Margin"/>
+    /// satır boyu payla; <see cref="SceneTextMemory.Filter"/>). Yalnız konuşma izi taşıyan (konuşan adı ya da konuşma
+    /// noktalaması, <see cref="SceneText.LooksSpoken"/>) bloktan öğrenilen yükseklik sayılır: noktalamasız dört sözcük
+    /// ("A LIBERTY CITY MEMOIR") altyazı sanılıp öğrenilebiliyor. Satırlarından biri <paramref name="sceneText"/> olan
+    /// yükseklik de sayılmaz (altyazı sanılıp öğrenilen telefon/tabela yazısı).
+    /// </summary>
+    public bool Holds(TextBox box, Func<string, bool>? sceneText = null) =>
+        spans.Any(span => box.Top >= span.Top - Margin * span.Line && box.Bottom <= span.Bottom + Margin * span.Line
+                          && span.Texts.Any(text => SpeakerPrefix.Parse(text) is not null || SceneText.LooksSpoken(text))
+                          && (sceneText is null || !span.Texts.Any(sceneText)));
+
     /// <summary>Seçilen altyazı bloğu kesin altyazıysa yüksekliği hatırlanır. Satır kutuları alana oranlıdır.</summary>
     public void Record(Reading block, TextBox area)
     {
@@ -173,7 +257,7 @@ public sealed class SubtitleBand
         if (!sure || SceneText.IsSceneText(block, area)) return;
         var line = (box.Bottom - box.Top) / block.Lines.Count;
         spans.RemoveAll(span => Math.Abs(span.Top - box.Top) < line / 2 && Math.Abs(span.Bottom - box.Bottom) < line / 2);
-        spans.Add((box.Top, box.Bottom, line));
+        spans.Add((box.Top, box.Bottom, line, [.. block.Lines.Select(row => row.Text)]));
         if (spans.Count > Capacity) spans.RemoveRange(0, spans.Count - Capacity);
     }
 

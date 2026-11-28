@@ -44,10 +44,18 @@ public enum ScreenTranslation {
         /// Telefonun yanındaki sohbet panelinin parçası (zemin, kişi adı, karşı tarafın ya da oyuncunun mesajı, not);
         /// yeni çiziciler paneli bunlarla akışta çizer (`ScreenPhoneCard.PanelPart`), eski TV kutuları yerinde çizer.
         public var panel: ScreenPhoneCard.PanelPart?
+        /// Panelin zemininde (`card`): parçalar akışla değil, kutularının yerinde çizilir; her Türkçe balon telefondaki
+        /// İngilizce balonuyla aynı yükseklikte durur (`ScreenPhoneCard.layout`, JSON `aligned`). Eski TV yok sayar.
+        public var aligned = false
+        /// Sohbet listesinin satırı ya da ana ekran bileşeni tek kartta (`panel == .row`; JSON `row`). Eski TV yok sayar.
+        public var listRow: ScreenPhoneCard.ListRow?
         /// Kutunun genişleyebileceği yatay alan (simgelere ve komşu yazıya kadar; `ScreenFit`); nil ise bilinmiyor.
         public var room: TextBox?
         /// Özgün yazının satır sayısı (`Group.rows`).
         public var rows = 1
+        /// Yerinde birebir çizim için kareden ölçülenler (örtü kutusu, zemin/degrade, satır aralığı, boş alan, grup;
+        /// `TextPainter`); nil ise eski çizim.
+        public var paint: TextPaint?
 
         public init(source: String, translation: String, box: TextBox, lineHeight: Double, icons: [IconPlacement]? = nil) {
             self.source = source
@@ -78,12 +86,17 @@ public enum ScreenTranslation {
                                  frame: CGImage? = nil, memory: PhoneChatMemory? = nil, handset: ScreenPhoneCard.Handset? = nil,
                                  phoneCard: Bool = true, panelScale: Double = 1,
                                  progress: ([Item]) -> Void = { _ in }) async throws -> [Item] {
-        let phone = handset ?? frame.flatMap(ScreenPhoneCard.phone(in:))
+        let phone = handset ?? frame.flatMap { ScreenPhoneCard.phone(in: $0) }
         let all = withImages(groups(reading, frame: frame, wholeScreen: true, handset: phone), from: frame)
         let chat = chatTitle(all)
         var made: [Int: Item] = [:]
+        // Telefon listesi kartlarının avatarı, rozeti ve seçim çerçevesi bu kareden (`PhoneListLook`).
+        let looks = PhoneListLook()
         func shown() -> [Item] {
-            ScreenFit.fitted(present(made.keys.sorted().map { made[$0]! }, phone: phone, card: phoneCard, textScale: panelScale), frame: frame)
+            var items = present(made.keys.sorted().map { made[$0]! }, phone: phone, card: phoneCard, textScale: panelScale)
+            if let frame { items = looks.apply(items, frame: frame) }
+            // Liste kartı kendi kutusunda çizilir; yerinde birebir çizim ölçüleri (`ScreenFit`) ona uygulanmaz.
+            return ScreenFit.fitted(items.filter { $0.panel != .row }, frame: frame) + items.filter { $0.panel == .row }
         }
         // Önce çevirmene gitmeyecek gruplar (sözlük, bu ekranda daha önce çevrilmiş yazı): çeviri beklemeden hemen çizilir.
         let prepared = all.map { $0.paragraphs.map(IconText.protect) }
@@ -130,7 +143,7 @@ public enum ScreenTranslation {
             return try await translate(reading, using: { try await translator.translate($0) }, frame: frame, memory: memory,
                                        handset: handset, phoneCard: phoneCard, panelScale: panelScale, progress: progress)
         }
-        let phone = handset ?? frame.flatMap(ScreenPhoneCard.phone(in:))
+        let phone = handset ?? frame.flatMap { ScreenPhoneCard.phone(in: $0) }
         let groups = withImages(groups(reading, frame: frame, wholeScreen: true, handset: phone), from: frame)
         let prepared = groups.map { group in group.paragraphs.map(IconText.protect) }
         let chat = chatTitle(groups)
@@ -505,12 +518,24 @@ public enum ScreenTranslation {
 
     /// BÜYÜK HARFLİ satırdaki geniş boşluklar (`menuGap`) ayrı sekmelerdir: her sekme kendi satırı, kutusu kendi yazısı.
     /// Kare verilirse boşluklar görüntüden bulunur (`inkPieces`; yazı tanımanın sözcük kutuları boşluğu da kapsıyor),
-    /// yoksa sözcük yerlerinden. Satırda simge varsa ya da satır büyük harf değilse dokunulmaz. `aspect`: kutuların
-    /// oranlandığı görüntünün genişlik/yükseklik oranı. İki harfi olmayan parça atılır.
+    /// yoksa sözcük yerlerinden. Satır büyük harf değilse dokunulmaz. `aspect`: kutuların oranlandığı görüntünün
+    /// genişlik/yükseklik oranı. İki harfi olmayan parça atılır.
+    ///
+    /// Sekme şeridinin uçlarındaki geçiş simgeleri (L1/R1, #1372): yazı tanıma L1'i çoğu karede "JASON & LUCIA" ile aynı
+    /// satıra katıyordu; simgeli satıra hiç dokunulmadığı için şerit tek cümle çevriliyordu ("JASON LUCIA HARİTASI ÖZET").
+    /// Simgeler yalnız uçlardaysa önce ayrılır (`withoutEdgeIcons`), kalan yazı bölünür; bölünmezse satır simgeleriyle
+    /// olduğu gibi kalır. Yazının arasında simge olan satıra dokunulmaz. Windows ve Android aynı.
     public static func menuPieces(_ line: TextLine, aspect: Double = 16.0 / 9.0, frame: CGImage? = nil) -> [TextLine] {
-        guard let box = line.box, (line.icons ?? []).isEmpty, TextStyleSampler.isUpper(line.text),
+        if !(line.icons ?? []).isEmpty {
+            let trimmed = withoutEdgeIcons(line)
+            guard (trimmed.icons ?? []).isEmpty, !trimmed.text.contains(ButtonIcons.marker), trimmed.text != line.text
+            else { return [line] }
+            let pieces = menuPieces(trimmed, aspect: aspect, frame: frame)
+            return pieces.count >= 2 ? pieces : [line]
+        }
+        guard let box = line.box, TextStyleSampler.isUpper(line.text),
               line.text.split(whereSeparator: \.isWhitespace).count >= 2 else { return [line] }
-        let limit = (box.bottom - box.top) * menuGap / max(0.1, aspect)
+        let limit = textHeight(line) * menuGap / max(0.1, aspect)
         if let frame { return inkPieces(line, frame: frame, gap: limit) }
         guard let words = line.words, words.count >= 2 else { return [line] }
         var runs: [[TextWord]] = [[words[0]]]
@@ -525,6 +550,64 @@ public enum ScreenTranslation {
                             box: TextBox(left: span.left, top: box.top, right: span.right, bottom: box.bottom),
                             confidence: line.confidence, words: run)
         }
+    }
+
+    /// Bölünmeyen sekme şeridi (#1375, beta.105: "JASON LUCIA HARİTASI ÖZETİLERLEME"): görüntüdeki boşluk sekmeleri
+    /// ayırmadığında (sekmeler sık, seçili sekme renkli) BÜYÜK HARFLİ satır arayüz sözlüğüne göre bölünür. Satır baştan
+    /// sona sözlükteki etiketlerden (en uzun eşleşme önce: "SET DESTINATION", "ADD MARKER" tek etikettir), "AD & AD" ya da
+    /// karakter adı çiftinden ("JASON LUCIA") oluşmalı; en az üç parça ya da bir ad çifti olmalı (iki sözlük sözcüklü
+    /// gerçek etiket bölünmez). Her parçanın kutusu sözcük kutularından (yoksa harf sayısından kestirilir). Simgeli satıra
+    /// dokunulmaz. Windows ve Android aynı.
+    public static func glossaryPieces(_ line: TextLine) -> [TextLine] {
+        guard let box = line.box, !line.text.contains(ButtonIcons.marker), (line.icons ?? []).isEmpty,
+              TextStyleSampler.isUpper(line.text) else { return [line] }
+        let words = line.text.split(separator: " ").map(String.init)
+        guard words.count >= 2 else { return [line] }
+        var segments: [Range<Int>] = []
+        var names = false
+        var i = 0
+        while i < words.count {
+            if i + 2 < words.count, words[i + 1] == "&", words[i].contains(where: \.isLetter), words[i + 2].contains(where: \.isLetter) {
+                segments.append(i..<(i + 3))
+                names = true
+                i += 3
+                continue
+            }
+            if i + 1 < words.count, isNamePair(words[i] + " " + words[i + 1]) {
+                segments.append(i..<(i + 2))
+                names = true
+                i += 2
+                continue
+            }
+            guard let end = stride(from: min(words.count, i + glossaryReach), to: i, by: -1).first(where: { end in
+                UiCommands.translateLabel(words[i..<end].joined(separator: " ")) != nil
+            }) else { return [line] }
+            segments.append(i..<end)
+            i = end
+        }
+        guard segments.count >= 3 || (names && segments.count >= 2) else { return [line] }
+        let measured = (line.words ?? []).count == words.count
+        let spans = measured ? line.words! : ButtonIcons.estimate(line.text, box)
+        guard spans.count == words.count else { return [line] }
+        return segments.map { range in
+            let span = spans[range].dropFirst().reduce(spans[range.lowerBound].box) { $0.union($1.box) }
+            return TextLine(words[range].joined(separator: " "),
+                            box: TextBox(left: span.left, top: box.top, right: span.right, bottom: box.bottom),
+                            confidence: line.confidence, words: measured ? Array(spans[range]) : nil)
+        }
+    }
+
+    /// Sözlük etiketinin en çok sözcük sayısı (`glossaryPieces`).
+    static let glossaryReach = 3
+
+    /// Satırın yazı boyu: sözcük kutularının ortanca yüksekliği (satır kutusundan büyük değil). Satıra katılan simge
+    /// harflerden uzundur; satır kutusunu, onunla sekme boşluğu eşiğini de büyütüyordu (#1372). Windows ve Android aynı.
+    static func textHeight(_ line: TextLine) -> Double {
+        guard let box = line.box else { return 0 }
+        let full = box.bottom - box.top
+        let heights = (line.words ?? []).map { $0.box.bottom - $0.box.top }.filter { $0 > 0 }.sorted()
+        guard !heights.isEmpty else { return full }
+        return min(full, heights[heights.count / 2])
     }
 
     /// Satırın yazı sütunları: kutudaki her sütunda zeminden (kutunun ortanca parlaklığı) belirgin ayrılan nokta var mı;
@@ -607,10 +690,28 @@ public enum ScreenTranslation {
         }
     }
 
+    /// Oyunun logosu ve stilize başlığı çevrilmez: yalnız Roma rakamı ("VI"), oyun adı ("Grand Theft Auto", "GTA VI",
+    /// "Rockstar Games"). Önceden PS5 ana ekranındaki "Grand Theft Auto VI" "araba hırsızlığı." oluyordu (Sinan Bey, beta.93).
+    static func isTitleMark(_ text: String) -> Bool {
+        let words = text.uppercased(with: Locale(identifier: "en_US_POSIX"))
+            .split(whereSeparator: { $0.isWhitespace || $0 == ":" || $0 == "-" }).map(String.init)
+        guard !words.isEmpty else { return false }
+        let roman = try! NSRegularExpression(pattern: "^(?=[IVX]+$)X{0,3}(IX|IV|V?I{0,3})$")
+        func isRoman(_ word: String) -> Bool {
+            roman.firstMatch(in: word, range: NSRange(word.startIndex..., in: word)) != nil
+        }
+        if words.allSatisfy(isRoman) { return true }
+        let joined = words.filter { !isRoman($0) }.joined(separator: " ")
+        return titleMarks.contains(joined)
+    }
+
+    private static let titleMarks: Set<String> = ["GRAND THEFT AUTO", "GTA", "ROCKSTAR GAMES", "ROCKSTAR"]
+
     /// Yalnız özel adlardan oluşan yazı ("JASON & LUCIA", "Bonnie & Clyde"): "&" ile bağlı, her biri bir iki sözcüklük
     /// (BÜYÜK HARFLİ yazıda tek sözcüklük), büyük harfle başlayan adlar. Çevirmene gitmez; çevirisi aslıdır (kutusu çizilmez, özgün yazı görünür kalır).
     public static func keepsNames(_ text: String) -> Bool {
         let plain = IconText.plain(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        if isTitleMark(plain) || isPlaceName(plain) || isProductName(plain) || isNamePair(plain) { return true }
         let parts = plain.components(separatedBy: " & ")
         guard parts.count >= 2 else { return false }
         // BÜYÜK HARFLİ yazıda her ad tek sözcük: "JASON & LUCIA MAP" (sekmeler tek satır okununca) ad değildir.
@@ -624,7 +725,84 @@ public enum ScreenTranslation {
         }
     }
 
+    /// "&" okunmamış karakter adı çifti ("JASON LUCIA", #1372): yazı tanıma sekme şeridindeki "&"yi çoğu karede okumuyor,
+    /// ad çifti özel ad sayılmayıp motora gidiyordu. Tam iki sözcük, ikisi de bilinen karakter adı (`characterNames`);
+    /// büyük/küçük harf fark etmez. Windows ve Android aynı.
+    static func isNamePair(_ text: String) -> Bool {
+        let words = text.split(separator: " ").map { $0.uppercased(with: Locale(identifier: "en_US_POSIX")) }
+        return words.count == 2 && words.allSatisfy { characterNames.contains($0) }
+    }
+
+    /// Ad çifti olarak tanınan oyun karakterleri (GTA 6 ve GTA V'in oynanabilir karakterleri).
+    static let characterNames: Set<String> = ["JASON", "LUCIA", "MICHAEL", "FRANKLIN", "TREVOR"]
+
+    /// Haritadaki yer adı ("Peregrine Bay", "Shoeless Keys", "Key Lento") ve soluk okunan parçası ("ne Bay"): bir-üç sözcük,
+    /// yalnız harf, son ya da ilk sözcük yer türü (Bay, Key, Island…), BÜYÜK HARFLİ değil. Çevrilmez (beta.100 3408: "Peregrine
+    /// Bay" parçası "ne Körfezi" olup R1 simgesinin üstüne yazılıyordu). Windows ve Android aynı.
+    static func isPlaceName(_ text: String) -> Bool {
+        let words = text.split(separator: " ").map(String.init)
+        guard (1...3).contains(words.count), !TextStyleSampler.isUpper(text),
+              words.allSatisfy({ $0.allSatisfy { $0.isLetter || "'’-.".contains($0) } && $0.contains(where: \.isLetter) }),
+              words.dropFirst().allSatisfy({ $0.first?.isUppercase == true }) else { return false }
+        return words.count >= 2 && (placeWords.contains(words.last!) || placeWords.contains(words.first!))
+    }
+
+    /// Ürün/marka adı ("HARBOR LAGER", "Glacier Water", "VANILLA SHAKE"): iki-üç sözcük, yalnız harf, her sözcük büyük
+    /// harfle başlar, son sözcük ürün türü (içecek, atıştırmalık), hiçbiri eylem ya da bağlaç/edat değil ("DRINK WATER",
+    /// "GLASS OF WATER" ad değildir). Çevrilmez; etkileşim listesinde de olduğu gibi kalır (Sinan Bey beta.101: listede
+    /// marka yarım çevriliyor, kimi satır çevrilmiyordu; liste tutarsızdı). Windows ve Android aynı.
+    static func isProductName(_ text: String) -> Bool {
+        var body = text
+        if let last = body.last, "!?".contains(last) { body.removeLast() }
+        let words = body.split(separator: " ").map(String.init)
+        guard (2...3).contains(words.count),
+              words.allSatisfy({ word in
+                  word.contains(where: \.isLetter) && word.allSatisfy { $0.isLetter || "'’-&".contains($0) }
+                      && word.first(where: \.isLetter)?.isUppercase == true
+              }) else { return false }
+        let upper = words.map { $0.uppercased(with: Locale(identifier: "en_US_POSIX")) }
+        return productWords.contains(upper.last!) && !upper.contains(where: { productStops.contains($0) })
+    }
+
+    private static let productWords: Set<String> = ["BEER", "LAGER", "ALE", "STOUT", "CIDER", "WINE", "VODKA", "WHISKEY", "WHISKY", "RUM", "GIN", "TEQUILA", "BOURBON", "WATER", "SODA", "COLA", "POP", "JUICE", "LEMONADE", "SHAKE", "SMOOTHIE", "MILK", "COFFEE", "TEA", "CHIPS", "CRISPS", "CEREAL"]
+
+    /// Ürün adında geçmeyen sözcükler: eylemler ve bağlaç/edat/belirteçler.
+    private static let productStops: Set<String> = ["DRINK", "TAKE", "EAT", "OPEN", "CLOSE", "BUY", "SELL", "GRAB", "USE", "PICK", "GET", "PUT", "DROP", "GIVE", "POUR", "SIP", "CHUG", "ORDER", "MAKE", "COOK", "CHECK", "LOOK", "INSPECT", "EXAMINE", "STEAL", "THROW", "SHARE", "OFFER", "FILL", "A", "AN", "THE", "OF", "SOME", "MORE", "NO", "AND", "OR", "WITH", "TO", "FOR", "YOUR", "MY", "ANY"]
+
+    private static let placeWords: Set<String> = ["Bay", "Key", "Keys", "Island", "Islands", "Beach", "Harbor", "Harbour", "Lake", "River", "Creek", "Cove", "Reef", "Springs", "Heights", "Hills", "Park", "Marina", "Inlet", "Lagoon", "Everglades", "Glades", "Shores", "Shore"]
+
     private static let iconBrackets = CharacterSet(charactersIn: " ()[]")
+
+    /// Menü satırının başındaki görev simgesi (#1365, GTA 6 haritasının görev listesi: daire içinde "KM", "KK", "W"): yazı
+    /// tanıma simgeyi satırın ilk sözcüğü okuyor ("KM Collect Chemicals for Kyle"), simge çeviriye giriyor ("KM, Kyle için
+    /// kimyasalları topluyor") ve kutu simgenin üstünü örtüyordu. Baştaki bir-iki BÜYÜK harflik sözcük, ardında büyük harfle
+    /// başlayan ve küçük harf taşıyan (BÜYÜK HARFLİ olmayan) en az iki sözcük varsa simgedir: atılır, kutu ikinci sözcükten
+    /// başlar. Gerçek kısa sözcükler (`badgeWords`: "A", "I", "OK", "TV", "DJ"…) dokunulmaz. Windows ve Android aynı.
+    /// Büyük-küçük karışık okunan simge de ("Kh", "Kk"; beta.105) simgedir: ilk harfi büyük, ikincisi küçük, gerçek iki
+    /// harfli sözcük değil ("Go", "No", "Do" `badgeWords`'te).
+    public static func withoutBadge(_ line: TextLine) -> TextLine {
+        let tokens = line.text.split(separator: " ").map(String.init)
+        guard tokens.count >= 3, let head = tokens.first, (1...2).contains(head.count),
+              head.allSatisfy(\.isLetter), head.first!.isUppercase,
+              !badgeWords.contains(head.uppercased(with: Locale(identifier: "en_US_POSIX"))) else { return line }
+        let rest = Array(tokens.dropFirst())
+        guard rest[0].first?.isUppercase == true, rest.joined().contains(where: \.isLowercase) else { return line }
+        var trimmed = line
+        trimmed.text = rest.joined(separator: " ")
+        guard let box = line.box else { return trimmed }
+        let measured = (line.words ?? []).count == tokens.count && line.words![0].text == head
+        let words = measured ? line.words! : ButtonIcons.estimate(line.text, box)
+        guard words.count >= 2 else { return trimmed }
+        trimmed.box = TextBox(left: words[1].box.left, top: box.top, right: box.right, bottom: box.bottom)
+        trimmed.words = measured ? Array(words.dropFirst()) : nil
+        return trimmed
+    }
+
+    /// Satır başında simge sanılmayacak kısa BÜYÜK harfli sözcükler.
+    static let badgeWords: Set<String> = ["A", "I", "O", "OK", "TV", "DJ", "UK", "US", "UN", "LA", "NY", "MR", "DR", "MS",
+                                          "ST", "PS", "AI", "HQ", "ID", "EU", "OF", "IN", "ON", "TO", "MY", "NO", "GO", "UP",
+                                          "AM", "AN", "AS", "AT", "BE", "BY", "DO", "HE", "HI", "IF", "IS", "IT", "ME", "OH",
+                                          "OR", "SO", "WE", "YO", "OI", "AH", "HA", "EH", "UH", "UM", "OX", "JR", "SR", "VS"]
 
     /// Satırın başındaki ya da sonundaki kumanda simgesi (kareden tanınmış simge ya da okunmuş tuş adı: "RECENTER L3",
     /// "EXIT (○)") çeviriye girmez; kutu yalnız yazının sözcüklerini kapsar, simge ekranda görünür kalır. Önceden çeviri

@@ -109,6 +109,25 @@ public class XboxSessionHealthTests
     }
 
     [Fact]
+    public void AudioWithoutPictureAsksForAFullXboxRestartAndIsNotRetried()
+    {
+        // #1432: ses geliyor, görüntü 0 bayt; Xbox'ın görüntü yayını takılı, yeniden denemek aynı sonucu veriyordu.
+        var reason = XboxFirstFrameWatch.NoPictureReason(audioOnly: true);
+        Assert.Equal("Xbox'tan 30 sn içinde görüntü gelmedi (ses geliyor, görüntü 0 bayt)", reason);
+        Assert.True(XboxStop.IsAudioOnly(reason));
+        Assert.False(XboxStop.IsAudioOnly(XboxFirstFrameWatch.NoPictureReason(audioOnly: false)));
+        Assert.Equal(XboxStopKind.StuckPicture, XboxStop.Classify(reason, noFirstFrame: true));
+        Assert.Equal(XboxStopKind.NoPicture, XboxStop.Classify(XboxFirstFrameWatch.NoPictureReason(false), noFirstFrame: true));
+        var tr = XboxStop.Message(Localizer.ForLanguage("tr"), reason, noFirstFrame: true);
+        Assert.StartsWith("Xbox ses gönderdi ama görüntü göndermedi", tr);
+        Assert.Contains("10 sn", tr);
+        Assert.Contains("10 seconds", XboxStop.Message(Localizer.ForLanguage("en"), reason, noFirstFrame: true));
+        Assert.Null(new XboxRetryPlan().Failed(permanent: false, noFirstFrame: true, streamedMs: null, reason));
+        // Sesi de olmayan görüntüsüz bağlantı eskisi gibi bir kez daha denenir.
+        Assert.Equal(5000, new XboxRetryPlan().Failed(false, true, null, XboxFirstFrameWatch.NoPictureReason(false)));
+    }
+
+    [Fact]
     public void ConnectionsWithoutPictureStopAfterTwoAttempts()
     {
         // Eskiden görüntüsüz her bağlantı ~60 sn sürüp dört kez açılıp kapanıyordu (Xbox'ta "uzaktan oynatma başlatıldı / durduruldu").
@@ -125,29 +144,103 @@ public class XboxSessionHealthTests
         plan.PictureArrived();
         // Görüntü geldi, bir dakikadan uzun sürdü: görüntüsüz bağlantı dizisi baştan sayılır, bu görüntüsüz bağlantı durdurmaz.
         Assert.Equal(5000, plan.Failed(false, noFirstFrame: true, streamedMs: XboxRetryPlan.HealthyStreamMs));
-        Assert.Null(plan.Failed(false, noFirstFrame: false, streamedMs: null));
+        // Görüntü gelmiş yayının kopma dizisi: ikinci deneme daha uzun bekler.
+        Assert.Equal(15_000, plan.Failed(false, noFirstFrame: false, streamedMs: null));
     }
 
     /// <summary>
-    /// Gerçek kopmada en çok bir kez, geri çekilerek (5 sn) yeniden bağlanılır; o da kopunca durulur. Eskiden 5, 15, 45 sn
-    /// aralarla üç deneme vardı, her biri Xbox'ta "uzaktan yürütme başlatıldı / durduruldu" bildirimi çıkarıyordu (Play,
-    /// Android beta.85). CouchSubsCore ve Android'deki aynı adlı testle aynı.
+    /// Oynanan (görüntü gelmiş) yayın koparsa kullanıcıya sormadan en çok iki kez, geri çekilerek (5, 15 sn) yeniden
+    /// bağlanılır; ikisi de kısa sürede koparsa durulur ve sınırın dolduğu bildirilir ("Xbox bağlantısı koptu"). Görüntü hiç
+    /// gelmediyse yine tek deneme. CouchSubsCore ve Android'deki aynı adlı testle aynı.
     /// </summary>
     [Fact]
-    public void RealDropReconnectsAtMostOnceWithBackoff()
+    public void RealDropReconnectsSilentlyUpToTwoTimes()
     {
         var plan = new XboxRetryPlan();
         plan.PictureArrived();
+        Assert.Equal(2, plan.MaxRetries);
         Assert.Equal(5000, plan.Failed(false, false, 120_000));
         Assert.Equal(1, plan.Failures);
-        // Yeniden bağlanma da kısa sürede koptu: ikinci deneme yok.
+        Assert.False(plan.DropLimitReached);
+        // Yeniden bağlanma da kısa sürede koptu: 15 sn sonra yine denenir, üçüncü kopmada durulur.
+        plan.PictureArrived();
+        Assert.Equal(15_000, plan.Failed(false, false, 10_000));
         plan.PictureArrived();
         Assert.Null(plan.Failed(false, false, 10_000));
-        // Bağlanırken hata (görüntü hiç gelmedi): yine en çok bir deneme.
+        Assert.True(plan.DropLimitReached);
+        // Bağlanırken hata (görüntü hiç gelmedi): eskisi gibi en çok bir deneme.
         var fresh = new XboxRetryPlan();
+        Assert.Equal(1, fresh.MaxRetries);
         Assert.Equal(5000, fresh.Failed(false, false, null));
         Assert.Null(fresh.Failed(false, false, null));
         Assert.Null(new XboxRetryPlan().Failed(permanent: true, noFirstFrame: false, streamedMs: null));
+    }
+
+    /// <summary>
+    /// #1252: birkaç dakikada bir kopan yayın. Eskiden sayaç 60 sn'lik yayından sonra sıfırlanıyordu: her kopmada yeniden
+    /// bağlanılıyor, Xbox'ta "uzaktan yürütme durdu / başladı" bildirimi sonsuza dek tekrarlanıyordu. Artık sayaç ancak 10 dk
+    /// sağlıklı yayından sonra sıfırlanır ve 10 dk içinde en çok iki sessiz yeniden bağlanma yapılır; sonra durulur.
+    /// </summary>
+    [Fact]
+    public void StreamDroppingEveryFewMinutesStopsAfterTwoReconnects()
+    {
+        long now = 1000;
+        var plan = new XboxRetryPlan(() => now);
+        var retries = new List<int?>();
+        for (var i = 0; i < 10 && !plan.DropLimitReached; i++)
+        {
+            plan.PictureArrived();
+            now += 3 * 60_000;
+            var delay = plan.Failed(false, false, 3 * 60_000, "Xbox ICE bağlantısı koptu (failed)");
+            retries.Add(delay);
+            now += delay ?? 0;
+        }
+        Assert.Equal(new int?[] { 5000, 15_000, null }, retries);
+        Assert.True(plan.DropLimitReached);
+        Assert.Equal("sessiz yeniden bağlanma sınırı doldu (10 dk içinde en çok 2): yeniden denenmiyor, yayın durdu", XboxEndCauses.LimitLine);
+    }
+
+    /// <summary>Kopmadan sonraki ret için tanınan deneme de oturum sınırına sayılır: döngüye ek bildirim katmaz.</summary>
+    [Fact]
+    public void GraceRetryCountsTowardsTheSessionLimit()
+    {
+        long now = 1000;
+        var plan = new XboxRetryPlan(() => now);
+        plan.PictureArrived();
+        now += 3 * 60_000;
+        Assert.Equal(5000, plan.Failed(false, false, 3 * 60_000));
+        // Xbox eski oturumu bırakmadan yenisini reddetti: bir kez, 15 sn sonra denenir (ikinci deneme).
+        Assert.Equal(15_000, plan.Failed(permanent: true, noFirstFrame: false, streamedMs: null));
+        plan.PictureArrived();
+        now += 3 * 60_000;
+        Assert.Null(plan.Failed(false, false, 3 * 60_000));
+        Assert.True(plan.DropLimitReached);
+    }
+
+    /// <summary>#1216'nın amacı: tek, kısa bir Wi-Fi takılması kullanıcı fark etmeden kapanır; seyrek kopmalar da hep sessiz.</summary>
+    [Fact]
+    public void SingleDropIsSilentAndRareDropsStaySilent()
+    {
+        long now = 1000;
+        var plan = new XboxRetryPlan(() => now);
+        for (var i = 0; i < 5; i++)
+        {
+            plan.PictureArrived();
+            now += 25 * 60_000;
+            Assert.Equal(5000, plan.Failed(false, false, 25 * 60_000));
+            Assert.False(plan.DropLimitReached);
+            now += 5000;
+        }
+        // Takılmada ilk deneme Xbox eski oturumu bırakmadan düştü: ikinci deneme yine sessiz.
+        Assert.Equal(15_000, plan.Failed(false, false, null));
+        Assert.False(plan.DropLimitReached);
+    }
+
+    [Fact]
+    public void RetryLine()
+    {
+        Assert.Equal("sessiz yeniden bağlanma 2/3: 15 sn sonra", XboxEndCauses.RetryLine(2, 3, 15_000));
+        Assert.Equal("sessiz yeniden bağlanma ek deneme: 15 sn sonra", XboxEndCauses.RetryLine(4, 3, 15_000));
     }
 
     [Fact]

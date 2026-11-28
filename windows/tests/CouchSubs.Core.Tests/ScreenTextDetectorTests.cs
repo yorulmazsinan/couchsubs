@@ -182,6 +182,29 @@ public class ScreenTextDetectorTests(ITestOutputHelper output)
     public void NoiseRules(string text, bool noise) => Assert.Equal(noise, ScreenTextNoise.IsNoise(text));
 
     /// <summary>
+    /// Menüde aynı sütundaki alt alta bileşenler arada bir boş karo satırı olsa da tek alandır (#1339: GTA 6 duraklatma
+    /// menüsünün "Settings" satırı ayrı alana düşüp kendi başına altına yazılıyordu); iki boş satır ya da başka sütun ayrı
+    /// kalır (Mac ve Android aynı).
+    /// </summary>
+    [Fact]
+    public void MenuColumnMergesAcrossOneEmptyRow()
+    {
+        var column = ScreenTextDetector.MenuColumns([(new ScreenTextDetector.Cells(3, 5, 7, 11), [5 * 32 + 3]),
+                                                     (new ScreenTextDetector.Cells(3, 13, 6, 13), [13 * 32 + 3])]);
+        Assert.Equal(new ScreenTextDetector.Cells(3, 5, 7, 13), Assert.Single(column).Cells);
+        var far = ScreenTextDetector.MenuColumns([(new ScreenTextDetector.Cells(3, 5, 7, 11), [5 * 32 + 3]),
+                                                  (new ScreenTextDetector.Cells(3, 14, 6, 14), [14 * 32 + 3])]);
+        Assert.Equal(2, far.Count);
+        var other = ScreenTextDetector.MenuColumns([(new ScreenTextDetector.Cells(3, 5, 7, 11), [5 * 32 + 3]),
+                                                    (new ScreenTextDetector.Cells(12, 13, 16, 13), [13 * 32 + 12])]);
+        Assert.Equal(2, other.Count);
+        // Ortalı başlık ve alt başlığı (tek satırlık iki bileşen, sol kenarları bir karo farklı) ayrı kalır.
+        var titles = ScreenTextDetector.MenuColumns([(new ScreenTextDetector.Cells(13, 8, 18, 8), [8 * 32 + 13]),
+                                                     (new ScreenTextDetector.Cells(14, 10, 17, 10), [10 * 32 + 14])]);
+        Assert.Equal(2, titles.Count);
+    }
+
+    /// <summary>
     /// Menü şeridinin sekmeleri arasındaki seçili (renkli, aday olmayan) sekme alanı ortadan bölmez: aynı karo satırında
     /// iki boş karoya kadar aralıklı bileşenler birleşir (#859); başka satırdaki bileşen ayrı kalır.
     /// </summary>
@@ -201,5 +224,41 @@ public class ScreenTextDetectorTests(ITestOutputHelper output)
         var (narrow, _) = ScreenTextDetector.Merge([(new ScreenTextDetector.Cells(4, 1, 4, 1), [32 + 4]),
                                                      (new ScreenTextDetector.Cells(8, 1, 8, 1), [32 + 8])]);
         Assert.Equal(2, narrow.Count);
+    }
+
+    /// <summary>
+    /// #1268: menüde kontur yazı karosu (açık harf + koyu kontur, geri kalanı orta ton; GTA 6 haritasının tuş listesi) aday
+    /// olur. Gerçek kare denemesi Mac'te (gta6-harita-kart.jpg) ve Android'de.
+    /// </summary>
+    [Fact]
+    public void KonturYaziKarosu()
+    {
+        Assert.True(ScreenTextDetector.Outlined(48, 74));
+        Assert.False(ScreenTextDetector.Outlined(8, 71));
+        Assert.False(ScreenTextDetector.Outlined(0, 576));
+        Assert.False(ScreenTextDetector.Outlined(400, 100));
+    }
+
+    /// <summary>
+    /// X, beta.104 (üç kullanıcı): telefon açıkken sağ alttaki tuş çubuğu ("SCROLL / SEND / EXIT") çevrilmiyordu. Telefona
+    /// değen alan atılır, telefonun dışındaki tuş çubuğu kalır (Mac/iPhone ve Android aynı).
+    /// </summary>
+    [Fact]
+    public void TelefonAcikkenDisindakiIpuclariKalir()
+    {
+        var phone = new CropRegion(0.25, 0.85, 0.55, 0.75);
+        WatchedArea Area(string id, double top, double bottom, double left, double right) =>
+            new(id, ScreenTextDetector.AreaName, new CropRegion(top, bottom, left, right)) { Auto = true };
+        IReadOnlyList<WatchedArea> areas =
+        [
+            Area("auto-1", 0.4, 0.5, 0.58, 0.72), Area("auto-2", 0.86, 0.9, 0.6, 0.7),
+            Area("auto-3", 0.9, 0.96, 0.8, 0.97), Area("auto-4", 0.6, 0.75, 0.86, 0.97),
+        ];
+        Assert.Equal(["auto-3", "auto-4"], ScreenTextDetector.OutsidePhone(areas, phone).Select(area => area.Id));
+        Assert.Equal(areas, ScreenTextDetector.OutsidePhone(areas, null));
+        var padded = ScreenTextDetector.PaddedPhone(new CropRegion(0.01, 0.99, 0.5, 0.7));
+        Assert.Equal(0, padded.Top);
+        Assert.Equal(1, padded.Bottom);
+        Assert.Equal(0.48, padded.Left, 9);
     }
 }

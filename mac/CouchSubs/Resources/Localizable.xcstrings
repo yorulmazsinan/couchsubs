@@ -1,6 +1,15 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Doesn't work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Doesn't work while the subtitle area is Full screen; pick the bottom area in Subtitle Area to turn it on."}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı alanı Tam ekranken çalışmaz; açmak için Altyazı Alanı'ndan alt bölgeyi seçin."}}}},
+    "Write the translation beside menu text": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Write the translation beside menu text"}}, "tr": {"stringUnit": {"state": "translated", "value": "Menülerde Türkçeyi yanına yaz"}}}},
+    "The TV's date and time are wrong, so it rejected the TV app package (ipk verified failed). On the TV, open Settings › General › System › Time & Timer › Time, turn off Set Automatically, enter today's date and time, then restart the TV and try again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV's date and time are wrong, so it rejected the TV app package (ipk verified failed). On the TV, open Settings › General › System › Time & Timer › Time, turn off Set Automatically, enter today's date and time, then restart the TV and try again."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'nin tarihi ve saati yanlış olduğu için TV uygulama paketini reddetti (ipk verified failed). TV'de Ayarlar › Genel › Sistem › Saat ve Zamanlayıcı › Saat'i açın, Otomatik Olarak Ayarla'yı kapatın, bugünün tarihini ve saatini girin, sonra TV'yi yeniden başlatıp tekrar deneyin."}}}},
+    "The TV could not verify the TV app package (ipk verified failed). Check that the TV's date and time are right (Settings › General › System › Time & Timer), unplug the TV for 30 seconds, plug it back in and try again. If it fails again, send us the reason below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV could not verify the TV app package (ipk verified failed). Check that the TV's date and time are right (Settings › General › System › Time & Timer), unplug the TV for 30 seconds, plug it back in and try again. If it fails again, send us the reason below."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV, TV uygulama paketini doğrulayamadı (ipk verified failed). TV'nin tarih ve saatinin doğru olduğunu kontrol edin (Ayarlar › Genel › Sistem › Saat ve Zamanlayıcı), TV'nin fişini 30 saniye çekip yeniden takın ve tekrar deneyin. Yine olmazsa aşağıdaki sebebi bize gönderin."}}}},
+    "TV connection lost": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "TV connection lost"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV bağlantısı koptu"}}}},
+    "The TV lost the connection while CouchSubs was in the background. Keep CouchSubs open while you play; open it now and it reconnects by itself.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV lost the connection while CouchSubs was in the background. Keep CouchSubs open while you play; open it now and it reconnects by itself."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs arka plandayken TV ile bağlantı koptu. Oynarken CouchSubs'ı açık tutun; şimdi açın, kendiliğinden yeniden bağlanır."}}}},
+    "Keep CouchSubs open: the TV lost the connection while CouchSubs was in the background, so subtitles stayed on the phone. Keep the app on screen while you play; it reconnects to the TV by itself.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep CouchSubs open: the TV lost the connection while CouchSubs was in the background, so subtitles stayed on the phone. Keep the app on screen while you play; it reconnects to the TV by itself."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs'ı açık tutun: CouchSubs arka plandayken TV ile bağlantı koptu, altyazı yalnız telefonda kaldı. Oynarken uygulamayı ekranda açık tutun; TV'ye kendiliğinden yeniden bağlanır."}}}},
+    "The free translation doesn't work on this system, so meanwhile only game packs translate.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The free translation doesn't work on this system, so meanwhile only game packs translate."}}, "tr": {"stringUnit": {"state": "translated", "value": "Ücretsiz çeviri bu sistemde çalışmıyor; bu arada yalnız oyun paketleri çeviriyor."}}}},
+    "The Xbox connection dropped. Press Reconnect; if it keeps dropping, connect the Xbox with a network cable or restart it.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The Xbox connection dropped. Press Reconnect; if it keeps dropping, connect the Xbox with a network cable or restart it."}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox bağlantısı koptu. Yeniden bağlan'a basın; sık kopuyorsa Xbox'ı ağa kabloyla bağlayın ya da yeniden başlatın."}}}},
     "Voice for Unknown Characters": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Voice for Unknown Characters"}}, "tr": {"stringUnit": {"state": "translated", "value": "Tanınmayan Karakterlerin Sesi"}}}},
     "Voice for unknown characters": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Voice for unknown characters"}}, "tr": {"stringUnit": {"state": "translated", "value": "Tanınmayan karakterlerin sesi"}}}},
     "Used when the name doesn't show whether the character is a man or a woman. You can change each character's voice below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Used when the name doesn't show whether the character is a man or a woman. You can change each character's voice below."}}, "tr": {"stringUnit": {"state": "translated", "value": "Karakterin adından kadın mı erkek mi olduğu anlaşılmazsa bu ses kullanılır. Her karakterin sesini aşağıdan değiştirebilirsiniz."}}}},
@@ -120,7 +129,7 @@
     "Code shown on the TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Code shown on the TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de görünen kod"}}}},
     "Couldn't connect to the PS5": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn't connect to the PS5"}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5'e bağlanılamadı"}}}},
     "Done once": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Done once"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bir kez yapılır"}}}},
-    "Experimental": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Experimental"}}, "tr": {"stringUnit": {"state": "translated", "value": "Deneysel"}}}},
+    "On-screen text": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "On-screen text"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekran yazıları"}}}},
     "Game being played": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Game being played"}}, "tr": {"stringUnit": {"state": "translated", "value": "Oynanan oyun"}}}},
     "GTA 6 phone messages": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "GTA 6 phone messages"}}, "tr": {"stringUnit": {"state": "translated", "value": "GTA 6 telefon mesajları"}}}},
     "Live feed": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Live feed"}}, "tr": {"stringUnit": {"state": "translated", "value": "Canlı akış"}}}},
@@ -219,7 +228,6 @@
     "The small Picture in Picture window closed, so iPhone paused CouchSubs. Open CouchSubs to continue; it reconnects by itself.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"The small Picture in Picture window closed, so iPhone paused CouchSubs. Open CouchSubs to continue; it reconnects by itself."}},"tr":{"stringUnit":{"state":"translated","value":"Küçük pencere (Resim içinde resim) kapandığı için iPhone CouchSubs’u duraklattı. Devam etmek için CouchSubs’u açın; bağlantı kendiliğinden yenilenir."}}}},
     "iPhone pauses CouchSubs in the background. Open CouchSubs to continue; it reconnects by itself. To keep translating in a small window, turn on “Keep translating in the background” in Profile.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"iPhone pauses CouchSubs in the background. Open CouchSubs to continue; it reconnects by itself. To keep translating in a small window, turn on “Keep translating in the background” in Profile."}},"tr":{"stringUnit":{"state":"translated","value":"iPhone, arka plandaki CouchSubs’u duraklatır. Devam etmek için CouchSubs’u açın; bağlantı kendiliğinden yenilenir. Küçük pencerede çevirmeye devam etmek için Profil’de “Arka planda sürdür”ü açın."}}}},
     "Which on-screen text to translate": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Which on-screen text to translate"}},"tr":{"stringUnit":{"state":"translated","value":"Hangi ekran yazıları çevrilsin"}}}},
-    "Phone (GTA 6 phone)": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Phone (GTA 6 phone)"}},"tr":{"stringUnit":{"state":"translated","value":"Telefon (GTA 6 telefonu)"}}}},
     "Mission and objective text": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Mission and objective text"}},"tr":{"stringUnit":{"state":"translated","value":"Görev ve hedef yazısı"}}}},
     "Help boxes and actions (button prompts)": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Help boxes and actions (button prompts)"}},"tr":{"stringUnit":{"state":"translated","value":"Yardım kutuları ve eylemler (tuş ipuçları)"}}}},
     "Menus (pause, map, settings)": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Menus (pause, map, settings)"}},"tr":{"stringUnit":{"state":"translated","value":"Menüler (duraklatma, harita, ayarlar)"}}}},
@@ -402,6 +410,22 @@
         }
       }
     },
+    "The second PSN account and the PS5 pairing are removed from this computer. To translate again, sign in with Sony and pair the PS5 again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The second PSN account and the PS5 pairing are removed from this computer. To translate again, sign in with Sony and pair the PS5 again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkinci PSN hesabı ve PS5 eşleşmesi bu bilgisayardan silinir. Yeniden çeviri yapmak için Sony ile giriş yapıp PS5'i yeniden eşleyin."
+          }
+        }
+      }
+    },
     "Sony's sign-in page could not be opened (%@). Check the phone's internet connection and try again.": {
       "localizations": {
         "en": {
@@ -574,7 +598,6 @@
     "Saved areas for %@ are available. Use them?": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Saved areas for %@ are available. Use them?"}},"tr":{"stringUnit":{"state":"translated","value":"%@ için kayıtlı alanlar var. Kullanılsın mı?"}}}},
     "Using the saved areas for %@.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Using the saved areas for %@."}},"tr":{"stringUnit":{"state":"translated","value":"%@ için kayıtlı alanlar kullanılıyor."}}}},
     "Areas for this game": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Areas for this game"}},"tr":{"stringUnit":{"state":"translated","value":"Bu oyunun alanları"}}}},
-    "Automatically translate the GTA 6 phone (experimental)": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Automatically translate the GTA 6 phone (experimental)"}},"tr":{"stringUnit":{"state":"translated","value":"GTA 6'daki telefonu otomatik çevir (deneysel)"}}}},
     "GTA 6 Phone Messages": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"GTA 6 Phone Messages"}},"tr":{"stringUnit":{"state":"translated","value":"GTA 6 Telefon Mesajları"}}}},
     "Side Panel": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Side Panel"}},"tr":{"stringUnit":{"state":"translated","value":"Yanda Panel"}}}},
     "On the Bubbles": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"On the Bubbles"}},"tr":{"stringUnit":{"state":"translated","value":"Balonların Üstünde"}}}},
@@ -1333,6 +1356,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Xbox'tan görüntü gelmedi, çeviri durdu. Xbox'ta Ayarlar › Cihazlar ve bağlantılar › Uzak özellikler'de uzaktan oynatmanın açık olduğunu denetleyin, olabiliyorsa Xbox'u ağa kabloyla bağlayın (ya da yeniden başlatın), sonra çeviriyi yeniden başlatın."
+          }
+        }
+      }
+    },
+    "The Xbox sent sound but no picture: its picture stream is stuck. Turn the Xbox fully off by holding the power button for 10 seconds (waking it from sleep isn't enough), turn it back on, then start translation again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Xbox sent sound but no picture: its picture stream is stuck. Turn the Xbox fully off by holding the power button for 10 seconds (waking it from sleep isn't enough), turn it back on, then start translation again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xbox ses gönderdi ama görüntü göndermedi: Xbox'un görüntü yayını takılı kalmış. Xbox'u güç düğmesine 10 sn basılı tutarak tamamen kapatıp açın (uykudan uyandırmak yetmez), sonra çeviriyi yeniden başlatın."
           }
         }
       }
@@ -3865,22 +3904,6 @@
         }
       }
     },
-    "Drag Background all the way to Solid to fully hide the English subtitle in the game. A full-width band also covers the sides.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drag Background all the way to Solid to fully hide the English subtitle in the game. A full-width band also covers the sides."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arka plan kaydırıcısını sonuna çekince arka plan tamamen opak olur, oyundaki İngilizce yazı kapanır. Tam genişlik bant yanları da örter."
-          }
-        }
-      }
-    },
     "Over the English subtitle": {
       "localizations": {
         "en": {
@@ -5620,6 +5643,11 @@
     "The update couldn't be applied. Security software may have blocked it; download the setup file from our website and install it.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The update couldn't be applied. Security software may have blocked it; download the setup file from our website and install it."}}, "tr": {"stringUnit": {"state": "translated", "value": "Güncelleme uygulanamadı. Güvenlik yazılımı engellemiş olabilir; kurulum dosyasını sitemizden indirip kurun."}}}},
     "The update was postponed because CouchSubs couldn't confirm that all helper processes have exited. Restart CouchSubs and try again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The update was postponed because CouchSubs couldn't confirm that all helper processes have exited. Restart CouchSubs and try again."}}, "tr": {"stringUnit": {"state": "translated", "value": "Yardımcı işlemlerin kapandığı doğrulanamadığı için güncelleme ertelendi. CouchSubs'ı yeniden başlatıp tekrar deneyin."}}}},
     "This copy can't update itself. Reinstall it with the setup file.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This copy can't update itself. Reinstall it with the setup file."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu kopya kendini güncelleyemiyor. Kurulum dosyasıyla yeniden kurun."}}}},
+    "The update went to another copy of CouchSubs (%@). Open that copy and delete this one, or the update prompt will keep coming back.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The update went to another copy of CouchSubs (%@). Open that copy and delete this one, or the update prompt will keep coming back."}}, "tr": {"stringUnit": {"state": "translated", "value": "Güncelleme CouchSubs'ın başka bir kopyasına (%@) kuruldu. O kopyayı açın, bunu silin; yoksa güncelleme penceresi yeniden çıkar."}}}},
+    "The update couldn't be applied. Download CouchSubs from our website, drag it into the Applications folder and replace the old one.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The update couldn't be applied. Download CouchSubs from our website, drag it into the Applications folder and replace the old one."}}, "tr": {"stringUnit": {"state": "translated", "value": "Güncelleme uygulanamadı. CouchSubs'ı sitemizden indirin, Uygulamalar klasörüne sürükleyip eskisinin yerine koyun."}}}},
+    "This copy of CouchSubs can't update itself because it is running from the disk image or the Downloads folder. Drag CouchSubs into the Applications folder and open it from there.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This copy of CouchSubs can't update itself because it is running from the disk image or the Downloads folder. Drag CouchSubs into the Applications folder and open it from there."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu CouchSubs kopyası disk görüntüsünden ya da İndirilenler klasöründen çalıştığı için kendini güncelleyemiyor. CouchSubs'ı Uygulamalar klasörüne sürükleyin ve oradan açın."}}}},
+    "There is a newer copy of CouchSubs (%@) at %@. Open that copy and delete this one, or the update prompt will keep coming back.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "There is a newer copy of CouchSubs (%@) at %@. Open that copy and delete this one, or the update prompt will keep coming back."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs'ın daha yeni bir kopyası (%@) şurada: %@. O kopyayı açın, bunu silin; yoksa güncelleme penceresi yeniden çıkar."}}}},
+    "Download CouchSubs": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download CouchSubs"}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs'ı İndir"}}}},
     "Download Setup File": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download Setup File"}}, "tr": {"stringUnit": {"state": "translated", "value": "Kurulum Dosyasını İndir"}}}},
     "Use this area": {
       "localizations": {
@@ -14568,38 +14596,7 @@
         }
       }
     },
-    "Automatically translate on-screen text (experimental)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatically translate on-screen text (experimental)"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ekran yazılarını otomatik çevir (deneysel)"
-          }
-        }
-      }
-    },
-    "Automatic on-screen text translation is experimental; you can turn it on in Settings.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic on-screen text translation is experimental; you can turn it on in Settings."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ekran yazılarını otomatik çevirme deneysel; Ayarlar'dan açabilirsiniz."
-          }
-        }
-      }
-    },
+    "Automatic on-screen text translation was turned off; you can turn it on in Settings › Advanced › On-screen text.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Automatic on-screen text translation was turned off; you can turn it on in Settings › Advanced › On-screen text."}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekran yazılarını otomatik çevirme kapatıldı; Ayarlar › Gelişmiş › Ekran yazıları'ndan açabilirsiniz."}}}},
     "Text boxes that appear on screen (objectives, help, messages) are found and translated in place. Counters, the map and short labels are skipped.": {
       "localizations": {
         "en": {
@@ -15336,6 +15333,118 @@
         }
       }
     },
+    "Sentence segments": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sentence segments"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cümle parçaları"
+          }
+        }
+      }
+    },
+    "Skipped records": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped records"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atlanan kayıtlar"
+          }
+        }
+      }
+    },
+    "Skipped: no usable English line or key": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped: no usable English line or key"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atlandı: İngilizcesi ya da anahtarı geçersiz"
+          }
+        }
+      }
+    },
+    "Skipped: empty Turkish translation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped: empty Turkish translation"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atlandı: Türkçesi boş"
+          }
+        }
+      }
+    },
+    "Skipped: malformed record": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped: malformed record"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atlandı: biçimi bozuk kayıt"
+          }
+        }
+      }
+    },
+    "Includes OCR-tolerant matching data.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes OCR-tolerant matching data."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OCR hatalarına dayanıklı arama verisi de kuruluyor."
+          }
+        }
+      }
+    },
+    "The OCR-tolerant matching data cannot be used because some lines were skipped; exact lines still work.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The OCR-tolerant matching data cannot be used because some lines were skipped; exact lines still work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı satırlar atlandığı için OCR hatalarına dayanıklı arama verisi kurulamıyor; birebir aynı satırlar yine bulunur."
+          }
+        }
+      }
+    },
     "Conflicting entries": {
       "localizations": {
         "en": {
@@ -15986,7 +16095,7 @@
     "Translation, Sound": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translation, Sound"}}, "tr": {"stringUnit": {"state": "translated", "value": "Çeviri, Ses"}}}},
     "Subtitle Appearance": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Subtitle Appearance"}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı Görünümü"}}}},
     "Size, Colors": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Size, Colors"}}, "tr": {"stringUnit": {"state": "translated", "value": "Boyut, Renkler"}}}},
-    "Engine, Experimental": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Engine, Experimental"}}, "tr": {"stringUnit": {"state": "translated", "value": "Motor, Deneysel"}}}},
+    "Engine, On-Screen Text": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Engine, On-Screen Text"}}, "tr": {"stringUnit": {"state": "translated", "value": "Motor, Ekran Yazıları"}}}},
     "Subtitle Area": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Subtitle Area"}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı Alanı"}}}},
     "Game Packs": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Game Packs"}}, "tr": {"stringUnit": {"state": "translated", "value": "Oyun Paketleri"}}}},
     "Turkish Dubbing": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turkish Dubbing"}}, "tr": {"stringUnit": {"state": "translated", "value": "Türkçe Seslendirme"}}}},
@@ -16019,6 +16128,8 @@
     "%lld px": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld px"}}, "tr": {"stringUnit": {"state": "translated", "value": "%lld px"}}}},
     "Background Color": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Background Color"}}, "tr": {"stringUnit": {"state": "translated", "value": "Zemin Rengi"}}}},
     "Selected: %@.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Selected: %@."}}, "tr": {"stringUnit": {"state": "translated", "value": "Seçili: %@."}}}},
+    "With Cover, the newest line's box always stays fully dark so the English subtitle can't show through. Darkness applies to earlier lines and to the other placements.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "With Cover, the newest line's box always stays fully dark so the English subtitle can't show through. Darkness applies to earlier lines and to the other placements."}}, "tr": {"stringUnit": {"state": "translated", "value": "Örtsün'de en yeni satırın kutusu, İngilizce altyazı alttan görünmesin diye hep tam koyudur. Koyuluk önceki satırlarda ve öbür yerleşimlerde geçerlidir."}}}},
+    "A full-width band also covers the sides of the English subtitle.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "A full-width band also covers the sides of the English subtitle."}}, "tr": {"stringUnit": {"state": "translated", "value": "Tam genişlik bant İngilizce altyazının yanlarını da örter."}}}},
     "Darkness": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Darkness"}}, "tr": {"stringUnit": {"state": "translated", "value": "Koyuluk"}}}},
     "Text Color": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Text Color"}}, "tr": {"stringUnit": {"state": "translated", "value": "Yazı Rengi"}}}},
     "Character Name": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Character Name"}}, "tr": {"stringUnit": {"state": "translated", "value": "Karakter Adı"}}}},
@@ -16055,10 +16166,10 @@
     "API Key": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API Key"}}, "tr": {"stringUnit": {"state": "translated", "value": "API Anahtarı"}}}},
     "Stored only on this device.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stored only on this device."}}, "tr": {"stringUnit": {"state": "translated", "value": "Yalnız bu cihazda saklanır."}}}},
     "EXPERIMENTAL": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "EXPERIMENTAL"}}, "tr": {"stringUnit": {"state": "translated", "value": "DENEYSEL"}}}},
-    "These settings may slow down or interrupt translation. If there's a problem, go back to the defaults.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "These settings may slow down or interrupt translation. If there's a problem, go back to the defaults."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu ayarlar çeviriyi yavaşlatabilir ya da kesebilir. Sorun olursa varsayılana dönün."}}}},
+    "Subtitle reading": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Subtitle reading"}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı okuma"}}}},
     "Translate On-Screen Text Automatically": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translate On-Screen Text Automatically"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekran Yazılarını Otomatik Çevir"}}}},
     "Objectives, menus and other text on the screen.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Objectives, menus and other text on the screen."}}, "tr": {"stringUnit": {"state": "translated", "value": "Görev, menü ve ekrandaki diğer yazılar."}}}},
-    "Translate the GTA 6 Phone Automatically": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translate the GTA 6 Phone Automatically"}}, "tr": {"stringUnit": {"state": "translated", "value": "GTA 6 Telefonunu Otomatik Çevir"}}}},
+    "Translate the GTA 6 Phone": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translate the GTA 6 Phone"}}, "tr": {"stringUnit": {"state": "translated", "value": "GTA 6 Telefonunu Çevir"}}}},
     "Each message is translated over its own bubble.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Each message is translated over its own bubble."}}, "tr": {"stringUnit": {"state": "translated", "value": "Her mesaj kendi balonunun üstünde çevrilir."}}}},
     "Restore Defaults": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Restore Defaults"}}, "tr": {"stringUnit": {"state": "translated", "value": "Varsayılana Dön"}}}},
     "Follow System": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Follow System"}}, "tr": {"stringUnit": {"state": "translated", "value": "Sisteme Uy"}}}},
@@ -16084,7 +16195,7 @@
     "Saved Games": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Saved Games"}}, "tr": {"stringUnit": {"state": "translated", "value": "Kayıtlı Oyunlar"}}}},
     "When one of these games starts, its areas load by themselves.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "When one of these games starts, its areas load by themselves."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu oyunlardan biri açılınca alanları kendiliğinden yüklenir."}}}},
     "Use Ready Areas for Known Games": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use Ready Areas for Known Games"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bilinen Oyunlarda Hazır Alanları Kullan"}}}},
-    "Redraw the Screen in Turkish in Place (Experimental)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Redraw the Screen in Turkish in Place (Experimental)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekranı Yerinde Türkçe Çiz (Deneysel)"}}}},
+    "Redraw the Screen in Turkish in Place": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Redraw the Screen in Turkish in Place"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekranı Yerinde Türkçe Çiz"}}}},
     "GTA 6 phone: the original text is erased and the translation is drawn in its place, right on the phone in the game window, and it moves with the phone. Works when the picture is read from a window on this Mac (Remote Play, chiaki-ng or OBS).": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "GTA 6 phone: the original text is erased and the translation is drawn in its place, right on the phone in the game window, and it moves with the phone. Works when the picture is read from a window on this Mac (Remote Play, chiaki-ng or OBS)."}}, "tr": {"stringUnit": {"state": "translated", "value": "GTA 6 telefonu: özgün yazı silinir, çevirisi oyun penceresinde telefonun üstüne, aynı yere çizilir ve telefonla birlikte hareket eder. Görüntü bu Mac'teki bir pencereden (Remote Play, chiaki-ng ya da OBS) okunurken çalışır."}}}},
     "Keep Centered": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep Centered"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ortada Tut"}}}},
     "Use Game Packs": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use Game Packs"}}, "tr": {"stringUnit": {"state": "translated", "value": "Oyun Paketlerini Kullan"}}}},
@@ -16185,7 +16296,6 @@
     "Characters you meet while playing appear here.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Characters you meet while playing appear here."}}, "tr": {"stringUnit": {"state": "translated", "value": "Oynarken karşılaştığınız karakterler burada görünür."}}}},
     "Check Unchanged Subtitle Areas More Often": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check Unchanged Subtitle Areas More Often"}}, "tr": {"stringUnit": {"state": "translated", "value": "Değişmeyen Altyazı Alanını Daha Sık Oku"}}}},
     "Set On-Screen Text Apart from Subtitles": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set On-Screen Text Apart from Subtitles"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekran Yazılarını Altyazıdan Ayır"}}}},
-    "Choose Dark under Subtitle Appearance to fully hide the English subtitle in the game. A full-width band also covers the sides.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose Dark under Subtitle Appearance to fully hide the English subtitle in the game. A full-width band also covers the sides."}}, "tr": {"stringUnit": {"state": "translated", "value": "Oyundaki İngilizce altyazıyı tamamen gizlemek için Altyazı Görünümü'nde Koyu'yu seçin. Tam genişlik bant yanları da örter."}}}},
     "Xbox · Beta": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Xbox · Beta"}}, "tr": {"stringUnit": {"state": "translated", "value": "Xbox · Beta"}}}},
     "Beta": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Beta"}}, "tr": {"stringUnit": {"state": "translated", "value": "Beta"}}}},
     "Copy All": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Copy All"}}, "tr": {"stringUnit": {"state": "translated", "value": "Tümünü Kopyala"}}}},
@@ -16197,7 +16307,17 @@
     "Suggestions": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Suggestions"}}, "tr": {"stringUnit": {"state": "translated", "value": "Öneriler"}}}},
     "Signing In…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Signing In…"}}, "tr": {"stringUnit": {"state": "translated", "value": "Giriş Yapılıyor…"}}}},
     "The phone translation is off. Turn it on?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The phone translation is off. Turn it on?"}}, "tr": {"stringUnit": {"state": "translated", "value": "Telefon çevirisi kapalı, açmak ister misiniz?"}}}},
-    "Turn On": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turn On"}}, "tr": {"stringUnit": {"state": "translated", "value": "Aç"}}}}
+    "Turn On": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turn On"}}, "tr": {"stringUnit": {"state": "translated", "value": "Aç"}}}},
+    "Sending…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sending…"}}, "tr": {"stringUnit": {"state": "translated", "value": "Gönderiliyor…"}}}},
+    "Open CouchSubs on the TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open CouchSubs on the TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de CouchSubs'ı Aç"}}}},
+    "Opening on the TV…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Opening on the TV…"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de açılıyor…"}}}},
+    "The TV app did not connect. Make sure the TV is on and on the same network, then try again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV app did not connect. Make sure the TV is on and on the same network, then try again."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV uygulaması bağlanmadı. TV'nin açık ve aynı ağda olduğundan emin olup yeniden deneyin."}}}},
+    "Updated: %@": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Updated: %@"}}, "tr": {"stringUnit": {"state": "translated", "value": "Güncellendi: %@"}}}},
+    "The TV app could not be installed. The details are in the TV app card below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV app could not be installed. The details are in the TV app card below."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV uygulaması kurulamadı. Ayrıntılar aşağıdaki TV uygulaması kartında."}}}},
+    "Updating the TV app…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Updating the TV app…"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV uygulaması güncelleniyor…"}}}},
+    "Pairing… Approve the request in the window that opens.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pairing… Approve the request in the window that opens."}}, "tr": {"stringUnit": {"state": "translated", "value": "Eşleştiriliyor… Açılan pencerede isteği onaylayın."}}}},
+    "Connecting to the TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connecting to the TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'ye bağlanılıyor"}}}},
+    "Installing the app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Installing the app"}}, "tr": {"stringUnit": {"state": "translated", "value": "Uygulama kuruluyor"}}}}
   },
   "version": "1.0"
 }

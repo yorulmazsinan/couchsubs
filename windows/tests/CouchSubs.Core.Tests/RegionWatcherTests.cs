@@ -790,7 +790,7 @@ public partial class RegionWatcherTests
     }
 
     [Fact]
-    public async Task ReturningToASeenMessageReusesOnlyItsExactTextUntilThePhoneCloses()
+    public async Task ReturningToASeenMessageReusesOnlyItsExactTextEvenAfterThePhoneCloses()
     {
         var reader = new Reader();
         var translator = new Translator();
@@ -806,7 +806,9 @@ public partial class RegionWatcherTests
         watcher.RemovePanel(phone.Id);
         using var reopened = new CancellationTokenSource();
         await watcher.PassAsync(Shade(20), [phone with { PanelLifetime = reopened.Token }]);
-        Assert.Equal(["Meet May at 15.", "Meet May at 50.", "Meet May at 15."], translator.Calls);
+        // Telefonun açılışları arasında hafıza kalır (PhoneMemory, X 22 Kas): yeniden açılan telefonda aynı mesaj yeniden
+        // çevrilmez; sayısı değişen mesaj yine ayrı mesajdır.
+        Assert.Equal(["Meet May at 15.", "Meet May at 50."], translator.Calls);
     }
 
     [Fact]
@@ -886,6 +888,124 @@ public partial class RegionWatcherTests
             Assert.Single(translator.Calls);
             Assert.Equal(1, reader.ScreenReads);
         }
+    }
+
+    /// <summary>
+    /// GTA 6'nın telefonu elde durur, her karede birkaç piksel sallanır: okuma sürerken gelen her yeni karenin yazı
+    /// pikselleri değişir. Çeviriden sonra son kare yeniden okunur ve kabul edilir; o okuma sürerken bir kare daha geldi
+    /// diye atılmaz. Önceden çeviri o turda gösterilmiyor, sonraki turu bekliyordu; Mac/iPhone ve Android'de hiç
+    /// gösterilmiyordu (#1202, #1197, #1193, #1170).
+    /// </summary>
+    [Fact]
+    public async Task SwayingPhoneShowsTranslationsAndNewMessagesOnTheSameTurn()
+    {
+        using var lifetime = new CancellationTokenSource();
+        var area = Phone with { PanelLifetime = lifetime.Token, Region = new CropRegion(0, 1, 0, 1) };
+        var reader = new Reader { Lines = [Line("Where are you?")] };
+        var server = new Server();
+        var translator = new WaitingPhoneTranslator(together: true, waitFor: "-");
+        long clock = 0;
+        var watcher = new RegionWatcher(reader, translator, server, clock: () => clock);
+        byte shade = 10;
+        // Her okuma sürerken yeni bir kare gelir; yazının pikselleri her karede başka.
+        reader.OnRead = () =>
+        {
+            shade = (byte)(shade == 10 ? 60 : 10);
+            watcher.Offer(Shade(shade), [area]);
+        };
+        watcher.Offer(Shade(shade), [area]);
+        await WaitForPass(watcher);
+        Assert.Equal(["TR: Where are you?"], server.Blocks[^1]!.Select(item => item.Translation));
+
+        reader.Lines = [Line("Where are you?"), Line("Meet me outside.", .5)];
+        clock = 2000;
+        watcher.Offer(Shade(shade), [area]);
+        await WaitForPass(watcher);
+        Assert.Equal(["TR: Where are you?", "TR: Meet me outside."], server.Blocks[^1]!.Select(item => item.Translation));
+    }
+
+    /// <summary>
+    /// LG, beta.93: GTA 6 Mesajlar ekranı elde sallanırken TV'deki panel her saniye liste ile sohbet balonları arasında
+    /// gidip geliyordu. Pikselleri biraz farklı, başlığı bir "g" ile bir simgesiz okunan art arda okumalarda sayfa liste
+    /// kalır, aynı görüntü yeniden gönderilmez; tek bir sohbet gibi okunan kare türü değiştirmez, art arda iki okuma
+    /// değiştirir (Mac ile aynı).
+    /// </summary>
+    [Fact]
+    public async Task SwayingMessageListKeepsTheListLayout()
+    {
+        var still = GamePhoneTrackerTests.PhoneFrame();
+        var tracker = new GamePhoneTracker();
+        tracker.TrySample(still, 0, out _);
+        tracker.TrySample(still, 400, out var region);
+        Assert.NotNull(region);
+        using var lifetime = new CancellationTokenSource();
+        var area = tracker.WithPose(Phone with { Region = region, PanelLifetime = lifetime.Token });
+        var reader = new Reader();
+        var translator = new WaitingPhoneTranslator(together: true, waitFor: "-");
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server);
+        static TextLine Row(string text, double y, double left, double right, double dy) =>
+            new(text, new TextBox(left, y + dy, right, y + dy + 0.031));
+        static List<TextLine> List(string heading, double dy) =>
+        [
+            Row(heading, 0.04, 0.05, 0.40, dy), Row("Cal", 0.10, 0.30, 0.38, dy), Row("$ in your mailbox. You bailed", 0.14, 0.30, 0.95, dy),
+            Row("Brian", 0.22, 0.30, 0.42, dy), Row("Ok. There's some cash in t...", 0.26, 0.30, 0.95, dy),
+            Row("Messages", 0.33, 0.03, 0.30, dy), Row("Donnie", 0.40, 0.30, 0.45, dy),
+            Row("Joey", 0.50, 0.30, 0.40, dy), Row("Hey this is Joey from Coa...", 0.54, 0.30, 0.95, dy),
+            Row("Shirley", 0.74, 0.30, 0.45, dy), Row("Oh that's nice hon. aren't ...", 0.78, 0.30, 0.95, dy),
+            Row("Rusty Anchor", 0.88, 0.30, 0.62, dy),
+        ];
+        // Liste gibi okunamayan kare: yalnız iki ad-önizleme çifti, başlık ve kesik önizleme yok.
+        List<TextLine> chat = [Row("Joey", 0.50, 0.30, 0.40, 0), Row("Hey this is Joey from home.", 0.54, 0.30, 0.95, 0),
+                               Row("Shirley", 0.74, 0.30, 0.45, 0), Row("Oh that's nice hon.", 0.78, 0.30, 0.95, 0)];
+        var step = 0;
+        async Task Read(List<TextLine> lines)
+        {
+            reader.Lines = lines;
+            // Her karede ekranın pikselleri biraz başka (sallanan telefon): her tur yeniden okunur.
+            var frame = GamePhoneTrackerTests.PhoneFrame();
+            for (var y = 60 + 6 * step; y < 72 + 6 * step; y++)
+                Array.Fill(frame.Pixels, (byte)40, y * frame.Stride + (170 + 4 * (step % 10)) * 4, 10 * 4);
+            step++;
+            await watcher.PassAsync(frame, [area]);
+        }
+        await Read(List("Suggested", 0));
+        var shown = server.Blocks[^1]!;
+        // Bölüm başlıkları küçük başlık (sola yaslı, kalın not); her kişi satırı tek kart (ad + önizleme; Sinan Bey, beta.100
+        // 3399). "…" ile ya da satır sonunda kesilmiş önizleme kesik çevrilir, "$" düşmez (Mac ile aynı).
+        var notes = shown.Where(item => item.Panel == ScreenPhoneCard.PanelPart.Note).ToList();
+        Assert.Equal(["TR: Suggested", "TR: Messages"], notes.Select(item => item.Translation));
+        Assert.All(notes, item => Assert.True(item.Look?.Align == "left" && item.Look?.Bold == true)); // başlık sola yaslı, kalın
+        var cards = shown.Where(item => item.ListRow is not null).Select(item => item.ListRow!).ToList();
+        Assert.Equal(["Cal", "Brian", "Donnie", "Joey", "Shirley", "Rusty Anchor"], cards.Select(card => card.Name));
+        Assert.Equal(["TR: $ in your mailbox. You bailed...", "TR: Ok. There's some cash...", "", "TR: Hey this is Joey...",
+                      "TR: Oh that's nice hon...", ""], cards.Select(card => card.Preview));
+        var rows = shown.Where(item => item.Panel is ScreenPhoneCard.PanelPart.Note or ScreenPhoneCard.PanelPart.Row).ToList();
+        Assert.Equal(0, rows.Zip(rows.Skip(1)).Count(pair => pair.First.Box.Bottom > pair.Second.Box.Top + 1e-9)); // telefondaki sıra, üst üste binmez
+        string[] names = ["Cal", "Brian", "Joey", "Donnie", "Shirley", "Rusty Anchor"];
+        Assert.DoesNotContain(translator.Calls, call => names.Contains(call)); // adlar çevrilmez
+        Assert.DoesNotContain(translator.Calls, call => call.Contains("Coa")); // yarım sözcük çeviriye gitmez
+        var sent = server.Sent.Count;
+
+        // Sallanan telefon: kutular birkaç piksel oynar, başlığın simgesi bir "g" okunur; görüntü aynı, yeniden gönderilmez.
+        await Read(List("g Suggested", 0.003));
+        await Read(List("✱ Suggested", -0.002));
+        Assert.Equal(sent, server.Sent.Count);
+        Assert.DoesNotContain(translator.Calls, call => call.Contains("g Suggested"));
+
+        // Tek bir okuma sohbet gibi geldi: liste kalır.
+        await Read(chat);
+        await Read(List("Suggested", 0.002));
+        Assert.Equal(sent, server.Sent.Count);
+
+        // Sayfa gerçekten değişti (art arda iki okuma): yeni tür çizilir.
+        await Read(chat);
+        Assert.Equal(sent, server.Sent.Count);
+        await Read(chat);
+        Assert.True(server.Sent.Count > sent);
+        var after = server.Blocks[^1]!;
+        Assert.DoesNotContain(after, item => item.Panel == ScreenPhoneCard.PanelPart.Row
+                                             || (item.Panel == ScreenPhoneCard.PanelPart.Note && item.Look?.Align == "left"));
     }
 
     [Theory]
@@ -1085,7 +1205,8 @@ public partial class RegionWatcherTests
         foreach (var shade in new byte[] { 10, 60, 110, 160, 210 }) await watcher.PassAsync(Shade(shade), [Quest]);
         Assert.Equal(5, reader.Count);
         Assert.Equal(["Talk to Arthur"], translator.Calls);
-        Assert.Equal(["TR: Talk to Arthur"], server.Sent.Select(s => s.Text));
+        // Zemin rengi değişince kutunun rengi güncellenir (özgün stil); çeviri aynı kalır.
+        Assert.Equal(["TR: Talk to Arthur"], server.Sent.Select(s => s.Text).Distinct());
     }
 
     [Fact]
@@ -1267,7 +1388,7 @@ public partial class RegionWatcherTests
 
     /// <summary>Tek grup (alt alta sarılmış tek yazı) eskisi gibi tek kutudur, blok gönderilmez.</summary>
     [Fact]
-    public async Task OneGroupIsSentWithoutBlocks()
+    public async Task OneGroupIsSentAsOneStyledBlock()
     {
         var reader = new Reader { Lines = [Line("Find the blacksmith and ask him", 0.2), Line("to repair your sword.", 0.3)] };
         var translator = new Translator { Map = _ => "Demirciyi bul ve kılıcını onarmasını iste." };
@@ -1277,7 +1398,10 @@ public partial class RegionWatcherTests
         await watcher.PassAsync(Shade(10), [Quest]);
         Assert.Equal(["Find the blacksmith and ask him to repair your sword."], translator.Calls);
         Assert.Equal(["Demirciyi bul ve kılıcını onarmasını iste."], server.Sent.Select(s => s.Text));
-        Assert.Equal([null], server.Blocks);
+        // Kullanıcının alanında da özgün stilinde tek blok (#1324: tek siyah kutu tuş simgelerini örtüyordu).
+        var block = Assert.Single(Assert.Single(server.Blocks)!);
+        Assert.Equal("Demirciyi bul ve kılıcını onarmasını iste.", block.Translation);
+        Assert.NotNull(block.Paint);
     }
 
     /// <summary>Çevirisi aslıyla aynı grup (ad) blok olarak gönderilmez; İngilizcesi görünür kalır.</summary>
@@ -1343,18 +1467,21 @@ public partial class RegionWatcherTests
         Assert.Equal(InQuest(new TextBox(0.76, 0.65, 0.92, 0.75)), blocks[1].Box);
     }
 
-    /// <summary>Menü satırlarını bölme yalnız GTA 6'da: başka oyunda (ya da oyun bilinmiyorsa) yerleşim değişmez.</summary>
+    /// <summary>
+    /// Kullanıcının alanı otomatik alan gibi gruplanır (#1324; Mac ve Android aynı): kısa menü satırları her oyunda kendi
+    /// bloğudur, her biri kendi yerine çizilir.
+    /// </summary>
     [Theory]
     [InlineData("Red Dead Redemption 2")]
     [InlineData(null)]
-    public async Task MenuRowsStayInOneBoxOutsideGta6(string? game)
+    public async Task MenuRowsAreOneBlockPerRowInEveryGame(string? game)
     {
         var reader = new Reader { Lines = Gta6Menu() };
         var server = new Server();
         var watcher = new RegionWatcher(reader, new Translator(), server) { Game = () => game };
         await watcher.PassAsync(Shade(10), [Quest]);
         await watcher.PassAsync(Shade(10), [Quest]);
-        Assert.Equal([null], server.Blocks);
+        Assert.Equal(3, Assert.Single(server.Blocks)!.Count);
     }
 
     /// <summary>GTA 6'da da büyük-küçük harfli bilgi kutusu bölünmez: tek cümle, tek kutu.</summary>
@@ -1419,7 +1546,7 @@ public partial class RegionWatcherTests
         await Show(watcher, reader, "SET DESTINATIPN EXIT", 90);
         await Show(watcher, reader, "SET DESTINATION EXIT", 170);
         Assert.Equal(["SET DESTINATION EXIT"], translator.Calls);
-        Assert.Single(server.Sent);
+        Assert.Equal(["TR: SET DESTINATION EXIT"], server.Sent.Select(s => s.Text).Distinct());
     }
 
     /// <summary>Yalnız bir sözcüğü değişen görev, o hâlde kalırsa birkaç tur sonra gösterilir.</summary>
@@ -1663,32 +1790,140 @@ public partial class RegionWatcherTests
     }
 
     /// <summary>
-    /// #1198: çevirisi gösterilen alanda okuma <see cref="RegionWatcher.UnsteadyLimit"/> tur art arda değişip doğrulanamazsa
-    /// (yazı gitti, yerinde sahne oynuyor) çeviri kaldırılır; gösterilen yazının bozuk okumaları kaldırmaz.
+    /// Bütün kare arkaplanı <paramref name="background"/>; ortadaki şeritte sabit, parlak "yazı" çizgileri. Yazının izi her
+    /// karede aynıdır (<see cref="RegionWatcher.TraceGone"/> yanlış), ama karenin çoğu değişir (<see cref="RegionWatcher.BigChangeShare"/> üstü).
     /// </summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task UnsteadyReadsRemoveTheShownTranslationOnlyWhenTheTextIsGone(bool gone)
+    private static Frame Lettered(byte background)
     {
-        var reader = new Reader();
-        var server = new Server();
-        var watcher = new RegionWatcher(reader, new Translator(), server);
-        reader.Lines = [Line("Talk to Arthur")];
-        await watcher.PassAsync(Shade(10), [Hud]);
-        await watcher.PassAsync(Shade(10), [Hud]);
-        Assert.Equal(["TR: Talk to Arthur"], server.Sent.Select(s => s.Text));
-        string[] reads = gone
-            ? ["Meet Arthur at the barn", "Find the blacksmith", "Escape the city"]
-            : ["Talk to Arthur.", "Ta1k to Arthur", "Talk to Arthor"];
-        for (var i = 0; i < reads.Length; i++)
+        var frame = Shade(background);
+        for (var y = 60; y < 120; y++)
+            for (var x = 0; x < frame.Width; x++)
+                if (x % 8 < 4) Array.Fill(frame.Pixels, (byte)255, y * frame.Stride + x * 4, 4);
+        return frame;
+    }
+
+    /// <summary>Otomatik ekran yazısı gibi 500 ms'de bir tur atan saat ve izleyici; "Talk to Arthur at the camp" gösterilmiş olarak.</summary>
+    private sealed class Camp
+    {
+        public readonly Reader Reader = new();
+        public readonly Translator Translator = new();
+        public readonly Server Server = new();
+        public readonly List<string> Log = [];
+        public long Clock;
+        public readonly RegionWatcher Watcher;
+
+        public Camp() => Watcher = new RegionWatcher(Reader, Translator, Server, clock: () => Clock) { Log = line => { lock (Log) Log.Add(line); } };
+
+        public static async Task<Camp> Shown()
         {
-            reader.Lines = [Line(reads[i])];
-            await watcher.PassAsync(Striped((byte)(60 + 50 * i)), [Hud]);
-            if (i < reads.Length - 1) Assert.Single(server.Sent);
+            var camp = new Camp();
+            camp.Reader.Lines = [Line("Talk to Arthur at the camp")];
+            await camp.Watcher.PassAsync(Lettered(10), [Hud]);
+            camp.Clock += 500;
+            await camp.Watcher.PassAsync(Lettered(10), [Hud]);
+            Assert.Equal(["TR: Talk to Arthur at the camp"], camp.Server.Sent.Select(s => s.Text));
+            return camp;
         }
-        if (gone) Assert.Equal(["TR: Talk to Arthur", ""], server.Sent.Select(s => s.Text));
-        else Assert.Single(server.Sent);
+
+        public async Task Pass(string text, Frame frame)
+        {
+            Clock += 500;
+            Reader.Lines = text.Length == 0 ? [] : [Line(text)];
+            await Watcher.PassAsync(frame, [Hud]);
+        }
+    }
+
+    /// <summary>
+    /// Yazı sabit, arkasında sahne oynuyor: okumalar yarım, bozuk, arada boş ya da ilgisiz. Çeviri kalır; kutu 10 sn boyunca hiç
+    /// kalkıp geri gelmez (önceden 3 tur = 1,5 sn'de kalkıp önbellekten geri geliyordu; Samsung'da parlaklık sıçraması).
+    /// </summary>
+    [Fact]
+    public async Task SteadyTextOverAMovingSceneKeepsItsTranslationWithoutBlinking()
+    {
+        var camp = await Camp.Shown();
+        string[] reads = ["Talk to Arthur at the cam", "", "Wind noise", "Arthur at tho camp", "Tlk t0 Arthr", "Grss camp",
+                          "", "Talk to Arthur", "Birds flying", "Talk Arthur at camp."];
+        for (var step = 0; step < 20; step++) await camp.Pass(reads[step % reads.Length], Lettered((byte)(40 + step % 4 * 40)));
+        Assert.Equal(["TR: Talk to Arthur at the camp"], camp.Server.Sent.Select(s => s.Text));
+        Assert.Equal(["Talk to Arthur at the camp"], camp.Translator.Calls);
+    }
+
+    /// <summary>
+    /// #1198: yazı gidip yerinde sahne oynayınca okuma hiç kararlı olmuyordu; eski çeviri TV'de kalıyordu. Gösterilene benzemeyen
+    /// okumalar <see cref="RegionWatcher.UnsteadyTurns"/> tur ve <see cref="RegionWatcher.UnsteadyMs"/> sürünce çeviri kalkar:
+    /// ~3 sn içinde, daha önce değil.
+    /// </summary>
+    [Fact]
+    public async Task TextThatReallyLeavesLosesItsTranslationWithinThreeSeconds()
+    {
+        var camp = await Camp.Shown();
+        var start = camp.Clock + 500;
+        long? clearedAt = null;
+        string[] reads = ["Grass and trees", "Sky above hills", "Dust road ahead", "Rocky cliffs", "Blue river", "Green pines",
+                          "Old fence", "Wet stones", "Dark clouds"];
+        for (var step = 0; step < reads.Length; step++)
+        {
+            await camp.Pass(reads[step], Shade((byte)(40 + step * 20)));
+            if (clearedAt is null && camp.Server.Sent.Count > 1) clearedAt = camp.Clock;
+        }
+        Assert.Equal(["TR: Talk to Arthur at the camp", ""], camp.Server.Sent.Select(s => s.Text));
+        Assert.NotNull(clearedAt);
+        Assert.InRange(clearedAt!.Value - start, RegionWatcher.UnsteadyMs, 3000);
+        Assert.Contains(camp.Log, line => line.Contains("kararlı okunmadı, çevirisi kaldırıldı"));
+    }
+
+    /// <summary>
+    /// Yazı ve izi birlikte gitti (boş okuma, yazısız kare): çeviri beklemeden kalkar. Boş okumada izi yerinde duran yazının
+    /// çevirisi ise hemen kalkmaz.
+    /// </summary>
+    [Fact]
+    public async Task EmptyReadRemovesTheTranslationAtOnceOnlyWhenTheTraceIsGone()
+    {
+        var camp = await Camp.Shown();
+        await camp.Pass("", Lettered(200));
+        Assert.Single(camp.Server.Sent);
+        await camp.Pass("", Shade(100));
+        Assert.Equal(["TR: Talk to Arthur at the camp", ""], camp.Server.Sent.Select(s => s.Text));
+    }
+
+    /// <summary>
+    /// Kaldırılan yazı kısa sürede yeniden okunursa yerindeydi: çeviri önbellekten geri gelir, günlüğe yazılır ve o alanın
+    /// kaldırma eşiği uzar (aynı kararsızlık bu kez 3 sn'de çeviriyi kaldırmaz, uzamış eşikte kaldırır).
+    /// </summary>
+    [Fact]
+    public async Task SameTextReturningAfterRemovalExtendsTheThreshold()
+    {
+        var camp = await Camp.Shown();
+        string[] names = ["alpha", "bravo", "delta", "omega", "kappa", "sigma"];
+        async Task Unrelated(int count)
+        {
+            for (var step = 0; step < count; step++)
+                await camp.Pass($"Noise {names[step % names.Length]} {step}", Shade((byte)(40 + step % 8 * 20)));
+        }
+        await Unrelated(7);
+        Assert.Equal(["TR: Talk to Arthur at the camp", ""], camp.Server.Sent.Select(s => s.Text));
+        await camp.Pass("Talk to Arthur at the camp", Lettered(10));
+        await camp.Pass("Talk to Arthur at the camp", Lettered(10));
+        Assert.Equal(["TR: Talk to Arthur at the camp", "", "TR: Talk to Arthur at the camp"], camp.Server.Sent.Select(s => s.Text));
+        Assert.Equal(["Talk to Arthur at the camp"], camp.Translator.Calls);
+        Assert.Contains(camp.Log, line => line.Contains("kaldırılan yazı geri geldi"));
+        await Unrelated(8);
+        Assert.Equal(3, camp.Server.Sent.Count);
+        await Unrelated(13);
+        Assert.Equal(["TR: Talk to Arthur at the camp", "", "TR: Talk to Arthur at the camp", ""], camp.Server.Sent.Select(s => s.Text));
+    }
+
+    [Fact]
+    public void PartlyVisibleReadingsAreNotUnsteady()
+    {
+        Assert.True(RegionWatcher.PartlyVisible("tlk t0 arthr", "talk to arthur at the camp"));
+        Assert.True(RegionWatcher.PartlyVisible("grss camp", "talk to arthur at the camp"));
+        Assert.False(RegionWatcher.PartlyVisible("sky above the hills", "talk to arthur at the camp"));
+        Assert.False(RegionWatcher.PartlyVisible("", "talk to arthur at the camp"));
+        Assert.False(RegionWatcher.UnsteadyLong(3, 5000, 0));
+        Assert.False(RegionWatcher.UnsteadyLong(7, 2500, 0));
+        Assert.True(RegionWatcher.UnsteadyLong(7, 3000, 0));
+        Assert.False(RegionWatcher.UnsteadyLong(7, 3000, 1));
     }
 
     /// <summary>Görüntü bütünüyle değişip yazı da gidince (boş okuma) çeviri beklemeden kalkar.</summary>

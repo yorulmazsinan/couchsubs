@@ -22,6 +22,7 @@ public class UiCommandsTests
             ("translate", UiCommands.Translate),
             ("translateLabel", UiCommands.TranslateLabel),
             ("translateLabelLoosely", UiCommands.TranslateLabelLoosely),
+            ("withoutKeyGlyph", text => UiCommands.WithoutKeyGlyph(text)),
         };
         foreach (var (name, function) in checks)
         {
@@ -34,5 +35,22 @@ public class UiCommandsTests
                 Assert.True(expected == function(text), $"{name}(\"{text}\"): {function(text) ?? "null"} ≠ {expected ?? "null"}");
             }
         }
+    }
+
+    /// <summary>
+    /// Yazı tanımanın tek harfini yanlış okuduğu uzun etiket ("SET DESTINATI0N") sözlükte bulunur; kısa anahtarda (yedi
+    /// harften az) ya da birden çok anahtara yakın okumada tahmin yapılmaz. Baş harfleri büyük etiketin Türkçesi de öyle.
+    /// </summary>
+    [Fact]
+    public void TekHarfHatasiVeBasHarfBuyukEtiket()
+    {
+        Assert.Equal("HEDEF BELİRLE", UiCommands.TranslateLabel("SET DESTINATI0N"));
+        Assert.Equal("AYARLAR", UiCommands.TranslateLabel("SETTINQS"));
+        Assert.Null(UiCommands.TranslateLabel("EXIF"));
+        Assert.Equal("SET DESTINATION", UiCommands.NearKey("SET DESTINATON"));
+        Assert.True(UiCommands.OneEdit("RECENTER", "RECENTRE") == false);
+        Assert.Equal("İşaret Ekle", UiCommands.TranslateLabel("Add Waypoint"));
+        Assert.Equal("Görevden Çık", UiCommands.TranslateLabel("Quit Mission"));
+        Assert.Equal("Çık", UiCommands.Translate("EXIT"));
     }
 }

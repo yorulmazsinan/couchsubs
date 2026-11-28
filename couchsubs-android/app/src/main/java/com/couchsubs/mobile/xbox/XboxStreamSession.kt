@@ -15,7 +15,6 @@ import com.couchsubs.mobile.account.Backend
 import com.couchsubs.mobile.remoteplay.DisconnectKind
 import com.couchsubs.mobile.remoteplay.FrameSource
 import com.couchsubs.mobile.remoteplay.SessionState
-import com.couchsubs.mobile.remoteplay.ChromaPlanes
 import com.couchsubs.mobile.remoteplay.VideoFrame
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
@@ -96,6 +95,14 @@ class XboxStreamSession(
     private var frameSession: XboxFrameCounter.Session? = null
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "CouchSubs Xbox").apply { isDaemon = true } }
     private val timers = Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs Xbox timers").apply { isDaemon = true } }
+    /**
+     * Canlı tutma isteği (HTTPS, jeton yenilemesiyle birkaç saniye ve en çok 45 sn sürebilir) kendi iş parçacığında. Eskiden
+     * 16 ms'lik kare onayıyla aynı tek iş parçacığındaydı: istek yavaşlayınca onaylar o süre boyunca gitmiyor, Xbox onay
+     * alamayınca görüntü kanalını kapatıp "uzaktan yürütme durduruldu" diyordu.
+     */
+    private val network = Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs Xbox canlı tutma").apply { isDaemon = true } }
+    /** Süreç genelinde kapanış sırası ve kapatılamayan oturumlar (bkz. XboxCloseGate.kt). */
+    private val closeGate = XboxCloseGate.shared
     private val stopped = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
     @Volatile private var sessionId: String? = null
@@ -105,15 +112,21 @@ class XboxStreamSession(
     @Volatile private var endReason: String? = null
     /** Bağlantıyı bitiren olayın türü ([endReason] ile birlikte yazılır): kapanma nedenini ve ekrandaki metni seçer. */
     @Volatile private var endKind: XboxError? = null
-    /**
-     * Kapatılamayan (DELETE başarısız) oturum: bir sonraki `play`dan önce yeniden kapatılır. Kapatılmadan yenisi
-     * açılınca Xbox eski oturumu açık sayıp yeni oturumu reddediyordu.
-     */
-    @Volatile private var staleSessionId: String? = null
     @Volatile private var lastKind: XboxError? = null
     @Volatile private var keepalive: ScheduledFuture<*>? = null
     @Volatile private var lastConverted = 0L
     @Volatile private var firstFrameAt = 0L
+    /** Son karenin ve son kare onayı paketinin anı (kapanma satırı için: Xbox kapattığında akış ve onay sürüyor muydu). */
+    @Volatile private var lastFrameAt = 0L
+    @Volatile private var lastAckAt = 0L
+    /** Alıcıdan okuma hattına kare aktarımı ve süreleri (#1308, bkz. XboxFramePipe.kt). */
+    private val pipeStats = XboxFramePipeStats()
+    private val frameWorker = Executors.newSingleThreadExecutor { Thread(it, "CouchSubs Xbox kare").apply { isDaemon = true } }
+    private val handoff = XboxFrameHandoff(frameWorker, pipeStats) { frame -> if (!stopped.get()) onFrame(frame) }
+    @Volatile private var pipeTask: ScheduledFuture<*>? = null
+    /** Bu bağlantının çözücü durumu ve Xbox'ın SDP yanıtında seçtiği görüntü kodeği (tanı satırı için, #1252). */
+    @Volatile private var decoderNote = XboxDecoderNote()
+    @Volatile private var negotiatedCodec: String? = null
     /** Kare onayları (bkz. XboxFrameAcks.kt): el sıkışmadan sonra gönderilir. */
     private val acks = XboxFrameAckQueue()
     @Volatile private var acking = false
@@ -150,17 +163,35 @@ class XboxStreamSession(
         worker.execute(::run)
     }
 
+    /**
+     * Oturum durur: bağlantı kapatılır ve oturum Xbox hizmetinde kapatılır (DELETE). Kapanış [XboxCloseGate]'e kaydedilir;
+     * hemen ardından açılan yeni oturum ("Yeniden bağlan") `play`dan önce bunun bitmesini bekler. Kapanış işi süren
+     * döngüden sonra çalışır (tek iş parçacığı): döngünün o sırada açtığı oturum da kapanmış olur.
+     */
     override fun dispose() {
         if (!stopped.compareAndSet(false, true)) return
         machine.stop()
         ended?.countDown()
-        worker.execute {
-            closePeer()
-            stopRemote()
-            onState(SessionState.Disconnected(DisconnectKind.STOPPED))
+        log("oturum durduruluyor: bağlantı ve Xbox oturumu kapatılıyor")
+        val closing = closeGate.begin()
+        try {
+            worker.execute {
+                try {
+                    closePeer()
+                    stopRemote()
+                } finally {
+                    closing.done()
+                }
+                onState(SessionState.Disconnected(DisconnectKind.STOPPED))
+            }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            closing.done()
         }
         worker.shutdown()
         timers.shutdown()
+        network.shutdown()
+        handoff.close()
+        frameWorker.shutdown()
     }
 
     private fun log(text: String) {
@@ -176,11 +207,13 @@ class XboxStreamSession(
             var decided: XboxSessionMachine.Action? = null
             onState(SessionState.Connecting)
             try {
-                staleSessionId?.let { stale ->
-                    staleSessionId = null
-                    log("önceki oturum Xbox'ta açık kalmış olabilir: yeni oturumdan önce kapatılıyor")
+                // Önceki oturum (eski nesne, "Yeniden bağlan") kapanırken yenisi açılmaz: Xbox eskisini açık sayıyordu.
+                closeGate.waitForPending()?.let { log(it.line) }
+                for (stale in closeGate.takeStale()) {
+                    log("önceki oturum Xbox'ta açık kalmış olabilir: yeni oturumdan önce kapatılıyor (${stale.take(8)}…)")
                     closeRemote(stale)
                 }
+                if (stopped.get()) break
                 log("oturum açılıyor: ${console.name}")
                 sessionId = home.play(console.id)
                 log("play yanıtı: oturum ${sessionId?.take(8)}…")
@@ -256,6 +289,8 @@ class XboxStreamSession(
     }
 
     @Volatile private var lastError: String? = null
+    /** Son tanıda ses geliyordu, görüntü 0 bayttı ([XboxStreamStats.audioOnly], #1432); ilk kare sınırının nedenine girer. */
+    @Volatile private var lastAudioOnly = false
 
     private fun report(kind: XboxError, detail: String?, retryDelayMs: Long?) {
         lastError = "$kind: $detail"
@@ -265,28 +300,34 @@ class XboxStreamSession(
         if (retryDelayMs == null) gaveUp = true
         log("kopma ($kind): $detail")
         log(XboxEndCause.line(kind, detail))
-        if (kind == XboxError.NO_FIRST_FRAME) {
+        if (kind == XboxError.NO_FIRST_FRAME && XboxSessionMachine.isAudioOnly(detail)) {
+            log(XboxSessionMachine.AUDIO_ONLY_LINE)
+        } else if (kind == XboxError.NO_FIRST_FRAME) {
             log("Xbox görüntü göndermedi: bağlantı kuruldu ama tek kare gelmedi. Xbox'ta Ayarlar › Cihazlar ve bağlantılar › " +
                 "Uzak özellikler açık mı, Xbox kablolu mu? Tanı satırlarında video bayt 0 ise Xbox hiç görüntü kodlamıyor")
         }
         val failed = machine.phase as? XboxSessionMachine.Phase.Failed
         when {
             failed == null || failed.willRetry -> {
-                failed?.let { log("yeniden deneme ${it.attempt}: ${(retryDelayMs ?: 0L) / 1000} sn sonra") }
+                failed?.let { log(XboxEndCause.retryLine(it.attempt, machine.maxRetries, retryDelayMs ?: 0L)) }
                 onState(SessionState.Disconnected(DisconnectKind.OTHER, describe(kind)))
             }
             // Giriş gerekiyor: kullanıcının yapacağı iş hizmetin metninde.
             kind in XboxSessionMachine.FATAL -> onState(SessionState.Disconnected(DisconnectKind.OTHER, describe(kind)))
             else -> {
                 // Denemeler bitti ya da konsol yayını reddetti: yayın durur, yeniden denenmez.
-                log("yeniden denenmiyor, yayın durdu")
+                val limited = machine.dropLimitReached
+                log(if (limited) XboxEndCause.LIMIT_LINE else "yeniden denenmiyor, yayın durdu")
                 // Ham neden (Xbox'ın JSON hata nesnesi) yukarıda günlüğe yazıldı; ekranda yalnız anlaşılır metin ve kod (#871).
-                val stop = XboxSessionMachine.stopKind(kind, detail)
+                // Sessiz yeniden bağlanma sınırı dolduysa: "Xbox bağlantısı koptu, Yeniden bağlan" (#1252).
+                val stop = if (limited) XboxSessionMachine.StopKind.DROPPED else XboxSessionMachine.stopKind(kind, detail)
                 val text = when (stop) {
                     XboxSessionMachine.StopKind.BUSY -> appContext.getString(R.string.xbox_stopped_busy)
                     XboxSessionMachine.StopKind.CONSOLE_UNAVAILABLE -> appContext.getString(R.string.xbox_stopped_console)
                     XboxSessionMachine.StopKind.NO_PICTURE -> appContext.getString(R.string.xbox_stopped_no_picture)
+                    XboxSessionMachine.StopKind.STUCK_PICTURE -> appContext.getString(R.string.xbox_stopped_stuck_picture)
                     XboxSessionMachine.StopKind.SERVICE_NOT_READY -> appContext.getString(R.string.xbox_stopped_service)
+                    XboxSessionMachine.StopKind.DROPPED -> appContext.getString(R.string.xbox_stopped_dropped)
                     XboxSessionMachine.StopKind.START_FAILED ->
                         appContext.getString(R.string.xbox_stopped_code, XboxSessionMachine.displayReason(detail, stop, kind.name))
                     XboxSessionMachine.StopKind.OTHER ->
@@ -318,7 +359,7 @@ class XboxStreamSession(
             log("oturum kapatıldı: ${id.take(8)}…")
             return
         }
-        staleSessionId = id
+        closeGate.addStale(id)
         log("oturum kapatılamadı (${XboxHome.CLOSE_DELAYS_MS.size} deneme): ${XboxSessionMachine.shortReason(error, "?")}; yeni oturumdan önce yeniden denenecek")
     }
 
@@ -352,7 +393,7 @@ class XboxStreamSession(
             .setAudioDeviceModule(audio)
             // EGL bağlamı yok: donanım çözücüsü kareyi bellekte verir, Y düzlemi doğrudan okunur.
             // Kare onayı için çözülen karenin RTP zaman damgası gerekir; çözücü seçimi DefaultVideoDecoderFactory'ninki.
-            .setVideoDecoderFactory(XboxDecoderFactory(decoded))
+            .setVideoDecoderFactory(XboxDecoderFactory(decoded, XboxDecoderNote().also { decoderNote = it }))
             .setVideoEncoderFactory(SoftwareVideoEncoderFactory())
             .createPeerConnectionFactory()
             .also { audio.release() }
@@ -363,32 +404,38 @@ class XboxStreamSession(
         frameSession = negotiatedFrames
         // İlk kareden sonra görüntü kesilirse uyarı ve yeniden kurma (kareler ve ICE olayları buraya yazılır).
         val watchPicture = XboxPictureWatch().also { pictureWatch = it }
+        // Alıcı libwebrtc'nin iş parçacığındadır ve hemen dönmelidir (#1308): kare yalnız önceden ayrılmış arabelleğe
+        // kopyalanıp okuma hattının iş parçacığına verilir; okuma hattının işi orada yapılır (bkz. XboxFramePipe.kt).
         val sink = VideoSink { frame ->
-            if (stopped.get()) return@VideoSink
-            val sessionFrames = frameCounter.recordFrame(negotiatedFrames) ?: return@VideoSink
-            val now = SystemClock.elapsedRealtime()
-            watchPicture.frameArrived(now)
-            if (sessionFrames == 1L) {
-                firstFrameAt = now
-                val waited = watch?.let { current ->
-                    current.frameArrived()
-                    ", bağlantıdan ${"%.1f".format(java.util.Locale.ROOT, (now - connectedAt) / 1000.0)} sn sonra, keyframe isteği ${current.keyframesRequested}"
-                } ?: ""
-                log("ilk kare ${frame.buffer.width}x${frame.buffer.height}$waited")
-                frameCounter.runIfCurrent(negotiatedFrames) {
-                    if (!stopped.get() && machine.streaming()) onState(SessionState.Streaming)
-                }
-            }
-            if (now - lastConverted < FRAME_INTERVAL_MS) return@VideoSink
-            lastConverted = now
-            val i420 = frame.buffer.toI420() ?: return@VideoSink
+            val started = System.nanoTime()
             try {
-                if (frameCounter.framesInSession(negotiatedFrames) > 0) {
-                    val chroma = if (i420.strideU == i420.strideV) ChromaPlanes(i420.dataU, i420.dataV, i420.strideU) else null
-                    onFrame(VideoFrame(i420.dataY, i420.width, i420.height, i420.strideY, chroma = chroma))
+                if (stopped.get()) return@VideoSink
+                val sessionFrames = frameCounter.recordFrame(negotiatedFrames) ?: return@VideoSink
+                val now = SystemClock.elapsedRealtime()
+                lastFrameAt = now
+                watchPicture.frameArrived(now)
+                if (sessionFrames == 1L) {
+                    firstFrameAt = now
+                    val waited = watch?.let { current ->
+                        current.frameArrived()
+                        ", bağlantıdan ${"%.1f".format(java.util.Locale.ROOT, (now - connectedAt) / 1000.0)} sn sonra, keyframe isteği ${current.keyframesRequested}"
+                    } ?: ""
+                    log("ilk kare ${frame.buffer.width}x${frame.buffer.height}$waited")
+                    frameCounter.runIfCurrent(negotiatedFrames) {
+                        if (!stopped.get() && machine.streaming()) onState(SessionState.Streaming)
+                    }
+                }
+                if (now - lastConverted < FRAME_INTERVAL_MS) return@VideoSink
+                lastConverted = now
+                if (frameCounter.framesInSession(negotiatedFrames) <= 0) return@VideoSink
+                val i420 = frame.buffer.toI420() ?: return@VideoSink
+                try {
+                    handoff.offer(i420.width, i420.height, i420.dataY, i420.strideY, i420.dataU, i420.strideU, i420.dataV, i420.strideV)
+                } finally {
+                    i420.release()
                 }
             } finally {
-                i420.release()
+                pipeStats.sink(System.nanoTime() - started)
             }
         }
         val done = CountDownLatch(1).also { ended = it }
@@ -397,6 +444,10 @@ class XboxStreamSession(
         lastError = null
         lastKind = null
         firstFrameAt = 0L
+        lastFrameAt = 0L
+        lastAckAt = 0L
+        negotiatedCodec = null
+        startPipeLog()
         connectedAt = 0L
         acking = false
         acks.clear()
@@ -404,6 +455,7 @@ class XboxStreamSession(
         acksSent = 0L
         clockStart = SystemClock.elapsedRealtime()
         val pcFactory = createFactory().also { factory = it }
+        log(AvcHighProfile.note)
         val gathered = CountDownLatch(1)
         val local = ArrayList<XboxIceCandidate>()
         val config = PeerConnection.RTCConfiguration(listOf(
@@ -435,6 +487,9 @@ class XboxStreamSession(
             override fun onRenegotiationNeeded() {}
             override fun onConnectionChange(state: PeerConnection.PeerConnectionState?) {
                 log("bağlantı: $state")
+                if (!stopped.get() && (state == PeerConnection.PeerConnectionState.FAILED || state == PeerConnection.PeerConnectionState.CLOSED)) {
+                    log("WebRTC bağlantısı kapandı ($state): ${closeContext()}")
+                }
                 if (state == PeerConnection.PeerConnectionState.FAILED) {
                     end("Xbox WebRTC bağlantısı kesildi (ICE failed)", XboxError.NETWORK)
                     done.countDown()
@@ -474,6 +529,8 @@ class XboxStreamSession(
         await<Unit>("yerel SDP") { result -> connection.setLocalDescription(result.setting(), munged) }
         log("SDP gönderiliyor")
         val answer = home.sdp(id, munged.description)
+        negotiatedCodec = XboxSdp.negotiated(answer)
+        log(XboxSdp.summary(munged.description, answer))
         await<Unit>("Xbox SDP") { result -> connection.setRemoteDescription(result.setting(), SessionDescription(SessionDescription.Type.ANSWER, answer)) }
         // Yerel adaylar toplanana kadar (en çok 5 sn) beklenir; yavaş ağ bağdaştırıcılarının adayları da gitsin.
         gathered.await(ICE_GATHER_MS, TimeUnit.MILLISECONDS)
@@ -499,7 +556,7 @@ class XboxStreamSession(
                 throw XboxException(XboxError.TIMEOUT, reason)
             }
             if (frameCounter.framesInSession(negotiatedFrames) == 0L && connected > 0L && now - connected > FIRST_FRAME_MS) {
-                val reason = "Xbox'tan ${FIRST_FRAME_MS / 1000} sn içinde görüntü gelmedi"
+                val reason = XboxFirstFrameWatch.noPictureReason(lastAudioOnly)
                 end(reason, XboxError.NO_FIRST_FRAME)
                 throw XboxException(XboxError.NO_FIRST_FRAME, reason)
             }
@@ -543,6 +600,7 @@ class XboxStreamSession(
                     startWatch()
                 }
                 state == DataChannel.State.CLOSED && name == "input" -> {
+                    if (!stopped.get()) log("input kanalı kapandı (Xbox görüntü kanalını kapattı): ${closeContext()}")
                     end("Xbox görüntü kanalını kapattı", XboxError.SERVER_CLOSED)
                     done.countDown()
                 }
@@ -552,9 +610,8 @@ class XboxStreamSession(
         override fun onMessage(buffer: DataChannel.Buffer) {
             val bytes = ByteArray(buffer.data.remaining()).also { buffer.data.get(it) }
             if (buffer.binary) {
-                // input kanalından gelenler: 16 = ServerMetadata, 128 = titreşim (her an gelir, yazılmaz).
-                val type = if (bytes.isEmpty()) -1 else bytes[0].toInt() and 0xff
-                if (type != 128) log("kanal $name: ikili ileti, tür $type, ${bytes.size} bayt")
+                // input kanalından gelenler: 16 = ServerMetadata (baytlarıyla, #1416), 128 = titreşim (her an gelir, yazılmaz).
+                XboxChannels.describeInput(bytes)?.let { log("kanal $name: $it") }
                 return
             }
             val text = String(bytes, Charsets.UTF_8)
@@ -585,13 +642,19 @@ class XboxStreamSession(
         ackTask?.cancel(false)
         acks.clear()
         acking = true
+        var previous = System.nanoTime()
         ackTask = timers.scheduleWithFixedDelay({
+            // Döngünün turları arası (kare hattı satırında "onay aralığı"): iş parçacığı takılırsa Xbox onay alamaz.
+            val tick = System.nanoTime()
+            pipeStats.ackTick(tick - previous)
+            previous = tick
             try {
                 val frames = acks.drain()
                 if (frames.isEmpty()) return@scheduleWithFixedDelay
                 val sequence = ++ackSequence
                 send("input", XboxChannels.frameAckPacket(sequence, (SystemClock.elapsedRealtime() - clockStart).toDouble(), frames), binary = true)
                 acksSent += frames.size
+                lastAckAt = SystemClock.elapsedRealtime()
                 if (sequence == 1) log("kare onayı başladı")
             } catch (error: Exception) {
                 log("kare onayı: ${error.message}")
@@ -608,6 +671,7 @@ class XboxStreamSession(
             watchTask?.cancel(false)
             val current = XboxFirstFrameWatch()
             watch = current
+            lastAudioOnly = false
             connectedAt = SystemClock.elapsedRealtime()
             watchTask = timers.scheduleWithFixedDelay({ watchTick(current) }, 0, WATCH_TICK_MS, TimeUnit.MILLISECONDS)
         }
@@ -645,7 +709,9 @@ class XboxStreamSession(
             try {
                 val stats = report.statsMap.values.filter { it.type in XboxStreamStats.TYPES }
                     .map { XboxStat(it.type, it.id, it.members) }
-                log(XboxStreamStats.describe(since, current.frameSeen, current.keyframesRequested, stats, picture))
+                if (!current.frameSeen && watch === current) lastAudioOnly = XboxStreamStats.audioOnly(stats)
+                log(XboxStreamStats.describe(since, current.frameSeen, current.keyframesRequested, stats, picture,
+                    negotiatedCodec, decoderNote.describe()))
             } catch (error: Exception) {
                 log("ilk kare tanısı: ${error.message}")
             }
@@ -661,7 +727,7 @@ class XboxStreamSession(
         keepalive?.cancel(false)
         val counter = XboxKeepalive()
         val latch = ended
-        keepalive = timers.scheduleWithFixedDelay({
+        keepalive = network.scheduleWithFixedDelay({
             val id = sessionId ?: return@scheduleWithFixedDelay
             try {
                 home.keepalive(id)
@@ -685,6 +751,33 @@ class XboxStreamSession(
         }, KEEPALIVE_MS, KEEPALIVE_MS, TimeUnit.MILLISECONDS)
     }
 
+    /**
+     * Bağlantı sürerken 10 sn'de bir kare hattının satırı (#1308): alıcıda geçen süre, atlanan kare ve bellek. Bellek
+     * büyüyorsa ya da alıcı yavaşsa sonraki günlükte görünür.
+     */
+    private fun startPipeLog() {
+        pipeTask?.cancel(false)
+        pipeStats.take(0, "")
+        pipeTask = timers.scheduleWithFixedDelay({
+            try {
+                pipeStats.take(XboxFramePipeStats.WINDOW_MS, memory())?.let(::log)
+            } catch (error: Exception) {
+                log("kare hattı: ${error.message}")
+            }
+        }, XboxFramePipeStats.WINDOW_MS, XboxFramePipeStats.WINDOW_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun memory(): String {
+        val runtime = Runtime.getRuntime()
+        val java = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
+        val native = android.os.Debug.getNativeHeapAllocatedSize() / (1024 * 1024)
+        return "bellek java $java MB, yerel $native MB"
+    }
+
+    /** Kapanma anında akış ve onay sürüyor muydu (input kanalı ya da WebRTC bağlantısı kapanınca yazılır). */
+    private fun closeContext(): String =
+        XboxCloseContext.describe(SystemClock.elapsedRealtime(), lastFrameAt, lastAckAt, acksSent)
+
     private fun closePeer() {
         synchronized(watchLock) {
             watchTask?.cancel(false)
@@ -693,6 +786,9 @@ class XboxStreamSession(
             videoTrack = null
         }
         pictureWatch = null
+        pipeTask?.cancel(false)
+        pipeTask = null
+        handoff.clear()
         frameSession?.let(frameCounter::endSession)
         frameSession = null
         keepalive?.cancel(false)
