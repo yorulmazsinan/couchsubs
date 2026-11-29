@@ -6,9 +6,12 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **iPhone'da kapanma** (#1498, #1496): GTA 6 bildirim kartı araması her okumada kareyi tam çözünürlükte çizmiyor; bellek birkaç dakikada sınıra çıkıp uygulama kapanmıyor. Bellek sınıra yaklaşınca önbellek boşaltılıp telefon araması seyrekleşiyor (iPhone, Android).
-- **GTA 6 telefon balonları** (#1442): Oyun dururken balon çevirileri değişmiyor, balonlar köşeli kutuya dönmüyor, liste kartı bölünmüyor; telefon gece ve karanlık sahnede de bulunuyor.
-- **Yalnızca Oyun Paketi** (#1491): Ayarlar › Oyun Paketleri'nde yeni anahtar. Açıkken pakette karşılığı olmayan tabela ve menü satırları canlı çevrilmiyor.
+- **Günlüğü gönder** (#1510): GitHub hesabı gerekmeden günlük tek dokunuşla gönderiliyor; karşılığında kısa bir kod (CS-…) çıkıyor. Anahtarlar gönderimden önce gizleniyor, günlük 30 gün sonra siliniyor.
+- **GTA 6 telefonu karanlık sahnede** (#1505): Telefon bir iki karede bulunamayınca balonlar silinip yeniden gelmiyor; telefon indirilince balonlar hemen kalkıyor.
+- **Mac'te altyazı kesilmesi** (#1512): Satırlar birikince en son satırın alt yarısı pencerenin dışında kalmıyor.
+- **Windows'ta beyaz kenar** (#1516): chiaki tam ekranında çeviri açıkken ekran kenarlarında beyaz çizgi çıkmıyor.
+
+**beta.111'de gelenler:** iPhone'da kapanma (bellek), GTA 6 telefon balonları, Yalnızca Oyun Paketi.
 
 **beta.110'da gelenler:** Telefon ısınması, Android'de kapatma, GTA 6 harita kartı, Xbox metinleri, PSN hesap kimliği, Windows tam ekran, günlük.
 
