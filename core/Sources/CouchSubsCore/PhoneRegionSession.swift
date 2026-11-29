@@ -253,7 +253,7 @@ final class PhoneRegionSession {
 
     private func update(packLookup: ((String) -> PackMatch?)?, skipsTurkish: Bool, english: Bool) async {
         scrolling = false
-        guard let start = latest, present(start) else { missed(); return }
+        guard let start = latest, present(start) else { absent(); return }
         absences = 0
         frameSize = (start.frame.width, start.frame.height)
         let signature = RegionCropper.signature(of: RegionCropper.crop(start.frame, to: start.region))
@@ -301,7 +301,8 @@ final class PhoneRegionSession {
         guard !Task.isCancelled, var current = page, var verified = latest else { return }
         // Okuma sürerken farklı bir sayfa gelmişse eski sayfadan yeni çeviri isteği çıkarma.
         if start.frame !== verified.frame, !matches(current, verified) {
-            guard let fresh = await reread(verified) else { missed(); return }
+            let again = await reread(verified)
+            guard let fresh = again.page else { again.absent ? absent() : missed(); return }
             current = fresh
         }
         guard latest != nil, !Task.isCancelled else { return }
@@ -443,7 +444,8 @@ final class PhoneRegionSession {
         guard let latest else { return }
         if latest.frame !== verified.frame, !matches(current, latest) {
             verified = latest
-            guard let fresh = await reread(verified) else { missed(); return }
+            let again = await reread(verified)
+            guard let fresh = again.page else { again.absent ? absent() : missed(); return }
             // Motor çalışırken balon düşmüş, kesilmiş ya da birleşmiş okunduysa çevrilen tam sayfa gösterilir; sonraki tur
             // aynı eksik düzeni olağan doğrulama yolunda yeniden okur (Windows ile aynı).
             if !Self.worseChatRead(Self.chatRows(fresh), than: Self.chatRows(current)) {
@@ -572,15 +574,29 @@ final class PhoneRegionSession {
     /// hiç). Önceden yeniden okuma da "doğrulanamadı" sayılıyor, mesajlar yalnız telefonun tam durduğu nadir anlarda
     /// çevriliyor, ilk çeviriden sonra yeni mesaj gelmiyordu (#1202, #1197, #1193, #1170). Sayfa gerçekten değiştiyse
     /// sonraki tur zaten yeniden okur (Windows ve Android ile aynı).
-    private func reread(_ capture: Capture) async -> Page? {
-        guard present(capture), !Task.isCancelled else { return nil }
+    /// `absent`: telefon bu karede bulunamadı ya da yerinde değil (`absent()`), okuma denenmedi.
+    private func reread(_ capture: Capture) async -> (page: Page?, absent: Bool) {
+        guard present(capture) else { return (nil, true) }
+        guard !Task.isCancelled else { return (nil, false) }
         let signature = RegionCropper.signature(of: RegionCropper.crop(capture.frame, to: capture.region))
-        guard let fresh = try? await read(capture, signature: signature), latest != nil, !Task.isCancelled else { return nil }
+        guard let fresh = try? await read(capture, signature: signature), latest != nil, !Task.isCancelled else { return (nil, false) }
         page = fresh
-        return fresh
+        return (fresh, false)
     }
 
-    /// Telefon bu turda bulunamadı ya da okuma doğrulanamadı. Çeviriler hemen silinmez: tek karelik ıska çevirileri
+    /// Telefon bu karede bulunamadı ya da izlenen yerinde değil (`Capture.absence`): tur atlanır, gösterilen balonlar
+    /// silinmez ve yer değiştirmez; okunan sayfa bırakılır ki telefon yerinde görülünce sonraki tur yeniden okusun.
+    /// Telefonun kalkıp kalkmadığına izleyici karar verir (`GamePhoneTracker`; telefon gerçekten indirilince ~1 sn'de
+    /// kapanır, oturum `close` ile balonları hemen siler). #1443 (beta.111 Mac günlüğü, karanlık sahne: ekran 180/255,
+    /// çevresi 22/255): izleyici telefonu iziyle ve ekran ışığıyla açık tutarken oturumun kendi denetimi (oturum başındaki
+    /// iz ve ışıkla) art arda `PhoneSteady.missTurns` turda ıskalıyor, balonlar siliniyor, telefon bulununca geri
+    /// geliyordu ("telefon yazıları gidip geliyor"). Windows (`PhoneMissing` turu atlar) ve Android (oturumda ayrı
+    /// denetim yok) zaten böyleydi.
+    private func absent() {
+        page = nil
+    }
+
+    /// Okuma doğrulanamadı (motor çalışırken gelen karenin okuması başarısız). Çeviriler hemen silinmez: tek karelik ıska çevirileri
     /// kaldırıp geri getiriyor, ekranda gidip geliyordu. Art arda `PhoneSteady.missTurns` turdan sonra silinir
     /// (telefon gerçekten kapanınca izleyici oturumu zaten kapatır).
     ///

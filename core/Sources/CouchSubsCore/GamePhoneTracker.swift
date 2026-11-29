@@ -237,10 +237,10 @@ public final class GamePhoneTracker {
     }
 
     /// Açık telefonun ekran ışığını gerçek gözlemden alır (en çok `printRefreshMs`'de bir): karanlık sahnede ışıklı ekran
-    /// (`PhoneGlow.lit`) değilse nil.
+    /// (`PhoneGlow.lit`). Yenilemede ışıklı ölçülmezse önceki ışıklı kayıt kalır (`PhoneGlow.refreshed`).
     private func keepGlow(_ image: CGImage, _ pose: GamePhoneGeometry.Pose, now: Int) {
         guard glows, glowAt.map({ now < $0 || now - $0 >= Self.printRefreshMs }) ?? true else { return }
-        glow = GamePhoneGeometry.glow(image, pose).flatMap { PhoneGlow.lit($0) ? $0 : nil }
+        glow = PhoneGlow.refreshed(glow, GamePhoneGeometry.glow(image, pose))
         glowAt = now
     }
 

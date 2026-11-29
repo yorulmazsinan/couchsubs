@@ -64,6 +64,18 @@ enum PhoneGlow {
     /// Karanlık sahnede ışıklı ekran: çevre koyu, ekran çevreden en az `minGlow` ton aydınlık.
     static func lit(_ glow: Glow) -> Bool { glow.ring < darkRing && glow.screen >= glow.ring + minGlow }
 
+    /// Açık telefonun kayıtlı ışığı yeni gerçek gözlemle (`measured`) yenilenir: ışıklıysa o, değilse önceki ışıklı kayıt
+    /// kalır. #1443 (beta.111 Mac günlüğü, karanlık sahne: ekran 174–182/255, çevresi 20–26/255, bir ölçümde 50/255):
+    /// yenileme tek bir gözlemde ışıklı ölçülmeyince (çevre bir an aydınlık, gevşek doğrulamanın yeri biraz kaymış) kayıt
+    /// siliniyor, sonraki ıskalarda telefon ışığıyla tutulamayıp ~1 sn'de kapanıyordu; balonlar silinip telefon yeniden
+    /// açılana dek (2–4 sn) gelmiyordu (günlükteki her kapanışta "ekran ışığı son yerinde tutmadı" satırı yok: kayıt boştu).
+    /// Kayıt yalnız beklenen ekran ışığıdır: tutmak için şimdiki ölçüm de ışıklı olmalı (`holds`), telefon indirilince ya da
+    /// sahne aydınlanınca eskisi gibi kapanır. Windows (PhoneGlow.cs) ve Android (PhoneGlow.kt) aynı.
+    static func refreshed(_ recorded: Glow?, _ measured: Glow?) -> Glow? {
+        if let measured, lit(measured) { return measured }
+        return recorded
+    }
+
     /// Son gerçek gözlemin ışığı (`recorded`) son yerde hâlâ tutuyor mu.
     static func holds(_ recorded: Glow, _ current: Glow) -> Bool {
         lit(recorded) && lit(current) && abs(current.screen - recorded.screen) <= screenShare * recorded.screen
@@ -87,8 +99,9 @@ struct PhoneGlowKeeper: Sendable {
                           measure: (GamePhoneGeometry.Pose) -> PhoneGlow.Glow?) -> (holds: Bool, began: PhoneGlow.Glow?) {
         if let found {
             seenAt = now
-            if recordedAt.map({ now < $0 || now - $0 >= GamePhoneTracker.printRefreshMs }) ?? true {
-                recorded = measure(found).flatMap { PhoneGlow.lit($0) ? $0 : nil }
+            // Süzgeç telefonu tutmuyorsa (yeni telefon) kayıt baştan; tutuyorsa ışıklı ölçülmeyen yenileme kaydı silmez.
+            if shown == nil || recordedAt.map({ now < $0 || now - $0 >= GamePhoneTracker.printRefreshMs }) ?? true {
+                recorded = PhoneGlow.refreshed(shown == nil ? nil : recorded, measure(found))
                 recordedAt = now
             }
             holding = false

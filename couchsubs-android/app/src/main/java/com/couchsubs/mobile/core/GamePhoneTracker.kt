@@ -270,13 +270,14 @@ class GamePhoneTracker internal constructor(
 
     /**
      * Açık telefonun ekran ışığını gerçek gözlemden alır (en çok [PRINT_REFRESH_MS]'de bir): karanlık sahnede ışıklı ekran
-     * ([PhoneGlow.lit]) değilse null.
+     * ([PhoneGlow.lit]); yenilemede ışıklı ölçülmezse önceki ışıklı kayıt kalır ([PhoneGlow.refreshed]).
      */
     private fun keepGlow(image: PhoneImage, pose: GamePhoneGeometry.Pose, now: Long) {
         if (!glows) return
         val taken = glowAt
         if (taken != null && now >= taken && now - taken < PRINT_REFRESH_MS) return
-        glow = GamePhoneGeometry.glow(image, pose)?.takeIf { PhoneGlow.lit(it) }
+        // Işıklı ölçülmeyen yenileme önceki ışıklı kaydı silmez ([PhoneGlow.refreshed], #1443).
+        glow = PhoneGlow.refreshed(glow, GamePhoneGeometry.glow(image, pose))
         glowAt = now
     }
 

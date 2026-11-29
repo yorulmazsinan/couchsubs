@@ -74,6 +74,15 @@ object PhoneGlow {
     /** Karanlık sahnede ışıklı ekran: çevre koyu, ekran çevreden en az [MIN_GLOW] ton aydınlık. */
     fun lit(glow: Glow): Boolean = glow.ring < DARK_RING && glow.screen >= glow.ring + MIN_GLOW
 
+    /**
+     * Açık telefonun kayıtlı ışığı yeni gerçek gözlemle ([measured]) yenilenir: ışıklıysa o, değilse önceki ışıklı kayıt
+     * kalır. #1443 (beta.111 Mac günlüğü, karanlık sahne): yenileme tek bir gözlemde ışıklı ölçülmeyince kayıt siliniyor,
+     * sonraki ıskalarda telefon ışığıyla tutulamayıp ~1 sn'de kapanıyordu; balonlar telefon yeniden açılana dek (2–4 sn)
+     * gelmiyordu. Tutmak için şimdiki ölçüm de ışıklı olmalı ([holds]): telefon indirilince ya da sahne aydınlanınca eskisi
+     * gibi kapanır. Mac/iPhone (PhoneGlow.swift) ve Windows (PhoneGlow.cs) aynı.
+     */
+    fun refreshed(recorded: Glow?, measured: Glow?): Glow? = measured?.takeIf { lit(it) } ?: recorded
+
     /** Son gerçek gözlemin ışığı ([recorded]) son yerde hâlâ tutuyor mu. */
     fun holds(recorded: Glow, current: Glow): Boolean =
         lit(recorded) && lit(current) && abs(current.screen - recorded.screen) <= SCREEN_SHARE * recorded.screen

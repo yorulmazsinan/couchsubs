@@ -300,13 +300,14 @@ public sealed class GamePhoneTracker
 
     /// <summary>
     /// Açık telefonun ekran ışığını gerçek gözlemden alır (en çok <see cref="PrintRefreshMs"/>'de bir): karanlık sahnede ışıklı
-    /// ekran (<see cref="PhoneGlow.Lit"/>) değilse null.
+    /// ekran (<see cref="PhoneGlow.Lit"/>); yenilemede ışıklı ölçülmezse önceki ışıklı kayıt kalır (<see cref="PhoneGlow.Refreshed"/>).
     /// </summary>
     private void KeepGlow(Frame frame, GamePhoneGeometry.Pose? pose, long now)
     {
         if (!glows || pose is not { } at) return;
         if (glowAt is { } taken && now >= taken && now - taken < PrintRefreshMs) return;
-        glow = GamePhoneGeometry.Glow(frame, at) is { } fresh && PhoneGlow.Lit(fresh) ? fresh : null;
+        // Işıklı ölçülmeyen yenileme önceki ışıklı kaydı silmez (PhoneGlow.Refreshed, #1443).
+        glow = PhoneGlow.Refreshed(glow, GamePhoneGeometry.Glow(frame, at));
         glowAt = now;
     }
 

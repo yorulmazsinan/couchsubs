@@ -76,6 +76,16 @@ internal static class PhoneGlow
     /// <summary>Karanlık sahnede ışıklı ekran: çevre koyu, ekran çevreden en az <see cref="MinGlow"/> ton aydınlık.</summary>
     internal static bool Lit(Glow glow) => glow.Ring < DarkRing && glow.Screen >= glow.Ring + MinGlow;
 
+    /// <summary>
+    /// Açık telefonun kayıtlı ışığı yeni gerçek gözlemle (<paramref name="measured"/>) yenilenir: ışıklıysa o, değilse önceki
+    /// ışıklı kayıt kalır. #1443 (beta.111 Mac günlüğü, karanlık sahne): yenileme tek bir gözlemde ışıklı ölçülmeyince kayıt
+    /// siliniyor, sonraki ıskalarda telefon ışığıyla tutulamayıp ~1 sn'de kapanıyordu; balonlar telefon yeniden açılana dek
+    /// (2–4 sn) gelmiyordu. Tutmak için şimdiki ölçüm de ışıklı olmalı (<see cref="Holds"/>): telefon indirilince ya da sahne
+    /// aydınlanınca eskisi gibi kapanır. Mac/iPhone (PhoneGlow.swift) ve Android (PhoneGlow.kt) aynı.
+    /// </summary>
+    internal static Glow? Refreshed(Glow? recorded, Glow? measured) =>
+        measured is { } fresh && Lit(fresh) ? fresh : recorded;
+
     /// <summary>Son gerçek gözlemin ışığı (<paramref name="recorded"/>) son yerde hâlâ tutuyor mu.</summary>
     internal static bool Holds(Glow recorded, Glow current) =>
         Lit(recorded) && Lit(current) && Math.Abs(current.Screen - recorded.Screen) <= ScreenShare * recorded.Screen;
