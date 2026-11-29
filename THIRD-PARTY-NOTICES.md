@@ -97,6 +97,20 @@ Marvel's Spider-Man Wiki (Fandom, text under [CC BY-SA](https://creativecommons.
 contributors), and from English lines CouchSubs users read on screen (shared subtitle pool). Marvel's Spider-Man and
 Marvel's Spider-Man: Miles Morales are trademarks of Marvel and Sony Interactive Entertainment LLC.
 
+The Assassin's Creed Origins pack (`assassins-creed-origins.json.gz`), the Assassin's Creed Odyssey pack
+(`assassins-creed-odyssey.json.gz`) and the Assassin's Creed Valhalla pack (`assassins-creed-valhalla.json.gz`) were
+translated with Claude (Claude ile çevrildi) from the English dialogue, dialogue choices, in-game notes and quest
+descriptions quoted on the memory pages of the [Assassin's Creed Wiki](https://assassinscreed.fandom.com)
+([Memories of Bayek](https://assassinscreed.fandom.com/wiki/Category:Memories_of_Bayek),
+[Memories of Kassandra](https://assassinscreed.fandom.com/wiki/Category:Memories_of_Kassandra),
+[Memories of Eivor Varinsdottir](https://assassinscreed.fandom.com/wiki/Category:Memories_of_Eivor_Varinsdottir)) and
+its [Floating conversations](https://assassinscreed.fandom.com/wiki/Floating_conversations) and
+[21st century conversations](https://assassinscreed.fandom.com/wiki/21st_century_conversations) pages (Fandom, text
+under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors), and from English lines
+CouchSubs users read on screen (shared subtitle pool). Their terminology (`tools/packs/translate_rules.py`) follows our
+Assassin's Creed Shadows pack. Assassin's Creed, Assassin's Creed Origins, Assassin's Creed Odyssey and Assassin's
+Creed Valhalla are trademarks of Ubisoft Entertainment.
+
 ## Windows app only
 
 The Turkish command glossary in `UiCommands.cs` and the controller-icon detection in

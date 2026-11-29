@@ -35,6 +35,47 @@ bio-electric power) = Venom; Venom Punch/Jump/Smash keep "Venom" + Turkish (Veno
 Rhino = Gergedan; Underground = Underground (gang); Roxxon, Nuform, Roxxon Energy Corp, Brooklyn Visions (Academy),
 F.E.A.S.T., Harlem, Daily Bugle stay as is; the suit = kostüm; web/webs = ağ; web-shooters = ağ atıcılar;
 Spider-Sense = Örümcek Hissi; Friendly Neighborhood Spider-Man app = Dost Canlısı Komşu Örümcek Adam uygulaması."""
+    ,
+    # Assassin's Creed: the series terms follow our Assassin's Creed Shadows pack.
+    "aco": """Game: Assassin's Creed Origins (Ubisoft), Ptolemaic Egypt. Series terms (as in our Assassin's Creed Shadows
+pack): Assassin(s) = Suikastçı(lar); Templar(s) = Tapınakçı(lar); the Brotherhood = Kardeşlik; the Hidden Ones = Gizli
+Olanlar; the Order of the Ancients = Kadimler Tarikatı; the Order = Tarikat; Piece(s) of Eden = Eden Parçası/Parçaları;
+the Isu / Those Who Came Before = Isu / Bizden Öncekiler; Animus, Abstergo stay as is; Mentor = Mentor; Eagle Vision =
+Kartal Görüşü; Leap of Faith = İnanç Sıçrayışı; Hidden Blade = Gizli Bıçak; Bleeding Effect = Kanama Etkisi; "Nothing is
+true, everything is permitted" = "Hiçbir şey doğru değil, her şey mubah". Keep names as is (Bayek, Aya, Amunet, Khemu,
+Senu, Cleopatra, Caesar, Ptolemy, Pompey, Apollodorus, Flavius, Septimius, Layla Hassan, Deanna Geary, Phanos, Hepzefa).
+Medjay = Medjay; Siwa, Alexandria = İskenderiye, Memphis, Giza = Gize, Faiyum, Krokodilopolis, Cyrene = Kirene, Sinai stay
+as is (Turkish exonyms only where common). Order masks: the Snake = Yılan, the Lizard = Kertenkele, the Hyena = Sırtlan,
+the Crocodile = Timsah, the Scarab = Bok Böceği, the Heron = Balıkçıl, the Ibis = İbis, the Scorpion = Akrep, the Jackal
+= Çakal, the Vulture = Akbaba, the Lion = Aslan. Egyptian gods keep their names (Amun, Ra, Isis, Osiris, Anubis, Sobek,
+Sekhmet, Horus, Set, Serapis); pharaoh = firavun; Duat = Duat. Quest/UI words: memory = anı; quest = görev; reward =
+ödül; drachma(e) = drahmi.""",
+    "acod": """Game: Assassin's Creed Odyssey (Ubisoft), ancient Greece. Series terms (as in our Assassin's Creed Shadows
+pack): Assassin(s) = Suikastçı(lar); Templar(s) = Tapınakçı(lar); the Brotherhood = Kardeşlik; Piece(s) of Eden = Eden
+Parçası/Parçaları; the Isu = Isu; Animus, Abstergo stay as is; Hidden Blade = Gizli Bıçak; Leap of Faith = İnanç
+Sıçrayışı. Odyssey terms: the Cult of Kosmos = Kosmos Tarikatı; cultist(s) = tarikatçı(lar); Eagle Bearer = Kartal
+Taşıyıcı; the Spear of Leonidas = Leonidas'ın Mızrağı; the Staff of Hermes = Hermes'in Asası; misthios / misthoi,
+malaka, polis, pater, meter, strategos, polemarch, ekklesia, Archon stay as is (Greek words the game itself keeps);
+drachma(e) = drahmi; mercenary = paralı asker; the Wolf of Sparta = Sparta'nın Kurdu; the Peloponnesian War =
+Peloponez Savaşı; Delian League = Delos Birliği; Peloponnesian League = Peloponez Birliği; Atlantis, Elysium, Hades,
+the Underworld = Yeraltı Dünyası. Keep names as is (Kassandra, Alexios, Deimos, Myrrine, Nikolaos, Phoibe, Barnabas,
+Herodotos, Sokrates, Perikles, Aspasia, Alkibiades, Hippokrates, Aristophanes, Brasidas, Kleon, Darius, Natakas, Pythagoras,
+Ikaros, Adrestia, Aletheia, Layla Hassan, Victoria Bibeau). Greek gods keep their names (Zeus, Athena, Apollo,
+Poseidon, Hermes, Artemis, Ares, Aphrodite, Persephone, Hades). Quest/UI words: memory = anı; quest = görev; contract =
+sözleşme; bounty hunter = ödül avcısı; conquest battle = fetih savaşı.""",
+    "acv": """Game: Assassin's Creed Valhalla (Ubisoft), Viking age Norway and England. Series terms (as in our
+Assassin's Creed Shadows pack): Assassin(s) = Suikastçı(lar); Templar(s) = Tapınakçı(lar); the Brotherhood = Kardeşlik;
+the Hidden Ones = Gizli Olanlar; the Order of the Ancients = Kadimler Tarikatı; the Order = Tarikat; Piece(s) of Eden =
+Eden Parçası/Parçaları; the Isu = Isu; Animus, Abstergo stay as is; Mentor = Mentor; Hidden Blade = Gizli Bıçak; Leap
+of Faith = İnanç Sıçrayışı; Bleeding Effect = Kanama Etkisi; Odin's Sight = Odin'in Görüşü; "Nothing is true,
+everything is permitted" = "Hiçbir şey doğru değil, her şey mubah". Valhalla terms: the Raven Clan = Kuzgun Klanı;
+jarl, drengr, skald, völva, seidr, Valhalla, Asgard, Jotunheim, Midgard, Yggdrasil, Ragnarök, Orlog, the Zealots =
+Bağnazlar; longship = uzun gemi; raid = yağma; settlement = yerleşim; alliance = ittifak; flyting = atışma;
+Saxons = Saksonlar; Danes = Danimarkalılar; the Sons of Ragnar = Ragnar'ın Oğulları; ealdorman, thegn, fyrd stay as is;
+Wessex, Mercia, East Anglia, Northumbria, Lunden, Jorvik, Ravensthorpe stay as is. Keep names as is (Eivor, Sigurd,
+Basim, Hytham, Randvi, Havi, Odin, Loki, Thor, Tyr, Freyja, Ivarr, Ubba, Halfdan, Alfred, Soma, Dag, Styrbjorn, Fulke,
+Ceolbert, Ceolwulf, Ciara, Barid, Layla Hassan, Shaun, Rebecca). Quest/UI words: memory = anı; quest = görev;
+world event = dünya olayı; Thousand Eyes contract = Bin Göz sözleşmesi."""
 }
 
 RULES = """Rules:
