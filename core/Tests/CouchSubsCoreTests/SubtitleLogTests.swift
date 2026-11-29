@@ -37,7 +37,7 @@ final class SubtitleLogTests: XCTestCase {
         XCTAssertEqual(SubtitleLog.settingsSummary(settings),
                        SubtitleLog.areaSummary(settings) + ", " + SubtitleLog.screenTextKinds(settings))
         // Paylaşılan günlüğün başlığı kayıtlı ayarlardan okunur; kayıt yoksa varsayılanlar.
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: "SubtitleLogTests-\(UUID().uuidString)"))
+        let defaults = TestDefaults.make("SubtitleLogTests")
         XCTAssertEqual(SubtitleLog.savedSettingsSummary(defaults), SubtitleLog.settingsSummary(UserSettings()))
         var saved = UserSettings()
         saved.screenTextBeside = true
