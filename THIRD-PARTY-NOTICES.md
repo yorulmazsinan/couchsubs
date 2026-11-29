@@ -79,6 +79,14 @@ Marvel's Spider-Man Wiki (Fandom, text under [CC BY-SA](https://creativecommons.
 contributors), and from English lines CouchSubs users read on screen (shared subtitle pool). Marvel's Spider-Man 2 is
 a trademark of Marvel and Sony Interactive Entertainment LLC.
 
+The Hogwarts Legacy pack (`hogwarts-legacy.json.gz`) was translated with Claude (Claude ile çevrildi) from English
+lines CouchSubs users read on screen (shared subtitle pool) and from the in-game text (quest objectives, item, talent
+and Field Guide descriptions, letters) quoted on the [Hogwarts Legacy Wiki](https://hogwartslegacy.fandom.com)
+(Fandom, text under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors). Its terminology
+(`tools/packs/glossary/hogwarts-legacy.json`) follows the established Turkish Harry Potter names. Hogwarts Legacy is a
+trademark of Warner Bros. Entertainment Inc.; HARRY POTTER and Wizarding World are trademarks of Warner Bros.
+Entertainment Inc.
+
 ## Windows app only
 
 The Turkish command glossary in `UiCommands.cs` and the controller-icon detection in

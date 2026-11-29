@@ -1,5 +1,6 @@
 # Extract dialogue lines (speaker, text, scene) from the fan transcripts.
-# Usage: python3 -I extract.py ds|sm2 <src dir> <out.jsonl>
+# Usage: python3 -I extract.py ds|sm2|hl <src dir> <out.jsonl>
+#   hl: <src dir> holds Hogwarts Legacy Wiki API responses (action=query&prop=revisions&rvslots=main&formatversion=2).
 import json, re, sys, html
 
 game, src, out = sys.argv[1:4]
@@ -63,6 +64,43 @@ elif game == "sm2":
             if not re.search(r"[A-Za-z]", text) or len(text) < 2:
                 continue
             rows.append({"speaker": speaker, "text": text, "scene": scene})
+elif game == "hl":
+    # Hogwarts Legacy Wiki (Fandom) MediaWiki API yanıtları (action=query&prop=revisions, formatversion=2):
+    # oyun içi metin italik satırlardadır (görev hedefleri ve sonuçları, eşya/yetenek açıklamaları, Saha Rehberi
+    # sayfaları, mektuplar); wiki yazarlarının metni (Notes, Trivia, Gallery) alınmaz. Sayfa adları da oyundaki addır.
+    import glob
+    keep = {"description", "text", "objectives", "objective", "conclusion", "owl post", "part 1", "part 2",
+            "collections text", "resource text", "in-game description", "potting station text", "upgrades"}
+    seen = set()
+
+    def add(text, scene):
+        text = clean(wiki_inline(text)).strip(" \"“”")
+        if not re.search(r"[A-Za-z]", text) or len(text) < 2 or text in seen:
+            return
+        seen.add(text)
+        rows.append({"speaker": "", "text": text, "scene": scene})
+
+    for f in sorted(glob.glob(f"{src}/*.json")):
+        for page in json.load(open(f, encoding="utf-8-sig"))["query"]["pages"]:
+            title = page.get("title", "")
+            w = page.get("revisions", [{}])[0].get("slots", {}).get("main", {}).get("content", "")
+            if not w or w.lstrip().upper().startswith("#REDIRECT"):
+                continue
+            add(re.sub(r"\s*\([^)]*\)$", "", title), title)
+            section = ""
+            for raw in w.split("\n"):
+                raw = raw.strip()
+                h = re.match(r"^=+\s*(.*?)\s*=+$", raw)
+                if h:
+                    section = re.sub(r"<[^>]*>", "", h.group(1)).strip().lower()
+                    continue
+                if section not in keep:
+                    continue
+                body = raw.lstrip(":*# ").strip()
+                if body.startswith("''"):
+                    add(body, title)
+                elif raw.startswith("*") and section.startswith("objective") and "[[#" not in body:
+                    add(re.sub(r"<br\s*/?>.*$", "", body), title)
 
 with open(out, "w", encoding="utf-8") as f:
     for r in rows:
