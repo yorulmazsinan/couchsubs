@@ -36,6 +36,15 @@ final class SubtitleLogTests: XCTestCase {
                        "ekran yazısı türleri: telefon kapalı, görev kapalı, yardım kapalı, menü açık, diğer açık, menülerde yanına yaz: açık")
         XCTAssertEqual(SubtitleLog.settingsSummary(settings),
                        SubtitleLog.areaSummary(settings) + ", " + SubtitleLog.screenTextKinds(settings))
+        // Paylaşılan günlüğün başlığı kayıtlı ayarlardan okunur; kayıt yoksa varsayılanlar.
+        let defaults = try! XCTUnwrap(UserDefaults(suiteName: "SubtitleLogTests-\(UUID().uuidString)"))
+        XCTAssertEqual(SubtitleLog.savedSettingsSummary(defaults), SubtitleLog.settingsSummary(UserSettings()))
+        var saved = UserSettings()
+        saved.screenTextBeside = true
+        saved.screenTextMenus = true
+        defaults.set(try! JSONEncoder().encode(saved), forKey: StoreKey.settings)
+        XCTAssertEqual(SubtitleLog.savedSettingsSummary(defaults), SubtitleLog.settingsSummary(saved))
+        XCTAssertTrue(SubtitleLog.savedSettingsSummary(defaults).hasSuffix("menü açık, diğer kapalı, menülerde yanına yaz: açık"))
     }
 
     func testMenuStateLines() {

@@ -561,7 +561,7 @@ struct DSErrorBox<Actions: View>: View {
 
     private func copyLog() {
         let header = "CouchSubs \(AppIdentity.version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
-            + "\n" + SubtitleLog.settingsSummary(model.settings)
+            + "\n" + SubtitleLog.savedSettingsSummary()
         Task.detached(priority: .userInitiated) {
             guard let file = try? LogArchive.make(header: header) else { return }
             await MainActor.run {

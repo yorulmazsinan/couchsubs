@@ -84,6 +84,14 @@ public enum SubtitleLog {
         areaSummary(settings) + ", " + screenTextKinds(settings)
     }
 
+    /// Kayıtlı ayarların (`StoreKey.settings`; Mac ve iPhone aynı yere yazar) `settingsSummary`'si; paylaşılan günlüğün
+    /// başlığı için (görünümün modele erişimi olmasa da).
+    public static func savedSettingsSummary(_ defaults: UserDefaults = .standard) -> String {
+        let settings = defaults.data(forKey: StoreKey.settings)
+            .flatMap { try? JSONDecoder().decode(UserSettings.self, from: $0) } ?? UserSettings()
+        return settingsSummary(settings)
+    }
+
     /// Günlükteki tırnaklı, tek satırlık, en çok `limit` karakterlik alıntı.
     public static func excerpt(_ text: String, limit: Int = excerptLength) -> String {
         let flat = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
