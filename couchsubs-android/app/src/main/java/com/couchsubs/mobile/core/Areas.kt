@@ -504,7 +504,7 @@ class RegionWatcher(
             // Aynı yazının iki okunuşu tek satır kalır; satırın başındaki/sonundaki simge kutunun dışında kalır (#827;
             // "Ekranı çevir" ile aynı). Kenardaki kumanda simgesi ("RECENTER L3") çeviriye girmez, görünür kalır (#860).
             // Otomatik alanda etiketin sonuna tuş simgesinden okunan tek harf ("RADIO CONTROLS f") çeviriye girmez (#1362).
-            val read = (if (keepPrompts) marked else marked.withoutButtonPrompts()).withoutOcrNoise().lines
+            val all = (if (keepPrompts) marked else marked.withoutButtonPrompts()).withoutOcrNoise().lines
                 // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365).
                 .map { if (screenText) ScreenTranslation.withoutBadge(it) else it }
                 .flatMap { ScreenTranslation.menuPieces(it, aspect, frame) }
@@ -518,6 +518,14 @@ class RegionWatcher(
                 .filter { ScreenText.isWords(it.text) }
                 .filter { !stylish || !ScreenTranslation.isClock(it.text) }
                 .sortedBy { it.box?.top ?: 0.0 }
+            // Hazır alanın kenarından taşan yazı yarım çevrilmez (#1391, #1385): mesaj alanında sol kenara değen kesik satır ve
+            // onunla aynı paragrafın satırları ([presetCut]), yardım alanında alt kenarın dışına süren liste ([listCutAtAreaBottom]).
+            val read = when {
+                auto -> all
+                kind == ScreenTextKind.PHONE -> presetCut(all, region).let { cut -> all.filterIndexed { i, _ -> !cut[i] } }
+                kind == ScreenTextKind.HELP && listCutAtAreaBottom(all, region) -> emptyList()
+                else -> all
+            }
             // Ekran yazısında güveni düşük okunan satır (bozuk okuma: "scarch rol the onuin Ape", "AUD MARNER") çeviri
             // motoruna gitmez; satır bu okumada yok sayılır, gösterilen çevirisi yerinde kalır, temiz okumada çevrilir (#1365).
             val unsure = if (screenText) read.filter(ScreenTextNoise::isUnsure).map { it.text } else emptyList()
@@ -1229,12 +1237,87 @@ class RegionWatcher(
         }
 
         /**
-         * Hazır mesaj alanının sol kenarına değen satır alanın dışından taşan yazının kesik parçasıdır (#1391: harita kartının
-         * "ctibles, like", "nd" parçaları tek başına çevriliyordu, "Hayır!"); çevrilmez. Öbür alanlarda okuma aynen kalır.
+         * Hazır mesaj alanında çevrilmeyecek satırlar: sol kenara değen kesik satır ([cutAtAreaLeftEdge]) ve onunla aynı
+         * paragrafın satırları. #1385 (Android beta.111, GTA 6 haritasının görev kartı "Behind on Payments"): kartın sağ yarısı
+         * mesaj alanına taşıyor, alan cümleleri kenarından kesiyordu; "cklace as" kesik sayılsa da üstündeki "motel room."
+         * sözcük arasından kesildiği için kenara değmiyor, tek başına "Motel odası." diye çevrilip açıklamanın ortasına küçük
+         * bir örtüyle biniyordu, İngilizcenin geri kalanı açıkta kalıyordu. Kesik satırın hemen altında ya da üstünde
+         * ([CUT_COLUMN_GAP] satır boyu) duran ve alanın sol kenarından en çok [CUT_COLUMN_INDENT] satır boyu içeride başlayan
+         * satır aynı paragrafın parçasıdır, o da çevrilmez. Android'de #1391'in süzgeci de hiç uygulanmıyordu: süzülen okuma
+         * hazır alanda bir kenara bırakılıp süzülmemiş okuma çevriliyordu ("cklace olarak"). Mac/iPhone ve Windows aynı.
          */
-        internal fun withoutPresetFragments(reading: Reading, area: ExtraArea): Reading =
-            if (area.auto || area.id != GameAreaPresets.PHONE_ID) reading
-            else Reading(reading.lines.filterNot { cutAtAreaLeftEdge(it, area.region) })
+        internal fun presetCut(lines: List<TextLine>, region: CropRegion): BooleanArray {
+            val cut = BooleanArray(lines.size) { cutAtAreaLeftEdge(lines[it], region) }
+            if (!cut.any { it }) return cut
+            // Satır boyu alanın yüksekliğine oranlı; sol kenardan uzaklık genişliğine. Oran alanın en/boy oranıyla çevrilir.
+            val aspect = (region.right - region.left) * 16 / maxOf(1e-6, (region.bottom - region.top) * 9)
+            var changed = true
+            while (changed) {
+                changed = false
+                for (i in lines.indices) {
+                    val box = lines[i].box
+                    if (cut[i] || box == null) continue
+                    val joins = lines.indices.any { j ->
+                        val other = lines[j].box
+                        if (!cut[j] || other == null) return@any false
+                        val height = maxOf(box.bottom - box.top, other.bottom - other.top)
+                        val gap = maxOf(box.top - other.bottom, other.top - box.bottom)
+                        gap <= CUT_COLUMN_GAP * height && box.left <= CUT_COLUMN_INDENT * height / aspect
+                    }
+                    if (joins) {
+                        cut[i] = true
+                        changed = true
+                    }
+                }
+            }
+            return cut
+        }
+
+        /** [presetCut]: kesik satırla aynı paragraf sayılan satırın ona dikey uzaklığı (satır boyu cinsinden). */
+        const val CUT_COLUMN_GAP = 1.0
+        /** [presetCut]: aynı paragraf sayılan satırın alanın sol kenarından en çok bu kadar içeride başlaması (satır boyu). */
+        const val CUT_COLUMN_INDENT = 2.0
+
+        /**
+         * Hazır yardım alanında alanın alt kenarına (karenin kenarı değilse) dayanan liste: en az üç satırlık, aynı sütunda,
+         * eşit aralıklı ([Reading.LIST_PITCH]..[Reading.LIST_MAX_PITCH], [Reading.LIST_SPREAD]) liste okumanın en alttaki
+         * yazısına iniyor ve son satırın altında alanın kenarına bir aralıktan az yer kalıyor; liste alanın dışında sürüyor.
+         * #1385 (GTA 6 haritası, Hikâye listesi): sol üstteki yardım alanı listenin yalnız ilk üç satırını okuyup çeviriyordu
+         * ("Ambulansı çek", "Ödemeler Gecikmiş"), altındakiler İngilizce kalıyordu. Yarım liste çevrilmez; listenin tamamı
+         * otomatik ekran yazısında okunur. Yardım kutusunun satırları bitişiktir, liste sayılmaz. Mac/iPhone ve Windows aynı.
+         */
+        internal fun listCutAtAreaBottom(lines: List<TextLine>, region: CropRegion): Boolean {
+            if (region.bottom >= 0.999) return false
+            val rows = lines.filter { it.box != null && it.text.any(Char::isLetter) }.sortedBy { it.box!!.top }
+            if (rows.size < 3) return false
+            val lowest = rows.maxOf { it.box!!.bottom }
+            val heights = rows.map { it.box!!.bottom - it.box!!.top }.sorted()
+            val height = heights[heights.size / 2]
+            if (height <= 0) return false
+            fun column(a: TextBox, b: TextBox): Boolean {
+                val overlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
+                return overlap > 0 && overlap >= 0.5 * minOf(a.right - a.left, b.right - b.left)
+            }
+            for (start in rows.indices) {
+                val run = mutableListOf(start)
+                var first: Double? = null
+                while (true) {
+                    val current = run.last()
+                    val next = (current + 1 until rows.size).firstOrNull { column(rows[current].box!!, rows[it].box!!) } ?: break
+                    val pitch = rows[next].box!!.top - rows[current].box!!.top
+                    if (pitch < Reading.LIST_PITCH * height || pitch > Reading.LIST_MAX_PITCH * height) break
+                    val f = first
+                    if (f != null && maxOf(pitch, f) > Reading.LIST_SPREAD * minOf(pitch, f)) break
+                    if (first == null) first = pitch
+                    run.add(next)
+                }
+                val step = first ?: continue
+                if (run.size < 3) continue
+                val last = rows[run.last()].box!!
+                if (last.bottom >= lowest - 1e-9 && 1 - last.bottom < step) return true
+            }
+            return false
+        }
     }
 
     /**
@@ -1817,7 +1900,7 @@ class RegionWatcher(
         val own = subtitleEcho?.filter(shielded.kept, area.region.box, geometry) ?: shielded.kept
         // Otomatik alanda aynı satırın yan yana okunan parçaları tek satırdır; menüde alanın kenarında kesik satır çevrilmez
         // ([joinedPieces], [cutAtAreaEdge]; Sinan Bey beta.100 3380-3383).
-        val pieced = if (!area.auto) withoutPresetFragments(own, area) else {
+        val pieced = if (!area.auto) own else {
             val aspect = (area.region.right - area.region.left) * 16 / maxOf(1e-6, (area.region.bottom - area.region.top) * 9)
             Reading(joinedPieces(own.lines, aspect).filter { !area.menu || !cutAtAreaEdge(it, area.region) })
         }

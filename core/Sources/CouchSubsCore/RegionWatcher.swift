@@ -938,13 +938,17 @@ public final class RegionWatcher {
             }
             // Ekran yazısında bozuk okuma (düşük güven, tuhaf harfler) atılır.
             if screenText && ScreenTextNoise.isGarbled(line) { return false }
-            // Hazır mesaj alanının sol kenarına değen satır alanın dışından taşan yazının kesik parçasıdır (#1391: harita
-            // kartının "ctibles, like", "nd" parçaları tek başına çevriliyordu, "Hayır!"); çevrilmez.
-            if !auto && kind == .phone && cutAtAreaLeftEdge(line, region: region) { return false }
             if styled && ScreenTranslation.isClock(line.text) { return false }
             return true
         }
         read.sort { (a: TextLine, b: TextLine) -> Bool in (a.box?.top ?? 0) < (b.box?.top ?? 0) }
+        // Hazır alanın kenarından taşan yazı yarım çevrilmez (#1391, #1385): mesaj alanında sol kenara değen kesik satır ve
+        // onunla aynı paragrafın satırları (`presetCut`), yardım alanında alt kenarın dışına süren liste (`listCutAtAreaBottom`).
+        if !auto && kind == .phone {
+            let cut = Self.presetCut(read, region: region)
+            read = zip(read, cut).filter { !$0.1 }.map(\.0)
+        }
+        if !auto && kind == .help && Self.listCutAtAreaBottom(read, region: region) { read = [] }
         // Menüde güveni düşük okunan satır (bozuk okuma: "scarch rol the onuin Ape", "AUD MARNER") çeviri motoruna gitmez;
         // satır bu okumada yok sayılır, gösterilen çevirisi yerinde kalır, temiz okumada çevrilir (#1365).
         var unsure: [String] = []
@@ -1429,6 +1433,78 @@ public final class RegionWatcher {
     static func cutAtAreaLeftEdge(_ line: TextLine, region: CropRegion) -> Bool {
         guard let box = line.box, region.left > 0.001, region.right - region.left > 0 else { return false }
         return box.left <= areaEdgeTiles / Double(ScreenTextDetector.columns) / (region.right - region.left)
+    }
+
+    /// Hazır mesaj alanında çevrilmeyecek satırlar: sol kenara değen kesik satır (`cutAtAreaLeftEdge`) ve onunla aynı
+    /// paragrafın satırları. #1385 (Android beta.111, GTA 6 haritasının görev kartı "Behind on Payments"): kartın sağ yarısı
+    /// mesaj alanına taşıyor, alan cümleleri kenarından kesiyordu; "cklace as" kesik sayılsa da üstündeki "motel room."
+    /// sözcük arasından kesildiği için kenara değmiyor, tek başına "Motel odası." diye çevrilip açıklamanın ortasına küçük
+    /// bir örtüyle biniyordu, İngilizcenin geri kalanı açıkta kalıyordu. Kesik satırın hemen altında ya da üstünde
+    /// (`cutColumnGap` satır boyu) duran ve alanın sol kenarından en çok `cutColumnIndent` satır boyu içeride başlayan satır
+    /// aynı paragrafın parçasıdır, o da çevrilmez. Windows (PresetCut) ve Android (presetCut) aynı.
+    static func presetCut(_ lines: [TextLine], region: CropRegion) -> [Bool] {
+        var cut = lines.map { cutAtAreaLeftEdge($0, region: region) }
+        guard cut.contains(true) else { return cut }
+        // Satır boyu alanın yüksekliğine oranlı; sol kenardan uzaklık genişliğine. Oran alanın en/boy oranıyla çevrilir.
+        let aspect = (region.right - region.left) * 16 / max(1e-6, (region.bottom - region.top) * 9)
+        var changed = true
+        while changed {
+            changed = false
+            for (i, line) in lines.enumerated() where !cut[i] {
+                guard let box = line.box else { continue }
+                let joins = lines.indices.contains { j in
+                    guard cut[j], let other = lines[j].box else { return false }
+                    let height = max(box.bottom - box.top, other.bottom - other.top)
+                    let gap = max(box.top - other.bottom, other.top - box.bottom)
+                    return gap <= cutColumnGap * height && box.left <= cutColumnIndent * height / aspect
+                }
+                if joins {
+                    cut[i] = true
+                    changed = true
+                }
+            }
+        }
+        return cut
+    }
+
+    /// `presetCut`: kesik satırla aynı paragraf sayılan satırın ona dikey uzaklığı (satır boyu cinsinden).
+    static let cutColumnGap = 1.0
+    /// `presetCut`: aynı paragraf sayılan satırın alanın sol kenarından en çok bu kadar içeride başlaması (satır boyu).
+    static let cutColumnIndent = 2.0
+
+    /// Hazır yardım alanında alanın alt kenarına (karenin kenarı değilse) dayanan liste: en az üç satırlık, aynı sütunda,
+    /// eşit aralıklı (`Reading.listPitch`..`listMaxPitch`, `listSpread`) liste okumanın en alttaki yazısına iniyor ve son
+    /// satırın altında alanın kenarına bir aralıktan az yer kalıyor; liste alanın dışında sürüyor. #1385 (GTA 6 haritası,
+    /// Hikâye listesi): sol üstteki yardım alanı listenin yalnız ilk üç satırını okuyup çeviriyordu ("Ambulansı çek",
+    /// "Ödemeler Gecikmiş"), altındakiler İngilizce kalıyordu. Yarım liste çevrilmez; listenin tamamı otomatik ekran
+    /// yazısında okunur. Yardım kutusunun satırları bitişiktir, liste sayılmaz. Windows ve Android aynı.
+    static func listCutAtAreaBottom(_ lines: [TextLine], region: CropRegion) -> Bool {
+        guard region.bottom < 0.999 else { return false }
+        let rows = lines.filter { $0.box != nil && $0.text.contains(where: \.isLetter) }.sorted { $0.box!.top < $1.box!.top }
+        guard rows.count >= 3, let lowest = rows.map({ $0.box!.bottom }).max() else { return false }
+        let heights = rows.map { $0.box!.bottom - $0.box!.top }.sorted()
+        let height = heights[heights.count / 2]
+        guard height > 0 else { return false }
+        func column(_ a: TextBox, _ b: TextBox) -> Bool {
+            let overlap = min(a.right, b.right) - max(a.left, b.left)
+            return overlap > 0 && overlap >= 0.5 * min(a.right - a.left, b.right - b.left)
+        }
+        for start in rows.indices {
+            var run = [start]
+            var first: Double?
+            while let current = run.last,
+                  let next = rows.indices.first(where: { $0 > current && column(rows[current].box!, rows[$0].box!) }) {
+                let pitch = rows[next].box!.top - rows[current].box!.top
+                guard pitch >= Reading.listPitch * height, pitch <= Reading.listMaxPitch * height else { break }
+                if let first, max(pitch, first) > Reading.listSpread * min(pitch, first) { break }
+                first = first ?? pitch
+                run.append(next)
+            }
+            guard run.count >= 3, let pitch = first else { continue }
+            let last = rows[run.last!].box!
+            if last.bottom >= lowest - 1e-9 && 1 - last.bottom < pitch { return true }
+        }
+        return false
     }
 
     /// `cutAtAreaEdge` payı (karo genişliği cinsinden).

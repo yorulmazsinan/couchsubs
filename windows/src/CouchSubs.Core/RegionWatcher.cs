@@ -1196,11 +1196,16 @@ public sealed partial class RegionWatcher
                                       || (menu && !phone && CutAtAreaEdge(line, region))))
             // Ekran yazısında güveni düşük okuma, sözlükte karşılığı yoksa atılır ("1 Мар" güven 0,3 ama sözlükte "Map").
             .Where(line => !screenText || !(line.Confidence < 0.5 && UiCommands.TranslateLabelLoosely(IconText.Plain(line.Text)) is null))
-            // Hazır mesaj alanının sol kenarına değen satır alanın dışından taşan yazının kesik parçasıdır (#1391: harita
-            // kartının "ctibles, like", "nd" parçaları tek başına çevriliyordu, "Hayır!"); çevrilmez.
-            .Where(line => auto || phone || kind != ScreenTextKind.Phone || !CutAtAreaLeftEdge(line, region))
             .OrderBy(line => line.Box?.Top ?? 0)
             .ToList();
+        // Hazır alanın kenarından taşan yazı yarım çevrilmez (#1391, #1385): mesaj alanında sol kenara değen kesik satır ve
+        // onunla aynı paragrafın satırları (PresetCut), yardım alanında alt kenarın dışına süren liste (ListCutAtAreaBottom).
+        if (!auto && !phone && kind == ScreenTextKind.Phone)
+        {
+            var edgeCut = PresetCut(lines, region);
+            lines = [.. lines.Where((_, i) => !edgeCut[i])];
+        }
+        if (!auto && !phone && kind == ScreenTextKind.Help && ListCutAtAreaBottom(lines, region)) lines = [];
         // Menüde güveni düşük okunan satır (bozuk okuma: "scarch rol the onuin Ape", "AUD MARNER") çeviri motoruna gitmez;
         // satır bu okumada yok sayılır, gösterilen çevirisi yerinde kalır, temiz okumada çevrilir (#1365).
         List<string> unsure = [];
@@ -1443,6 +1448,96 @@ public sealed partial class RegionWatcher
     {
         if (line.Box is not { } box || region.Left <= 0.001 || region.Right - region.Left <= 0) return false;
         return box.Left <= AreaEdgeTiles / ScreenTextDetector.Columns / (region.Right - region.Left);
+    }
+
+    /// <summary>
+    /// Hazır mesaj alanında çevrilmeyecek satırlar: sol kenara değen kesik satır (<see cref="CutAtAreaLeftEdge"/>) ve onunla
+    /// aynı paragrafın satırları. #1385 (Android beta.111, GTA 6 haritasının görev kartı "Behind on Payments"): kartın sağ
+    /// yarısı mesaj alanına taşıyor, alan cümleleri kenarından kesiyordu; "cklace as" kesik sayılsa da üstündeki "motel room."
+    /// sözcük arasından kesildiği için kenara değmiyor, tek başına "Motel odası." diye çevrilip açıklamanın ortasına küçük bir
+    /// örtüyle biniyordu, İngilizcenin geri kalanı açıkta kalıyordu. Kesik satırın hemen altında ya da üstünde
+    /// (<see cref="CutColumnGap"/> satır boyu) duran ve alanın sol kenarından en çok <see cref="CutColumnIndent"/> satır boyu
+    /// içeride başlayan satır aynı paragrafın parçasıdır, o da çevrilmez. Mac/iPhone (presetCut) ve Android aynı.
+    /// </summary>
+    internal static bool[] PresetCut(IReadOnlyList<TextLine> lines, CropRegion region)
+    {
+        var cut = lines.Select(line => CutAtAreaLeftEdge(line, region)).ToArray();
+        if (!cut.Contains(true)) return cut;
+        // Satır boyu alanın yüksekliğine oranlı; sol kenardan uzaklık genişliğine. Oran alanın en/boy oranıyla çevrilir.
+        var aspect = (region.Right - region.Left) * 16 / Math.Max(1e-6, (region.Bottom - region.Top) * 9);
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (cut[i] || lines[i].Box is not { } box) continue;
+                var joins = Enumerable.Range(0, lines.Count).Any(j =>
+                {
+                    if (!cut[j] || lines[j].Box is not { } other) return false;
+                    var height = Math.Max(box.Bottom - box.Top, other.Bottom - other.Top);
+                    var gap = Math.Max(box.Top - other.Bottom, other.Top - box.Bottom);
+                    return gap <= CutColumnGap * height && box.Left <= CutColumnIndent * height / aspect;
+                });
+                if (joins)
+                {
+                    cut[i] = true;
+                    changed = true;
+                }
+            }
+        }
+        return cut;
+    }
+
+    /// <summary><see cref="PresetCut"/>: kesik satırla aynı paragraf sayılan satırın ona dikey uzaklığı (satır boyu cinsinden).</summary>
+    internal const double CutColumnGap = 1.0;
+    /// <summary><see cref="PresetCut"/>: aynı paragraf sayılan satırın alanın sol kenarından en çok bu kadar içeride başlaması (satır boyu).</summary>
+    internal const double CutColumnIndent = 2.0;
+
+    /// <summary>
+    /// Hazır yardım alanında alanın alt kenarına (karenin kenarı değilse) dayanan liste: en az üç satırlık, aynı sütunda, eşit
+    /// aralıklı (<see cref="Reading.ListPitch"/>..<see cref="Reading.ListMaxPitch"/>, <see cref="Reading.ListSpread"/>) liste
+    /// okumanın en alttaki yazısına iniyor ve son satırın altında alanın kenarına bir aralıktan az yer kalıyor; liste alanın
+    /// dışında sürüyor. #1385 (GTA 6 haritası, Hikâye listesi): sol üstteki yardım alanı listenin yalnız ilk üç satırını
+    /// okuyup çeviriyordu ("Ambulansı çek", "Ödemeler Gecikmiş"), altındakiler İngilizce kalıyordu. Yarım liste çevrilmez;
+    /// listenin tamamı otomatik ekran yazısında okunur. Yardım kutusunun satırları bitişiktir, liste sayılmaz. Mac/iPhone ve
+    /// Android aynı.
+    /// </summary>
+    internal static bool ListCutAtAreaBottom(IReadOnlyList<TextLine> lines, CropRegion region)
+    {
+        if (region.Bottom >= 0.999) return false;
+        var rows = lines.Where(line => line.Box is not null && line.Text.Any(char.IsLetter)).OrderBy(line => line.Box!.Value.Top).ToList();
+        if (rows.Count < 3) return false;
+        var lowest = rows.Max(line => line.Box!.Value.Bottom);
+        var heights = rows.Select(line => line.Box!.Value.Bottom - line.Box!.Value.Top).Order().ToList();
+        var height = heights[heights.Count / 2];
+        if (height <= 0) return false;
+        static bool Column(TextBox a, TextBox b)
+        {
+            var overlap = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+            return overlap > 0 && overlap >= 0.5 * Math.Min(a.Right - a.Left, b.Right - b.Left);
+        }
+        for (var start = 0; start < rows.Count; start++)
+        {
+            List<int> run = [start];
+            double? first = null;
+            while (true)
+            {
+                var current = run[^1];
+                var next = Enumerable.Range(current + 1, rows.Count - current - 1)
+                    .Where(k => Column(rows[current].Box!.Value, rows[k].Box!.Value)).Select(k => (int?)k).FirstOrDefault();
+                if (next is not { } n) break;
+                var pitch = rows[n].Box!.Value.Top - rows[current].Box!.Value.Top;
+                if (pitch < Reading.ListPitch * height || pitch > Reading.ListMaxPitch * height) break;
+                if (first is { } f && Math.Max(pitch, f) > Reading.ListSpread * Math.Min(pitch, f)) break;
+                first ??= pitch;
+                run.Add(n);
+            }
+            if (run.Count < 3 || first is not { } step) continue;
+            var last = rows[run[^1]].Box!.Value;
+            if (last.Bottom >= lowest - 1e-9 && 1 - last.Bottom < step) return true;
+        }
+        return false;
     }
 
     /// <summary><see cref="CutAtAreaEdge"/> payı (karo genişliği cinsinden).</summary>
