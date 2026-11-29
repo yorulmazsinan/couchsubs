@@ -206,6 +206,12 @@ export function decodeEvidence(buffer) {
   const size = new DataView(aligned.buffer, aligned.byteOffset).getUint32(0, true);
   const header = JSON.parse(new TextDecoder().decode(aligned.subarray(4, 4 + size)));
   let at = aligned.byteOffset + Math.ceil((4 + size) / 8) * 8;
+  // Yarım inen ya da başka sürümle yazılmış dosya: dizi kurulmadan önce açık bir hata (Float64Array'in belirsiz
+  // RangeError'ı yerine).
+  const expected = at - aligned.byteOffset + header.lengths.reduce((s, n) => s + n * 8, 0);
+  if (expected !== aligned.byteLength) {
+    throw new Error(`evidence file size mismatch (beklenen ${expected}, gelen ${aligned.byteLength} bayt)`);
+  }
   const lists = header.lengths.map((n) => {
     const list = new Float64Array(aligned.buffer, at, n);
     at += n * 8;
