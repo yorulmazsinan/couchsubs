@@ -248,6 +248,25 @@ struct CoverFrame: Layout {
     }
 }
 
+/// Önerilen alanın tamamını kaplar; içeriğin alt kenarını alanın alt kenarına yaslar. İçerik alandan uzunsa taşan kısım
+/// yukarıda kalır (`.frame(maxHeight: .infinity, alignment: .bottom)` ise içerik kadar uzar, üst görünüm onu ortalar).
+struct BottomPinned: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let child = subviews.first?.sizeThatFits(proposal) ?? .zero
+        return CGSize(width: proposal.width ?? child.width, height: proposal.height ?? child.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.maxY), anchor: .bottom,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+extension View {
+    /// Bkz. `BottomPinned`.
+    func pinnedToBottom() -> some View { BottomPinned { self } }
+}
+
 /// Yazı ölçeği ve ekran boyu (pencerenin bulunduğu ekrana göre).
 @MainActor
 final class OverlayGeometry: ObservableObject {
@@ -341,7 +360,11 @@ struct SubtitleOverlayView: View {
             .padding(.horizontal, model.settings.style.backgroundShape == .band ? 0 : 24 * scale)
             .padding(.bottom, 8 * scale)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        // Satırlar pencereden uzun olunca (üç satıra bölünmüş güncel satır, önceki iki satır, ek alanlar) alt kenar yerinde
+        // kalır, taşan kısım üstten kesilir. Eskiden `.frame(maxHeight: .infinity, alignment: .bottom)` içerik kadar uzuyor,
+        // NSHostingView bu uzun içeriği pencerenin ortasına koyuyordu: satırlar biriktikçe altyazı aşağı kayıyor, güncel
+        // satırın alt yarısı pencerenin (ekranın) altında kalıyordu (#1438; Windows'taki VerticalAlignment.Bottom ile aynı).
+        .pinnedToBottom()
     }
 
     private var moveGesture: some Gesture {
