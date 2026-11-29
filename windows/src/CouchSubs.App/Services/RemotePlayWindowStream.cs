@@ -601,7 +601,9 @@ public sealed class RemotePlayWindowStream : IStreamSession
             watch.Arrived();
             if (frame.ContentSize.Width != size.Width || frame.ContentSize.Height != size.Height)
             {
-                // Pencere büyütüldü ya da tam ekrana geçti: havuz yeni boya kurulur, bu kare atlanır.
+                // Pencere büyütüldü ya da tam ekrana geçti: havuz yeni boya kurulur, bu kare atlanır. Günlüğe yazılır (#1479:
+                // Chiaki-ng penceresinde kare 1900x1023 ile 1920x1080 arasında gidip geliyordu, nedeni günlükte yoktu).
+                SubtitleLog.Write($"pencere boyu değişti: {size.Width}x{size.Height} → {frame.ContentSize.Width}x{frame.ContentSize.Height}");
                 size = frame.ContentSize;
                 frame.Dispose();
                 Release(TakeHeld());
