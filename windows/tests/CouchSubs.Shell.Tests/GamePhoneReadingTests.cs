@@ -46,6 +46,20 @@ public class GamePhoneReadingTests
                      SessionSummary.ScreenText(new UserSettings { AutoReadGamePhone = false, AutoScreenText = true }));
     }
 
+    /// <summary>#1391: ekran yazısı türleri ve "Menülerde Türkçeyi yanına yaz" günlükte ve bilgi.txt'de görünür.</summary>
+    [Fact]
+    public void SessionLogShowsScreenTextKindsAndBeside()
+    {
+        Assert.Equal("ekran yazısı türleri: telefon açık, görev açık, yardım açık, menü kapalı, diğer kapalı, menülerde yanına yaz: kapalı",
+                     SessionSummary.ScreenTextKinds(new UserSettings()));
+        Assert.Equal("ekran yazısı türleri: telefon kapalı, görev kapalı, yardım kapalı, menü açık, diğer açık, menülerde yanına yaz: açık",
+                     SessionSummary.ScreenTextKinds(new UserSettings
+                     {
+                         ScreenTextPhone = false, ScreenTextMission = false, ScreenTextHelp = false, ScreenTextMenus = true,
+                         ScreenTextOther = true, ScreenTextBeside = true,
+                     }));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

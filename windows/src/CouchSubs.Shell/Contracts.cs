@@ -310,6 +310,19 @@ public static class SessionSummary
 {
     public static string ScreenText(UserSettings settings) =>
         $"otomatik ekran yazısı: {(settings.AutoScreenText ? "açık" : "kapalı")}, telefon: {(settings.ReadsGamePhone ? "açık" : "kapalı")}";
+
+    /// <summary>
+    /// Ekran yazısı türlerinin anahtarları ve "Menülerde Türkçeyi yanına yaz" (#1391: günlükte ve bilgi.txt'de ayar görünmüyordu,
+    /// aynı ekranda örtü ile yanın birlikte geçmesinin ayardan mı geldiği anlaşılamıyordu). "oturum başladı" satırının sonu ve
+    /// günlük zip'inin bilgi.txt'si. Mac/iPhone (SubtitleLog.screenTextKinds) ve Android (SessionLogSummary.kinds) aynı.
+    /// </summary>
+    public static string ScreenTextKinds(UserSettings settings)
+    {
+        static string On(bool value) => value ? "açık" : "kapalı";
+        return $"ekran yazısı türleri: telefon {On(settings.ScreenTextPhone)}, görev {On(settings.ScreenTextMission)}, "
+            + $"yardım {On(settings.ScreenTextHelp)}, menü {On(settings.ScreenTextMenus)}, diğer {On(settings.ScreenTextOther)}, "
+            + $"menülerde yanına yaz: {On(settings.ScreenTextBeside)}";
+    }
 }
 
 public sealed record UserSettings

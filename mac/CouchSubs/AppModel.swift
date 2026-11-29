@@ -2542,7 +2542,7 @@ final class AppModel: ObservableObject {
             + "motor: \(onlineTranslationActive ? settings.onlineEngine.rawValue : "ücretsiz"), "
             + "seçilen motor: \(settings.translationEngine.rawValue), paketler: \(settings.gamePacks ? "açık" : "kapalı"), "
             + "görüntü: \(demoMode ? "deneme modu" : xbox != nil ? "Xbox (Beta)" : readsWindow ? "PS Remote Play penceresi" : captureTarget != nil ? "seçilen pencere" : "PS5"), "
-            + SubtitleLog.areaSummary(settings))
+            + SubtitleLog.settingsSummary(settings))
 
         let session: StreamControlling
         if demoMode {

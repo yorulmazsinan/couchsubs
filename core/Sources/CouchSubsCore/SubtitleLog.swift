@@ -68,6 +68,22 @@ public enum SubtitleLog {
             + ", telefon: \(settings.readsGamePhone ? "açık" : "kapalı")"
     }
 
+    /// Ekran yazısı türlerinin anahtarları ve "Menülerde Türkçeyi yanına yaz" (#1391: günlükte ve bilgi.txt'de ayar
+    /// görünmüyordu, aynı ekranda örtü ile yanın birlikte geçmesinin ayardan mı geldiği anlaşılamıyordu). "oturum başladı"
+    /// satırının sonu ve günlük paylaşımının başlığı. Windows (SessionSummary.ScreenTextKinds) ve Android
+    /// (SessionLogSummary.kinds) aynı.
+    public static func screenTextKinds(_ settings: UserSettings) -> String {
+        func on(_ value: Bool) -> String { value ? "açık" : "kapalı" }
+        return "ekran yazısı türleri: telefon \(on(settings.screenTextPhone)), görev \(on(settings.screenTextMission)), "
+            + "yardım \(on(settings.screenTextHelp)), menü \(on(settings.screenTextMenus)), diğer \(on(settings.screenTextOther)), "
+            + "menülerde yanına yaz: \(on(settings.screenTextBeside))"
+    }
+
+    /// Günlük paylaşımının ayar satırı: `areaSummary` ve `screenTextKinds`.
+    public static func settingsSummary(_ settings: UserSettings) -> String {
+        areaSummary(settings) + ", " + screenTextKinds(settings)
+    }
+
     /// Günlükteki tırnaklı, tek satırlık, en çok `limit` karakterlik alıntı.
     public static func excerpt(_ text: String, limit: Int = excerptLength) -> String {
         let flat = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }

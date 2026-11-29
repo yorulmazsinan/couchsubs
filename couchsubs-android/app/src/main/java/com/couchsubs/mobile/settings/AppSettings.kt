@@ -94,6 +94,22 @@ object GamePhoneMigration {
 object SessionLogSummary {
     fun of(autoScreenText: Boolean, readsGamePhone: Boolean): String =
         "otomatik ekran yazısı: ${if (autoScreenText) "açık" else "kapalı"}, telefon: ${if (readsGamePhone) "açık" else "kapalı"}"
+
+    /**
+     * Ekran yazısı türlerinin anahtarları ve "Menülerde Türkçeyi yanına yaz" (#1391: günlükte ayar görünmüyordu, aynı ekranda
+     * örtü ile yanın birlikte geçmesinin ayardan mı geldiği anlaşılamıyordu). "oturum başladı" satırının sonu ve paylaşılan
+     * günlüğün başlığı. Mac/iPhone (SubtitleLog.screenTextKinds) ve Windows (SessionSummary.ScreenTextKinds) aynı.
+     */
+    fun kinds(phone: Boolean, mission: Boolean, help: Boolean, menus: Boolean, other: Boolean, beside: Boolean): String {
+        fun on(value: Boolean) = if (value) "açık" else "kapalı"
+        return "ekran yazısı türleri: telefon ${on(phone)}, görev ${on(mission)}, yardım ${on(help)}, menü ${on(menus)}, " +
+            "diğer ${on(other)}, menülerde yanına yaz: ${on(beside)}"
+    }
+
+    /** Kayıtlı ayarlardan bütün ayar kısmı: [of] ve [kinds]. */
+    fun of(settings: AppSettings): String =
+        of(settings.autoScreenText, settings.readsGamePhone) + ", " + kinds(settings.screenTextPhone, settings.screenTextMission,
+            settings.screenTextHelp, settings.screenTextMenus, settings.screenTextOther, settings.screenTextBeside)
 }
 
 /**
