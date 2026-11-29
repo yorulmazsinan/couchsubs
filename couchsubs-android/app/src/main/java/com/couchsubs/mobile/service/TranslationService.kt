@@ -1314,6 +1314,10 @@ class TranslationService : Service() {
             session?.let { s -> LiveState.update { it.withFrames(s.framesReceived, System.currentTimeMillis()) } }
         }, 2, 2, TimeUnit.SECONDS)
         background.scheduleWithFixedDelay({ writeHealth() }, SessionHealth.INTERVAL_MS, SessionHealth.INTERVAL_MS, TimeUnit.MILLISECONDS)
+        // Bellek hızla artarsa on dakikayı beklemeden ara satır (#1488, #1490, #1492; iPhone ile aynı).
+        healthMemoryMb = android.os.Debug.getPss() / 1024
+        background.scheduleWithFixedDelay({ writeMemoryRise() }, SessionHealth.RISE_INTERVAL_MS, SessionHealth.RISE_INTERVAL_MS,
+            TimeUnit.MILLISECONDS)
         watchThermal()
     }
 
@@ -1347,6 +1351,22 @@ class TranslationService : Service() {
     }
 
     // --- Uzun oturum tanısı ---
+
+    /** Son ara bellek satırındaki bellek (MB; [writeMemoryRise]). */
+    @Volatile private var healthMemoryMb = 0L
+
+    private fun writeMemoryRise() {
+        if (startedAt <= 0 || destroyed) return
+        try {
+            val memory = android.os.Debug.getPss() / 1024
+            val line = SessionHealth.riseLine(memory, healthMemoryMb) ?: return
+            healthMemoryMb = memory
+            Log.i(TAG, "sağlık: $line")
+            Backend.breadcrumb("sağlık: $line")
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "memory rise", error)
+        }
+    }
 
     /** Bu oturumda sistemin gönderdiği bellek uyarıları (onTrimMemory/onLowMemory). */
     @Volatile private var memoryWarnings = 0

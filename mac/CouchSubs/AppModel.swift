@@ -3999,7 +3999,7 @@ final class AppModel: ObservableObject {
         // Kullanıcının ek alanı yoksa bilinen oyunun hazır alanları (GameAreaPresets; ör. GTA 6 yardım kutusu ve mesajlar).
         // Telefon görünüyorsa (`seen`) ekran yazısı ve kenar bildirimi telefona çizilmez; telefonun okunması ayarla (`pose`).
         let tracking = DispatchTime.now().uptimeNanoseconds
-        let tracked = gamePhoneTracker?.sample(frame, now: capturedAt)
+        let tracked = autoreleasepool { gamePhoneTracker?.sample(frame, now: capturedAt) }
         // Telefon izlemenin süresi ek alanların aşama süreleri satırına (StageTiming; Android ve Windows aynı).
         if tracked?.sampled == true {
             regionWatcher?.timing.add(RegionWatcher.stageTrack, nanoseconds: Int64(DispatchTime.now().uptimeNanoseconds - tracking))
@@ -4080,7 +4080,7 @@ final class AppModel: ObservableObject {
             let excluded = [settings.region] + watched.filter { !GameAreaPresets.isPreset($0.id) }.map(\.region)
             let blocked = phone.map { [ScreenTextDetector.paddedPhone($0)] } ?? []
             Task.detached(priority: .utility) { [weak self] in
-                detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked)
+                autoreleasepool { _ = detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked) }
                 await MainActor.run { self?.screenTextBusy = false }
             }
         }

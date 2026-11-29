@@ -881,7 +881,10 @@ final class PhoneModel: ObservableObject {
             guard mailbox.put((frame, SubtitleStabilizer.uptimeMs())) else { return }
             Task { @MainActor in
                 while let next = mailbox.take() {
-                    self?.handle(next.frame, capturedAt: next.capturedAt)
+                    // Her kare kendi havuzunda (#1488, #1490): ana iş parçacığı kareye yetişemeyince bu iş hiç bitmiyor,
+                    // ana döngü hiç uyumuyor, UIKit'in havuzu da hiç boşalmıyordu. Karenin çiziminde ve telefon aramasında
+                    // bırakılan geçici nesneler (kare kopyaları) birikip bellek birkaç dakikada 1,7 GB'a çıkıyordu.
+                    autoreleasepool { self?.handle(next.frame, capturedAt: next.capturedAt) }
                     await Task.yield()
                 }
             }
@@ -1064,10 +1067,27 @@ final class PhoneModel: ObservableObject {
         SessionHealth.saveMark(SessionHealth.Mark(startedAt: startedAt), defaults)
         healthTask?.cancel()
         healthTask = Task { [weak self] in
+            // Bellek hızla artarsa (#1488, #1490, #1492) on dakikayı beklemeden ara satır: bellek ve kare teslimi.
+            var lastMB = SessionHealth.footprintMB()
+            var elapsed: TimeInterval = 0
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(SessionHealth.interval * 1_000_000_000))
-                guard !Task.isCancelled else { return }
-                self?.writeHealth()
+                try? await Task.sleep(nanoseconds: UInt64(SessionHealth.riseInterval * 1_000_000_000))
+                guard !Task.isCancelled, let self else { return }
+                elapsed += SessionHealth.riseInterval
+                if elapsed >= SessionHealth.interval {
+                    elapsed = 0
+                    lastMB = SessionHealth.footprintMB()
+                    self.writeHealth()
+                    continue
+                }
+                let memory = SessionHealth.footprintMB()
+                let frames = self.frameMailbox.map {
+                    SessionHealth.frameDelivery(longestRun: $0.takeLongestRun(), dropped: $0.takeDropped())
+                }
+                if let line = SessionHealth.riseLine(memoryMB: memory, last: lastMB, extra: frames) {
+                    lastMB = memory
+                    RemotePlayLog.write("Sağlık: \(line)")
+                }
             }
         }
         // Telefon ısınınca okuma seyrekleşir (`ReadPace`); her ısı değişimi arka plan süresiyle günlüğe yazılır (X: "telefon
@@ -1101,7 +1121,10 @@ final class PhoneModel: ObservableObject {
         let line = SessionHealth.line(minutes: Int(Date().timeIntervalSince(startedAt) / 60), memoryMB: SessionHealth.footprintMB(),
                                       availableMB: SessionHealth.availableMB(), memoryWarnings: memoryWarnings,
                                       thermal: ProcessInfo.processInfo.thermalState.rawValue)
-        let text = note.map { "\($0); \(line)" } ?? line
+        // Ana iş parçacığının kareye yetişip yetişmediği (#1488, #1490): teslim işinin ara vermeden aldığı en çok kare ve
+        // atlanan kare (`FrameMailbox`).
+        let frames = frameMailbox.map { SessionHealth.frameDelivery(longestRun: $0.takeLongestRun(), dropped: $0.takeDropped()) }
+        let text = [note, line, frames].compactMap { $0 }.joined(separator: "; ")
         RemotePlayLog.write("Sağlık: \(text)")
         onDiagnostic(text)
         var mark = SessionHealth.loadMark(defaults) ?? SessionHealth.Mark(startedAt: startedAt)
@@ -1694,7 +1717,7 @@ final class PhoneModel: ObservableObject {
             let excluded = [settings.region] + watched.filter { !GameAreaPresets.isPreset($0.id) }.map(\.region)
             let blocked = phone.map { [ScreenTextDetector.paddedPhone($0)] } ?? []
             Task.detached(priority: .utility) { [weak self] in
-                detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked)
+                autoreleasepool { _ = detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked) }
                 await MainActor.run { self?.screenTextBusy = false }
             }
         }
@@ -1729,7 +1752,7 @@ final class PhoneModel: ObservableObject {
         // Oyun telefonu açıkken ekranı ayrıca okunur; hazır alanlardaki telefon mesajı ve otomatik ekran yazısı o sırada okunmaz.
         // Telefon görünüyorsa (`seen`) ekran yazısı ve kenar bildirimi telefona çizilmez; telefonun okunması ayarla (`pose`).
         let tracking = DispatchTime.now().uptimeNanoseconds
-        let tracked = gamePhoneTracker?.sample(frame, now: capturedAt)
+        let tracked = autoreleasepool { gamePhoneTracker?.sample(frame, now: capturedAt) }
         // Telefon izlemenin süresi ek alanların aşama süreleri satırına (StageTiming; Android ve Windows aynı).
         if tracked?.sampled == true {
             regionWatcher?.timing.add(RegionWatcher.stageTrack, nanoseconds: Int64(DispatchTime.now().uptimeNanoseconds - tracking))

@@ -383,7 +383,9 @@ public final class SubtitlePipeline {
         let near = phone ?? phoneCandidate
         let kept = phone
         let keeper = phoneGlow
-        let (area, signature, search, glowing) = await Task.detached(priority: .userInitiated) {
+        // Görev iş parçacığı Core Graphics'in geçici nesnelerini kendiliğinden bırakmıyor: kırpma, iz ve telefon araması
+        // (karanlıkta her kazanç için kare yeniden çiziliyor) kendi havuzunda (#1488, #1490, #1492).
+        let (area, signature, search, glowing) = await Task.detached(priority: .userInitiated) { autoreleasepool {
             let area = RegionCropper.crop(frame, to: region)
             let none: (phone: ScreenPhoneCard.Handset?, candidate: ScreenPhoneCard.Handset?) = (nil, nil)
             let search = looks ? ScreenPhoneCard.search(in: frame, near: near) : none
@@ -392,7 +394,7 @@ public final class SubtitlePipeline {
             let result = looks ? glow.observe(found: search.phone?.pose, shown: kept?.pose, now: captured,
                                               measure: { GamePhoneGeometry.glow(frame, $0) }) : (holds: false, began: nil)
             return (area, RegionCropper.signature(of: area), search, (keeper: glow, holds: result.holds, began: result.began))
-        }.value
+        } }.value
         if looks {
             phoneGlow = glowing.keeper
             if let began = glowing.began {

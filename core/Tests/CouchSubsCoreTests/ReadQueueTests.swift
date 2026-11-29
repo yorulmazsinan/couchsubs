@@ -1154,6 +1154,26 @@ final class FrameMailboxTests: XCTestCase {
         XCTAssertNotNil(box.take())
         XCTAssertNil(box.take())
     }
+
+    /// #1488/#1490 tanısı: teslim işinin kutu boşalmadan aldığı en uzun kare dizisi (ana iş parçacığı yetişemiyor mu).
+    func testLongestRunCountsFramesWithoutIdle() {
+        let box = FrameMailbox<Int>()
+        XCTAssertEqual(box.takeLongestRun(), 0)
+        XCTAssertTrue(box.put(1))
+        for i in 2...6 {
+            XCTAssertNotNil(box.take())
+            XCTAssertFalse(box.put(i), "teslim işi sürüyor")
+        }
+        XCTAssertNotNil(box.take())
+        XCTAssertEqual(box.takeLongestRun(), 6, "kutu boşalmadan 6 kare")
+        XCTAssertEqual(box.takeLongestRun(), 6, "dizi sürüyor: okununca sürmekte olan dizi kadar kalır")
+        XCTAssertNil(box.take(), "kutu boş: dizi biter")
+        XCTAssertTrue(box.put(7))
+        XCTAssertNotNil(box.take())
+        XCTAssertNil(box.take())
+        XCTAssertEqual(box.takeLongestRun(), 6)
+        XCTAssertEqual(box.takeLongestRun(), 0)
+    }
 }
 
 private final class Counter: @unchecked Sendable {
