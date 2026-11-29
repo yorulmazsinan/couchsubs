@@ -261,6 +261,9 @@ final class PhoneModel: ObservableObject {
     private var healthTask: Task<Void, Never>?
     /// Bu oturumda iOS'un gönderdiği bellek uyarıları.
     private var memoryWarnings = 0
+    /// Bellek koruması (#1488, #1490, #1492, #1494): uyarıda ya da sınırın %60'ı geçilince önbellekler boşaltılır, telefon
+    /// araması ve kare işleme birkaç saniye seyrekleşir (`MemoryGuard`; Android aynı). Çeviri kesilmez.
+    private var memoryGuard = MemoryGuard()
     /// Isı değişimi gözlemcisi (ProcessInfo.thermalStateDidChangeNotification); çeviri sürerken var.
     private var thermalObserver: NSObjectProtocol?
     /// Son günlüğe yazılan ısı basamağı (`ReadPace.thermalLine`).
@@ -1070,6 +1073,7 @@ final class PhoneModel: ObservableObject {
     private func startHealth() {
         guard let startedAt else { return }
         memoryWarnings = 0
+        memoryGuard.reset()
         SessionHealth.saveMark(SessionHealth.Mark(startedAt: startedAt), defaults)
         healthTask?.cancel()
         healthTask = Task { [weak self] in
@@ -1167,6 +1171,19 @@ final class PhoneModel: ObservableObject {
         guard isRunning else { return }
         memoryWarnings += 1
         writeHealth(note: "iOS bellek uyarısı")
+        if memoryGuard.warned(now: SubtitleStabilizer.uptimeMs()) { trimMemory(memoryMB: SessionHealth.footprintMB()) }
+    }
+
+    /// Bellek koruması (`MemoryGuard`): ekran kilidinin kayıtlı ekranları, ağ önbelleği ve bekleyen kare bırakılır; günlüğe
+    /// "bellek koruması: X MB, önbellek boşaltıldı". Gösterilen çeviriler, telefon izi ve oturum kalır.
+    private func trimMemory(memoryMB: Int) {
+        regionWatcher?.trimMemory()
+        frameMailbox?.clear()
+        URLCache.shared.removeAllCachedResponses()
+        let line = MemoryGuard.line(memoryMB: memoryMB)
+        RemotePlayLog.write("Sağlık: \(line)")
+        SubtitleLog.write(line)
+        onDiagnostic(line)
     }
 
     /// Açılışta: önceki oturum durdurulmadan bittiyse rapor satırı (bir kez; iz silinir).
@@ -1749,6 +1766,13 @@ final class PhoneModel: ObservableObject {
     /// işinde beklenir. Eskiden kare işi okumayı bekliyordu; sonraki kareler de ayrı işlerde birikiyordu.
     private func handle(_ frame: CGImage, capturedAt: Int) {
         framePreview.image = frame
+        // Bellek sınırdaysa (`MemoryGuard`) önbellekler boşaltılır, telefon araması ve kare işleme birkaç saniye seyrekleşir.
+        let memory = memoryGuard.frame(now: capturedAt) { (SessionHealth.footprintMB(), SessionHealth.availableMB()) }
+        if let memoryMB = memory.flush { trimMemory(memoryMB: memoryMB) }
+        let slowdown = memoryGuard.phoneFactor(now: capturedAt)
+        gamePhoneTracker?.slowdown = slowdown
+        pipeline?.phoneSlowdown = slowdown
+        guard memory.takes else { return }
         // Çevirisi gösterilen ekran yazıları hâlâ yerinde mi: özgün yazı kalkınca çevirisi de bu karede kalkar
         // (`ScreenPresence`; Mac/Windows/Android aynı).
         server.observe(frame)

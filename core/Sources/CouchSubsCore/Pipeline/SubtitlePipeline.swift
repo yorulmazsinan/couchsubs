@@ -240,6 +240,8 @@ public final class SubtitlePipeline {
     /// sahne yazısı süzgeçlerinden önce ayrılır, kartın tamamı "auto-notice-<n>" ek alanı olarak kendi yerinde çevrilir
     /// (#1443). Uygulama oyun GTA 6 iken ve ekran yazısı ya da telefon çevirisi açıkken açar (Windows ve Android aynı).
     public var findsNoticeCards = false
+    /// Telefon aramasının aralık katsayısı: bellek sınırdayken birkaç saniye seyrekleşir (`MemoryGuard.phoneFactor`).
+    public var phoneSlowdown = 1
     /// Günlüğe yazılmış son bildirim kartı (her karede yeniden yazılmasın).
     private var loggedCard = ""
     /// Telefon arandı (bulundu mu); `findsPhone` açıkken `GamePhoneTracker.intervalMs` arayla. Telefon çevirisi kapalıyken
@@ -383,7 +385,9 @@ public final class SubtitlePipeline {
         let reader = self.reader
         // Karede GTA 6 telefonu açıksa ekranındaki satırlar altyazı değildir (`findsPhone`); telefon seyrek aranır
         // (`GamePhoneTracker.intervalMs`), bulunan yer sonraki karelere de geçerlidir.
-        let looks = findsPhone && phoneLookedAt.map { captured < $0 || captured - $0 >= GamePhoneTracker.intervalMs } ?? findsPhone
+        let looks = findsPhone && phoneLookedAt.map {
+            captured < $0 || captured - $0 >= GamePhoneTracker.intervalMs * max(1, phoneSlowdown)
+        } ?? findsPhone
         if looks { phoneLookedAt = captured }
         let near = phone ?? phoneCandidate
         let kept = phone

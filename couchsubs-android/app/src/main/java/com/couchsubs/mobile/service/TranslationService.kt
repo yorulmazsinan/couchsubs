@@ -782,6 +782,7 @@ class TranslationService : Service() {
             com.couchsubs.mobile.translation.TranslationLog.write(line)
         }
         startedAt = System.currentTimeMillis()
+        memoryGuard.reset()
         LiveState.update { LiveStatus(running = true, demo = demo, phase = getString(R.string.phase_preparing), startedAt = startedAt, engineLabel = engineLabel()) }
         TvAwayAlert.reset(this)
         Telemetry.event(Telemetry.SESSION_START, "target" to settings.target.name.lowercase(), "engine" to settings.engine.name.lowercase(),
@@ -1081,8 +1082,14 @@ class TranslationService : Service() {
             }
         }
 
-        val onFrame: (com.couchsubs.mobile.remoteplay.VideoFrame) -> Unit = { frame ->
+        val onFrame: (com.couchsubs.mobile.remoteplay.VideoFrame) -> Unit = onFrame@{ frame ->
             val now = System.currentTimeMillis()
+            // Bellek sınırdaysa (MemoryGuard) önbellekler boşaltılır, telefon araması ve kare işleme birkaç saniye seyrekleşir
+            // (iPhone ile aynı; #1488, #1490, #1492, #1494). Çeviri kesilmez.
+            val memory = memoryGuard.frame(now) { memoryNow() }
+            memory.flush?.let { trimMemory(it) }
+            phoneTracker.slowdown = memoryGuard.phoneFactor(now)
+            if (!memory.takes) return@onFrame
             if (screenRequested.compareAndSet(true, false)) startScreen(frame)
             else if (screenRefreshRequested.compareAndSet(true, false)) startScreen(frame, refresh = true)
             else followTick(frame, now)
@@ -1119,7 +1126,8 @@ class TranslationService : Service() {
                     subtitlePhoneMisses = 0
                     subtitlePhoneGlow.reset()
                     subtitlePhoneCandidate = null
-                } else if (now - subtitlePhoneAt >= com.couchsubs.mobile.core.GamePhoneTracker.INTERVAL_MS || now < subtitlePhoneAt) {
+                } else if (now - subtitlePhoneAt >= com.couchsubs.mobile.core.GamePhoneTracker.INTERVAL_MS * memoryGuard.phoneFactor(now) ||
+                    now < subtitlePhoneAt) {
                     subtitlePhoneAt = now
                     // Doğrulanmamış adayın yerinde de gevşek doğrulama denenir (#1251).
                     val near = subtitlePhone ?: subtitlePhoneCandidate
@@ -1374,6 +1382,31 @@ class TranslationService : Service() {
     /** Bu oturumda sistemin gönderdiği bellek uyarıları (onTrimMemory/onLowMemory). */
     @Volatile private var memoryWarnings = 0
 
+    /** Bellek koruması (#1488, #1490, #1492, #1494; iPhone ile aynı kural, [MemoryGuard]). */
+    private val memoryGuard = com.couchsubs.mobile.core.MemoryGuard()
+
+    /** Ayak izi (Java + yerel yığın) ve sistemin daha verebileceği bellek, MB; saniyede bir, ucuz ölçüm. */
+    private fun memoryNow(): Pair<Long, Long?> = try {
+        val runtime = Runtime.getRuntime()
+        val used = (runtime.totalMemory() - runtime.freeMemory() + android.os.Debug.getNativeHeapAllocatedSize()) / 1_048_576
+        val info = android.app.ActivityManager.MemoryInfo()
+        getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
+        used to (info.availMem - info.threshold).coerceAtLeast(0) / 1_048_576
+    } catch (error: RuntimeException) {
+        0L to null
+    }
+
+    /**
+     * Bellek koruması ([MemoryGuard]): ekran kilidinin kayıtlı ekranları bırakılır; günlüğe "bellek koruması: X MB, önbellek
+     * boşaltıldı". Gösterilen çeviriler, telefon izi ve oturum kalır.
+     */
+    private fun trimMemory(memoryMb: Long) {
+        regionWatcher?.trimMemory()
+        val line = com.couchsubs.mobile.core.MemoryGuard.line(memoryMb)
+        Log.i(TAG, "sağlık: $line")
+        Backend.breadcrumb("sağlık: $line")
+    }
+
     /**
      * Telefon uygulaması uzun oyunda (40-45 dk) kendiliğinden kapanıyordu, iz kalmıyordu. On dakikada bir (ve bellek
      * uyarısında) bellek, ısı ve süre Crashlytics izine yazılır ve saklanır; süreç ölürse sonraki açılışta kapanış
@@ -1407,6 +1440,7 @@ class TranslationService : Service() {
             memoryWarnings++
             // Hizmet kapanırken zamanlayıcı durmuş olabilir.
             runCatching { background.execute { writeHealth("Android bellek uyarısı ($level)") } }
+            if (memoryGuard.warned(System.currentTimeMillis())) trimMemory(memoryNow().first)
         }
     }
 
@@ -1414,6 +1448,7 @@ class TranslationService : Service() {
         super.onLowMemory()
         memoryWarnings++
         runCatching { background.execute { writeHealth("Android bellek az") } }
+        if (memoryGuard.warned(System.currentTimeMillis())) trimMemory(memoryNow().first)
     }
 
     // --- Ekranı çevir ---

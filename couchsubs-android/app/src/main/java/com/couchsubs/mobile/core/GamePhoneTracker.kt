@@ -106,9 +106,12 @@ class GamePhoneTracker internal constructor(
      * [frame]: platformun kare biçimi, durum satırı için ([PhoneSearchStatus]; Android: çözücü biçimi ve ham Y aralığı).
      * Yalnız satır yazılırken (30 sn'de bir) çağrılır.
      */
+    /** Aramanın aralık katsayısı: bellek sınırdayken birkaç saniye seyrekleşir ([MemoryGuard.phoneFactor]; 1 olağan). */
+    @Volatile var slowdown = 1
+
     @Synchronized
     fun sample(image: PhoneImage, now: Long, frame: (() -> String)? = null): Sample {
-        lastTime?.let { if (now >= it && now - it < INTERVAL_MS) return Sample(false, shown) }
+        lastTime?.let { if (now >= it && now - it < INTERVAL_MS * maxOf(1, slowdown)) return Sample(false, shown) }
         lastTime = now
         clock = now
         val wasShown = shown != null

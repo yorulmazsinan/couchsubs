@@ -415,6 +415,12 @@ final class ScreenLock {
         frames.removeAll()
     }
 
+    /// Bellek sınırda (`MemoryGuard`): kayıtlı ekranlar unutulur; ekrandaki kilit ve gösterilenler kalır.
+    func dropCache() {
+        cache.removeAll()
+        cacheOrder.removeAll()
+    }
+
     /// Oturum bitti: önbellek de unutulur.
     func reset() {
         release(reason: "çeviri durdu")

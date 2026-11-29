@@ -1457,6 +1457,9 @@ class RegionWatcher(
             if (!value) screenLock.release("kilit kapatıldı")
         }
     internal val screenLock = ScreenLock().also { lock -> lock.onLog = { line -> onLog?.invoke(line) } }
+
+    /** Bellek sınırda ([MemoryGuard]): ekran kilidinin kayıtlı ekranları unutulur. Gösterilenler, çeviriler ve alanlar kalır. */
+    fun trimMemory() = screenLock.dropCache()
     /** Alanların bu turda (ya da iz değişmediyse en son) okunan ekran yazısı blokları ([ScreenLock.observe]). */
     private val observedBlocks = HashMap<String, List<ScreenLock.Block>>()
     /** Alanın gürültü/sahne yazısı sayılıp çizilmeyen okuması; aynı okuma kilidin bloklarına girmez. */

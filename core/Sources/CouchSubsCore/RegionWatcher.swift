@@ -330,6 +330,11 @@ public final class RegionWatcher {
     /// Tur aralığının çarpanı (`ReadQueue.backgroundSlowdown`); testler değiştirir.
     public var slowdown: () -> Int = { ReadQueue.shared.backgroundSlowdown }
 
+    /// Bellek sınırda (`MemoryGuard`): ekran kilidinin kayıtlı ekranları unutulur. Gösterilenler, çeviriler ve alanlar kalır.
+    public func trimMemory() {
+        screenLock.dropCache()
+    }
+
     public init(reader: TextReader, translator: TextTranslator, server: RegionSending,
                 intervalMs: Int = RegionWatcher.defaultIntervalMs, clock: @escaping () -> Int = SubtitleStabilizer.uptimeMs) {
         self.reader = reader

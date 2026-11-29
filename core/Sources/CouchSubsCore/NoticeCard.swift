@@ -185,25 +185,52 @@ public enum NoticeCard {
     }
 
     /// Bütün kare için kart araması (`bounds`). Karenin sağ kısmı (`cardLeft`'ten biraz solundan sağ kenara) yalnız ilk
-    /// soruda, karenin kendi çözünürlüğünde bir kez çözülür (küçültülerek çizilen kare makineden makineye farklı noktaları
-    /// örnekliyordu; Windows ve Android karenin kendi noktalarına bakar); sağda aday blok yoksa hiç çözülmez.
+    /// soruda bir kez çözülür; sağda aday blok yoksa hiç çözülmez. Yalnız örnek ağının noktaları çizilir (`grid`): `bounds`
+    /// karenin `(g + 0,5) × kare / ağ` noktalarına bakar, ağ boyunda en yakın nokta çizimi aynı noktaları verir (Windows ve
+    /// Android karenin kendi noktalarına bakar). iPhone 1.0.14 (#1488, #1490, #1492, #1494): kartın sağ kısmı karenin kendi
+    /// çözünürlüğünde (1152×1080, ~5 MB) her okumada çiziliyordu; menü ve haritada (sağda yazı) bellek her okumada ~2 MB
+    /// artıp birkaç dakikada iOS'un sınırına çıkıyordu (simülatörde 150 karede 10 → 451 MB; kart araması kapalıyken 74 MB, ağ boyunda çizimle 61 MB).
     public static func sampler(_ frame: CGImage) -> (TextBox) -> TextBox? {
         var loaded = false
-        var pixels: GamePhonePixels?
+        var luma: ((Int, Int) -> Int)?
         return { box in
             guard isCandidate(box) else { return nil }
             if !loaded {
                 loaded = true
-                let x0 = Int(Double(frame.width) * (cardLeft - 0.05))
-                pixels = GamePhonePixels(frame, in: CGRect(x: x0, y: 0, width: frame.width - x0, height: frame.height))
+                luma = grid(frame)
             }
-            guard let part = pixels else { return nil }
-            return bounds(around: box, width: frame.width, height: frame.height) { x, y in
-                let px = x - part.x, py = y - part.y
-                guard px >= 0, px < part.width, py >= 0, py < part.height else { return 0 }
-                let i = (py * part.width + px) * 4
+            guard let luma else { return nil }
+            return bounds(around: box, width: frame.width, height: frame.height, luma: luma)
+        }
+    }
+
+    /// Kartın aranabileceği sağ kısmın örnek ağı noktalarındaki parlaklık (karenin noktası → 0…255). Kare ağın en az iki
+    /// katıysa yalnız ağ boyunda çizilir (en yakın nokta: ağ noktası `g`'nin karedeki yeri `(g + 0,5) × ölçek`); küçük karede
+    /// kendi çözünürlüğünde.
+    static func grid(_ frame: CGImage) -> ((Int, Int) -> Int)? {
+        let width = frame.width, height = frame.height
+        guard width > 0, height > 0 else { return nil }
+        let first = max(0, Int(Double(gridWidth) * (cardLeft - 0.05)))
+        let scaleX = Double(width) / Double(gridWidth), scaleY = Double(height) / Double(gridHeight)
+        let exactX = Double(first) * scaleX
+        if scaleX >= 2, scaleY >= 2, exactX == exactX.rounded(), scaleY == scaleY.rounded(), scaleX == scaleX.rounded() {
+            let columns = gridWidth - first
+            guard let part = GamePhonePixels(frame, in: CGRect(x: exactX, y: 0, width: Double(width) - exactX, height: Double(height)),
+                                             width: columns, height: gridHeight) else { return nil }
+            return { x, y in
+                let gx = Int(Double(x) / scaleX) - first, gy = Int(Double(y) / scaleY)
+                guard gx >= 0, gx < part.width, gy >= 0, gy < part.height else { return 0 }
+                let i = (gy * part.width + gx) * 4
                 return (299 * Int(part.bytes[i]) + 587 * Int(part.bytes[i + 1]) + 114 * Int(part.bytes[i + 2])) / 1000
             }
+        }
+        let x0 = Int(Double(width) * (cardLeft - 0.05))
+        guard let part = GamePhonePixels(frame, in: CGRect(x: x0, y: 0, width: width - x0, height: height)) else { return nil }
+        return { x, y in
+            let px = x - part.x, py = y - part.y
+            guard px >= 0, px < part.width, py >= 0, py < part.height else { return 0 }
+            let i = (py * part.width + px) * 4
+            return (299 * Int(part.bytes[i]) + 587 * Int(part.bytes[i + 1]) + 114 * Int(part.bytes[i + 2])) / 1000
         }
     }
 }

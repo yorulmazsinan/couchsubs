@@ -6,6 +6,8 @@ import CoreGraphics
 /// yerinde gevşek doğrulama / yanları zayıf aday, ya da üç zayıf gözlem. Tek menü ya da altyazı karesi telefon açmaz.
 public final class GamePhoneTracker {
     public static let intervalMs = 330
+    /// Aramanın aralık katsayısı: bellek sınırdayken birkaç saniye seyrekleşir (`MemoryGuard.phoneFactor`; 1 olağan).
+    public var slowdown = 1
     /// Gözlem: bulunan yer, sıkı aramayla mı bulundu ve sıkı aramanın sonucu (gerçek aramada; denemelerde nil).
     typealias Sighting = (pose: GamePhoneGeometry.Pose?, strict: Bool, probe: GamePhoneGeometry.Probe?)
     private let sight: (CGImage, GamePhoneGeometry.Pose?) -> Sighting
@@ -83,7 +85,7 @@ public final class GamePhoneTracker {
     private let status = PhoneSearchStatus()
 
     public func sample(_ image: CGImage, now: Int) -> (sampled: Bool, pose: GamePhoneGeometry.Pose?) {
-        if let lastTime, now >= lastTime, now - lastTime < Self.intervalMs { return (false, shown) }
+        if let lastTime, now >= lastTime, now - lastTime < Self.intervalMs * max(1, slowdown) { return (false, shown) }
         lastTime = now
         clock = now
         let wasShown = shown != nil

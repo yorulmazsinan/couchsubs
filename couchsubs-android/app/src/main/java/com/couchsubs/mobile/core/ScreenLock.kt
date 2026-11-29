@@ -293,6 +293,12 @@ class ScreenLock {
         frames = HashMap()
     }
 
+    /** Bellek sınırda ([MemoryGuard]): kayıtlı ekranlar unutulur; ekrandaki kilit ve gösterilenler kalır. */
+    fun dropCache(): Unit = synchronized(gate) {
+        cache.clear()
+        cacheOrder.clear()
+    }
+
     /** Oturum bitti: önbellek de unutulur. */
     fun reset(): Unit = synchronized(gate) {
         release("çeviri durdu")
