@@ -1,5 +1,5 @@
 # Extract dialogue lines (speaker, text, scene) from the fan transcripts.
-# Usage: python3 -I extract.py ds|sm2|sm1|mm|hl|aco|acod|acv|mw2|mw3|mw4|bo6|re4|rev|re2|re3 <src dir> <out.jsonl>
+# Usage: python3 -I extract.py ds|sm2|sm1|mm|hl|aco|acod|acv|mw2|mw3|mw4|bo6|re4|rev|re2|re3|aw2|sh2|apti|aptr|mde|m2|m3 <src dir> <out.jsonl>
 #   hl: <src dir> holds Hogwarts Legacy Wiki API responses (action=query&prop=revisions&rvslots=main&formatversion=2).
 # sm1 = Marvel's Spider-Man (Remastered), mm = Marvel's Spider-Man: Miles Morales; same Fandom wiki layout as sm2
 # (script.json, menu.json from the MediaWiki API), plus "'''Name''' ''(note)'': text" and plain "Name: text" lines.
@@ -308,6 +308,256 @@ elif game in ("mw2", "mw3", "mw4", "bo6", "re4", "rev", "re2", "re3"):
                 paras.append(cur)
             for para in paras:
                 add("", para, title, False)
+
+elif game in ("aw2", "sh2", "apti", "aptr", "mde", "m2", "m3"):
+    # Fandom MediaWiki API yanıtları (action=query&prop=revisions|categories, formatversion=2), <src dir> altında:
+    # aw2 = Alan Wake 2 (Alan Wake Wiki: Manuscript Pages (Alan Wake 2), Radio Shows (Alan Wake 2), Koskelas Ads,
+    #   Collectibles (Alan Wake 2), Writer's Journey, Mind Place/*); sh2 = Silent Hill 2 (2024) (Silent Hill Wiki:
+    #   "Silent Hill 2 (2024 video game)" memo/eşya/anahtar/silah sayfaları; 2001 sürümünün sayfaları alınmaz);
+    # apti / aptr = A Plague Tale: Innocence / Requiem (A Plague Tale Wiki: */Transcript, {{dialogue}}, {{quote}},
+    #   Souvenirs, Hugo's Collection); mde / m2 / m3 = Mafia: Definitive Edition / Mafia II / Mafia III (Mafia Wiki:
+    #   oyun içi alıntılar {{quote}} ve Mafia II Loading Quotes).
+    # Alınanlar: konuşmacı satırları, oyun içi belgeler/notlar/açıklamalar ve alıntılar; wiki yazarlarının anlatımı,
+    # sahne yönergeleri ([..], (..)) ve tablo/rehber metni atılır.
+    import glob
+    seen = set()
+
+    def add(speaker, text, scene, main=True):
+        text = re.sub(r"<!--.*?-->|<!--|-->", " ", text)
+        text = re.sub(r"<s>.*?</s>", " ", wiki_inline(text))
+        for part in re.split(r"\s*<br\s*/?>\s*", text):
+            part = clean(part).strip(" \"“”'")
+            if not re.search(r"[A-Za-z]", part) or len(part) < 2:
+                continue
+            if (speaker, part) in seen:
+                continue
+            seen.add((speaker, part))
+            rows.append({"speaker": speaker, "text": part, "scene": scene, "main": main})
+
+    def params(body):
+        # {{şablon | a = b | c }} parametreleri (iç içe [[..]] ve {{..}} içindeki | bölünmez)
+        out, cur, depth = [], "", 0
+        for i, ch in enumerate(body):
+            two = body[i:i + 2]
+            if two in ("[[", "{{"):
+                depth += 1
+            elif two in ("]]", "}}") and depth:
+                depth -= 1
+            if ch == "|" and depth == 0:
+                out.append(cur)
+                cur = ""
+            else:
+                cur += ch
+        out.append(cur)
+        named, pos = {}, []
+        for p in out:
+            # adlı parametre: küçük harfli kısa anahtar ("txt", "speaker/1"); büyük harfle başlayan metin konumsaldır
+            m = re.match(r"^\s*([a-z][\w/ ()]{0,24}?)\s*=(.*)$", p, re.S)
+            if m:
+                named[m.group(1).strip()] = m.group(2).strip()
+            else:
+                pos.append(p.strip())
+        return named, pos
+
+    def templates(w, name):
+        # üst düzey {{name ...}} şablonlarının gövdesi (iç içe şablonlar dahil)
+        for m in re.finditer(r"\{\{\s*" + name + r"\s*\|", w, re.I):
+            depth, i = 0, m.start()
+            while i < len(w):
+                if w.startswith("{{", i):
+                    depth += 1
+                    i += 2
+                    continue
+                if w.startswith("}}", i):
+                    depth -= 1
+                    i += 2
+                    if depth == 0:
+                        yield w[m.end():i - 2]
+                        break
+                    continue
+                i += 1
+
+    def bold_speaker(raw):
+        # '''Ad:''' metin / '''Ad''': metin (satır başında *, :, <span ...> olabilir)
+        raw = re.sub(r"^(?:[*:#]+|\s|<span[^>]*>)+", "", raw)
+        m = re.match(r"^'''(.+?)'''\s*(:)?\s*(.*)$", raw)
+        if not m:
+            return None
+        name = wiki_inline(m.group(1)).strip()
+        if not (name.endswith(":") or m.group(2)):
+            return None
+        name = re.sub(r"\s*\([^)]*\)$", "", name.rstrip(":").strip())
+        if not name or len(name.split()) > 5 or name.lower() in ("location", "note", "notes", "found in", "chapter"):
+            return None
+        return name, m.group(3)
+
+    def pages():
+        for f in sorted(glob.glob(f"{src}/**/*.json", recursive=True)):
+            for page in json.load(open(f, encoding="utf-8-sig")).get("query", {}).get("pages", []):
+                w = page.get("revisions", [{}])[0].get("slots", {}).get("main", {}).get("content", "")
+                if not w or w.lstrip().upper().startswith("#REDIRECT"):
+                    continue
+                cats = [c["title"].split(":", 1)[-1] for c in page.get("categories", [])]
+                yield page.get("title", ""), w, cats
+
+    def sections(w):
+        name = ""
+        for raw in w.split("\n"):
+            h = re.match(r"^\s*(=+)\s*(.*?)\s*\1\s*$", raw)
+            if h:
+                name = wiki_inline(h.group(2)).strip().strip("'\"").lower()
+                yield name, None
+                continue
+            yield name, raw
+
+    def joined(lines):
+        # oyundaki satır kaydırması: noktalamayla bitmeyen satır sonrakiyle birleşir, boş satır paragrafı ayırır
+        paras, cur = [], ""
+        for line in lines:
+            line = line.strip()
+            if not line:
+                if cur:
+                    paras.append(cur)
+                cur = ""
+                continue
+            if cur and not re.search(r"[.!?:;”\"…)\]]$", wiki_inline(cur).strip(" '")):
+                cur += " " + line
+            else:
+                if cur:
+                    paras.append(cur)
+                cur = line
+        if cur:
+            paras.append(cur)
+        return paras
+
+    def quotes(w, title, main=True):
+        for body in templates(w, "quote"):
+            named, pos = params(body)
+            text = named.get("txt") or named.get("text") or named.get("quote") or (pos[0] if pos else "")
+            add("", text, title, main)
+
+    if game == "aw2":
+        AW2 = {"Manuscript Pages (Alan Wake 2)", "Radio Shows (Alan Wake 2)", "Collectibles (Alan Wake 2)", "Koskelas Ads",
+               "Cases", "Writer's Journey"}
+        for title, w, cats in pages():
+            if not (AW2 & set(cats)) or "Writer in the Cabin" in cats:
+                continue
+            quotes(w, title)
+            table = title.startswith("Mind Place") or any(c in cats for c in ("Collectibles (Alan Wake 2)", "Cases"))
+            for sec, raw in sections(w):
+                if raw is None:
+                    continue
+                raw = raw.strip()
+                s = bold_speaker(raw)
+                if s:
+                    add(s[0], re.sub(r"</span>.*$", "", s[1]), title)
+                    continue
+                body = raw.lstrip(":*# ").strip()
+                if sec in ("transcript", "text", "message", "lyrics", "content") and body.startswith("''") \
+                        and not body.startswith("''["):
+                    add("", body, title)
+                elif table and raw.startswith("|") and "''" in raw:
+                    for it in re.findall(r"(?<!')''(?!')(.+?)(?<!')''(?!')", raw):
+                        it = it.strip()
+                        if it.startswith(("[", "Note", "Currently", "This question")):
+                            continue
+                        add("", it, title)
+
+    elif game == "sh2":
+        for title, w, cats in pages():
+            if not any("Silent Hill 2 (2024" in c for c in cats):
+                continue
+            add("", re.sub(r"\s*\([^)]*\)$", "", title), title)
+            for body in templates(w, "Item"):
+                named, _ = params(body)
+                if named.get("description"):
+                    add("", named["description"], title)
+            d = re.search(r"\|\s*description\s*=\s*(\"[^\n]*)", w)
+            if d and "{{Item" not in w:
+                add("", d.group(1), title)
+            buf = []
+            for sec, raw in sections(w):
+                if sec != "transcript" or raw is None:
+                    if buf:
+                        for para in joined(buf):
+                            add("", para, title)
+                        buf = []
+                    continue
+                raw = raw.strip()
+                if raw.startswith(("[[File:", "{{", "<poem", "</poem", "[[Category")):
+                    buf.append("")
+                    continue
+                buf.append(re.sub(r"^[:;]+\s*", "", raw).replace("''", ""))
+            for para in joined(buf):
+                add("", para, title)
+
+    elif game in ("apti", "aptr"):
+        want = "Requiem" if game == "aptr" else "Innocence"
+        OWN = {"apti": {"Curiosities", "Gifts", "Hugo's Herbarium"}, "aptr": set()}[game]
+        OWN_TITLES = {"apti": {"Alchemist Cart", "Hugo's Herbarium"}, "aptr": {"Souvenirs", "Hugo's Collection"}}[game]
+        NOT = {"objective", "optional", "note", "notes", "chapter", "location", "codex"}
+        for title, w, cats in pages():
+            if not (any(want in c for c in cats) or OWN & set(cats) or title in OWN_TITLES):
+                continue
+            quotes(w, title)
+            for body in templates(w, "dialogue"):
+                named, _ = params(body)
+                for k in sorted((k for k in named if k.startswith("line/")), key=lambda k: int(k[5:] or 0)):
+                    add(wiki_inline(named.get("speaker/" + k[5:], "")).strip(), named[k], title)
+            transcript = title.endswith("/Transcript") or title == "Souvenirs"
+            for sec, raw in sections(w):
+                if raw is None:
+                    continue
+                raw = re.sub(r"<!--|-->", "", raw).strip()
+                if transcript:
+                    m = re.match(r"^([A-Z][\w'’.\-]*(?: [A-Za-z][\w'’.\-]*){0,3}?)(?: \d)?:\s+(.+)$", raw)
+                    if m and m.group(1).lower() not in NOT:
+                        name = m.group(1)
+                        add(name.title() if name.isupper() else name, m.group(2), title)
+                        continue
+                    o = re.match(r"^''\s*Objective:\s*(.+?)''\s*$", raw)
+                    if o and "<s>" not in o.group(1):
+                        add("", o.group(1), title)
+                elif title == "Hugo's Collection" and raw and not raw.startswith(("Found in", "'''", "{{", "[[")):
+                    add("", raw, title)
+            if title == "Hugo's Collection":
+                for h in re.findall(r"^=+\s*(.*?)\s*=+\s*$", w, re.M):
+                    add("", h, title)
+
+    else:
+        target = {"mde": "DE", "m2": "II", "m3": "III"}[game]
+        MISSION_CATS = {"Missions in Mafia: Definitive Edition": "DE", "Missions in Mafia II": "II",
+                        "Missions in Mafia III": "III"}
+        allp = list(pages())
+        mission = {}
+        for title, w, cats in allp:
+            for c in cats:
+                if c in MISSION_CATS:
+                    mission[title] = MISSION_CATS[c]
+
+        def page_game(w):
+            g = re.search(r"appearance\s*=\s*\{\{Games\|([^}]*)\}\}", w)
+            if not g:
+                return None
+            names = [x.split("=")[0] for x in g.group(1).split("|") if x.endswith("=y")]
+            return names[0] if len(names) == 1 else None
+
+        for title, w, cats in allp:
+            pg = mission.get(title) or page_game(w)
+            if title == "Mafia II Loading Quotes":
+                if game == "m2":
+                    for raw in w.split("\n"):
+                        if raw.startswith("*"):
+                            add("", raw.lstrip("* "), title)
+                continue
+            for body in templates(w, "quote"):
+                named, pos = params(body)
+                text = named.get("txt") or named.get("text") or (pos[0] if pos else "")
+                attr = named.get("attr") or (pos[1] if len(pos) > 1 else "")
+                where = [mission[t] for t in re.findall(r"\[\[([^\]|]+)", attr) if t in mission]
+                g = where[0] if where else pg
+                if g == target:
+                    add("", text, title)
 
 with open(out, "w", encoding="utf-8") as f:
     for r in rows:

@@ -137,6 +137,42 @@ official English text of the in-game files quoted on the
 [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors), and from English lines CouchSubs
 users read on screen (shared subtitle pool). Resident Evil is a trademark of CAPCOM CO., LTD.
 
+The Alan Wake 2 pack (`alan-wake-2.json.gz`) was translated with Claude (Claude ile çevrildi) from the English
+manuscript pages, radio shows, TV commercials, Echoes, Mind Place texts and other collectibles quoted on the
+[Alan Wake Wiki](https://alanwake.fandom.com)
+([Manuscript Pages (Alan Wake 2)](https://alanwake.fandom.com/wiki/Category:Manuscript_Pages_(Alan_Wake_2)),
+[Radio Shows (Alan Wake 2)](https://alanwake.fandom.com/wiki/Category:Radio_Shows_(Alan_Wake_2)),
+[Collectibles (Alan Wake 2)](https://alanwake.fandom.com/wiki/Category:Collectibles_(Alan_Wake_2)); Fandom, text
+under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors), and from English lines
+CouchSubs users read on screen (shared subtitle pool). Alan Wake is a trademark of Remedy Entertainment Plc.
+
+The Silent Hill 2 pack (`silent-hill-2.json.gz`, 2024 remake) was translated with Claude (Claude ile çevrildi) from
+the English memos and item descriptions quoted on the [Silent Hill Wiki](https://silenthill.fandom.com)
+([Silent Hill 2 (2024 video game) Memos](https://silenthill.fandom.com/wiki/Category:Silent_Hill_2_(2024_video_game)_Memos);
+Fandom, text under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors), and from
+English lines CouchSubs users read on screen (shared subtitle pool). Silent Hill is a trademark of Konami Digital
+Entertainment.
+
+The A Plague Tale: Innocence pack (`a-plague-tale-innocence.json.gz`) and the A Plague Tale: Requiem pack
+(`a-plague-tale-requiem.json.gz`) were translated with Claude (Claude ile çevrildi) from the English chapter
+transcripts, collectible dialogues, codex texts and souvenirs quoted on the
+[A Plague Tale Wiki](https://aplaguetale.fandom.com)
+([Innocence transcripts](https://aplaguetale.fandom.com/wiki/Category:A_Plague_Tale:_Innocence_transcripts),
+[Requiem transcripts](https://aplaguetale.fandom.com/wiki/Category:A_Plague_Tale:_Requiem_transcripts); Fandom, text
+under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors). A Plague Tale is a trademark
+of Focus Entertainment.
+
+The Mafia: Definitive Edition pack (`mafia-definitive-edition.json.gz`), the Mafia II: Definitive Edition pack
+(`mafia-ii.json.gz`) and the Mafia III: Definitive Edition pack (`mafia-iii.json.gz`) were translated with Claude
+(Claude ile çevrildi) from English lines CouchSubs users read on screen (shared subtitle pool) and from the in-game
+quotes and the [Mafia II Loading Quotes](https://mafiagame.fandom.com/wiki/Mafia_II_Loading_Quotes) quoted on the
+[Mafia Wiki](https://mafiagame.fandom.com) (Fandom, text under
+[CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors). Mafia is a trademark of Take-Two
+Interactive Software, Inc.
+
+The Phantom Blade Zero pack (`phantom-blade-zero.json.gz`) was translated with Claude (Claude ile çevrildi) from
+English lines CouchSubs users read on screen (shared subtitle pool). Phantom Blade Zero is a trademark of S-GAME.
+
 ## Windows app only
 
 The Turkish command glossary in `UiCommands.cs` and the controller-icon detection in

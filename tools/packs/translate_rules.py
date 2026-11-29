@@ -134,6 +134,73 @@ T-virus = T-virüsü, vaccine = aşı, Hunter = Hunter, Drain Deimos = Drain Dei
 key item = anahtar eşya.""",
 })
 
+# Alan Wake 2, Silent Hill 2 (2024), A Plague Tale, Mafia (DE, II, III), Phantom Blade Zero.
+_MAFIA = """Mafia terms: the family = aile; the Don = Don; boss = patron; capo / caporegime = capo; consigliere =
+consigliere; made man = yemin etmiş adam; soldier = asker; associate = ortak; omertà = omertà; the cops / the bulls
+= aynasızlar / polisler; Cosa Nostra = Cosa Nostra; the Commission = Komisyon. Italian and Sicilian words the
+characters drop in (capisce, paisan, bella, figlio, Madonna, mannaggia, stronzo) stay as is. Keep the gangster slang and
+the era's tough street tone; insults and profanity at full strength."""
+
+GLOSSARY.update({
+    "aw2": """Game: Alan Wake 2 (Remedy Entertainment), with the Night Springs and The Lake House expansions. Keep
+names and places as is: Alan Wake, Alan, Saga Anderson, Saga, Alex Casey, Casey, Mr. Scratch, Scratch, Tim Breaker,
+Sheriff Breaker, Rose Marigold, Ilmo Koskela, Jaakko Koskela, the Koskelas, Tor Anderson, Odin Anderson, Logan,
+Pat Maine, Tapio Annala, Cynthia Weaver, Thomas Zane, Alice Wake, Robert Nightingale, Kiran Estevez, Mulligan,
+Thornton, Ahti, Mr. Door, Warlin Door, Dylan Faden, Casper Darling, Mandy-May, Wendy Davis, Gil Davis; Bright Falls,
+Cauldron Lake, Watery, the Dark Place, Night Springs, the Lake House, Valhalla Nursing Home, Coffee World, Oh Deer
+Diner, Elderwood National Park, Witch's Hut, Deerfest, Old Gods of Asgard, FBC (Federal Bureau of Control), Return and
+Initiation (book titles). Terms: the Taken = Taken; the Dark Presence = Karanlık Varlık; the Overlap = Overlap; the
+Clicker = Clicker; Angel Lamp = Angel Lamp; Mind Place = Mind Place; Writer's Room = Writer's Room; Case Board = vaka
+panosu; Plot Board = olay örgüsü panosu; manuscript page = el yazması sayfası; Echo(es) = Yankı(lar); Words of Power
+= Güç Sözcükleri; Cult of the Tree = Ağaç Tarikatı; Cult of the Word = Söz Tarikatı; ritual = ritüel; the Threshold =
+Eşik; light = ışık; flashlight = el feneri. Manuscript pages are written prose: keep the literary voice.""",
+    "sh2": """Game: Silent Hill 2 (2024 remake, Bloober Team / Konami). Keep names and places as is: James
+Sunderland, James, Mary, Mary Shepherd-Sunderland, Maria, Angela Orosco, Eddie Dombrowski, Laura, Pyramid Head, Ernest
+Baldwin, Silent Hill, Toluca Lake, Brookhaven Hospital, Wood Side Apartments, Blue Creek Apartments, Neely's Bar,
+Lakeview Hotel, Rosewater Park, Heaven's Night, Pete's Bowl-O-Rama, Toluca Prison, the Labyrinth = Labirent, the
+Otherworld = Öteki Dünya, Lying Figure, Mannequin, Bubble Head Nurse (monster names stay as is). Items: Health Drink =
+Sağlık İçeceği; first aid kit = ilk yardım çantası; ampoule = ampul; flashlight = el feneri; radio = radyo; memo =
+not; key = anahtar. Notes and letters are handwritten, often broken or disturbing: keep their fragments and line
+breaks as they are, do not complete or tidy them.""",
+    "apti": """Game: A Plague Tale: Innocence (Asobo Studio), France 1348. Keep names as is: Amicia, Amicia de
+Rune, Hugo, Hugo de Rune, Lucas, Mélie, Arthur, Rodric, Béatrice, Robert de Rune, Laurentius, Vitalis Bénévent,
+Nicholas, Lord Nicholas, Guyenne, Aquitaine, the de Rune family (= de Rune ailesi), the Macula (= Macula), Prima
+Macula, Sanguinis Itinera. Terms: the Inquisition = Engizisyon; inquisitor = engizisyoncu; the Order = Tarikat;
+the rats = fareler; sling = sapan; alchemy / alchemist = simya / simyacı; Ignifer, Exstinguis, Odoris, Devorantis,
+Luminosa, Somnum stay as is (alchemical shots); château = şato; the English = İngilizler; Mummy = annecim; the plague
+= veba; Hugo calls his sister "Amicia", she calls him "Hugo". Hugo is a five-year-old child: keep his speech childish.
+Codex texts are 14th-century history notes: keep them clear and factual.""",
+    "aptr": """Game: A Plague Tale: Requiem (Asobo Studio), Provence 1349. Keep names as is: Amicia, Amicia de Rune,
+Hugo, Hugo de Rune, Lucas, Béatrice, Arnaud, Sophia, Emilie, Victor, Vaudin, the Count (= Kont), Count d'Arles (= Arles
+Kontu), La Cuna, the Order (= Tarikat), the Macula (= Macula), the Prima Macula, the Protector (= Koruyucu), Basilius,
+Provence, Marseille, the island (= ada). Terms: the rats = fareler; sling = sapan; crossbow = arbalet; alchemy /
+alchemist = simya / simyacı; Ignifer, Extinguis, Odoris, Tar = Ignifer, Extinguis, Odoris, katran; souvenir = anı;
+the plague = veba; mercenary = paralı asker. Hugo is a child: keep his speech childish.""",
+    "mde": """Game: Mafia: Definitive Edition (Hangar 13), Lost Heaven 1930-38. Keep names as is: Tommy, Tommy Angelo,
+Paulie, Paulie Lombardo, Sam, Sam Trapani, Don Salieri, Ennio Salieri, Frank, Frank Colletti, Vincenzo, Ralphie, Luigi,
+Sarah, Morello, Don Morello, Detective Norman, Lucas Bertone, Lost Heaven, Little Italy, Salieri's Bar, Works Quarter.
+""" + _MAFIA,
+    "m2": """Game: Mafia II (Definitive Edition, Hangar 13 / 2K Czech), Empire Bay 1943-51. Keep names as is: Vito,
+Vito Scaletta, Joe, Joe Barbaro, Henry, Henry Tomasino, Leo Galante, Frank Vinci, Carlo Falcone, Alberto Clemente,
+Eddie Scarpa, Derek Pappalardo, Francesca, Marty, Mike Bruski, Bruno Levine, Harvey, Steve, Empire Bay, Little Italy,
+Hunters Point, Kingston, Greenfield, Culver River, Freddy's Bar, The Maltese Falcon, Vinci / Clemente / Falcone
+families. """ + _MAFIA,
+    "m3": """Game: Mafia III (Definitive Edition, Hangar 13), New Bordeaux 1968. Keep names as is: Lincoln, Lincoln
+Clay, Donovan, John Donovan, Cassandra, Burke, Thomas Burke, Vito, Vito Scaletta, Sal Marcano, Giorgi Marcano, Sammy,
+Sammy Robinson, Ellis, Father James, Lou, Uncle Lou, Danny, Nicki, Senator Blake, Remy Duvall, New Bordeaux, the
+Bayou (= bataklık), Delray Hollow, French Ward, Pointe Verdun, River Row, Frisco Fields, Barclay Mills, Southdowns,
+Tickfaw Harbor, the Black Mob (= Siyah Mafya), the Haitian Mob (= Haitili çete), the Dixie Mafia (= Dixie Mafyası),
+the Southern Union (= Güney Birliği), the CIA (= CIA), the Feds (= federaller), racket = haraç işi, underboss =
+underboss. """ + _MAFIA,
+    "pbz": """Game: Phantom Blade Zero (S-GAME), a "kungfupunk" wuxia action RPG in the Phantom World. Keep Chinese
+names (pinyin) and character names as is: Soul (the protagonist; Master Soul = Usta Soul), Herald, Xiao Feng, Bin,
+Yang, Zuo, Lu, Meigu. Terms: the Order = Tarikat; the Nine Elders = Dokuz İhtiyar; the Mandate = Buyruk; the Blight
+= Afet; the Celestial Tome = Göksel Kitap; Discordant Shard = Uyumsuz Parça; sect = mezhep; disciple = mürit;
+master = usta; senior / junior brother / sister = ağabey / kardeş / abla; martial arts = dövüş sanatları; qi = qi;
+blade = kılıç; dock = iskele; village = köy. Same English term → same Turkish term every time. Keep the terse,
+dramatic wuxia tone.""",
+})
+
 RULES = """Rules:
 - Natural spoken Turkish, the way a professional Turkish subtitle translator would write it; match the tone and register
   (casual banter stays casual; use "sen" between friends, family and enemies; "siz" only for formal/respectful address).
