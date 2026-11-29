@@ -87,8 +87,6 @@ class TranslationService : Service() {
         private const val CHANNEL = "translation"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.couchsubs.mobile.STOP"
-        /** Yazı tanıma en çok saniyede bu kadar kare okur (telefon ısınmasın; altyazı için yeterli). */
-        private const val MAX_READS_PER_SECOND = 5
         /** PS5'e çalışan oyunun sorulma aralığı (ortak havuz). */
         private const val GAME_PROBE_MS = 2 * 60 * 1000L
         /** TV bağlantısı koptuktan sonra en çok bu kadar "yeniden bağlanılıyor" gösterilir (Mac/iPhone/Windows ile aynı). */
@@ -126,6 +124,20 @@ class TranslationService : Service() {
 
         /** Çalışan hizmet ("ekranı çevir" düğmesi buraya gelir). */
         @Volatile private var current: TranslationService? = null
+
+        /** Uygulamanın ekranı arka plana geçti (MainActivity.onStop): arka plan süresi ısı satırına yazılır (iPhone ile aynı). */
+        fun appLeft() {
+            val service = current ?: return
+            if (service.backgroundSince == 0L) service.backgroundSince = System.currentTimeMillis()
+        }
+
+        /** Uygulamanın ekranı öne geldi (MainActivity.onStart): arka planda geçen süre ve şimdiki ısı günlüğe yazılır. */
+        fun appReturned() {
+            val service = current ?: return
+            if (service.backgroundSince == 0L) return
+            service.writeThermal(force = true)
+            service.backgroundSince = 0L
+        }
 
         /**
          * "Ekranı çevir": PS5'in şu anki karesinin tamamı bir kez okunur, yazı grupları tek istekte çevrilir; sonuçlar
@@ -438,6 +450,13 @@ class TranslationService : Service() {
     private val background = Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs background").apply { isDaemon = true } }
     private val reading = AtomicBoolean(false)
     private var lastRead = 0L
+    /** Isı basamağı (SessionHealth.thermalLevel; 0 normal … 3 kritik); okuma sıklığı buna göre ([ReadPace]). */
+    @Volatile private var thermal = 0
+    /** Son günlüğe yazılan ısı basamağı ([ReadPace.thermalLine]); -1 henüz yazılmadı. */
+    @Volatile private var loggedThermal = -1
+    /** Uygulama çeviri sürerken arka plana geçti: o an (ms); 0 önde. */
+    @Volatile private var backgroundSince = 0L
+    private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
     /**
      * Altyazı hattının göndericisi: ekranda menü varken satırları bekletir, menü kapanınca konuşma satırını gönderir
      * (#1240); her karede yoklanır, geçişleri günlüğe yazar (Mac/iPhone ile aynı satırlar).
@@ -1056,7 +1075,8 @@ class TranslationService : Service() {
             // #1240). Eskiden menüde altyazı hiç okunmuyordu; menü sanılan anlarda konuşma satırları kayboluyordu.
             // Menüdeki kareler sessizlik özetinde sayılır (bkz. SubtitlePipeline.skipForMenu).
             if (menuSender?.poll() == true) pipeline?.skipForMenu()
-            if (!reading.get() && now - lastRead >= 1000 / MAX_READS_PER_SECOND) {
+            // Okuma saniyede en çok 5 kez, telefon ısınınca daha seyrek (ReadPace; iPhone ile aynı).
+            if (!reading.get() && com.couchsubs.mobile.core.ReadPace.waitMs(now, lastRead.takeIf { it > 0 }, thermal) == 0L) {
                 val area = region
                 // Karenin geldiği an: gecikme buradan TV'ye gidene kadar ölçülür (hattın saatiyle).
                 val capturedAt = com.couchsubs.mobile.core.monotonicClock()
@@ -1269,6 +1289,36 @@ class TranslationService : Service() {
             session?.let { s -> LiveState.update { it.withFrames(s.framesReceived, System.currentTimeMillis()) } }
         }, 2, 2, TimeUnit.SECONDS)
         background.scheduleWithFixedDelay({ writeHealth() }, SessionHealth.INTERVAL_MS, SessionHealth.INTERVAL_MS, TimeUnit.MILLISECONDS)
+        watchThermal()
+    }
+
+    /**
+     * Telefon ısınınca okuma seyrekleşir ([ReadPace]); her ısı değişimi arka plan süresiyle günlüğe yazılır (X: "telefon
+     * ısınıyor, kasıyor"; iPhone ile aynı satır). Android 10 öncesinde ısı bilinmez, okuma saniyede 5'te kalır.
+     */
+    private fun watchThermal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || thermalListener != null) return
+        val power = getSystemService(PowerManager::class.java) ?: return
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            thermal = SessionHealth.thermalLevel(status)
+            writeThermal()
+        }
+        thermalListener = listener
+        // Eklenince şimdiki durum da hemen bildirilir.
+        runCatching { power.addThermalStatusListener(mainExecutor, listener) }
+    }
+
+    /** Isı basamağı değiştiyse (ya da [force]) tanı satırı: ısı, okuma sıklığı, arka planda geçen süre, oturum süresi. */
+    private fun writeThermal(force: Boolean = false) {
+        if (startedAt <= 0 || destroyed) return
+        val level = thermal
+        if (!force && level == loggedThermal) return
+        loggedThermal = level
+        val now = System.currentTimeMillis()
+        val line = com.couchsubs.mobile.core.ReadPace.thermalLine(level,
+            backgroundSince.takeIf { it > 0 }?.let { (now - it) / 1000 }, (now - startedAt) / 60_000)
+        Log.i(TAG, "ısı: $line")
+        Backend.breadcrumb("ısı: $line")
     }
 
     // --- Uzun oturum tanısı ---
@@ -1854,6 +1904,10 @@ class TranslationService : Service() {
         screenReader?.close()
         screenReader = null
         if (current === this) current = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) thermalListener?.let { listener ->
+            runCatching { getSystemService(PowerManager::class.java)?.removeThermalStatusListener(listener) }
+        }
+        thermalListener = null
         wakeLock?.takeIf { it.isHeld }?.release()
         wifiLocks.forEach { lock -> runCatching { if (lock.isHeld) lock.release() } }
         wifiLocks = emptyList()

@@ -628,6 +628,18 @@ CAPABILITIES = {
         ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/tv/samsung/SamsungInstaller.kt", r"fun installedPresence\(\)"),
         ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/TvInstallScreen.kt", r"R\.string\.tvinstall_host_pc_steps"),
     ],
+    # Telefon ısınması (X, iPhone 15 Pro): iPhone'da okuma sınırsızdı, iki telefonda da ısıya bakılmıyordu. Masaüstünde
+    # FrameCadence işlemci yüküne göre zaten seyrekleşir; Windows'ta güvenilir ısı bilgisi olmadığından yalnız telefonlarda.
+    "Telefonda altyazı okuması saniyede en çok 5, ısı yüksekken 2, kritikken 1; ısı değişimi arka plan süresiyle günlüğe (ReadPace)": [
+        ("mac", _CORE + "Pipeline/ReadPace.swift", r"public static func waitMs\("),
+        ("android", _DROID + "ReadPace.kt", r"fun waitMs\("),
+        ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"ReadPace\.waitMs\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"ReadPace\.waitMs\("),
+        ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"ReadPace\.thermalLine\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"ReadPace\.thermalLine\("),
+        ("mac", _CORE_TESTS + "ReadPaceTests.swift", r"func testIntervalSlowsDownWithHeat"),
+        ("android", _DROID_TESTS + "ReadPaceTest.kt", r"fun intervalSlowsDownWithHeat"),
+    ],
 }
 
 

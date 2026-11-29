@@ -256,6 +256,14 @@ final class PhoneModel: ObservableObject {
     private var healthTask: Task<Void, Never>?
     /// Bu oturumda iOS'un gönderdiği bellek uyarıları.
     private var memoryWarnings = 0
+    /// Isı değişimi gözlemcisi (ProcessInfo.thermalStateDidChangeNotification); çeviri sürerken var.
+    private var thermalObserver: NSObjectProtocol?
+    /// Son günlüğe yazılan ısı basamağı (`ReadPace.thermalLine`).
+    private var loggedThermal: Int?
+    /// Uygulama çeviri sürerken arka plana geçti (ana ekran, kilit, Resim içinde resim): o an. Öne dönünce süre yazılır.
+    private var backgroundSince: Date?
+    /// Son altyazı okumasının başladığı an (`ReadPace`; milisaniye saati).
+    private var lastReadAt: Int?
 
     private let services: PhoneServices
     private let store: AppStore
@@ -932,6 +940,11 @@ final class PhoneModel: ObservableObject {
         }
         healthTask?.cancel()
         healthTask = nil
+        if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
+        thermalObserver = nil
+        loggedThermal = nil
+        backgroundSince = nil
+        lastReadAt = nil
         dubber?.stop()
         tvWaitTask?.cancel()
         tvWaitTask = nil
@@ -1011,6 +1024,11 @@ final class PhoneModel: ObservableObject {
         syncTVPairing()
         guard isRunning else { return }
         if afterBackground { markBackground(false) }
+        // Arka planda geçen süre (Resim içinde resim açıksa çeviri bu sürede de sürdü) ve şimdiki ısı günlüğe.
+        if backgroundSince != nil {
+            writeThermal(force: true)
+            backgroundSince = nil
+        }
         if session?.hasGivenUp == true {
             // Oturum yeniden denemeyi bırakmıştı: `reconnectNow` bir şey yapmaz, kullanıcı uygulamayı kapatıp açmak zorunda
             // kalıyordu. Arka planda (PiP) görüntü çözülemeyince "görüntü gelmiyor" diye bırakılabiliyor; dönüşte yeni
@@ -1026,7 +1044,10 @@ final class PhoneModel: ObservableObject {
     /// gecikmeli uyarı kurulur: Resim içinde resim penceresi açılmazsa iOS yerel ağ bağlantısını ve görüntü okumayı durdurur
     /// (pencere açılınca uyarı kalkar). Deneme modunda PS5 yok, uyarı da yok.
     func enteredBackground() {
-        if isRunning { markBackground(true) }
+        if isRunning {
+            markBackground(true)
+            if backgroundSince == nil { backgroundSince = Date() }
+        }
         if isRunning, settings.output.showsOnTV, !demoMode { tvAway.left(linked: tvClients > 0) }
         guard isRunning, !demoMode, notifiesDisconnect else { return }
         onPausedInBackground()
@@ -1049,6 +1070,30 @@ final class PhoneModel: ObservableObject {
                 self?.writeHealth()
             }
         }
+        // Telefon ısınınca okuma seyrekleşir (`ReadPace`); her ısı değişimi arka plan süresiyle günlüğe yazılır (X: "telefon
+        // ısınıyor, kasıyor"; Android ile aynı satır).
+        loggedThermal = nil
+        writeThermal()
+        if thermalObserver == nil {
+            thermalObserver = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification,
+                                                                     object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.writeThermal() }
+            }
+        }
+    }
+
+    /// Isı basamağı değiştiyse (ya da `force`) tanı satırı: ısı, okuma sıklığı, arka planda geçen süre, oturum süresi.
+    private func writeThermal(force: Bool = false) {
+        guard let startedAt else { return }
+        let thermal = ReadPace.thermalLevel()
+        guard force || thermal != loggedThermal else { return }
+        loggedThermal = thermal
+        let line = ReadPace.thermalLine(thermal: thermal,
+                                        backgroundSeconds: backgroundSince.map { Int(Date().timeIntervalSince($0)) },
+                                        sessionMinutes: Int(Date().timeIntervalSince(startedAt) / 60))
+        RemotePlayLog.write("Isı: \(line)")
+        SubtitleLog.write("ısı: \(line)")
+        onDiagnostic("ısı: \(line)")
     }
 
     private func writeHealth(note: String? = nil) {
@@ -1723,6 +1768,18 @@ final class PhoneModel: ObservableObject {
             var token = token
             var next = (frame: frame, capturedAt: capturedAt)
             while let model = self {
+                // Okuma saniyede en çok 5 kez, telefon ısınınca daha seyrek (`ReadPace`; Android ile aynı). Beklerken gelen
+                // kare atlanır ve `skippedFrame`'de tutulur; bekleme bitince en yenisi okunur.
+                let wait = ReadPace.waitMs(now: SubtitleStabilizer.uptimeMs(), last: model.lastReadAt, thermal: ReadPace.thermalLevel())
+                if wait > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000)
+                    guard model.pipeline === pipeline else { return }
+                    if let newer = model.skippedFrame {
+                        model.skippedFrame = nil
+                        next = newer
+                    }
+                }
+                model.lastReadAt = SubtitleStabilizer.uptimeMs()
                 await pipeline.process(next.frame, region: model.settings.region, capturedAt: next.capturedAt)
                 // Okuma sürerken atlanan son kare hemen okunur: altyazı belirirken gelen son kare atlanıp ardından kare
                 // gelmezse yeni satır okunmuyordu (GitHub #1019; Mac ve Windows ile aynı).
