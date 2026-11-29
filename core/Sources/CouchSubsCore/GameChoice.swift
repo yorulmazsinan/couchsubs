@@ -50,7 +50,7 @@ public final class GameChoice: ObservableObject {
     /// Çeviri başladı. `console`: PS5'in adı (son oyun bununla hatırlanır); `xbox`: Xbox oturumu (son oyun
     /// `GameSense.xboxConsole` adıyla hatırlanır ve oyun bilinmiyorsa kendiliğinden kullanılır); `enabled`: soru ayarı ve
     /// ortak havuz açık mı.
-    /// `readsPhone`: GTA 6 telefon çevirisi açık mı (oyun iki dakikada tanınmazsa günlüğe `GameSense.phoneIdleLog`, #1443).
+    /// `readsPhone`: GTA 6 telefon çevirisi açık mı (oyun iki dakikada tanınmazsa günlüğe `GameSense.phoneIdleLine`, #1443).
     public func start(console: String?, xbox: Bool = false, readsPhone: @escaping @MainActor () -> Bool = { false },
                       enabled: @escaping @MainActor () -> Bool) {
         sense.startSession()
@@ -65,7 +65,7 @@ public final class GameChoice: ObservableObject {
                 try? await Task.sleep(for: Self.checkInterval)
                 guard let self, !Task.isCancelled else { return }
                 if self.sense.shouldLogPhoneIdle(runningFor: Date().timeIntervalSince(started), readsPhone: readsPhone()) {
-                    self.onLog(GameSense.phoneIdleLog)
+                    self.onLog(self.sense.phoneIdleLine)
                 }
                 if self.sense.shouldAsk(runningFor: Date().timeIntervalSince(started), enabled: enabled()) {
                     self.sense.markAsked()

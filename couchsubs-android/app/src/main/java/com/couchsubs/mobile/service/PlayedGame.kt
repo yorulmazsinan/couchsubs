@@ -108,7 +108,7 @@ object PlayedGame {
     /** Servis periyodik olarak sorar (15 saniyede bir): süre doldu ve oyun bilinmiyorsa kart açılır. */
     fun checkAsk(now: Long) {
         val settings = settings ?: return
-        if (sense.shouldLogPhoneIdle(now - startedAt, settings.readsGamePhone)) log(GameSense.PHONE_IDLE_LOG)
+        if (sense.shouldLogPhoneIdle(now - startedAt, settings.readsGamePhone)) log(sense.phoneIdleLine)
         if (!sense.shouldAsk(now - startedAt, settings.askGame && settings.sharePool)) return
         sense.markAsked()
         LiveState.update { it.copy(askingGame = true) }

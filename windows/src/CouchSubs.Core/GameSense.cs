@@ -34,6 +34,8 @@ public sealed class GameSense
 
     private readonly object gate = new();
     private readonly Queue<string?> recent = new();
+    /// <summary>Bu oturumda bakılan satır sayısı (<see cref="PhoneIdleLine"/> tanısı için; pencere 20 satırla sınırlı).</summary>
+    private int seen;
     private readonly Dictionary<string, string> titles = [];
     private RunningGame? console;
     private RunningGame? pack;
@@ -78,6 +80,7 @@ public sealed class GameSense
         lock (gate)
         {
             var current = id == GeneralPack ? null : id;
+            seen++;
             recent.Enqueue(current);
             while (recent.Count > Window) recent.Dequeue();
             if (current is null) return false;
@@ -124,6 +127,7 @@ public sealed class GameSense
         lock (gate)
         {
             recent.Clear();
+            seen = 0;
             pack = null;
             packId = null;
             console = null;
@@ -154,7 +158,7 @@ public sealed class GameSense
 
     /// <summary>
     /// GTA 6 telefonu yalnız oyun GTA 6 olarak bilinince aranır. Telefon çevirisi açık, çeviri iki dakikadır sürüyor ve oyun
-    /// hiçbir yoldan bilinmiyorsa oturumda bir kez true: günlüğe <see cref="PhoneIdleLog"/> yazılır (#1443: telefon hiç
+    /// hiçbir yoldan bilinmiyorsa oturumda bir kez true: günlüğe <see cref="PhoneIdleLine"/> yazılır (#1443: telefon hiç
     /// aranmıyordu, günlükte tek satır yoktu). Mac, iPhone ve Android ile aynı kural.
     /// </summary>
     public bool ShouldLogPhoneIdle(TimeSpan runningFor, bool readsPhone)
@@ -167,7 +171,39 @@ public sealed class GameSense
         }
     }
 
-    public const string PhoneIdleLog = "telefon aranmıyor: oynanan oyun bilinmiyor (PS5 bildirmedi, okunan satırlar bir oyun paketiyle eşleşmedi); GTA 6 telefonu için ana ekrandan oyunu seçin";
+    /// <summary>
+    /// Günlüğe yazılacak "telefon aranmıyor" satırı: oturumda bakılan satır sayısı ve son 20 satırda en çok oy alan paketin
+    /// oyu (#1443: beta-109 günlüğünde dört dakikada yalnız üç satır GTA 6 paketindeydi, tanımaya beş gerekir; satır neden
+    /// eşleşmedi diye yazıyordu). Mac, iPhone ve Android ile aynı metin.
+    /// </summary>
+    public string PhoneIdleLine
+    {
+        get
+        {
+            lock (gate)
+            {
+                string? best = null;
+                var votes = 0;
+                foreach (var id in recent)
+                {
+                    if (id is null) continue;
+                    var count = recent.Count(x => x == id);
+                    if (count > votes) (best, votes) = (id, count);
+                }
+                return PhoneIdleLog(seen, votes, best is null ? null : titles.GetValueOrDefault(best) ?? best);
+            }
+        }
+    }
+
+    public const string PhoneIdlePrefix = "telefon aranmıyor: oynanan oyun bilinmiyor";
+
+    internal static string PhoneIdleLog(int seen, int votes, string? title)
+    {
+        var read = votes > 0 && title is not null
+            ? $"okunan satır: {seen}, yalnız {title} paketinde olan: {votes}, tanımak için son {Window} satırda {Threshold} gerekir"
+            : $"okunan satır: {seen}, hiçbiri tek bir oyun paketinde değil";
+        return $"{PhoneIdlePrefix} (PS5 bildirmedi; {read}; satır geldikçe yeniden deneniyor); GTA 6 telefonu için ana ekrandan oyunu seçin";
+    }
     /// <summary>Oyun okunan satırlardan tanındı (paketler kapalıyken de, #1443).</summary>
     public static string RecognizedLog(string name) => $"oyun okunan satırlardan tanındı: {name}";
 

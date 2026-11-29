@@ -29,6 +29,8 @@ class GameSense {
 
     private val lock = Any()
     private val recent = ArrayDeque<String?>()
+    /** Bu oturumda bakılan satır sayısı ([phoneIdleLine] tanısı için; pencere 20 satırla sınırlı). */
+    private var seen = 0
     private val titles = HashMap<String, String>()
     private var console: RunningGame? = null
     private var pack: RunningGame? = null
@@ -63,6 +65,7 @@ class GameSense {
      */
     fun noteLine(packId: String?, title: String?): Boolean = synchronized(lock) {
         val id = packId?.takeIf { it != GENERAL_PACK }
+        seen++
         recent.addLast(id)
         while (recent.size > WINDOW) recent.removeFirst()
         if (id == null) return false
@@ -101,6 +104,7 @@ class GameSense {
      */
     fun startSession() = synchronized(lock) {
         recent.clear()
+        seen = 0
         pack = null
         packId = null
         console = null
@@ -123,7 +127,7 @@ class GameSense {
 
     /**
      * GTA 6 telefonu yalnız oyun GTA 6 olarak bilinince aranır. Telefon çevirisi açık, çeviri iki dakikadır sürüyor ve oyun
-     * hiçbir yoldan bilinmiyorsa oturumda bir kez true: günlüğe [PHONE_IDLE_LOG] yazılır (#1443: telefon hiç aranmıyordu,
+     * hiçbir yoldan bilinmiyorsa oturumda bir kez true: günlüğe [phoneIdleLine] yazılır (#1443: telefon hiç aranmıyordu,
      * günlükte tek satır yoktu). Windows, Mac ve iPhone ile aynı kural.
      */
     fun shouldLogPhoneIdle(runningForMs: Long, readsPhone: Boolean): Boolean = synchronized(lock) {
@@ -131,6 +135,26 @@ class GameSense {
         phoneIdleLogged = true
         true
     }
+
+    /**
+     * Günlüğe yazılacak "telefon aranmıyor" satırı: oturumda bakılan satır sayısı ve son 20 satırda en çok oy alan paketin
+     * oyu (#1443: beta-109 günlüğünde dört dakikada yalnız üç satır GTA 6 paketindeydi, tanımaya beş gerekir; satır neden
+     * eşleşmedi diye yazıyordu). Windows, Mac ve iPhone ile aynı metin.
+     */
+    val phoneIdleLine: String
+        get() = synchronized(lock) {
+            var best: String? = null
+            var votes = 0
+            for (id in recent) {
+                if (id == null) continue
+                val count = recent.count { it == id }
+                if (count > votes) {
+                    best = id
+                    votes = count
+                }
+            }
+            phoneIdleLog(seen, votes, best?.let { titles[it] ?: it })
+        }
 
     /**
      * Xbox çevirisi başladı. Xbox çalışan oyunu bildirmez: oyun başka yoldan bilinmiyorsa kullanıcının Xbox için son seçtiği
@@ -160,7 +184,16 @@ class GameSense {
         const val GENERAL_PACK = "pool-genel"
         /** Xbox'ta son seçilen oyunun saklandığı ad (Xbox'un adından bağımsız, Xbox'a özel). */
         const val XBOX_CONSOLE = "Xbox"
-        const val PHONE_IDLE_LOG = "telefon aranmıyor: oynanan oyun bilinmiyor (PS5 bildirmedi, okunan satırlar bir oyun paketiyle eşleşmedi); GTA 6 telefonu için ana ekrandan oyunu seçin"
+        const val PHONE_IDLE_PREFIX = "telefon aranmıyor: oynanan oyun bilinmiyor"
+
+        internal fun phoneIdleLog(seen: Int, votes: Int, title: String?): String {
+            val read = if (votes > 0 && title != null) {
+                "okunan satır: $seen, yalnız $title paketinde olan: $votes, tanımak için son $WINDOW satırda $THRESHOLD gerekir"
+            } else {
+                "okunan satır: $seen, hiçbiri tek bir oyun paketinde değil"
+            }
+            return "$PHONE_IDLE_PREFIX (PS5 bildirmedi; $read; satır geldikçe yeniden deneniyor); GTA 6 telefonu için ana ekrandan oyunu seçin"
+        }
         /** Oyun okunan satırlardan tanındı (paketler kapalıyken de, #1443). */
         fun recognizedLog(name: String) = "oyun okunan satırlardan tanındı: $name"
         const val XBOX_UNKNOWN_LOG = "Xbox: oyun tanınmadı, oyuna özel okumalar (telefon) kapalı"
