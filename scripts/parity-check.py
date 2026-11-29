@@ -365,6 +365,22 @@ CAPABILITIES = {
     ],
     # beta-104 (Mafia: The Old Country): aşama aşama beliren uzun satır tek altyazı (gevşek uzama), yazı tanıma farkıyla
     # okunan uzun satır motora bir kez gider, altyazının gecikme dökümü 30 sn'de bir günlükte.
+    # #1431: "Yalnızca Oyun Paketi" anahtarı açıkken pakette eşleşmeyen altyazı okuması canlı çeviriye gitmez.
+    "Yalnızca Oyun Paketi: eşleşmeyen okuma motora gitmez, ayar ve hat her platformda (pack-only.json)": [
+        ("mac", _CORE + "Pipeline/AppSettings.swift", r"enum PackOnlyMode"),
+        ("windows", _WIN + "GamePacks.cs", r"public static class PackOnlyMode"),
+        ("android", _DROID + "GamePacks.kt", r"object PackOnlyMode"),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"pakette yok, atlandı"),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"pakette yok, atlandı"),
+        ("android", _DROID + "SubtitlePipeline.kt", r"pakette yok, atlandı"),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"packOnly: !demoMode && settings\.usesPackOnlySubtitles"),
+        ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"packOnly: !demoMode && settings\.usesPackOnlySubtitles"),
+        ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"PackOnly = !demoMode && settings\.UsesPackOnlySubtitles\(\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"settings\.usesPackOnlySubtitles"),
+        ("mac", _CORE_TESTS + "PackOnlyTests.swift", r"pack-only\.json"),
+        ("windows", _WIN_TESTS + "PackOnlyTests.cs", r"pack-only\.json"),
+        ("android", _DROID_TESTS + "PackOnlyTest.kt", r"pack-only\.json"),
+    ],
     "Ortak deneme dosyası growing-lines.json": [
         ("mac", _CORE_TESTS + "GrowingLinesTests.swift", r"growing-lines\.json"),
         ("windows", _WIN_TESTS + "GrowingLinesTests.cs", r"growing-lines\.json"),

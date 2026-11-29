@@ -243,6 +243,19 @@ class AppSettings(context: Context) : AreaStore {
         get() = prefs.getBoolean("packsEnabled", true)
         set(value) = prefs.edit().putBoolean("packsEnabled", value).apply()
 
+    /**
+     * "Yalnızca Oyun Paketi" (#1431): altyazıda yalnız oyun paketindeki hazır çeviriler gösterilir, pakette eşleşmeyen okuma
+     * çeviri motoruna gitmez. Varsayılan kapalı; paketler kullanılmıyorsa etkisizdir ([PackOnlyMode]). Mac/iPhone
+     * UserSettings.packOnlySubtitles ve Windows ile aynı.
+     */
+    var packOnlySubtitles: Boolean
+        get() = prefs.getBoolean("packOnlySubtitles", false)
+        set(value) = prefs.edit().putBoolean("packOnlySubtitles", value).apply()
+
+    /** "Yalnızca Oyun Paketi" etkili mi (Mac/iPhone usesPackOnlySubtitles). */
+    val usesPackOnlySubtitles: Boolean
+        get() = com.couchsubs.mobile.core.PackOnlyMode.active(packsEnabled, sourceLanguage, targetLanguage, packOnlySubtitles)
+
     var disabledPacks: Set<String>
         get() = prefs.getStringSet("disabledPacks", emptySet()) ?: emptySet()
         set(value) = prefs.edit().putStringSet("disabledPacks", value).apply()

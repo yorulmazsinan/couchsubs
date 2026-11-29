@@ -645,15 +645,21 @@ private fun AreaPage() {
 private fun PacksPage(onPacks: () -> Unit) {
     val settings = Services.settings
     var packs by remember { mutableStateOf(settings.packsEnabled) }
+    var packOnly by remember { mutableStateOf(settings.packOnlySubtitles) }
     var pool by remember { mutableStateOf(settings.sharePool) }
     var usage by remember { mutableStateOf(settings.usageData) }
     var askGame by remember { mutableStateOf(settings.askGame) }
-    RowList(listOf(
-        { SwitchRow(stringResource(R.string.set_use_packs), stringResource(R.string.set_use_packs_note), packs) { packs = it; settings.packsEnabled = it } },
-        { SwitchRow(stringResource(R.string.set_pool), stringResource(R.string.set_pool_note), pool) { pool = it; settings.sharePool = it } },
-        { SwitchRow(stringResource(R.string.set_usage), stringResource(R.string.profile_usage_note), usage) { usage = it; Services.setUsageData(it) } },
-        { SwitchRow(stringResource(R.string.set_ask_game), stringResource(R.string.settings_ask_game_short), askGame) { askGame = it; settings.askGame = it } },
-    ))
+    // "Yalnızca Oyun Paketi" (#1431) yalnız paketler İngilizce→Türkçe kullanılırken görünür (Mac/iPhone ile aynı).
+    val usesPacks = packs && settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
+    RowList(buildList<@Composable () -> Unit> {
+        add { SwitchRow(stringResource(R.string.set_use_packs), stringResource(R.string.set_use_packs_note), packs) { packs = it; settings.packsEnabled = it } }
+        if (usesPacks) add {
+            SwitchRow(stringResource(R.string.set_pack_only), stringResource(R.string.set_pack_only_note), packOnly) { packOnly = it; settings.packOnlySubtitles = it }
+        }
+        add { SwitchRow(stringResource(R.string.set_pool), stringResource(R.string.set_pool_note), pool) { pool = it; settings.sharePool = it } }
+        add { SwitchRow(stringResource(R.string.set_usage), stringResource(R.string.profile_usage_note), usage) { usage = it; Services.setUsageData(it) } }
+        add { SwitchRow(stringResource(R.string.set_ask_game), stringResource(R.string.settings_ask_game_short), askGame) { askGame = it; settings.askGame = it } }
+    })
     // Kurulu paketler, güncelleme ve içe aktarma (paketler ekranı).
     RowList(listOf { RowItem(stringResource(R.string.settings_packs), onClick = onPacks) })
 }

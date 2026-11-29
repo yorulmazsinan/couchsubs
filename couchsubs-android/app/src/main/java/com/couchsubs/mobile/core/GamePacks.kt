@@ -301,6 +301,16 @@ class GamePack private constructor(
 data class PackMatch(val text: String, val packId: String? = null)
 
 /**
+ * "Yalnızca Oyun Paketi" anahtarı ne zaman etkili (#1431): oyun paketleri açık, dil İngilizce→Türkçe ve anahtar açık.
+ * Paketler kapalıyken ya da başka dil çiftinde anahtar etkisizdir, satırlar her zamanki gibi çevrilir. Mac/iPhone
+ * (PackOnlyMode.active) ve Windows (PackOnlyMode.Active) aynı; ortak deneme dosyası fixtures/pack-only.json.
+ */
+object PackOnlyMode {
+    fun active(gamePacks: Boolean, source: String, target: String, packOnly: Boolean): Boolean =
+        packOnly && gamePacks && source == "en" && target == "tr"
+}
+
+/**
  * Uygulamayla gelen ve kullanıcının klasörüne bırakılan paketler (Windows: GamePackLibrary). Sıra: uygulamanınkiler,
  * sonra kullanıcınınkiler (dosya adına göre), en son içe aktarılanlar; aynı anahtarda sonraki kazanır, aynı kimlikli pakette kullanıcının dosyası
  * uygulamanınkinin yerine geçer. Ayarlarda kapatılan paketlere bakılmaz.

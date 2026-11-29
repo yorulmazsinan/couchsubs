@@ -306,6 +306,13 @@ public static class GamePhoneSwitchMerge
 }
 
 /// <summary>"oturum başladı" günlük satırının ekran yazısı kısmı (Mac/iPhone SubtitleLog.areaSummary'nin sonu).</summary>
+/// <summary>"Yalnızca Oyun Paketi" etkili mi (#1431; Mac/iPhone UserSettings.usesPackOnlySubtitles).</summary>
+public static class PackOnlySettings
+{
+    public static bool UsesPackOnlySubtitles(this UserSettings settings) =>
+        PackOnlyMode.Active(settings.GamePacks, settings.SourceLanguage, settings.TargetLanguage, settings.PackOnlySubtitles);
+}
+
 public static class SessionSummary
 {
     public static string ScreenText(UserSettings settings) =>
@@ -495,6 +502,11 @@ public sealed record UserSettings
     public OverlayBounds? Overlay { get; init; }
     /// <summary>Oyun paketlerindeki hazır Türkçe çeviriler kullanılır (yalnız İngilizce→Türkçe).</summary>
     public bool GamePacks { get; init; } = true;
+    /// <summary>
+    /// "Yalnızca Oyun Paketi" (#1431): altyazıda yalnız oyun paketindeki hazır çeviriler gösterilir, pakette eşleşmeyen okuma
+    /// çeviri motoruna gitmez. Varsayılan kapalı; paketler kullanılmıyorsa etkisizdir (<see cref="PackOnlyMode"/>).
+    /// </summary>
+    public bool PackOnlySubtitles { get; init; }
     /// <summary>Pakette bulunmayan İngilizce satırlar ortak havuza gönderilir (anonim; bkz. <see cref="LinePool"/>).</summary>
     public bool SharePool { get; init; } = LinePool.EnabledByDefault;
     /// <summary>Oynanan oyun paketle tanınmazsa çeviri başladıktan iki dakika sonra bir kez sorulur (bkz. <see cref="GameSense"/>).</summary>

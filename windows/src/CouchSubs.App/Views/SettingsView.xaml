@@ -541,6 +541,12 @@
                     <c:Card>
                         <c:SpacedStack>
                             <c:SwitchRow x:Name="GamePacks" Content="{t:T 'Use game packs'}" Checked="OnGamePacks" Unchecked="OnGamePacks" />
+                            <!-- Yalnızca Oyun Paketi (#1431): paketler İngilizce→Türkçe kullanılırken görünür (Mac ile aynı). -->
+                            <StackPanel x:Name="PackOnlyRow">
+                                <c:SwitchRow x:Name="PackOnlySubtitles" Content="{t:T 'Game Pack Only'}"
+                                             Description="{t:T 'Show only subtitles matched in a game pack. Skip lines without a match.'}"
+                                             Checked="OnPackOnlySubtitles" Unchecked="OnPackOnlySubtitles" />
+                            </StackPanel>
                             <c:SwitchRow x:Name="SharePool" Content="{t:T 'Send the English subtitles read to the shared pool'}"
                                          Description="{t:T 'Only the game\'s English text is sent, anonymously. It is used to make better Turkish translations for everyone.'}"
                                          Checked="OnSharePool" Unchecked="OnSharePool" />

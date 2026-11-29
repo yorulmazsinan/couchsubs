@@ -114,6 +114,8 @@ public partial class SettingsView : UserControl
         ShowCpuThreads();
         ShowEngine();
         GamePacks.IsChecked = settings.GamePacks;
+        PackOnlySubtitles.IsChecked = settings.PackOnlySubtitles;
+        ShowPackOnly();
         SharePool.IsChecked = settings.SharePool;
         UsageData.IsChecked = settings.UsageData;
         // Telefonlardaki Profil › Kullanım verisi ile aynı; ölçüm bu derlemede yoksa gizli.
@@ -963,6 +965,17 @@ public partial class SettingsView : UserControl
 
     private void OnGamePacks(object sender, RoutedEventArgs e) => Update(s => s with { GamePacks = GamePacks.IsChecked == true });
 
+    private void OnPackOnlySubtitles(object sender, RoutedEventArgs e) =>
+        Update(s => s with { PackOnlySubtitles = PackOnlySubtitles.IsChecked == true });
+
+    /// <summary>"Yalnızca Oyun Paketi" yalnız oyun paketleri İngilizce→Türkçe kullanılırken görünür (Mac ile aynı).</summary>
+    private void ShowPackOnly()
+    {
+        var settings = controller.Settings;
+        PackOnlyRow.Visibility = settings.GamePacks && settings.SourceLanguage == "en" && settings.TargetLanguage == "tr"
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnSharePool(object sender, RoutedEventArgs e) => Update(s => s with { SharePool = SharePool.IsChecked == true });
 
     private void OnUsageData(object sender, RoutedEventArgs e) => Update(s => s with { UsageData = UsageData.IsChecked == true });
@@ -1380,6 +1393,7 @@ public partial class SettingsView : UserControl
         controller.Settings = change(controller.Settings);
         ShowPace();
         ShowMiniSubtitle();
+        ShowPackOnly();
     }
 
     // ───── Yeni arayüz: gezinme, Temel sayfası ─────

@@ -404,6 +404,12 @@ class SubtitlePipeline(
      * açık). Telefon uygulaması açar; kapalıyken her kararlı okuma hemen çevrilir.
      */
     @Volatile var holdReadings = false
+    /**
+     * "Yalnızca Oyun Paketi" (#1431, [PackOnlyMode]): pakette eşleşmeyen okuma motora gitmez, bekletilmez; ekrandaki
+     * altyazı temizlenir. Altyazı bölgesine düşen tabela ve menü satırları diyalog arasında görünmesin. Sessizlik bekçisi
+     * de satır göndermez. Her okumada sorulur (ayar oturum sırasında değişebilir). Mac/iPhone (packOnly) ve Windows aynı.
+     */
+    @Volatile var packOnly: () -> Boolean = { false }
     /** Bozuk okumanın bekleme süresi (0: beklenmez); testler değiştirir. */
     @Volatile var packWait = PACK_WAIT_MS
     /** Yarım olabilecek temiz okumanın bekleme süresi (0: beklenmez); testler değiştirir. */
@@ -754,6 +760,7 @@ class SubtitlePipeline(
      * Kendi altyazımız ve telefon yazısı hiçbir zaman gönderilmez (Mac/iPhone, Windows ile aynı).
      */
     private fun watchSilence(raw: Reading, stages: List<Pair<String, List<TextLine>>>, area: TextBox): (() -> Unit)? {
+        if (packOnly()) return null
         val candidate = silence.due(raw.lines.map { it.text }, now()) ?: return null
         val key = TextMatch.normalize(candidate)
         fun holds(lines: List<TextLine>) = lines.any { line ->
@@ -798,7 +805,7 @@ class SubtitlePipeline(
         nameRead(source)?.let { return it }
         // Bozuk okuma beklemeye de alınmaz: önceki altyazı kalır, satır yeniden okunur.
         if (rejectsImplausible(source)) return null
-        if (!holdReadings) { lineLeft(); return enqueue(source, box) }
+        if (packOnly() || !holdReadings) { lineLeft(); return enqueue(source, box) }
         val packed = findPack(source) != null
         // Az önce çevrilen satırın daha iyi olmayan yeniden okuması yeni satır değildir (TV'de üst üste binmesin).
         val time = now()
@@ -1000,6 +1007,16 @@ class SubtitlePipeline(
         }
         packMatch(request)?.let { return showPacked(request, it) }
         val missed = onPackMissed
+        if (packOnly()) {
+            lineOnScreen = null
+            remember(request.number, source, null)
+            if (lastShownSource != null) {
+                clearScreen()
+                lastShownSource = null
+            }
+            onLog?.invoke("#${request.number} \"${excerpt(source)}\" → pakette yok, atlandı")
+            return missed?.let { callback -> { callback(source) } }
+        }
         val current = inFlight
         if (current == null) {
             inFlight = request

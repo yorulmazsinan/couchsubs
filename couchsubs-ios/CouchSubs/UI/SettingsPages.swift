@@ -600,6 +600,12 @@ struct PackSettingsTile: View {
             SettingSwitch(title: "Use Game Packs",
                           subtitle: "Ready Turkish translations for some games. A line found in the pack appears instantly without going to the translation engine.",
                           isOn: $model.settings.gamePacks)
+            // "Yalnızca Oyun Paketi" (#1431): paketler İngilizce→Türkçe kullanılırken görünür (Mac ile aynı).
+            if model.settings.usesGamePacks {
+                SettingSwitch(title: "Game Pack Only",
+                              subtitle: "Show only subtitles matched in a game pack. Skip lines without a match.",
+                              isOn: $model.settings.packOnlySubtitles)
+            }
             SettingSwitch(title: "Send the English Subtitles Read to the Shared Pool",
                           subtitle: "Only the game's English text is sent, anonymously. It helps make better Turkish translations for everyone.",
                           isOn: $model.settings.sharePool)

@@ -936,6 +936,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// </summary>
     private Action? WatchSilence(Reading raw, (string Name, IReadOnlyList<TextLine> Lines)[] stages, TextBox area)
     {
+        if (PackOnly) return null;
         if (silence.Due(raw.Lines.Select(line => line.Text), now()) is not { } candidate) return null;
         var key = TextMatch.Normalize(candidate);
         bool Holds(IReadOnlyList<TextLine> lines) => lines.Any(line =>
@@ -1001,7 +1002,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if (RejectsImplausible(source)) return null;
         // Yeniden okuma denetimi gecikme eklemez; bekleme süreleri 0 olsa da çalışır.
         var enabled = PackLookup is not null || HoldWithoutPacks;
-        if (!enabled) { LineLeft(); return Enqueue(source, box); }
+        if (PackOnly || !enabled) { LineLeft(); return Enqueue(source, box); }
         var packed = FindPack(source) is not null;
         // Paket eşleşmesi kötü yeniden okumayı tam repliğin önüne geçirmesin.
         // Bölge gerçekten temizlendiyse aynı kısa metin yeni bir replik olabilir.
@@ -1226,6 +1227,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     public static bool DefaultHoldWithoutPacks { get; set; }
 
     /// <summary>
+    /// "Yalnızca Oyun Paketi" (#1431, <see cref="PackOnlyMode"/>): pakette eşleşmeyen okuma motora gitmez, bekletilmez;
+    /// ekrandaki altyazı temizlenir. Altyazı bölgesine düşen tabela ve menü satırları diyalog arasında görünmesin.
+    /// Sessizlik bekçisi de satır göndermez. Ayar değişince hat yeniden kurulur. Mac/iPhone (packOnly) ve Android aynı.
+    /// </summary>
+    public bool PackOnly { get; init; }
+
+    /// <summary>
     /// İki okuma aynı altyazının okunuşları mı: ortak sözcükler kısa olanın en az yarısı (iki sözcükten kısa satırlarda
     /// biri ötekini içermeli). "And you watch your language!" / "r guage! fair!" ilgisizdir (bozuk okuma ayrıca elenir).
     /// </summary>
@@ -1292,6 +1300,18 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         }
         if (FindPack(source) is { } packed) return ShowPacked(request, packed);
         var missed = PackMissed;
+        if (PackOnly)
+        {
+            lineOnScreen = null;
+            Remember(request.Number, source, null);
+            if (LastPair is not null)
+            {
+                ClearScreen();
+                LastPair = null;
+            }
+            Write(request, $"{SubtitleLog.Excerpt(source)} → pakette yok, atlandı");
+            return missed is null ? null : () => missed(source);
+        }
         if (inFlight is not { } current)
         {
             Write(request, $"{SubtitleLog.Excerpt(source)} → çeviriye");

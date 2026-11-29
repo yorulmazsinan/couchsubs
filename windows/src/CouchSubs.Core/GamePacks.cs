@@ -218,6 +218,17 @@ public sealed class GamePack(string id, string title, IReadOnlyDictionary<ulong,
 public sealed record PackMatch(string Text, IReadOnlyList<SpokenLine> Spoken);
 
 /// <summary>
+/// "Yalnızca Oyun Paketi" anahtarı ne zaman etkili (#1431): oyun paketleri açık, dil İngilizce→Türkçe ve anahtar açık.
+/// Paketler kapalıyken ya da başka dil çiftinde anahtar etkisizdir, satırlar her zamanki gibi çevrilir. Mac/iPhone
+/// (PackOnlyMode.active) ve Android aynı; ortak deneme dosyası core/Tests/CouchSubsCoreTests/Fixtures/pack-only.json.
+/// </summary>
+public static class PackOnlyMode
+{
+    public static bool Active(bool gamePacks, string source, string target, bool packOnly) =>
+        packOnly && gamePacks && source == "en" && target == "tr";
+}
+
+/// <summary>
 /// Uygulamayla gelen ve kullanıcının klasörüne bırakılan paketler; hepsi tek bir sözlükte birleşir.
 /// Sıra: uygulamanınkiler, sonra kullanıcınınkiler (dosya adına göre); aynı anahtarda sonraki kazanır,
 /// aynı kimlikli pakette kullanıcının dosyası uygulamanınkinin yerine geçer.

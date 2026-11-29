@@ -56,6 +56,9 @@ public final class SubtitlePipeline {
         var read: ReadInfo
     }
     private var held: Held?
+    /// "Yalnızca Oyun Paketi" (#1431, `PackOnlyMode`): pakette eşleşmeyen okuma motora gitmez, bekletilmez; ekrandaki
+    /// altyazı temizlenir. Altyazı bölgesine düşen tabela ve menü satırları diyalog arasında görünmesin. Sessizlik bekçisi
+    /// de satır göndermez. Windows (PackOnly) ve Android (packOnly) aynı.
     private let packOnly: Bool
     /// Son çevrilen (motora ya da pakete giden) okuma, puanı ve zamanı.
     private var lastSent: (source: String, score: Int, at: Int)?

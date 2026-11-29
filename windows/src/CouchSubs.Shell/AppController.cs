@@ -997,12 +997,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                                      || old.TranslationDevice != value.TranslationDevice
                                      || old.CpuTranslationThreads != value.CpuTranslationThreads;
             if (translationChanged && !isRunning) RefreshTranslatorStatus();
+            // "Yalnızca Oyun Paketi" değişti: hat yeniden kurulur (Mac ile aynı).
+            var packOnlyChanged = old.UsesPackOnlySubtitles() != value.UsesPackOnlySubtitles();
             if (isRunning && (old.SourceLanguage != value.SourceLanguage || old.TargetLanguage != value.TargetLanguage
-                              || translationChanged || old.FastSubtitleDetection != value.FastSubtitleDetection
+                              || translationChanged || packOnlyChanged || old.FastSubtitleDetection != value.FastSubtitleDetection
                               || old.OcrEngine != value.OcrEngine))
             {
                 RefreshTranslatorStatus();
                 MakePipeline();
+                if (packOnlyChanged) SubtitleLog.Write($"yalnızca oyun paketi: {(value.UsesPackOnlySubtitles() ? "açık" : "kapalı")}");
             }
         }
     }
@@ -2669,6 +2672,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (settings.Dubbing.Enabled && DubbingInstalled) MakeDubber()?.Prepare();
             SubtitleLog.Write($"oturum başladı: {settings.SourceLanguage}→{settings.TargetLanguage}, "
                 + $"motor: {(OnlineTranslationActive ? settings.OnlineEngine.ToString() : "ücretsiz")}, seçilen motor: {settings.Engine}, paketler: {(settings.GamePacks ? "açık" : "kapalı")}, "
+                + $"yalnızca oyun paketi: {(!demoMode && settings.UsesPackOnlySubtitles() ? "açık" : "kapalı")}, "
                 + $"görüntü: {(demoMode ? "deneme modu" : readsCapture ? IsXbox ? "seçilen pencere (Xbox, bağlanılmaz)" : "seçilen pencere" : IsXbox ? "Xbox" : readsWindow ? "Remote Play penceresi" : "PS5")}"
                 + $", {SessionSummary.ScreenText(settings)}, {SessionSummary.ScreenTextKinds(settings)}");
 
@@ -3809,6 +3813,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var sender = new MenuPausedSender(server, () => Volatile.Read(ref screenText)?.InMenu == true, SubtitleLog.Write);
         var built = new SubtitlePipeline(reader, MakeTranslator(), sender, scheduler)
         {
+            // "Yalnızca Oyun Paketi" (#1431): deneme modunda kapalı (Mac ile aynı).
+            PackOnly = !demoMode && settings.UsesPackOnlySubtitles(),
             ShowSpeakerNames = settings.ShowSpeakerNames,
             SkipsTurkish = settings.TargetLanguage == "tr",
             DropsScreenText = () => !demoMode && ScreenText.IsGta(gameSense.Current?.Name),
