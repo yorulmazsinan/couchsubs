@@ -692,6 +692,31 @@ class TranslationService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Uygulama son kullanılanlardan kaydırılarak kapatıldı: çeviri iPhone'daki gibi durur (iOS kaydırılan uygulamayı
+     * sonlandırır). Eskiden ön plan hizmeti PS5 akışı, yazı tanıma ve uyanık tutma kilidiyle süresiz sürüyordu; kullanıcı
+     * "uygulamayı kapatınca bile telefon ısınıyor" dedi (X). Resim içinde resim penceresi ayrı görevdeyken başka görev
+     * kaydırıldıysa ya da uygulama yalnız arka plana geçtiyse çeviri sürer ([TaskRemoval]).
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val alive = runCatching {
+            getSystemService(android.app.ActivityManager::class.java).appTasks.mapNotNull { task ->
+                runCatching { task.taskInfo.baseIntent.component?.className }.getOrNull()
+            }
+        }.getOrDefault(emptyList())
+        val removed = rootIntent?.component?.className
+        if (!TaskRemoval.stops(removed, alive)) {
+            Log.i(TAG, "uygulamanın bir görevi kapatıldı, başka görevi açık (Resim içinde resim); çeviri sürüyor")
+            return
+        }
+        Log.i(TAG, "uygulama kapatıldı, çeviri durduruldu")
+        Backend.breadcrumb("uygulama kapatıldı, çeviri durduruldu")
+        // Bildirim hemen kalkar; akış, yazı tanıma ve kilitler onDestroy'da bırakılır.
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun startInForeground() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_translation), NotificationManager.IMPORTANCE_LOW))

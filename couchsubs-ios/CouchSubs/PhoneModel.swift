@@ -1118,6 +1118,9 @@ final class PhoneModel: ObservableObject {
     /// Uygulama kapanıyor (UIApplication.willTerminateNotification): Xbox oturumu kapatılır (bağlantı ve Xbox hizmetindeki
     /// oturum, DELETE), en çok iki saniye beklenir. Kapatılmayan oturumu Xbox açık sayıp sonraki bağlantıyı reddediyordu.
     func closeXboxOnQuit() {
+        // Uygulama sistemden kapatıldı (uygulama değiştiriciden kaydırma): süreç biter, çeviri de durur (Android'deki
+        // TranslationService.onTaskRemoved ile aynı satır).
+        if isRunning { RemotePlayLog.write("uygulama kapatıldı, çeviri durduruldu") }
         guard session is XboxStreamSession else { return }
         RemotePlayLog.write("Xbox: uygulama kapanıyor; oturum kapatılıyor")
         session?.stop()
