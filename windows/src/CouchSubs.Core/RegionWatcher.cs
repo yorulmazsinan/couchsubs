@@ -1083,7 +1083,7 @@ public sealed partial class RegionWatcher
         if (made.Blocks is { } blocks)
         {
             IReadOnlyList<Block> steady;
-            lock (rowPaints) steady = SteadyPaints(blocks, [.. BlockTexts(made).Select(row => row.Text)], rowPaints, area.Map);
+            lock (rowPaints) steady = SteadyPaints(blocks, [.. BlockTexts(made).Select(row => row.Text)], rowPaints, area.Map, !WritesBeside);
             var kept = blocks.Zip(steady).Count(pair => pair.First.Paint?.Mode != pair.Second.Paint?.Mode);
             made = made with { Blocks = steady };
             if (kept > 0) Log?.Invoke($"ek alan {area.Name}: {kept} satırın çizim kipi korundu{(area.Map ? " (harita düzeni)" : "")}");
@@ -1265,7 +1265,8 @@ public sealed partial class RegionWatcher
             {
                 var measured = screen ?? frame;
                 var painted = Enumerable.Range(0, list.Count).Where(i => list[i].Style is not null && list[i].Look is not null).ToList();
-                var targets = painted.Select(i =>
+                var kinds = InPlaceKinds([.. painted.Select(i => PaintKind(groups[i], lines, cards, kind))], beside);
+                var targets = painted.Select((i, n) =>
                 {
                     var group = groups[i];
                     var block = list[i];
@@ -1275,7 +1276,7 @@ public sealed partial class RegionWatcher
                                                   screen is null ? group.LineHeight : group.LineHeight * height, rows,
                                                   block.Style!.Background, block.Style.Foreground,
                                                   block.Look!.Upper, block.Look.Align, TextPainter.WordCount(joined),
-                                                  InPlaceKind(PaintKind(group, lines, cards, kind), beside),
+                                                  kinds[n],
                                                   joined.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(joined)));
                 }).ToList();
                 var paints = TextPainter.Paints(targets, measured)
@@ -1725,6 +1726,19 @@ public sealed partial class RegionWatcher
         beside || kind == ScreenTextKind.Other ? kind : null;
 
     /// <summary>
+    /// Bir okumanın gruplarına <see cref="InPlaceKind"/>: yanına yazma kapalıyken okumada arayüz yazısı (menü, görev/kart,
+    /// yardım) varsa aynı okumanın "diğer" sayılan kısa etiketleri de o arayüzün parçasıdır, yerinde örtülür (#1391 beta.109:
+    /// harita menü sayılmayınca kartın başlığı ve açıklaması örtülüyor, "MEDIUM", "TAKE VALUE" gibi kısa etiketleri ve
+    /// sekmeler yanına yazılıyordu). Yalnız "diğer" yazı taşıyan okuma (oyun dünyasındaki tabela, #1300) türünü korur.
+    /// Mac/iPhone (inPlaceKinds) ve Android aynı.
+    /// </summary>
+    internal static IReadOnlyList<ScreenTextKind?> InPlaceKinds(IReadOnlyList<ScreenTextKind> kinds, bool beside)
+    {
+        var ui = !beside && kinds.Any(kind => InPlaceKind(kind, false) is null);
+        return [.. kinds.Select(kind => ui ? null : InPlaceKind(kind, beside))];
+    }
+
+    /// <summary>
     /// Yanına yazma kapalıyken ikiz kutu çizilmez: kutunun yazısı kendi dikdörtgenine, kutunun ölçülen zemin renginde örtülür.
     /// Yanına yazılan sahne yazısı (#1300) olduğu gibi kalır. Mac/iPhone (coveredInPlace) ve Android aynı.
     /// </summary>
@@ -2084,11 +2098,14 @@ public sealed partial class RegionWatcher
     /// örtülür ve bundan sonra hep örtülür (kip en çok bir kez, örtüye döner).</item>
     /// <item><paramref name="map"/>: harita düzeninde ikiz kutu çizilmez (haritanın üstünde yüzen kutular); ikiz seçilen blok
     /// örtülür.</item>
+    /// <item><paramref name="inPlace"/> (yanına yazma kapalı): yeni ölçüm satırı yerinde örtüyorsa örtü kazanır, saklı yan/ikiz
+    /// geri taşınmaz; satır bundan sonra hep örtülür (#1391 beta.109: bir kez yana düşen kart etiketi kart bütün okununca da
+    /// yanda kalıyor, aynı yazı başka alanda da yanına çiziliyordu).</item>
     /// </list>
     /// Mac (RegionWatcher.steadyPaints) ve Android (steadyPaints) aynı.
     /// </summary>
     internal static IReadOnlyList<Block> SteadyPaints(IReadOnlyList<Block> blocks, IReadOnlyList<string> texts,
-                                                      Dictionary<string, RowPaint> memory, bool map)
+                                                      Dictionary<string, RowPaint> memory, bool map, bool inPlace = false)
     {
         var result = blocks.ToList();
         var seen = new HashSet<string>();
@@ -2104,7 +2121,7 @@ public sealed partial class RegionWatcher
             }
             seen.Add(key);
             var box = result[i].Box;
-            if (memory.TryGetValue(key, out var kept) && kept.Mode != paint.Mode)
+            if (memory.TryGetValue(key, out var kept) && kept.Mode != paint.Mode && !(inPlace && paint.Mode == PaintMode.Cover))
             {
                 double dx = box.Left - kept.Box.Left, dy = box.Top - kept.Box.Top;
                 paint = kept.Mode == PaintMode.Cover || Math.Abs(dx) > RowPaintShift ? CoverOnly(paint) : Shifted(kept.Paint, dx, dy);

@@ -90,6 +90,64 @@ public class CoverInPlaceTests
         }
     }
 
+    /// <summary>
+    /// #1391 (beta.109, Windows): GTA 6 haritası menü sayılmayınca "Screen text" alanı menü türü almıyor, her grubun türü
+    /// yazısından çıkıyordu; kartın kısa etiketleri ("MEDIUM", "TAKE VALUE", sekmeler) Other sayılıp yanına, başlık ve
+    /// açıklama yerinde örtülüyordu (günlükte aynı okumada "örtü … yan …"). Yanına yazma kapalıyken okumada arayüz yazısı
+    /// varsa aynı okumanın bütün grupları yerinde örtülür; bir okumada örtü ile yan karışmaz. Aynı gerçek kareler, alan menü
+    /// bilgisi olmadan.
+    /// </summary>
+    [Fact]
+    public void MapCardIsNotMixedWhenAreaIsNotAMenu()
+    {
+        var covered = 0;
+        foreach (var shot in Shots())
+            foreach (var area in shot.Areas)
+            {
+                var blocks = (RegionWatcher.MakeCandidate(area.Reading, area.Region, RegionCropper.Crop(shot.Image, area.Region),
+                    auto: true, menu: false, styled: true, kind: null, screen: shot.Image, beside: false).Blocks ?? [])
+                    .Where(block => block.Paint is not null).ToList();
+                var modes = blocks.Select(block => block.Paint!.Mode).Distinct().ToList();
+                Assert.True(modes.Count <= 1, $"{shot.Id}: {string.Join(", ", blocks.Select(block => block.Paint!.Mode))}");
+                if (blocks.Count > 1 && modes.SequenceEqual([PaintMode.Cover])) covered++;
+            }
+        // Kartlı okumalar (başlık, açıklama, ayrıntı; görev listesi) yerinde örtülür.
+        Assert.True(covered >= 3, covered.ToString());
+    }
+
+    [Fact]
+    public void ReadWithUiTextCoversItsLabelsToo()
+    {
+        Assert.Equal([null, null], RegionWatcher.InPlaceKinds([ScreenTextKind.Mission, ScreenTextKind.Other], false));
+        Assert.Equal([ScreenTextKind.Other, ScreenTextKind.Other],
+                     RegionWatcher.InPlaceKinds([ScreenTextKind.Other, ScreenTextKind.Other], false));
+        Assert.Equal([ScreenTextKind.Mission, ScreenTextKind.Other],
+                     RegionWatcher.InPlaceKinds([ScreenTextKind.Mission, ScreenTextKind.Other], true));
+    }
+
+    /// <summary>
+    /// #1391: satırın saklı kipi yan iken yeni ölçüm onu yerinde örtüyorsa (yanına yazma kapalı) örtü kazanır; önceden eski
+    /// yan geri taşınıyordu, aynı satır başka alanda da ("Help: 1 satırın çizim kipi korundu", sonra "yan") yanına çiziliyordu.
+    /// </summary>
+    [Fact]
+    public void CoverInPlaceWinsOverRememberedBeside()
+    {
+        var box = new TextBox(0.4, 0.5, 0.5, 0.53);
+        var beside = new TextPaint("#203040", 0.03, box) { Mode = PaintMode.Beside, Spot = new TextBox(0.51, 0.5, 0.6, 0.53) };
+        var cover = new TextPaint("#203040", 0.03, box);
+        RegionWatcher.Block Block(TextPaint paint) => new(0, 1, box, 0.03, null, null) { Paint = paint };
+        var memory = new Dictionary<string, RegionWatcher.RowPaint>();
+        RegionWatcher.SteadyPaints([Block(beside)], ["MEDIUM"], memory, false, inPlace: true);
+        var now = RegionWatcher.SteadyPaints([Block(cover)], ["MEDIUM"], memory, false, inPlace: true);
+        Assert.Equal(PaintMode.Cover, now[0].Paint!.Mode);
+        var again = RegionWatcher.SteadyPaints([Block(beside)], ["MEDIUM"], memory, false, inPlace: true);
+        Assert.Equal(PaintMode.Cover, again[0].Paint!.Mode);
+        // Yanına yazma açıkken eski davranış: saklı yan korunur.
+        var open = new Dictionary<string, RegionWatcher.RowPaint>();
+        RegionWatcher.SteadyPaints([Block(beside)], ["MEDIUM"], open, false);
+        Assert.Equal(PaintMode.Beside, RegionWatcher.SteadyPaints([Block(cover)], ["MEDIUM"], open, false)[0].Paint!.Mode);
+    }
+
     [Fact]
     public void BesideStaysAvailableAsAnOption() =>
         Assert.Contains(Shots().SelectMany(shot => Blocks(shot, true)), block => block.Paint is { } paint && paint.Mode != PaintMode.Cover);

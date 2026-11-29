@@ -624,7 +624,7 @@ public final class RegionWatcher {
         if let blocks = candidate.blocks {
             let before = blocks.map { $0.paint?.mode }
             candidate.blocks = Self.steadyPaints(blocks, texts: Self.blockTexts(candidate).map(\.text), memory: &rowPaints,
-                                                 map: area.map)
+                                                 map: area.map, inPlace: !writesBeside)
             let kept = zip(before, candidate.blocks ?? []).filter { $0.0 != $0.1.paint?.mode }.count
             if kept > 0 { onLog?("ek alan \(area.name): \(kept) satırın çizim kipi korundu\(area.map ? " (harita düzeni)" : "")") }
         }
@@ -1013,7 +1013,9 @@ public final class RegionWatcher {
             if styled, let frame {
                 let whole = screen
                 let painted = list.indices.filter { list[$0].style != nil && list[$0].look != nil }
-                let targets = painted.map { i -> TextPainter.Target in
+                let kinds = Self.inPlaceKinds(painted.map { Self.paintKind(groups[$0], lines: lines, cards: cards, area: kind) },
+                                              beside: beside)
+                let targets = painted.enumerated().map { n, i -> TextPainter.Target in
                     let group = groups[i], block = list[i]
                     let rows = group.paragraphs.count > 1 ? max(2, group.rows) : group.rows
                     let joined = group.paragraphs.joined(separator: " ")
@@ -1022,8 +1024,7 @@ public final class RegionWatcher {
                                               background: block.style!.background, foreground: block.style!.foreground,
                                               upper: block.look!.upper, align: block.look!.align,
                                               words: TextPainter.words(joined),
-                                              kind: Self.inPlaceKind(Self.paintKind(group, lines: lines, cards: cards, area: kind),
-                                                                     beside: beside),
+                                              kind: kinds[n],
                                               prompt: joined.contains(ButtonIcons.marker) || ButtonPrompts.isPrompt(IconText.plain(joined)))
                 }
                 // Kare bir kez çizilir (ölçüm ve kişi resmi aynı noktalardan; bütün kare turda bir kez, `ScreenFrame`).
@@ -1144,6 +1145,16 @@ public final class RegionWatcher {
     static func inPlaceKind(_ kind: ScreenTextKind, beside: Bool) -> ScreenTextKind? {
         if beside { return kind }
         return kind == .other ? .other : nil
+    }
+
+    /// Bir okumanın gruplarına `inPlaceKind`: yanına yazma kapalıyken okumada arayüz yazısı (menü, görev/kart, yardım) varsa
+    /// aynı okumanın "diğer" sayılan kısa etiketleri de o arayüzün parçasıdır, yerinde örtülür (#1391 beta.109: harita menü
+    /// sayılmayınca kartın başlığı ve açıklaması örtülüyor, "MEDIUM", "TAKE VALUE" gibi kısa etiketleri ve sekmeler yanına
+    /// yazılıyordu). Yalnız "diğer" yazı taşıyan okuma (oyun dünyasındaki tabela, #1300) türünü korur. Windows
+    /// (RegionWatcher.InPlaceKinds) ve Android aynı.
+    static func inPlaceKinds(_ kinds: [ScreenTextKind], beside: Bool) -> [ScreenTextKind?] {
+        let ui = !beside && kinds.contains { inPlaceKind($0, beside: false) == nil }
+        return kinds.map { ui ? nil : inPlaceKind($0, beside: beside) }
     }
 
     /// Yanına yazma kapalıyken ikiz kutu çizilmez: kutunun (kart, bildirim, panel) yazısı kendi dikdörtgenine, kutunun
@@ -1719,8 +1730,12 @@ public final class RegionWatcher {
     ///   ölçüler satırın yeni yerine taşınır. Satır yana kaydıysa (`rowPaintShift`) eski ölçüler taşınamaz; satır örtülür ve
     ///   bundan sonra hep örtülür (kip en çok bir kez, örtüye döner).
     /// - `map`: harita düzeninde ikiz kutu çizilmez (haritanın üstünde yüzen kutular); ikiz seçilen blok örtülür.
+    /// - `inPlace` (yanına yazma kapalı): yeni ölçüm satırı yerinde örtüyorsa örtü kazanır, saklı yan/ikiz geri taşınmaz;
+    ///   satır bundan sonra hep örtülür (#1391 beta.109: bir kez yana düşen kart etiketi kart bütün okununca da yanda
+    ///   kalıyor, aynı yazı başka alanda da yanına çiziliyordu).
     /// Windows (RegionWatcher.SteadyPaints) ve Android (steadyPaints) aynı.
-    static func steadyPaints(_ blocks: [Block], texts: [String], memory: inout [String: RowPaint], map: Bool) -> [Block] {
+    static func steadyPaints(_ blocks: [Block], texts: [String], memory: inout [String: RowPaint], map: Bool,
+                             inPlace: Bool = false) -> [Block] {
         var result = blocks
         var seen = Set<String>()
         for i in result.indices {
@@ -1733,7 +1748,7 @@ public final class RegionWatcher {
             }
             seen.insert(key)
             let box = result[i].box
-            if let kept = memory[key], kept.mode != paint.mode {
+            if let kept = memory[key], kept.mode != paint.mode, !(inPlace && paint.mode == .cover) {
                 let dx = box.left - kept.box.left, dy = box.top - kept.box.top
                 if kept.mode == .cover || abs(dx) > rowPaintShift {
                     paint = coverOnly(paint)
