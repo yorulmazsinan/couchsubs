@@ -1117,6 +1117,10 @@ class RegionWatcher(
             if (minOf(a, b) <= 0 || maxOf(a, b) > 1.3 * minOf(a, b)) return false
             if (minOf(next.bottom, box.bottom) - maxOf(next.top, box.top) < 0.6 * minOf(a, b)) return false
             if (text.none { it.isLowerCase() } && row.text.none { it.isLowerCase() }) return false
+            // Haritadaki uzaklık ("1.13 km", "4 ft") kartın solundaki işaretin yazısıdır, kartın satırıyla aynı hizada dursa da
+            // ona katılmaz (#1391 beta.109: açıklamanın satırına katılıp çeviriye "1,13 km kulübü" diye giriyor, örtüsü kartın
+            // dışına, işaretin üstüne taşıyor, açıklama bölünüyordu). Mac/iPhone ve Windows aynı.
+            if (ScreenText.isDistance(IconText.plain(text)) || ScreenText.isDistance(IconText.plain(row.text))) return false
             // Tuş çubuğu ("◯ Back  ✕ Select"): her parça kendi başına bir istemse ayrı kalır, ayrı küçük etiket olarak çizilir.
             if (ButtonPrompts.isBarPiece(text) && ButtonPrompts.isBarPiece(row.text)) return false
             val gap = (next.left - box.right) * aspect

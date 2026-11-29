@@ -114,6 +114,30 @@ final class CoverInPlaceTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(covered, 3)
     }
 
+    /// #1391 (beta.109 fotoğraf 2 ve 4): kartın solundaki işaretin uzaklığı ("1.13 km") açıklamanın bir satırıyla aynı boyda
+    /// ve hizada okununca o satıra katılıyordu; çeviriye "1,13 km kulübü" diye giriyor, örtü kartın dışına taşıyor, açıklama
+    /// bölünüyordu. Gerçek harita kartı karesi; "4 ft" yazısının kutusu açıklamanın son satırıyla aynı boyda.
+    func testDistanceBesideCardDoesNotJoinTheDescription() throws {
+        let shot = try XCTUnwrap(try shots().first { $0.id == "gta6-harita-kart" })
+        let area = shot.areas[0]
+        let row = try XCTUnwrap(area.reading.lines.first { $0.text == "summer wear." }?.box)
+        let lines = area.reading.lines.map { line -> TextLine in
+            guard line.text == "4 ft", let box = line.box else { return line }
+            return TextLine(line.text, box: TextBox(left: box.left, top: row.top, right: box.right, bottom: row.bottom),
+                            confidence: line.confidence)
+        }
+        let made = RegionWatcher.candidate(Reading(lines: lines), in: area.region, frame: RegionCropper.crop(shot.image, to: area.region),
+                                           auto: true, menu: area.menu, styled: true, kind: area.menu ? .menu : nil,
+                                           screen: RegionWatcher.ScreenFrame(shot.image), beside: false)
+        XCTAssertFalse(made.paragraphs.contains { $0.contains("ft") }, "\(made.paragraphs)")
+        XCTAssertTrue(made.paragraphs.contains { $0.contains("summer wear.") }, "\(made.paragraphs)")
+        // Kartın sol kenarı alanın %13'ünde; örtü onun solundaki işarete taşımaz.
+        let cardLeft = area.region.left + 0.12 * (area.region.right - area.region.left)
+        for block in made.blocks ?? [] {
+            if let paint = block.paint { XCTAssertGreaterThanOrEqual(paint.cover.left, cardLeft) }
+        }
+    }
+
     func testReadWithUiTextCoversItsLabelsToo() {
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.mission, .other], beside: false), [nil, nil])
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other], beside: false), [.other, .other])

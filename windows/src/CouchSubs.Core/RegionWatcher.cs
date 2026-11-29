@@ -1530,6 +1530,10 @@ public sealed partial class RegionWatcher
         if (Math.Min(a, b) <= 0 || Math.Max(a, b) > 1.3 * Math.Min(a, b)) return false;
         if (Math.Min(next.Bottom, box.Bottom) - Math.Max(next.Top, box.Top) < 0.6 * Math.Min(a, b)) return false;
         if (!text.Any(char.IsLower) && !row.Text.Any(char.IsLower)) return false;
+        // Haritadaki uzaklık ("1.13 km", "4 ft") kartın solundaki işaretin yazısıdır, kartın satırıyla aynı hizada dursa da
+        // ona katılmaz (#1391 beta.109: açıklamanın satırına katılıp çeviriye "1,13 km kulübü" diye giriyor, örtüsü kartın
+        // dışına, işaretin üstüne taşıyor, açıklama bölünüyordu). Mac/iPhone ve Android aynı.
+        if (ScreenTranslation.IsDistance(IconText.Plain(text)) || ScreenTranslation.IsDistance(IconText.Plain(row.Text))) return false;
         // Tuş çubuğu ("◯ Back  ✕ Select"): her parça kendi başına bir istemse ayrı kalır, ayrı küçük etiket olarak çizilir.
         if (ButtonPrompts.IsBarPiece(text) && ButtonPrompts.IsBarPiece(row.Text)) return false;
         var gap = (next.Left - box.Right) * aspect;

@@ -1463,6 +1463,12 @@ public final class RegionWatcher {
         guard min(a, b) > 0, max(a, b) <= 1.3 * min(a, b),
               min(next.bottom, box.bottom) - max(next.top, box.top) >= 0.6 * min(a, b) else { return false }
         guard text.contains(where: \.isLowercase) || row.text.contains(where: \.isLowercase) else { return false }
+        // Haritadaki uzaklık ("1.13 km", "4 ft") kartın solundaki işaretin yazısıdır, kartın satırıyla aynı hizada dursa da
+        // ona katılmaz (#1391 beta.109: açıklamanın satırına katılıp çeviriye "1,13 km kulübü" diye giriyor, örtüsü kartın
+        // dışına, işaretin üstüne taşıyor, açıklama bölünüyordu). Windows ve Android aynı.
+        guard !ScreenTranslation.isDistance(IconText.plain(text)), !ScreenTranslation.isDistance(IconText.plain(row.text)) else {
+            return false
+        }
         // Tuş çubuğu ("◯ Back  ✕ Select"): her parça kendi başına bir istemse ayrı kalır, ayrı küçük etiket olarak çizilir.
         if ButtonPrompts.isBarPiece(text) && ButtonPrompts.isBarPiece(row.text) { return false }
         let gap = (next.left - box.right) * aspect

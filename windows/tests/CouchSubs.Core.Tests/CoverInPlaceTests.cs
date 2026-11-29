@@ -115,6 +115,30 @@ public class CoverInPlaceTests
         Assert.True(covered >= 3, covered.ToString());
     }
 
+    /// <summary>
+    /// #1391 (beta.109 fotoğraf 2 ve 4): kartın solundaki işaretin uzaklığı ("1.13 km") açıklamanın bir satırıyla aynı boyda
+    /// ve hizada okununca o satıra katılıyordu; çeviriye "1,13 km kulübü" diye giriyor, örtü kartın dışına, işaretin üstüne
+    /// taşıyor, açıklama bölünüyordu. Gerçek harita kartı karesi; "4 ft" yazısının kutusu açıklamanın son satırıyla aynı boyda.
+    /// </summary>
+    [Fact]
+    public void DistanceBesideCardDoesNotJoinTheDescription()
+    {
+        var shot = Shots().Single(shot => shot.Id == "gta6-harita-kart");
+        var area = shot.Areas[0];
+        var row = area.Reading.Lines.Single(line => line.Text == "summer wear.").Box!.Value;
+        var lines = area.Reading.Lines.Select(line => line.Text == "4 ft"
+            ? line with { Box = new TextBox(line.Box!.Value.Left, row.Top, line.Box.Value.Right, row.Bottom), Words = null }
+            : line).ToList();
+        var made = RegionWatcher.MakeCandidate(new Reading(lines), area.Region, RegionCropper.Crop(shot.Image, area.Region),
+            auto: true, menu: area.Menu, styled: true, kind: area.Menu ? ScreenTextKind.Menu : null, screen: shot.Image, beside: false);
+        Assert.DoesNotContain(made.Paragraphs, paragraph => paragraph.Contains("ft"));
+        Assert.Contains(made.Paragraphs, paragraph => paragraph.Contains("summer wear."));
+        // Kartın sol kenarı (başlığın ve açıklamanın solu) alanın %13'ünde; örtü onun solundaki işarete taşımaz.
+        var cardLeft = area.Region.Left + 0.12 * (area.Region.Right - area.Region.Left);
+        foreach (var block in made.Blocks ?? [])
+            if (block.Paint is { } paint) Assert.True(paint.Cover.Left >= cardLeft, $"{paint.Cover.Left} < {cardLeft}");
+    }
+
     [Fact]
     public void ReadWithUiTextCoversItsLabelsToo()
     {
