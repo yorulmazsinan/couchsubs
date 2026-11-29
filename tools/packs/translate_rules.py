@@ -16,6 +16,25 @@ Rio, Yuri, Kraven, Venom, Scream, Wraith, Spider-Man, Spidey, J. Jonah Jameson, 
 Terms: symbiote = simbiyot; Hunters = Avcılar; Lizard = Kertenkele; Sandman = Kum Adam; Mister Negative = Bay Negatif;
 Black Cat = Kara Kedi; Flame = Alev; the suit = kostüm; web/webs = ağ; web-shooters = ağ atıcılar; Spider-Sense = Örümcek Hissi;
 Brooklyn Visions (Academy), Emily-May Foundation (EMF), F.E.A.S.T., Oscorp, Daily Bugle, Harlem, Queens, Manhattan stay as is."""
+    ,
+    # Same universe and terms as sm2 (Marvel's Spider-Man 2 pack).
+    "sm1": """Game: Marvel's Spider-Man (2018) / Marvel's Spider-Man Remastered (Insomniac Games). Keep names as is (Peter,
+Peter Parker, MJ, Mary Jane, Aunt May, Miles, Yuri, Captain Watanabe, Otto, Dr. Octavius, Doc Ock, Norman Osborn,
+Martin Li, Felicia, Silver Sable, Fisk, Kingpin, Hammerhead, Tombstone, Taskmaster, Screwball, Shocker, Electro,
+Jefferson Davis, J. Jonah Jameson, Spider-Man, Spidey). Terms (as in our Marvel's Spider-Man 2 pack): Doctor Octopus =
+Doktor Ahtapot; Mister Negative = Bay Negatif; Inner Demons = İç Şeytanlar; Devil's Breath = Şeytan'ın Nefesi;
+Sinister Six = Uğursuz Altılı; Black Cat = Kara Kedi; Rhino = Gergedan; Scorpion = Akrep; Vulture = Akbaba;
+Lizard = Kertenkele; the suit = kostüm; web/webs = ağ; web-shooters = ağ atıcılar; Spider-Sense = Örümcek Hissi;
+Spider-Bot = Örümcek Robot; Sable, Sable International, Oscorp, Daily Bugle, F.E.A.S.T., Raft, Ryker's, Harlem,
+Queens, Manhattan stay as is."""
+    ,
+    "mm": """Game: Marvel's Spider-Man: Miles Morales (Insomniac Games). Keep names as is (Miles, Miles Morales, Ganke,
+Rio, Phin, Phin Mason, Rick Mason, Aaron, Uncle Aaron, Peter, Simon Krieger, Danika, Hailey, Tinkerer, Prowler, Teo,
+Captain Watanabe, J. Jonah Jameson, Spider-Man, Spidey). Terms (as in our Marvel's Spider-Man 2 pack): Venom (Miles's
+bio-electric power) = Venom; Venom Punch/Jump/Smash keep "Venom" + Turkish (Venom Yumruğu); camouflage = kamuflaj;
+Rhino = Gergedan; Underground = Underground (gang); Roxxon, Nuform, Roxxon Energy Corp, Brooklyn Visions (Academy),
+F.E.A.S.T., Harlem, Daily Bugle stay as is; the suit = kostüm; web/webs = ağ; web-shooters = ağ atıcılar;
+Spider-Sense = Örümcek Hissi; Friendly Neighborhood Spider-Man app = Dost Canlısı Komşu Örümcek Adam uygulaması."""
 }
 
 RULES = """Rules:

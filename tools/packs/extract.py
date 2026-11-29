@@ -1,6 +1,8 @@
 # Extract dialogue lines (speaker, text, scene) from the fan transcripts.
-# Usage: python3 -I extract.py ds|sm2|hl <src dir> <out.jsonl>
+# Usage: python3 -I extract.py ds|sm2|sm1|mm|hl <src dir> <out.jsonl>
 #   hl: <src dir> holds Hogwarts Legacy Wiki API responses (action=query&prop=revisions&rvslots=main&formatversion=2).
+# sm1 = Marvel's Spider-Man (Remastered), mm = Marvel's Spider-Man: Miles Morales; same Fandom wiki layout as sm2
+# (script.json, menu.json from the MediaWiki API), plus "'''Name''' ''(note)'': text" and plain "Name: text" lines.
 import json, re, sys, html
 
 game, src, out = sys.argv[1:4]
@@ -40,7 +42,7 @@ if game == "ds":
         if len(speaker.split()) > 4 or not re.search(r"[A-Za-z]", text):
             continue
         rows.append({"speaker": speaker, "text": text, "scene": scene})
-elif game == "sm2":
+elif game in ("sm2", "sm1", "mm"):
     for name in ("script", "menu"):
         w = json.load(open(f"{src}/{name}.json", encoding="utf-8-sig"))["parse"]["wikitext"]["*"]
         scene = ""
@@ -51,7 +53,10 @@ elif game == "sm2":
                 scene = wiki_inline(h.group(1)).strip()
                 continue
             if name == "script":
-                m = re.match(r"^'''(.+?)'''\s*(?:\(''[^)]*''\))?\s*:\s*(.+)$", raw)
+                m = re.match(r"^'''(.+?)'''\s*(?:\(''[^)]*''\)|''\([^)]*\)'')?\s*:\s*(.+)$", raw)
+                if not m and game != "sm2":
+                    # plain "Miles: text" (Miles Morales script); at most 4 capitalized words, no markup
+                    m = re.match(r"^([A-Z][\w.’'\-]*(?: [A-Z0-9][\w.’'\-]*){0,3})\s*:\s+(.+)$", raw)
                 if not m:
                     continue
                 speaker, text = wiki_inline(m.group(1)).strip(), clean(wiki_inline(m.group(2)))

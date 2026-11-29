@@ -87,6 +87,16 @@ and Field Guide descriptions, letters) quoted on the [Hogwarts Legacy Wiki](http
 trademark of Warner Bros. Entertainment Inc.; HARRY POTTER and Wizarding World are trademarks of Warner Bros.
 Entertainment Inc.
 
+The Marvel's Spider-Man Remastered pack (`marvels-spider-man-remastered.json.gz`) and the Marvel's Spider-Man: Miles
+Morales pack (`marvels-spider-man-miles-morales.json.gz`) were translated with Claude (Claude ile çevrildi) from the
+English [Marvel's Spider-Man script](https://marvels-spider-man.fandom.com/wiki/Marvel%27s_Spider-Man_script),
+[Marvel's Spider-Man menu transcript](https://marvels-spider-man.fandom.com/wiki/Marvel%27s_Spider-Man_menu_transcript),
+[Miles Morales script](https://marvels-spider-man.fandom.com/wiki/Miles_Morales_script) and
+[Miles Morales menu transcript](https://marvels-spider-man.fandom.com/wiki/Miles_Morales_menu_transcript) on the
+Marvel's Spider-Man Wiki (Fandom, text under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its
+contributors), and from English lines CouchSubs users read on screen (shared subtitle pool). Marvel's Spider-Man and
+Marvel's Spider-Man: Miles Morales are trademarks of Marvel and Sony Interactive Entertainment LLC.
+
 ## Windows app only
 
 The Turkish command glossary in `UiCommands.cs` and the controller-icon detection in
