@@ -41,10 +41,12 @@ public static class LogShare
         return
         [
             Rule(@"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "***@***"),
-            Rule(@"\b(Bearer|XBL3\.0)\s+[^\s""',]+", "$1 ***"),
+            Rule(@"\b(Bearer|XBL3\.0|DeepL-Auth-Key)\s+[^\s""',]+", "$1 ***"),
+            Rule(@"(\bauthorization[""']?\s*[:=]\s*[""']?)[^\r\n""',]+", "$1***"),
             Rule(@"(\b(?:" + keys + @")[""']?\s*[:=]\s*[""']?)[^\s""',;&}\])]+", "$1***"),
             Rule(@"(\b(?:hesap kimliği|session ?id)\s+[""']?)[^\s""',;&}\])]+", "$1***"),
             Rule(@"([?&](?:code|state)=)[^\s&""']+", "$1***"),
+            Rule(@"\b(?:sk-|AIza|gsk_|xai-)[A-Z0-9_-]{12,}", "***"),
             Rule(@"(?<![A-Z0-9+_-])[A-Z0-9+_-]{32,}={0,2}", "***"),
         ];
     }
@@ -83,6 +85,22 @@ public static class LogShare
         foreach (var file in Logs(sourceFolder, now))
             if (Tail(file) is { } text) Write(zip, $"CouchSubs-gunluk/{Path.GetFileName(file)}", Redact(text));
         return target;
+    }
+
+    /// <summary>
+    /// "Günlüğü gönder"in metni: zip'teki dosyaların aynısı tek metinde (Mac ve telefonlardaki LogShare.combined biçimi):
+    /// başlık, sonra her günlük "===== ad =====" başlığıyla, maskelenmiş.
+    /// </summary>
+    public static string Combined(string sourceFolder, string header, DateTime now)
+    {
+        var parts = new List<string> { header };
+        foreach (var file in Logs(sourceFolder, now))
+        {
+            if (Tail(file) is not { } text) continue;
+            parts.Add($"===== {Path.GetFileName(file)} =====");
+            parts.Add(Redact(text.EndsWith('\n') ? text : text + "\n"));
+        }
+        return string.Join("\n\n", parts) + "\n";
     }
 
     private static void Write(ZipArchive zip, string name, string text)

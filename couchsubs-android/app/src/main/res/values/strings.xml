@@ -425,6 +425,16 @@
     <string name="about_source">Kaynak kodu</string>
     <string name="share_logs">Günlükleri paylaş</string>
     <string name="share_logs_note">Sorun bildirirken bu dosyayı GitHub\'a ekleyin ya da bize gönderin.</string>
+    <string name="log_send">Günlüğü gönder</string>
+    <string name="log_send_title">Günlük gönderilsin mi?</string>
+    <string name="log_send_body">Günlük CouchSubs sunucusuna gönderilir ve 30 gün sonra silinir. İçinde cihaz ve ağ bilgileri (yerel adresler, PS5/Xbox adı), ayarlar ve ekrandan okunan oyun yazıları var. Hesap şifresi, PSN/Xbox oturum anahtarları ve çeviri motoru anahtarları gönderilmez.</string>
+    <string name="log_send_confirm">Gönder</string>
+    <string name="log_sending">Gönderiliyor…</string>
+    <string name="log_sent">Gönderildi. Kodunuz: %1$s</string>
+    <string name="log_sent_note">Bu kodu X\'te @sinanyorulmazz\'a ya da GitHub\'daki konunuza yazın.</string>
+    <string name="log_send_rate_limited">Son bir saatte birkaç günlük gönderdiniz. Bir saat sonra yeniden deneyin.</string>
+    <string name="log_send_too_large">Günlük gönderilemeyecek kadar büyük; günlük dosyasını GitHub\'daki konunuza ekleyin.</string>
+    <string name="log_send_failed">Günlük gönderilemedi. İnternet bağlantınızı kontrol edip yeniden deneyin.</string>
     <string name="main_packs_off">Kapalı</string>
     <string name="packs_free">Ücretsiz</string>
     <string name="packs_free_count">Ücretsiz · %1$d oyun</string>

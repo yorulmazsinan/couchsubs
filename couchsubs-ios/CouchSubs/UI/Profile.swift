@@ -514,6 +514,9 @@ struct AboutScreen: View {
             Tile(spacing: Mobile.Space.gap) {
                 LogShareButton(fullWidth: true, title: "Share logs")
                 Text("Attach this file to your GitHub issue when reporting a problem, or send it to us.").dsMuted()
+                // GitHub hesabı olmayan için: günlük sunucuya gider, karşılığında kısa kod (Android'de de aynı; masaüstünde
+                // Günlüğü Kopyala'nın yanında "Günlüğü Gönder").
+                LogSendButton()
             }
         } bottom: {
             EmptyView()
@@ -570,22 +573,100 @@ struct PhoneLogsZip: Transferable {
     }
 }
 
+/// Profil › Hakkında › "Günlüğü gönder" (Android AboutDialog'daki LogSendDialog, masaüstünde Günlüğü Gönder ile aynı akış):
+/// önce ne gönderildiğini söyleyen onay, sonra maskelenmiş günlük (PhoneLogs.text) gzip'lenip CouchSubs sunucusuna gider
+/// (CouchSubsCore `LogUpload`); dönen kod (CS-7F3K9Q) Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır.
+struct LogSendButton: View {
+    @State private var confirming = false
+    @State private var sending = false
+    @State private var outcome: LogUpload.Outcome?
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Mobile.Space.gap) {
+            Button { confirming = true } label: {
+                Label(sending ? LocalizedStringKey("Sending…") : LocalizedStringKey("Send log"), systemImage: "paperplane")
+            }
+            .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+            .disabled(sending)
+            if let outcome { result(outcome) }
+        }
+        .alert("Send the log?", isPresented: $confirming) {
+            Button("Send") { send() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The log is sent to the CouchSubs server and deleted after 30 days. It contains device and network details (local addresses, PS5/Xbox name), settings and game text read from the screen. Your account password, PSN/Xbox session keys and translation engine keys are not sent.")
+        }
+    }
+
+    @ViewBuilder private func result(_ outcome: LogUpload.Outcome) -> some View {
+        switch outcome {
+        case .sent(let code):
+            VStack(alignment: .leading, spacing: Mobile.Space.gap) {
+                Text(verbatim: String(format: String(localized: "Sent. Your code: %@"), code))
+                    .font(Mobile.TypeScale.headline)
+                    .foregroundStyle(Mobile.Palette.text)
+                    .textSelection(.enabled)
+                Button {
+                    UIPasteboard.general.string = code
+                    copied = true
+                } label: {
+                    Label(copied ? LocalizedStringKey("Copied") : LocalizedStringKey("Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(DSButtonStyle(kind: .secondary))
+                Text("Write this code to @sinanyorulmazz on X or in your GitHub issue.").dsMuted()
+            }
+        case .rateLimited:
+            MobileNote(text: String(localized: "You've sent several logs in the last hour. Try again in an hour."))
+        case .tooLarge:
+            MobileNote(text: String(localized: "The log is too large to send. Attach the log file to your GitHub issue instead."))
+        case .failed:
+            MobileNote(text: String(localized: "The log couldn't be sent. Check your internet connection and try again."), tone: Mobile.Palette.danger)
+        }
+    }
+
+    private func send() {
+        sending = true
+        outcome = nil
+        copied = false
+        Task {
+            let text = await Task.detached(priority: .userInitiated) { PhoneLogs.text() }.value
+            let result = await LogUpload.send(text: text, platform: "ios", version: AppIdentity.version)
+            sending = false
+            outcome = result
+        }
+    }
+}
+
 /// "Günlükleri paylaş"ın dosyası: paylaşım sayfası açılınca günlükler birleştirilip maskelenir (CouchSubsCore `LogShare`).
+/// "Günlüğü gönder" aynı metni (`text()`) sunucuya gönderir.
 struct PhoneLogs: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .plainText) { _ in SentTransferredFile(try PhoneLogs.file()) }
     }
 
-    static func file() throws -> URL {
+    private static func parts() -> (header: String, logs: [(name: String, file: URL)]) {
         RemotePlayLog.flush()
         SubtitleLog.flush()
         // Ekran yazısı ayarları (#1391): kayıtlı ayarlardan (PhoneModel'in okuduğu yer).
         let header = "CouchSubs iOS \(AppIdentity.version) · \(ProcessInfo.processInfo.operatingSystemVersionString)"
             + "\n" + SubtitleLog.savedSettingsSummary()
-        return try LogShare.write(header: header, logs: [
+        return (header, [
             ("remoteplay.log", RemotePlayLog.defaultFile),
             ("altyazi.log", SubtitleLog.defaultFile),
             ("tvinstall.log", InstallLog.shared.file),
-        ], to: FileManager.default.temporaryDirectory.appendingPathComponent("logs", isDirectory: true))
+        ])
+    }
+
+    static func file() throws -> URL {
+        let (header, logs) = parts()
+        return try LogShare.write(header: header, logs: logs,
+                                  to: FileManager.default.temporaryDirectory.appendingPathComponent("logs", isDirectory: true))
+    }
+
+    /// Maskelenmiş birleşik metin ("Günlüğü gönder").
+    static func text() -> String {
+        let (header, logs) = parts()
+        return LogShare.combined(header: header, logs: logs)
     }
 }

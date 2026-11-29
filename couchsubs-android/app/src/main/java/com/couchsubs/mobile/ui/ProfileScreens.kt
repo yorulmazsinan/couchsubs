@@ -50,6 +50,7 @@ import com.couchsubs.mobile.BuildConfig
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
 import com.couchsubs.mobile.account.Backend
+import com.couchsubs.mobile.core.LogUpload
 import com.couchsubs.mobile.core.SubtitleBackgroundShape
 import com.couchsubs.mobile.core.SubtitlePlacement
 import com.couchsubs.mobile.core.SubtitleTextColor
@@ -241,6 +242,8 @@ internal fun PsnSignOutRow() {
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    var sendingLog by remember { mutableStateOf(false) }
+    if (sendingLog) LogSendDialog { sendingLog = false }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("CouchSubs ${BuildConfig.VERSION_NAME}") },
@@ -252,12 +255,74 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 // dosyasını göster").
                 androidx.compose.material3.OutlinedButton({ shareLogs(context) }) { Text(stringResource(R.string.share_logs)) }
                 Text(stringResource(R.string.share_logs_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+                // GitHub hesabı olmayan için: günlük sunucuya gider, karşılığında kısa kod (iPhone'da da aynı; masaüstünde
+                // Günlüğü Kopyala'nın yanında "Günlüğü Gönder").
+                androidx.compose.material3.OutlinedButton({ sendingLog = true }) { Text(stringResource(R.string.log_send)) }
             }
         },
         confirmButton = {
             androidx.compose.material3.TextButton({ open(context, context.getString(R.string.url_source)) }) { Text(stringResource(R.string.about_source)) }
         },
         dismissButton = { androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.close)) } },
+        containerColor = Tokens.Color.surface2,
+    )
+}
+
+/**
+ * "Günlüğü gönder" (iPhone LogSendButton, masaüstünde Günlüğü Gönder ile aynı akış): önce ne gönderildiğini söyleyen onay,
+ * sonra maskelenmiş günlük ([collectLogText]) gzip'lenip CouchSubs sunucusuna gider ([LogUpload]); dönen kod (CS-7F3K9Q)
+ * Kopyala düğmesiyle gösterilir. Sınır ya da hata açık yazılır.
+ */
+@Composable
+private fun LogSendDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf(false) }
+    var outcome by remember { mutableStateOf<LogUpload.Outcome?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    val done = outcome
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        title = { Text(stringResource(if (done == null) R.string.log_send_title else R.string.log_send)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+                when (done) {
+                    null -> Text(stringResource(if (sending) R.string.log_sending else R.string.log_send_body),
+                        style = Tokens.Type.body, color = Tokens.Color.secondary)
+                    is LogUpload.Outcome.Sent -> {
+                        Text(stringResource(R.string.log_sent, done.code), style = Tokens.Type.headline, color = Tokens.Color.text)
+                        androidx.compose.material3.OutlinedButton({
+                            context.getSystemService(android.content.ClipboardManager::class.java)
+                                ?.setPrimaryClip(android.content.ClipData.newPlainText("CouchSubs", done.code))
+                            copied = true
+                        }) { Text(stringResource(if (copied) R.string.history_copied else R.string.history_copy)) }
+                        Text(stringResource(R.string.log_sent_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+                    }
+                    else -> Text(stringResource(when (done) {
+                        LogUpload.Outcome.RateLimited -> R.string.log_send_rate_limited
+                        LogUpload.Outcome.TooLarge -> R.string.log_send_too_large
+                        else -> R.string.log_send_failed
+                    }), style = Tokens.Type.body, color = Tokens.Color.danger)
+                }
+            }
+        },
+        confirmButton = {
+            if (done == null) androidx.compose.material3.TextButton(enabled = !sending, onClick = {
+                sending = true
+                val app = context.applicationContext
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        LogUpload.send(collectLogText(app), "android", BuildConfig.VERSION_NAME)
+                    }
+                    sending = false
+                    outcome = result
+                }
+            }) { Text(stringResource(R.string.log_send_confirm)) }
+            else androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.close)) }
+        },
+        dismissButton = {
+            if (done == null) androidx.compose.material3.TextButton(enabled = !sending, onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
         containerColor = Tokens.Color.surface2,
     )
 }

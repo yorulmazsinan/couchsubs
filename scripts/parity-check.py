@@ -530,7 +530,22 @@ CAPABILITIES = {
     ],
     "Ortak deneme dosyası log-redaction.json": [
         ("ios", _CORE_TESTS + "LogShareTests.swift", r"log-redaction\.json"),
+        ("windows", _WIN_TESTS + "LogShareTests.cs", r"log-redaction\.json"),
         ("android", _DROID_TESTS + "LogShareTest.kt", r"log-redaction\.json"),
+    ],
+    # GitHub hesabı olmayan kullanıcı günlüğünü tek dokunuşla gönderir, kısa kod (CS-7F3K9Q) alır; günlük 30 gün sonra silinir
+    # (server/logs). Masaüstünde Günlüğü Kopyala'nın yanında, telefonda Profil › Hakkında › Günlükleri paylaş'ın altında.
+    "\"Günlüğü gönder\": maskelenmiş günlük gzip'lenip sunucuya, kod geri (LogUpload; log-upload.json)": [
+        ("mac", _CORE + "LogUpload.swift", r"public static func outcome\(status: Int, body: Data\)"),
+        ("windows", _WIN + "LogUpload.cs", r"public static LogUploadOutcome Outcome\(int status, string body\)"),
+        ("android", _DROID + "LogUpload.kt", r"fun outcome\(status: Int, body: String\)"),
+        ("mac", "mac/CouchSubs/UI/Yeni/AppShell.swift", r"LogUpload\.send\("),
+        ("windows", "windows/src/CouchSubs.App/ShellWindow.xaml.cs", r"LogUpload\.SendAsync\("),
+        ("iphone", "couchsubs-ios/CouchSubs/UI/Profile.swift", r"LogUpload\.send\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/ProfileScreens.kt", r"LogUpload\.send\("),
+        ("mac", _CORE_TESTS + "LogUploadTests.swift", r"log-upload\.json"),
+        ("windows", _WIN_TESTS + "LogUploadTests.cs", r"log-upload\.json"),
+        ("android", _DROID_TESTS + "LogUploadTest.kt", r"log-upload\.json"),
     ],
     # Sinan Bey'in iPhone'u (1.0.4) PS5'te 1 dk "Bağlanıyor…"da kaldı, neden görünmüyordu: 30 sn'den sonra durum satırının
     # altında PS5 uyandırılıyor / yanıt vermiyor (aynı ağda mı) / yanıt verdi ama açılmıyor yazar.

@@ -356,6 +356,78 @@ public partial class ShellWindow : Window
         LogArchive.ShowInExplorer();
     }
 
+    private string? sentLogCode;
+
+    /// <summary>"Günlüğü Gönder" (Mac LogSendButton): önce altında onay (ne gönderildiği, Gönder / Vazgeç).</summary>
+    private void OnSendLog(object sender, RoutedEventArgs e) => ShowLogSend(confirm: true);
+
+    private void OnSendLogCancel(object sender, RoutedEventArgs e) => LogSendPopup.IsOpen = false;
+
+    /// <summary>Maskelenmiş günlük (LogShare.Combined) gzip'lenip sunucuya gider; kod ya da açık hata gösterilir.</summary>
+    private async void OnSendLogConfirm(object sender, RoutedEventArgs e)
+    {
+        LogSend.IsEnabled = false;
+        LogSendText.Text = Localizer.Current["Sending…"];
+        ShowLogSend(sending: true);
+        var version = AppVersion.Current(System.Reflection.Assembly.GetEntryAssembly() ?? typeof(ShellWindow).Assembly);
+        var header = $"CouchSubs {version}, Windows {Environment.OSVersion.Version}, {DateTime.Now:yyyy-MM-dd HH:mm}\n" +
+                     $"{SessionSummary.ScreenText(controller.Settings)}, {SessionSummary.ScreenTextKinds(controller.Settings)}";
+        var outcome = await Task.Run(async () =>
+        {
+            string text;
+            try
+            {
+                text = LogShare.Combined(LogArchive.LogsFolder, header, DateTime.Now);
+            }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                return LogUploadOutcome.Failed;
+            }
+            return await LogUpload.SendAsync(text, "windows", version);
+        });
+        LogSend.IsEnabled = true;
+        LogSendText.Text = Localizer.Current["Send Log"];
+        sentLogCode = outcome.Code;
+        if (outcome.Status == LogUploadStatus.Sent)
+        {
+            LogSentCode.Text = Localizer.Current.Format("Sent. Your code: %@", outcome.Code!);
+            LogSentCopy.Content = Localizer.Current["Copy"];
+        }
+        else
+        {
+            LogSendFailed.Text = Localizer.Current[outcome.Status switch
+            {
+                LogUploadStatus.RateLimited => "You've sent several logs in the last hour. Try again in an hour.",
+                LogUploadStatus.TooLarge => "The log is too large to send. Attach the log file to your GitHub issue instead.",
+                _ => "The log couldn't be sent. Check your internet connection and try again.",
+            }];
+        }
+        ShowLogSend(sent: outcome.Status == LogUploadStatus.Sent, failed: outcome.Status != LogUploadStatus.Sent);
+    }
+
+    private void OnCopyLogCode(object sender, RoutedEventArgs e)
+    {
+        if (sentLogCode is null) return;
+        try
+        {
+            Clipboard.SetText(sentLogCode);
+            LogSentCopy.Content = Localizer.Current["Copied"];
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            // Pano başka uygulamada kilitliyse kod kutuda seçilip kopyalanabilir.
+        }
+    }
+
+    private void ShowLogSend(bool confirm = false, bool sending = false, bool sent = false, bool failed = false)
+    {
+        LogSendConfirm.Visibility = confirm ? Visibility.Visible : Visibility.Collapsed;
+        LogSending.Visibility = sending ? Visibility.Visible : Visibility.Collapsed;
+        LogSent.Visibility = sent ? Visibility.Visible : Visibility.Collapsed;
+        LogSendFailed.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+        LogSendPopup.IsOpen = true;
+    }
+
     /// <summary>
     /// En küçük boy 1200 × 760 (tasarım). Ekranın çalışma alanı bundan küçükse (1366 × 768 dizüstü) pencere ekrana
     /// sığacak kadar küçülebilir; yoksa pencerenin altı görev çubuğunun arkasında kalırdı.

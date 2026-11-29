@@ -52,6 +52,13 @@ enum LogArchive {
         return target
     }
 
+    /// "Günlüğü Gönder"in metni: zip'teki günlükler tek metinde (telefonlardaki LogShare.combined biçimi; `.1` yedeği
+    /// kendi günlüğünün önüne eklenir), maskelenmiş.
+    static func text(from source: URL = logsFolder, header: String, now: Date = Date()) -> String {
+        let current = logs(in: source, now: now).filter { $0.pathExtension == "log" }
+        return LogShare.combined(header: header, logs: current.map { ($0.lastPathComponent, $0) })
+    }
+
     /// Güncel günlük dosyaları (.log ve .log.1), ada göre sıralı.
     static func logs(in folder: URL, now: Date) -> [URL] {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]

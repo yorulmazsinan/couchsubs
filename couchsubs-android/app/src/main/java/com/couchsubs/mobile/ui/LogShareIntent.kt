@@ -13,6 +13,31 @@ import com.couchsubs.mobile.core.LogShare
 import java.io.File
 
 /**
+ * "Günlükleri paylaş" ve "Günlüğü gönder"in ortak metni: başlık (sürüm, cihaz, ekran yazısı ayarları) ve günlükler,
+ * maskelenmiş ([LogShare.combined]). Ana iş parçacığında çağrılmaz (logcat okunur).
+ */
+internal fun collectLogText(app: Context): String {
+    val logcat = runCatching {
+        val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "--pid=${android.os.Process.myPid()}")
+            .redirectErrorStream(true).start()
+        process.inputStream.bufferedReader().use { it.readText() }.takeLast(LogShare.MAX_BYTES_PER_LOG)
+    }.getOrNull()
+    val header = "CouchSubs Android ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+        "${Build.MANUFACTURER} ${Build.MODEL}" +
+        // Ekran yazısı ayarları (#1391).
+        (runCatching { "\n" + com.couchsubs.mobile.settings.SessionLogSummary.of(com.couchsubs.mobile.settings.AppSettings(app)) }
+            .getOrDefault(""))
+    return LogShare.combined(header, listOf(
+        "logcat (Remote Play, altyazı)" to logcat,
+        // Çevrimiçi motorun hata durumu ve hizmetin sınır/kota/red yanıtı (#1461); logcat bunu kısa sürede siler.
+        com.couchsubs.mobile.translation.TranslationLog.FILE_NAME to runCatching {
+            LogShare.tail(File(app.filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME))
+        }.getOrNull(),
+        "tvinstall.log" to runCatching { LogShare.tail(File(app.filesDir, "tvinstall.log")) }.getOrNull(),
+    ))
+}
+
+/**
  * Profil › Hakkında › "Günlükleri paylaş": bu uygulamanın günlüğü (logcat; Remote Play, altyazı ve TV satırları; iPhone'daki
  * remoteplay.log ve altyazi.log'un karşılığı) ve varsa tvinstall.log tek metin dosyasında, kişisel veri maskelenmiş
  * ([LogShare]) paylaşım sayfasıyla gönderilir (Mesajlar, Gmail, Drive, Quick Share). Dosya önbellekte
@@ -21,24 +46,7 @@ import java.io.File
 internal fun shareLogs(context: Context) {
     val app = context.applicationContext
     Thread {
-        val logcat = runCatching {
-            val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "--pid=${android.os.Process.myPid()}")
-                .redirectErrorStream(true).start()
-            process.inputStream.bufferedReader().use { it.readText() }.takeLast(LogShare.MAX_BYTES_PER_LOG)
-        }.getOrNull()
-        val header = "CouchSubs Android ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
-            "${Build.MANUFACTURER} ${Build.MODEL}" +
-            // Ekran yazısı ayarları (#1391).
-            (runCatching { "\n" + com.couchsubs.mobile.settings.SessionLogSummary.of(com.couchsubs.mobile.settings.AppSettings(app)) }
-                .getOrDefault(""))
-        val text = LogShare.combined(header, listOf(
-            "logcat (Remote Play, altyazı)" to logcat,
-            // Çevrimiçi motorun hata durumu ve hizmetin sınır/kota/red yanıtı (#1461); logcat bunu kısa sürede siler.
-            com.couchsubs.mobile.translation.TranslationLog.FILE_NAME to runCatching {
-                LogShare.tail(File(app.filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME))
-            }.getOrNull(),
-            "tvinstall.log" to runCatching { LogShare.tail(File(app.filesDir, "tvinstall.log")) }.getOrNull(),
-        ))
+        val text = collectLogText(app)
         val file = runCatching {
             File(app.cacheDir, "logs").apply { mkdirs() }.resolve(LogShare.FILE_NAME).apply { writeText(text) }
         }.getOrNull() ?: return@Thread

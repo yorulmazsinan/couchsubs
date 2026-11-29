@@ -30,13 +30,17 @@ public enum LogShare {
         return [
             // E-posta adresi.
             rule(#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, "***@***"),
-            // Bearer / XBL3.0 yetki başlığı.
-            rule(#"\b(Bearer|XBL3\.0)\s+[^\s"',]+"#, "$1 ***"),
+            // Bearer / XBL3.0 / DeepL yetki başlığı.
+            rule(#"\b(Bearer|XBL3\.0|DeepL-Auth-Key)\s+[^\s"',]+"#, "$1 ***"),
+            // Authorization satırının tüm değeri (şema ve jeton; "XBL3.0 x=…;…" gibi boşluklu biçimler de).
+            rule(#"(\bauthorization["']?\s*[:=]\s*["']?)[^\r\n"',]+"#, "$1***"),
             // "ad: değer", "ad=değer", "\"ad\":\"değer\"", "ad değer" (yalnız "hesap kimliği" gibi boşluklu Türkçe biçim).
             rule(#"(\b(?:"# + keys + #")["']?\s*[:=]\s*["']?)[^\s"',;&}\])]+"#, "$1***"),
             rule(#"(\b(?:hesap kimliği|session ?id)\s+["']?)[^\s"',;&}\])]+"#, "$1***"),
             // URL'deki tek kullanımlık kod (?code=…&…).
             rule(#"([?&](?:code|state)=)[^\s&"']+"#, "$1***"),
+            // Kısa da olsa bilinen çeviri motoru anahtarları (OpenAI/Anthropic "sk-", Gemini "AIza", Groq "gsk_", xAI "xai-").
+            rule(#"\b(?:sk-|AIza|gsk_|xai-)[A-Z0-9_-]{12,}"#, "***"),
             // Uzun base64/onaltılık dizi (jeton, anahtar): 32 karakter ve üstü. "/" sayılmaz; dosya yolları kalır.
             rule(#"(?<![A-Z0-9+_-])[A-Z0-9+_-]{32,}={0,2}"#, "***"),
         ]
