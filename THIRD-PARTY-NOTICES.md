@@ -111,6 +111,32 @@ CouchSubs users read on screen (shared subtitle pool). Their terminology (`tools
 Assassin's Creed Shadows pack. Assassin's Creed, Assassin's Creed Origins, Assassin's Creed Odyssey and Assassin's
 Creed Valhalla are trademarks of Ubisoft Entertainment.
 
+The Call of Duty: Modern Warfare II pack (`call-of-duty-modern-warfare-ii.json.gz`), the Call of Duty: Modern Warfare
+III pack (`call-of-duty-modern-warfare-iii.json.gz`), the Call of Duty: Modern Warfare 4 pack
+(`call-of-duty-modern-warfare-4.json.gz`) and the Call of Duty: Black Ops 6 pack (`call-of-duty-black-ops-6.json.gz`)
+were translated with Claude (Claude ile çevrildi) from the English campaign mission transcripts on the
+[Call of Duty Wiki](https://callofduty.fandom.com)
+([Modern Warfare II](https://callofduty.fandom.com/wiki/Category:Call_of_Duty:_Modern_Warfare_II_Transcripts),
+[Modern Warfare III](https://callofduty.fandom.com/wiki/Category:Call_of_Duty:_Modern_Warfare_III_Transcripts),
+[Modern Warfare 4](https://callofduty.fandom.com/wiki/Category:Call_of_Duty:_Modern_Warfare_4_Transcripts),
+[Black Ops 6](https://callofduty.fandom.com/wiki/Category:Call_of_Duty:_Black_Ops_6_Transcripts); Fandom, text under
+[CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors), and from English lines CouchSubs
+users read on screen (shared subtitle pool). Their military terms (`tools/packs/translate_rules.py`) follow our Call of
+Duty: Modern Warfare (2019) pack. Call of Duty and Modern Warfare are trademarks of Activision Publishing, Inc.
+
+The Resident Evil 4 pack (`resident-evil-4.json.gz`, 2023 remake), the Resident Evil Village pack
+(`resident-evil-village.json.gz`, with Shadows of Rose), the Resident Evil 2 pack (`resident-evil-2.json.gz`, 2019
+remake) and the Resident Evil 3 pack (`resident-evil-3.json.gz`, 2020 remake) were translated with Claude (Claude ile
+çevrildi) from the English [Resident Evil 4](https://residentevil.fandom.com/wiki/Resident_Evil_4/Transcript) and
+[Resident Evil Village](https://residentevil.fandom.com/wiki/Resident_Evil_Village/Transcript) transcripts and the
+official English text of the in-game files quoted on the
+[Resident Evil Wiki](https://residentevil.fandom.com) ([RE4 remake files](https://residentevil.fandom.com/wiki/Category:Resident_Evil_4_remake_files),
+[Village files](https://residentevil.fandom.com/wiki/Category:Resident_Evil_Village_files),
+[RE2 remake files](https://residentevil.fandom.com/wiki/Category:Resident_Evil_2_remake_files),
+[RE3 remake files](https://residentevil.fandom.com/wiki/Category:Resident_Evil_3_remake_files); Fandom, text under
+[CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), by its contributors), and from English lines CouchSubs
+users read on screen (shared subtitle pool). Resident Evil is a trademark of CAPCOM CO., LTD.
+
 ## Windows app only
 
 The Turkish command glossary in `UiCommands.cs` and the controller-icon detection in

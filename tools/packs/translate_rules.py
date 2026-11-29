@@ -78,6 +78,62 @@ Ceolbert, Ceolwulf, Ciara, Barid, Layla Hassan, Shaun, Rebecca). Quest/UI words:
 world event = dünya olayı; Thousand Eyes contract = Bin Göz sözleşmesi."""
 }
 
+# Call of Duty: the military radio terms follow our Call of Duty: Modern Warfare (2019) pack.
+_COD = """Military radio and ranks (same as our Call of Duty: Modern Warfare (2019) pack): Copy / Copy that / Roger /
+Roger that / Rog / Solid copy = Anlaşıldı; Affirmative = Olumlu / Anlaşıldı; Negative = Olumsuz; Clear / All clear /
+We're clear = Temiz; Contact! = Temas!; Out (end of radio call) = Tamam, kapatıyorum; Over = Tamam; Stand by =
+Beklemede kal; Weapons free = Ateş serbest; Check fire / Cease fire = Ateşi kes; Man down = Yaralı var / Adam
+vuruldu; Tango(s) = hedef(ler); Sniper = Keskin nişancı; RPG, IED, BMP, HVT, LZ, Exfil (= tahliye), Infil (= sızma),
+UAV, Overwatch, Actual (call sign), Mayday stay as is; Captain = Yüzbaşı; Sergeant = Çavuş; Lieutenant / Lt. / LT =
+Teğmen; Commander = Komutan; General = General; Major = Binbaşı; Colonel = Albay; Private = Er; sir = efendim.
+Keep names and call signs as is (never translate them): Price, Captain Price, Soap, Johnny, MacTavish, Ghost, Simon
+Riley, Gaz, Kyle Garrick, Laswell, Kate, Nikolai, Farah, Alex, Graves, Shepherd, Makarov, Hassan, Alejandro, Rodolfo,
+Valeria, El Sin Nombre, Las Almas, Los Vaqueros, Shadow Company, Konni, Task Force 141 (= 141. Görev Gücü),
+Bravo 6, Hotel Bravo, Shadow-1. Spanish, Russian or Arabic words the speaker uses (hermano, amigo, señor, mijo)
+stay as is."""
+
+GLOSSARY.update({
+    "mw2": """Game: Call of Duty: Modern Warfare II (2022, Infinity Ward). """ + _COD,
+    "mw3": """Game: Call of Duty: Modern Warfare III (2023, Sledgehammer Games). Extra names: Makarov, Konni Group,
+Ultranationalists (= Aşırı Milliyetçiler), Farah, Nolan, Ares, Horangi, Phillip Graves, Bravo 0-7, Rook.
+""" + _COD,
+    "mw4": """Game: Call of Duty: Modern Warfare 4 (2026, Infinity Ward), Korea, Paris, Mumbai, New York. Extra names
+keep as is: the Archer, Park, Jae, Kal, Ko, West (Lt. West), Shaw, Yun, Chow, Dunn, Eduardo, Mayhem-1, Serpent-1,
+Guardian Actual; North Korea = Kuzey Kore; South Korea = Güney Kore; KPA = KPA; the Defector = sığınmacı.
+""" + _COD,
+    "bo6": """Game: Call of Duty: Black Ops 6 (2024, Treyarch / Raven), 1991 Gulf War era. Keep names as is: Case,
+William Calderon, Marshall, Troy Marshall, Woods, Frank Woods, Adler, Russell Adler, Sevati Dumas (Sev), Felix
+Neumann, Harrow, Jane Harrow, Livingstone, Pantheon (the Pantheon = Pantheon), Rook (the Rook = Rook safehouse),
+Cradle, Gusev, Saddam Hussein, Seghir, Iraq = Irak, Kuwait = Kuveyt, CIA, KGB, Guild. """ + _COD,
+    # Resident Evil: official Capcom terms; names stay as is.
+    "re4": """Game: Resident Evil 4 (2023 remake, Capcom). Keep names as is: Leon, Leon S. Kennedy, Ashley, Ashley
+Graham, Luis, Luis Serra, Ada, Ada Wong, Krauser, Jack Krauser, Hunnigan, Ingrid Hunnigan, Saddler, Osmund Saddler,
+Salazar, Ramón Salazar, Bitores Méndez, the Merchant (= Tüccar), Wesker, Albert Wesker, Umbrella, Raccoon City.
+Terms: Los Iluminados (stay as is); Las Plagas / plaga = Las Plagas / plaga; Ganado(s) = Ganado(lar); the village = köy;
+the castle = şato; the island = ada; herb = ot (green herb = yeşil ot, red herb = kırmızı ot, yellow herb = sarı ot);
+first aid spray = ilk yardım spreyi; typewriter = daktilo; attaché case = evrak çantası; treasure = hazine;
+spinel = spinel; pesetas = peseta; request (side quest) = istek; file = belge; key item = anahtar eşya.
+The Merchant's lines ("Welcome!", "What're ya buyin'?", "Stranger, stranger...") keep his folksy tone
+("Hoş geldin!", "Ne alıyorsun?", "Yabancı...").""",
+    "rev": """Game: Resident Evil Village (Capcom), including the Shadows of Rose DLC. Keep names as is: Ethan, Ethan
+Winters, Mia, Rose, Rosemary Winters, Chris, Chris Redfield, Miranda, Mother Miranda (= Miranda Ana), Lady
+Dimitrescu, Alcina Dimitrescu, Bela, Cassandra, Daniela, Donna Beneviento, Angie, Salvatore Moreau, Karl Heisenberg,
+the Duke (= Dük), Elena, Luiza, Leonardo, Urias, Lycans = Lycan'lar, Eveline, Michael, the Megamycete, the Mold,
+the Cadou, BSAA, Umbrella, Hound Wolf, Lobo, Tundra, Canino, Umbrella, Raccoon City. The Four Lords = Dört Lord;
+the village = köy; the castle = şato; herb = ot; first aid med = ilk yardım ilacı; Lei = lei (currency); treasure =
+hazine; crest = arma; file = belge; key item = anahtar eşya. The Duke's lines keep his polite merchant tone.""",
+    "re2": """Game: Resident Evil 2 (2019 remake, Capcom), Raccoon City 1998. Keep names as is: Leon, Leon S. Kennedy,
+Claire, Claire Redfield, Ada, Ada Wong, Sherry, Sherry Birkin, William Birkin, Annette Birkin, Marvin Branagh, Brian
+Irons (Chief Irons), Ben Bertolucci, Kendo, Mr. X, Umbrella, S.T.A.R.S., R.P.D. (Raccoon Police Department),
+Raccoon City, NEST, G-virus = G-virüsü, T-virus = T-virüsü, Licker(s) = Licker(lar), Tyrant = Tyrant, Mr.
+Raccoon. herb = ot; ink ribbon = mürekkep şeridi; typewriter = daktilo; file = belge; key item = anahtar eşya.""",
+    "re3": """Game: Resident Evil 3 (2020 remake, Capcom), Raccoon City 1998. Keep names as is: Jill, Jill Valentine,
+Carlos, Carlos Oliveira, Nemesis, Nicholai, Nikolai Ginovaef, Mikhail Victor, Tyrell, Tyrell Patrick, Brad Vickers,
+Dario Rosso, Nathaniel Bard, U.B.C.S., Umbrella, S.T.A.R.S., R.P.D., Raccoon City, NEST 2, Spencer Memorial Hospital,
+T-virus = T-virüsü, vaccine = aşı, Hunter = Hunter, Drain Deimos = Drain Deimos, herb = ot; file = belge;
+key item = anahtar eşya.""",
+})
+
 RULES = """Rules:
 - Natural spoken Turkish, the way a professional Turkish subtitle translator would write it; match the tone and register
   (casual banter stays casual; use "sen" between friends, family and enemies; "siz" only for formal/respectful address).

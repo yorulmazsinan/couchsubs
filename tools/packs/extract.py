@@ -1,5 +1,5 @@
 # Extract dialogue lines (speaker, text, scene) from the fan transcripts.
-# Usage: python3 -I extract.py ds|sm2|sm1|mm|hl|aco|acod|acv <src dir> <out.jsonl>
+# Usage: python3 -I extract.py ds|sm2|sm1|mm|hl|aco|acod|acv|mw2|mw3|mw4|bo6|re4|rev|re2|re3 <src dir> <out.jsonl>
 #   hl: <src dir> holds Hogwarts Legacy Wiki API responses (action=query&prop=revisions&rvslots=main&formatversion=2).
 # sm1 = Marvel's Spider-Man (Remastered), mm = Marvel's Spider-Man: Miles Morales; same Fandom wiki layout as sm2
 # (script.json, menu.json from the MediaWiki API), plus "'''Name''' ''(note)'': text" and plain "Name: text" lines.
@@ -196,6 +196,118 @@ elif game in ("aco", "acod", "acv"):
             d = re.search(r"^==\s*Dialogue\s*==\s*$(.*?)(?=^==[^=]|\Z)", w, re.M | re.S)
             if d:
                 dialogue(d.group(1), title, main)
+
+elif game in ("mw2", "mw3", "mw4", "bo6", "re4", "rev", "re2", "re3"):
+    # Call of Duty Wiki görev "/Transcript" sayfaları (mw2 = Modern Warfare II (2022), mw3 = Modern Warfare III,
+    # mw4 = Modern Warfare 4, bo6 = Black Ops 6) ve Resident Evil Wiki (re4 = Resident Evil 4 (2023),
+    # rev = Resident Evil Village + Shadows of Rose, re2 / re3 = 2019 / 2020 remake'leri): MediaWiki API yanıtları
+    # (action=query&prop=revisions|categories, formatversion=2), <src dir> altında. Alınanlar: konuşmacı satırları
+    # ('''Ad''': metin, '''Ad:''' metin, [[bağlantı|'''Ad''']]: metin), diyalog seçimleri (tabber etiketleri),
+    # RE'de dökümdeki düz satırlar (oyun içi belgeler, satıcı) ve belge sayfalarının "Official localisation" metni
+    # (<poem>). İtalik yabancı dil satırında parantez içindeki İngilizce alınır. Sahne yönergeleri (italik satırlar,
+    # [..], (..)) ve wiki anlatımı atılır. "main": döküm satırı (belge sayfaları False).
+    import glob
+    seen = set()
+    SPANISH = set("el la los las de que y en un una es por para con no se su mi te lo le del al muy pero como "
+                  "qué más está este esta señor oh".split())
+
+    def add(speaker, text, scene, main):
+        text = re.sub(r"''(.+?)''\s*\(([^()]+)\)", r"\2", text)   # ''yabancı'' (English)
+        # aynı satıra yapışmış tabber kalıntısı ("…{{Tabber2|Seçim|…", "…|Dialogue 2|If …") atılır
+        text = re.split(r"\{\{|\|", wiki_inline(text))[0]
+        for part in re.split(r";\s+", clean(text)):
+            part = part.strip(" \"“”")
+            if not re.search(r"[A-Za-z]", part) or len(part) < 2 or "¿" in part or "¡" in part:
+                continue
+            words = re.findall(r"[a-záéíóúñ]+", part.lower())
+            if len(words) >= 4 and sum(w in SPANISH for w in words) / len(words) > 0.3:
+                continue
+            if (speaker, part) in seen:
+                continue
+            seen.add((speaker, part))
+            rows.append({"speaker": speaker, "text": part, "scene": scene, "main": main})
+
+    def speaker_line(raw):
+        m = re.match(r"^((?:'''|\[\[).{0,90}?)(?::'''|''':|\]\]:)\s*(.*)$", raw)
+        if not m:
+            return None
+        speaker = wiki_inline(m.group(1)).strip().strip(":").strip()
+        speaker = re.sub(r"\s*\([^)]*\)$", "", speaker)
+        if not speaker or len(speaker.split()) > 5 or "[" in speaker:
+            return None
+        return speaker, m.group(2)
+
+    def transcript(w, title, plain):
+        scene = title
+        for raw in w.split("\n"):
+            raw = raw.strip()
+            h = re.match(r"^=+\s*(.*?)\s*=+$", raw)
+            if h:
+                scene = f"{title} · {wiki_inline(h.group(1)).strip()}"
+                continue
+            raw = re.sub(r"^(?:\}\}|</?tabber>)+", "", raw).strip()
+            if not raw or raw.startswith(("[[File:", "[[Image:", "[[Category", "{{", "<")):
+                continue
+            label = None
+            m = re.match(r"^\|-?\|?([^|'\[{]*?)\|(?=''')", raw)     # |Seçim|'''Ad''': ...
+            if m:
+                label, raw = m.group(1), raw[m.end():]
+            elif raw.startswith("|"):
+                body = raw.lstrip("|-").strip()
+                if body.startswith(("'''", "[[")):
+                    raw = body
+                elif re.match(r"^[A-Z][^|=\[\]{}<>']*$", body) and not re.match(
+                        r"(?i)^(dialogue|option|choice|if |after|when|refuse|accept)\b", body) and \
+                        len(body.split()) <= 25:
+                    add("", body, scene, True)     # diyalog seçimi
+                    continue
+                else:
+                    continue
+            if label and not re.match(r"(?i)^(dialogue|option|choice)\s*\d*$", label.strip()):
+                add("", label, scene, True)
+            s = speaker_line(raw)
+            if s:
+                add(s[0], s[1], scene, True)
+            elif plain and not raw.startswith(("''", "[", "|", "!", "*", ":", "-")):
+                m = re.match(r"^([A-Z][\w.’'\-]*(?: [A-Z][\w.’'\-]*){0,2}):\s+(.+)$", raw)
+                if m:
+                    add(m.group(1), m.group(2), scene, True)
+                elif raw not in ("[English]", "[Spanish]"):
+                    add("", raw, scene, True)
+
+    for f in sorted(glob.glob(f"{src}/**/*.json", recursive=True)):
+        for page in json.load(open(f, encoding="utf-8-sig")).get("query", {}).get("pages", []):
+            title = page.get("title", "")
+            w = page.get("revisions", [{}])[0].get("slots", {}).get("main", {}).get("content", "")
+            if not w or w.lstrip().upper().startswith("#REDIRECT"):
+                continue
+            if title.endswith("/Transcript"):
+                transcript(w, title[:-len("/Transcript")], game in ("re4", "rev", "re2", "re3"))
+                continue
+            # RE belge sayfası: resmî İngilizce metin (Official localisation / ilk <poem>)
+            m = re.search(r"Official locali[sz]ation\s*=\s*<poem>(.*?)</poem>", w, re.S) or \
+                re.search(r"==\s*Transcript\s*==.*?<poem>(.*?)</poem>", w, re.S)
+            if not m:
+                continue
+            # oyundaki satır kaydırması: noktalamayla bitmeyen satır sonrakiyle birleşir, boş satır paragrafı ayırır
+            paras, cur = [], ""
+            for line in m.group(1).split("\n"):
+                line = line.strip().lstrip(";:").strip()
+                if not line or line.startswith(("[[File:", "{{")):
+                    if cur:
+                        paras.append(cur)
+                    cur = ""
+                    continue
+                if cur and not re.search(r"[.!?:;”\"…)\]]$", wiki_inline(cur)):
+                    cur += " " + line
+                else:
+                    if cur:
+                        paras.append(cur)
+                    cur = line
+            if cur:
+                paras.append(cur)
+            for para in paras:
+                add("", para, title, False)
 
 with open(out, "w", encoding="utf-8") as f:
     for r in rows:
