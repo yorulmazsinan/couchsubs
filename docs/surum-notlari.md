@@ -6,10 +6,11 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Android 11 ve sonrası TV'ler (TCL vb.)** (#1534): Bilgisayardan TV uygulaması, TV'nin "Kablosuz hata ayıklama › Eşleştirme koduyla cihaz eşleştir" ekranındaki adres ve 6 haneli kodla kuruluyor; bir kez eşlenen TV bir daha kod istemiyor.
-- **Samsung TV yeni adres alınca** (#1540): Modem TV'ye yeni adres verince uygulama TV'yi yeni adreste açıyor; TV'yi elle yeniden eklemek gerekmiyor.
-- **Günlüğü gönder** (#1541, #1545): Günlüğe çökme özetleri ve "önceki oturum beklenmedik bitti" satırı ekleniyor; Android günlüğü yaklaşık 8 kat daha uzun süreyi kapsıyor.
-- **Windows'ta tek kopya** (#1541): CouchSubs ikinci kez açılınca açık olan pencere öne geliyor; iki kopya aynı anda PS5'e bağlanıp birbirini düşürmüyor.
+- **GTA 6 telefonu** (#1554): Oyuncu telefonda uygulama değiştirince ekranın tonu değişse de çeviri telefonun üstünde kalıyor; karanlık sahnede bir saniyede kaybolmuyor.
+- **"I'll" yanlış okunması** (#1554): Konuşmanın başındaki "I'll" artık "II" okunup çeviriye bozuk gitmiyor.
+- **Bozuk Türkçe karakterler** (#1553): Yapay zekâ motorundan bozuk kodlamayla gelen yanıtlar ("Saƒü ol" gibi) onarılıyor; onarılamazsa yeniden isteniyor.
+
+**beta.114'te gelenler:** Android 11+ TV'lere eşleştirme koduyla kurulum, Samsung TV yeni adres, Günlüğü gönder'de çökme özetleri, Windows'ta tek kopya.
 
 **beta.113'te gelenler:** Araçta ve at üstünde altyazı, GTA 6 konuşma işareti ve tekrar, GTA 6 harita kartı.
 
