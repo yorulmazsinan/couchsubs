@@ -768,6 +768,7 @@ class TranslationService : Service() {
         }
         acquireLocks()
         settings.lastHealth = null
+        settings.translatingSince = System.currentTimeMillis()
         settings.translating = true
         Backend.breadcrumb("çeviri: başlıyor (${settings.target.name}, ${settings.engine.name}, paketler ${settings.packsEnabled})")
         // Oturum başı ayar özeti: telefon okuyucusunun açık mı kapalı mı olduğu günlükte görünsün (#1202).
@@ -778,6 +779,8 @@ class TranslationService : Service() {
         com.couchsubs.mobile.translation.SentenceTranslator.fallbackLog = Backend::breadcrumb
         // Hizmetin sınır/kota/red yanıtının özeti kalıcı ceviri.log'a da gider; logcat tamponu bunu tutmuyordu (#1461).
         com.couchsubs.mobile.translation.TranslationLog.file = File(filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME)
+        // Süreç ölürse sonraki açılıştaki "önceki oturum beklenmedik bitti" satırının son satırı en az bu olur.
+        com.couchsubs.mobile.translation.TranslationLog.write("oturum başladı")
         com.couchsubs.mobile.translation.SentenceTranslator.responseLog = { line ->
             Backend.breadcrumb(line)
             com.couchsubs.mobile.translation.TranslationLog.write(line)

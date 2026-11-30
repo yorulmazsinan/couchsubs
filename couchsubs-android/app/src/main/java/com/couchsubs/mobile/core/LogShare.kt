@@ -25,12 +25,19 @@ object LogShare {
         "passphrase", "api[ _-]?key", "apikey", "client[ _-]?secret", "secret",
     )
 
+    /** Kullanıcı klasörünün öneki: isteğe bağlı sürücü harfi, ayırıcı \, \\, / ya da \/, "Users" ya da "home". */
+    private const val USER_FOLDER = """((?:\b[A-Z]:)?(?:\\{1,2}|\\?/)(?:Users|home)(?:\\{1,2}|\\?/))"""
+
     private val rules: List<Pair<Regex, String>> = run {
         fun rule(pattern: String, template: String) = Regex(pattern, RegexOption.IGNORE_CASE) to template
         val keys = secretKeys.joinToString("|")
         listOf(
             // E-posta adresi.
             rule("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", "***@***"),
+            // Kullanıcı klasöründeki ad (C:\Users\ad\…, /Users/ad/…, /home/ad/…): önce ardından ayırıcı gelen (boşluklu
+            // da olabilen) ad, sonra yolun sonundaki ad.
+            rule(USER_FOLDER + """[^\\/\r\n"'<>|:*?]{1,64}(?=\\|/)""", "$1***"),
+            rule(USER_FOLDER + """[^\\/\s"'<>|:*?]+""", "$1***"),
             // Bearer / XBL3.0 / DeepL yetki başlığı.
             rule("""\b(Bearer|XBL3\.0|DeepL-Auth-Key)\s+[^\s"',]+""", "$1 ***"),
             // Authorization satırının tüm değeri (şema ve jeton; "XBL3.0 x=…;…" gibi boşluklu biçimler de).
@@ -55,12 +62,19 @@ object LogShare {
      * Paylaşılacak metin: başlık (uygulama, sürüm, cihaz) ve her günlük kendi başlığıyla, maskelenmiş. Metni olmayan
      * günlük "(yok)" diye yazılır.
      */
-    fun combined(header: String, logs: List<Pair<String, String?>>): String {
+    fun combined(
+        header: String,
+        logs: List<Pair<String, String?>>,
+        crashes: List<CrashSummary>? = null,
+        now: java.util.Date = java.util.Date(),
+    ): String {
         val parts = mutableListOf(header)
         for ((name, text) in logs) {
             parts += "===== $name ====="
             parts += if (text.isNullOrEmpty()) "(yok)" else redact(if (text.endsWith("\n")) text else text + "\n")
         }
+        // Sonda "=== çökme özetleri ===" (son 7 gün, en yeni 5; bkz. CrashSummaries).
+        if (crashes != null) parts += CrashSummaries.section(crashes, now)
         return parts.joinToString("\n\n") + "\n"
     }
 

@@ -1146,10 +1146,20 @@ final class AppModel: ObservableObject {
         let testing = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         // PS5 bağlantı günlüğü (~/Library/Logs/CouchSubs/remoteplay.log); eşleştirme olmazsa kullanıcı bunu gönderir.
         if !testing {
+            // Önceki çalışma olağan biçimde kapanmadıysa (çökme, zorla kapatma) son satırıyla günlüğe yazılır (Windows'taki
+            // oturum işaretinin karşılığı; dört platformda aynı satır, CrashSummaries.unexpectedEndLine).
+            let unexpectedEnd = CrashSummaries.RunMarker.begin(logs: [SubtitleLog.defaultFile, RemotePlayLog.defaultFile])
+            NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+                CrashSummaries.RunMarker.end()
+            }
             RemotePlayLog.enable()
             RemotePlayLog.write("CouchSubs \(AppIdentity.version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
             // Altyazı günlüğü (aynı klasörde altyazi.log): okunan satırlar ve akıbetleri, görüntü duraklamaları.
             SubtitleLog.enable()
+            if let unexpectedEnd {
+                RemotePlayLog.write(unexpectedEnd)
+                SubtitleLog.write(unexpectedEnd)
+            }
             let stalls = VideoStallTracker()
             RemotePlayLog.observe { line in
                 if let note = stalls.note(line) { SubtitleLog.write(note) }

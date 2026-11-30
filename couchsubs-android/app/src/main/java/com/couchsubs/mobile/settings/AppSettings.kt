@@ -872,6 +872,11 @@ class AppSettings(context: Context) : AreaStore {
         get() = prefs.getBoolean("translating", false)
         set(value) = prefs.edit().putBoolean("translating", value).apply()
 
+    /** Süren çeviri oturumunun başladığı an (ms); "önceki oturum beklenmedik bitti" satırının başlangıcı. */
+    var translatingSince: Long
+        get() = prefs.getLong("translatingSince", 0)
+        set(value) = prefs.edit().putLong("translatingSince", value).apply()
+
     /** Son raporlanan önceki kapanışın anı (ApplicationExitInfo.timestamp; bkz. ExitReport). */
     var lastExitReportAt: Long
         get() = prefs.getLong("lastExitReportAt", 0)

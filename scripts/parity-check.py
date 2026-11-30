@@ -576,6 +576,31 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "LogUploadTests.cs", r"log-upload\.json"),
         ("android", _DROID_TESTS + "LogUploadTest.kt", r"log-upload\.json"),
     ],
+    # CS-QQ865H / CS-AES9GC: Windows uygulaması görüntü başladıktan sonra kapanıyordu, nedeni günlükte yoktu. Gönderilen
+    # günlüğün sonunda son 7 günün çökme özetleri (Windows cokme\*.txt, Mac DiagnosticReports, iPhone MetricKit, Android
+    # ApplicationExitInfo; dökümler hariç) ve açılışta "önceki oturum beklenmedik bitti" satırı.
+    "\"Günlüğü gönder\"in çökme özetleri ve \"önceki oturum beklenmedik bitti\" satırı (crash-section.json, unexpected-end.json)": [
+        ("mac", _CORE + "CrashSummaries.swift", r"public static func section\("),
+        ("windows", _WIN + "CrashSummaries.cs", r"public static string Section\("),
+        ("android", _DROID + "CrashSummaries.kt", r"fun section\("),
+        ("mac", _CORE + "CrashSummaries.swift", r"public static func unexpectedEndLine\("),
+        ("windows", _WIN + "CrashSummaries.cs", r"public static string UnexpectedEndLine\("),
+        ("android", _DROID + "CrashSummaries.kt", r"fun unexpectedEndLine\("),
+        ("mac", "mac/CouchSubs/LogArchive.swift", r"crashes: crashSummaries\("),
+        ("windows", "windows/src/CouchSubs.App/ShellWindow.xaml.cs", r"CrashRecords\.DefaultDirectory\)"),
+        ("iphone", "couchsubs-ios/CouchSubs/UI/Profile.swift", r"crashes: CrashDiagnostics\.summaries\(\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/LogShareIntent.kt", r"crashes = runCatching \{ collectCrashSummaries"),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"CrashSummaries\.RunMarker\.begin\("),
+        ("windows", "windows/src/CouchSubs.App/Services/CrashWatch.cs", r"CrashSummaries\.UnexpectedEndLine\("),
+        ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"CrashSummaries\.unexpectedEndLine\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/CouchSubsApp.kt", r"CrashSummaries\.unexpectedEndLine\("),
+        ("mac", _CORE_TESTS + "CrashSummariesTests.swift", r"crash-section\.json"),
+        ("windows", _WIN_TESTS + "CrashSummariesTests.cs", r"crash-section\.json"),
+        ("android", _DROID_TESTS + "CrashSummariesTest.kt", r"crash-section\.json"),
+        ("mac", _CORE_TESTS + "CrashSummariesTests.swift", r"unexpected-end\.json"),
+        ("windows", _WIN_TESTS + "CrashSummariesTests.cs", r"unexpected-end\.json"),
+        ("android", _DROID_TESTS + "CrashSummariesTest.kt", r"unexpected-end\.json"),
+    ],
     # Sinan Bey'in iPhone'u (1.0.4) PS5'te 1 dk "Bağlanıyor…"da kaldı, neden görünmüyordu: 30 sn'den sonra durum satırının
     # altında PS5 uyandırılıyor / yanıt vermiyor (aynı ağda mı) / yanıt verdi ama açılmıyor yazar.
     "\"Bağlanıyor…\" 30 sn'yi geçince nedeni (ConnectingHint)": [

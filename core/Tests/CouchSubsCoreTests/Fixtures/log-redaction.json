@@ -24,5 +24,8 @@
  {"input": "{\"authorization\":\"Bearer eyJabc\",\"n\":1}", "expected": "{\"authorization\":\"***\",\"n\":1}"},
  {"input": "Gemini anahtarı AIzaSyA1b2C3d4E5f6G7h8 reddedildi (400)", "expected": "Gemini anahtarı *** reddedildi (400)"},
  {"input": "OpenAI: sk-proj-abc123DEF456ghi yanıt 401, Groq gsk_AbCdEf123456789 kota", "expected": "OpenAI: *** yanıt 401, Groq *** kota"},
- {"input": "npsso=Zx81kQ2 Xbox: Authorization: XBL3.0 x=1234567;eyJhbGciOi", "expected": "npsso=*** Xbox: Authorization: ***"}
+ {"input": "npsso=Zx81kQ2 Xbox: Authorization: XBL3.0 x=1234567;eyJhbGciOi", "expected": "npsso=*** Xbox: Authorization: ***"},
+ {"input": "Modül: C:\\Users\\Ahmet Yılmaz\\AppData\\Local\\CouchSubs\\current\\CouchSubs.dll", "expected": "Modül: C:\\Users\\***\\AppData\\Local\\CouchSubs\\current\\CouchSubs.dll"},
+ {"input": "\"procPath\" : \"\\/Users\\/sinan\\/Applications\\/CouchSubs.app\", günlük /Users/sinan/Library/Logs/CouchSubs", "expected": "\"procPath\" : \"\\/Users\\/***\\/Applications\\/CouchSubs.app\", günlük /Users/***/Library/Logs/CouchSubs"},
+ {"input": "yol /home/oyuncu/.config ve %USERPROFILE%\\x, klasör C:\\Users\\deniz", "expected": "yol /home/***/.config ve %USERPROFILE%\\x, klasör C:\\Users\\***"}
 ]

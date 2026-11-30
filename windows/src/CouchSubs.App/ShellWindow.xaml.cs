@@ -63,6 +63,8 @@ public partial class ShellWindow : Window
         {
             hotkeys = new GlobalHotkeys(new WindowInteropHelper(this).Handle, OnHotkey);
             ApplyHotkeys();
+            // İkinci kopya açılınca (Services.SingleInstance) bu pencere öne gelir; tepside gizliyse gösterilir.
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnSecondInstance);
         };
         // Bilgisayarda gösterilecek çeviriler küçük, üstte duran bir kutuda çıkar.
         controller.PcResultReady += PcResultWindow.Display;
@@ -96,6 +98,20 @@ public partial class ShellWindow : Window
     }
 
     private bool pairingShown;
+
+    /// <summary>İkinci kopyanın "pencereni göster" iletisi: pencere gösterilir, simge durumundaysa açılır, öne gelir.</summary>
+    private IntPtr OnSecondInstance(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if ((uint)message != CouchSubs.App.Services.SingleInstance.ShowMessage) return IntPtr.Zero;
+        handled = true;
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        // Windows öndeki pencereyi bırakmazsa üstte tutup bırakmak pencereyi öne alır.
+        Topmost = true;
+        Topmost = false;
+        return IntPtr.Zero;
+    }
 
     /// <summary>
     /// "Bu TV eşleşsin mi?" penceresi. Pencere açıkken gelen yeni istek (TV'de Tamam ile yeniden denendi, TV uygulaması
@@ -377,7 +393,7 @@ public partial class ShellWindow : Window
             string text;
             try
             {
-                text = LogShare.Combined(LogArchive.LogsFolder, header, DateTime.Now);
+                text = LogShare.Combined(LogArchive.LogsFolder, header, DateTime.Now, CrashRecords.DefaultDirectory);
             }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
             {

@@ -1188,9 +1188,20 @@ final class PhoneModel: ObservableObject {
 
     /// Açılışta: önceki oturum durdurulmadan bittiyse rapor satırı (bir kez; iz silinir).
     func takeUnexpectedEnd() -> String? {
-        let message = SessionHealth.unexpectedEnd(SessionHealth.loadMark(defaults))
+        let mark = SessionHealth.loadMark(defaults)
+        let message = SessionHealth.unexpectedEnd(mark)
         SessionHealth.saveMark(nil, defaults)
+        // Günlükteki son satır, bu açılışın satırları yazılmadan önce okunur.
+        let last = mark.flatMap { _ in
+            CrashSummaries.lastLogLine(in: [SubtitleLog.defaultFile, RemotePlayLog.defaultFile], before: Date())
+        }
         if let message { RemotePlayLog.write(message) }
+        // Dört platformda aynı satır (CrashSummaries.unexpectedEndLine): başlangıç, süre ve günlükteki son satır.
+        if let mark {
+            let line = CrashSummaries.unexpectedEndLine(started: mark.startedAt, lastAt: last?.at, lastLine: last?.line)
+            RemotePlayLog.write(line)
+            SubtitleLog.write(line)
+        }
         return message
     }
 
