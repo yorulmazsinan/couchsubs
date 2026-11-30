@@ -80,7 +80,18 @@ final class MemoryGuardTests: XCTestCase {
     /// Bildirim kartı araması yalnız örnek ağının noktalarını çizer (#1488…#1494: kartın sağ kısmı her okumada karenin kendi
     /// çözünürlüğünde çiziliyor, bellek birikiyordu); ağ noktalarındaki parlaklık karenin kendi noktalarıyla aynıdır.
     func testNoticeGridSamplesTheFramesOwnPoints() throws {
-        let width = 1920, height = 1080
+        try checkNoticeGrid(width: 1920, height: 1080)
+    }
+
+    /// Xbox karesi (2560×1440) ve 720p ağın tam katı değildir (5,33; 2,67): kart araması yine yalnız ağ boyunda çizer
+    /// (iPhone 1.0.15, #1568: Xbox'ta kartın sağ kısmı tam çözünürlükte çiziliyor, bellek 3-5 dakikada sınıra çıkıyordu),
+    /// ağ noktasındaki parlaklık karenin o noktasının ya da bitişik noktasının parlaklığıdır (en yakın nokta çizimi).
+    func testNoticeGridOnXboxFramesSamplesTheFramesOwnPoints() throws {
+        try checkNoticeGrid(width: 2560, height: 1440, exact: false)
+        try checkNoticeGrid(width: 1280, height: 720, exact: false)
+    }
+
+    private func checkNoticeGrid(width: Int, height: Int, exact: Bool = true) throws {
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height { for x in 0..<width {
             let i = (y * width + x) * 4
@@ -96,9 +107,16 @@ final class MemoryGuardTests: XCTestCase {
             for gx in stride(from: first, to: NoticeCard.gridWidth, by: 5) {
                 let x = Int((Double(gx) + 0.5) * Double(width) / Double(NoticeCard.gridWidth))
                 let y = Int((Double(gy) + 0.5) * Double(height) / Double(NoticeCard.gridHeight))
-                let i = (y * width + x) * 4
-                let own = (299 * Int(bytes[i]) + 587 * Int(bytes[i + 1]) + 114 * Int(bytes[i + 2])) / 1000
-                XCTAssertEqual(luma(x, y), own, "ağ \(gx),\(gy)")
+                func own(_ x: Int, _ y: Int) -> Int {
+                    let i = (min(height - 1, max(0, y)) * width + min(width - 1, max(0, x))) * 4
+                    return (299 * Int(bytes[i]) + 587 * Int(bytes[i + 1]) + 114 * Int(bytes[i + 2])) / 1000
+                }
+                if exact {
+                    XCTAssertEqual(luma(x, y), own(x, y), "\(width)x\(height) ağ \(gx),\(gy)")
+                } else {
+                    let near = (-1...1).flatMap { dy in (-1...1).map { dx in own(x + dx, y + dy) } }
+                    XCTAssertTrue(near.contains(luma(x, y)), "\(width)x\(height) ağ \(gx),\(gy): \(luma(x, y)) yakın noktalarda yok \(near)")
+                }
             }
         }
     }

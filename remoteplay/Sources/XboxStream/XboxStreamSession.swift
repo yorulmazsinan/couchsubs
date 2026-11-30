@@ -87,6 +87,8 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
     /// Yazılım çözücüsünün I420 karesinin parlaklık aralığı (aralık bildirilmez, karelerden ölçülür; #1385).
     private let lumaRange = XboxLumaRange()
     private let frameQueue = DispatchQueue(label: "CouchSubs Xbox kare", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    /// VideoToolbox karesi okuma hattına en çok 1920×1080 BGRA olarak, kendi havuzundan gider (`XboxFrameScaler`, #1568).
+    private let scaler = XboxFrameScaler()
     private var pipeStats = XboxFramePipeStats()
     private var pipeTask: Task<Void, Never>?
     /// Son karenin ve son kare onayı paketinin anı (ms; kapanma satırı için).
@@ -330,6 +332,7 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
         pipeTask = nil
         frameBox.clear()
         lumaRange.reset()
+        scaler.reset()
         XboxFrameFormat.update(nil)
         locked {
             acking = false
@@ -770,7 +773,7 @@ extension XboxStreamSession: RTCVideoRenderer {
             guard !stopped else { continue }
             autoreleasepool {
                 let started = DispatchTime.now().uptimeNanoseconds
-                if let image = Self.image(from: buffer, range: lumaRange) { onFrame?(image) }
+                if let image = Self.image(from: buffer, range: lumaRange, scaler: scaler) { onFrame?(image) }
                 let spent = DispatchTime.now().uptimeNanoseconds &- started
                 locked { pipeStats.processed(nanos: spent) }
             }
@@ -782,13 +785,16 @@ extension XboxStreamSession: RTCVideoRenderer {
     /// açılır (`VideoRange.expandLuma`), tam aralıklı ölçülen akış (`XboxLumaRange`, #1385) olduğu gibi okunur; telefon
     /// araması VideoToolbox karesiyle ve dosyadaki kareyle aynı parlaklığı görür. Kare biçimi telefon aramasının durum
     /// satırına (`XboxFrameFormat`).
-    public static func image(from buffer: RTCVideoFrameBuffer, range: XboxLumaRange? = nil) -> CGImage? {
+    /// `scaler` verilirse VideoToolbox karesi en çok 1920×1080 BGRA'ya küçültülerek havuzdan verilir (#1568: 2560×1440
+    /// 420f kare her seferinde 14,7 MB'lık yeni kopya oluyor, iPhone'da bellek birkaç dakikada sınıra çıkıyordu).
+    public static func image(from buffer: RTCVideoFrameBuffer, range: XboxLumaRange? = nil, scaler: XboxFrameScaler? = nil) -> CGImage? {
         if let pixel = buffer as? RTCCVPixelBuffer {
             let pb = pixel.pixelBuffer
             let planes = CVPixelBufferGetPlaneCount(pb)
             let strides = planes == 0 ? [CVPixelBufferGetBytesPerRow(pb)] : (0..<planes).map { CVPixelBufferGetBytesPerRowOfPlane(pb, $0) }
             XboxFrameFormat.update(XboxFrameFormat.pixelBuffer(fourCC: CVPixelBufferGetPixelFormatType(pb), width: CVPixelBufferGetWidth(pb),
                                                                height: CVPixelBufferGetHeight(pb), strides: strides))
+            if let scaler { return scaler.image(from: pb) }
             var image: CGImage?
             VTCreateCGImageFromCVPixelBuffer(pb, options: nil, imageOut: &image)
             return image

@@ -224,6 +224,19 @@ public enum NoticeCard {
                 return (299 * Int(part.bytes[i]) + 587 * Int(part.bytes[i + 1]) + 114 * Int(part.bytes[i + 2])) / 1000
             }
         }
+        // Ölçek tam sayı değilse (Xbox 2560×1440: 5,33; 1280×720: 2,67) kare bütünüyle ağ boyunda çizilir. En yakın nokta
+        // çizimi ağ noktası `g`'ye karenin `(g + 0,5) × ölçek` noktasını koyar; `bounds` de aynı noktaya bakar. iPhone 1.0.15
+        // (#1568, Xbox): bu karelerde kartın sağ kısmı karenin kendi çözünürlüğünde (1024×1440, ~6 MB) her okumada
+        // çiziliyordu; #1498'deki birikim Xbox'ta sürüyor, uygulama 3-5 dakikada kapanıyordu.
+        if scaleX >= 2, scaleY >= 2 {
+            guard let whole = GamePhonePixels(frame, width: gridWidth, height: gridHeight) else { return nil }
+            return { x, y in
+                let gx = Int(Double(x) / scaleX), gy = Int(Double(y) / scaleY)
+                guard gx >= first, gx < whole.width, gy >= 0, gy < whole.height else { return 0 }
+                let i = (gy * whole.width + gx) * 4
+                return (299 * Int(whole.bytes[i]) + 587 * Int(whole.bytes[i + 1]) + 114 * Int(whole.bytes[i + 2])) / 1000
+            }
+        }
         let x0 = Int(Double(width) * (cardLeft - 0.05))
         guard let part = GamePhonePixels(frame, in: CGRect(x: x0, y: 0, width: width - x0, height: height)) else { return nil }
         return { x, y in
