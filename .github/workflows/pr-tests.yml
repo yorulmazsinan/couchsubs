@@ -37,7 +37,7 @@ jobs:
       - name: Paket temizliği (Python ve sunucu aynı sonuç)
         run: |
           python3 -m unittest tools/packs/test_packclean.py
-          cd server/pool && node --test test/packclean.test.js test/autopack.test.js
+          cd server/pool && node --test test/packclean.test.js test/autopack.test.js test/official-tr.test.js
       # "Günlüğü gönder" sunucusu (server/logs): yükleme, kod, IP sınırı, yönetici indirmesi, 30 gün temizliği.
       - name: Günlük sunucusu
         working-directory: server/logs
