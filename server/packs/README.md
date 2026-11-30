@@ -83,6 +83,8 @@ günceller (bkz. `server/pool/src/autopack.js`). Elle hazırlanmış paketlerin 
 yeni elle paket yüklenince `cd server/pool && node scripts/build-known.mjs > known-keys.bin` ile yeniden üretilip
 `npx wrangler r2 object put couchsubs-packs/auto/known-keys.bin --file known-keys.bin --remote` ile yüklenir.
 Elle paket `index.json`'a eklenirken var olan `pool-*` girdileri korunmalıdır (build-index.mjs yalnız klasördekileri yazar).
+Resmi Türkçe altyazısı olan oyunlara (`server/pool/src/official-tr.js`) otomatik paket üretilmez; listede böyle bir `pool-*`
+girdisi varsa gecenin planında `index.json`'dan çıkarılır (dosya kovada kalır). Elle paketlere dokunulmaz.
 
 ## Kurulum (sahibin hesabıyla; 2026-11-15'te yapıldı)
 
