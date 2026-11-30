@@ -521,7 +521,7 @@ class SubtitlePipeline(
             if (fresh) onLog?.invoke("kendi altyazısı: \"$excerpt\" karede okundu, " +
                 "yok sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var rows = seen.withoutButtonPrompts().withoutOcrNoise().joiningRows()
+        var rows = seen.withoutButtonPrompts().withoutOcrNoise().joiningRows().withoutLeadingMarks()
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce
         // ayrılır: altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir ([NoticeCard]).
         var cards: List<Pair<Reading, TextBox>> = emptyList()

@@ -594,7 +594,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         var cleaned = seen.WithoutButtonPrompts().WithoutOcrNoise();
         // GTA ekran yazısı (silah adı, plaka, tabela, menü) altyazı değildir; konuşmaya yapışsa da çevrilmez.
         if (DropsScreenText?.Invoke() == true) cleaned = cleaned.WithoutScreenText();
-        var rows = cleaned.JoiningRows();
+        var rows = cleaned.JoiningRows().WithoutLeadingMarks();
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce
         // ayrılır: altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir (NoticeCard).
         List<(Reading Block, TextBox Card)> cards = [];

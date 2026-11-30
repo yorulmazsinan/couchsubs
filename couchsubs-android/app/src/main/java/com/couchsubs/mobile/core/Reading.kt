@@ -188,6 +188,13 @@ class Reading(lines: List<TextLine>) {
     /** Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e") ayıklanmış hali. */
     fun withoutOcrNoise(keepIdentifiers: Boolean = false) = Reading(lines.map { it.copy(text = OcrNoise.clean(it.text, keepIdentifiers)) })
 
+    /**
+     * Satır başındaki konuşma işaretinin okunuşu atılmış hali ([OcrNoise.withoutLeadingMark]). İşaret ayrı bir parça okununca
+     * [joiningRows] onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular (Mac: withoutLeadingMarks,
+     * Windows: WithoutLeadingMarks).
+     */
+    fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) })
+
     /** Yazının içindeki kumanda simgeleri [ButtonIcons.MARKER] ile işaretlenmiş hali (bkz. [ButtonIcons.mark]). */
     fun withButtonIcons() = Reading(ButtonIcons.joinHints(this).lines.map { ButtonIcons.mark(it) })
 

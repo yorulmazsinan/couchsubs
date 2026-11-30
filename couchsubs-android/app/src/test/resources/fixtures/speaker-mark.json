@@ -1,0 +1,61 @@
+{
+  "about": "Satır başındaki konuşma işaretinin okunuşu ve aynı repliğin iki okunuşunun birbirinin yerine geçmesi (GitHub #1443, GTA 6, Windows beta.112 günlüğünden sentetik örnekler). Mac/iPhone SpeakerMarkTests.swift, Windows SpeakerMarkTests.cs ve Android SpeakerMarkTest.kt bu dosyayı okur. clean: OcrNoise.clean (tek parça okunan satır); joined: OcrNoise.withoutLeadingMark (ayrı okunan işaret parçasının satır birleşince yapıştığı hali); pool: LinePool.accepts; stabilizer: okumalar 100 ms arayla verilir, boş olmayan tepkiler (tür: metin) sırayla.",
+  "clean": [
+    { "in": "II Let's go.", "out": "Let's go." },
+    { "in": "II Next thing, all our money's gonna be blown on meditation", "out": "Next thing, all our money's gonna be blown on meditation" },
+    { "in": "ill .1 Nah, it's for those crazy fucking guanacos.", "out": "Nah, it's for those crazy fucking guanacos." },
+    { "in": ";I.. Nah, we can go when we're ready.", "out": "Nah, we can go when we're ready." },
+    { "in": "I'll Now... let's have a look...", "out": "Now... let's have a look..." },
+    { "in": "I I Let's go.", "out": "Let's go." },
+    { "in": "ll Hey, what you doing?", "out": "Hey, what you doing?" },
+    { "in": "0 Let's go.", "out": "Let's go." },
+    { "in": "O Hey, were they happy?", "out": "Hey, were they happy?" },
+    { "in": "• Jason: Hope this is worth it.", "out": "Jason: Hope this is worth it." },
+    { "in": "II JASON: Hey!", "out": "JASON: Hey!" },
+    { "in": "Mafia II is out now.", "out": "Mafia II is out now." },
+    { "in": "We played Mafia II all night.", "out": "We played Mafia II all night." },
+    { "in": "II", "out": "II" },
+    { "in": "II Fast II Furious", "out": "II Fast II Furious" },
+    { "in": "O Captain! My Captain!", "out": "O Captain! My Captain!" },
+    { "in": "I hear that.", "out": "I hear that." },
+    { "in": "I I hear that.", "out": "I I hear that." },
+    { "in": "I'll be right back.", "out": "I'll be right back." },
+    { "in": "II LET'S GO", "out": "II LET'S GO" },
+    { "in": "ill take it from here.", "out": "ill take it from here." }
+  ],
+  "joined": [
+    { "in": "II Let's go.", "out": "Let's go." },
+    { "in": "| Let's go.", "out": "Let's go." },
+    { "in": "l Let's go.", "out": "Let's go." },
+    { "in": "|| Let's go.", "out": "Let's go." },
+    { "in": "0 Kills remaining", "out": "0 Kills remaining" },
+    { "in": "Lucia: I hear that.", "out": "Lucia: I hear that." },
+    { "in": "Mafia II", "out": "Mafia II" }
+  ],
+  "pool": [
+    { "text": "ill .1 Nah, it's for those crazy fucking guanacos.", "accepts": false },
+    { "text": "Nah, it's for those crazy fucking guanacos.", "accepts": true }
+  ],
+  "stabilizer": [
+    {
+      "name": "işaretli okunuş bir kez çevrilir, ardından iki okunuş birbirinin yerine geçmez",
+      "reads": ["Let's go!", "Jit Let's go!", "Let's go!", "Jit Let's go!", "Let's go!", "Jit Let's go!"],
+      "actions": ["translate: Let's go!", "translate: Jit Let's go!"]
+    },
+    {
+      "name": "adlı okunuş bir kez geri konur, sonra adsız okunuşla birbirinin yerine geçmez",
+      "reads": ["Ricky \"Big Rick\": Hello!", "Hello!", "Ricky \"Big Rick\": Hello!", "Hello!", "Ricky \"Big Rick\": Hello!", "Hello!"],
+      "actions": ["translate: Ricky \"Big Rick\": Hello!", "translate: Hello!", "restore: Ricky \"Big Rick\": Hello!"]
+    },
+    {
+      "name": "konuşma dili önekli okunuşla adlı okunuş birbirinin yerine geçmez",
+      "reads": ["In Spanish: Hey! Let's go!", "Andrea: In Spanish: Hey! Let's go!", "In Spanish: Hey! Let's go!", "Andrea: In Spanish: Hey! Let's go!", "In Spanish: Hey! Let's go!"],
+      "actions": ["translate: In Spanish: Hey! Let's go!", "translate: Andrea: In Spanish: Hey! Let's go!"]
+    },
+    {
+      "name": "başka bir satırdan sonra geri gelen satır yine geri konur",
+      "reads": ["Let's go to Raul's.", "Wonder what this spot's like?", "Let's go to Raul's."],
+      "actions": ["translate: Let's go to Raul's.", "translate: Wonder what this spot's like?", "restore: Let's go to Raul's."]
+    }
+  ]
+}

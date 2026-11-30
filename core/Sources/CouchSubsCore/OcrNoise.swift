@@ -63,7 +63,56 @@ public enum OcrNoise {
            kept[1].first?.isUppercase == true {
             kept.removeFirst()
         }
-        return kept.joined(separator: " ")
+        let cleaned = kept.joined(separator: " ")
+        return keepIdentifiers ? cleaned : withoutLeadingMark(cleaned)
+    }
+
+    /// Konuşma işaretinin okunuşunda geçen dik çizgi benzeri imler ("II", "ll", "|", "1", "!").
+    private static let strokes: Set<Character> = ["I", "l", "|", "1", "i", "!", "¦"]
+    /// Konuşma işaretinin okunuşuna yapışan noktalama (";I..", ".1", "I'll").
+    private static let markPunctuation: Set<Character> = [".", ",", ";", ":", "'", "’", "`"]
+    /// Madde ve daire imleri.
+    private static let bullets: Set<Character> = ["•", "·", "●", "○", "◦", "▪", "■", "□", "►", "▶", "◆", "◇"]
+
+    /// Satır başındaki konuşma işaretinin yazıya dönmüş hali atılır: GTA 6 konuşan kişinin altyazısının soluna çubuk ya da
+    /// daire simgesi koyuyor, yazı tanıma onu "II", "ill .1", ";I..", "I'll", "0", "•" okuyordu ("II Let's go."). Bu hali
+    /// ayrı çevriliyor, TV'de cümlenin başında "II" görünüyor, aynı replik iki kez çevrilip işaretli ve işaretsiz okunuşu
+    /// birbirinin yerine geçiyordu (GitHub #1443). Yalnız satırın başındaki en çok üç parça ve ardından büyük harfle başlayan
+    /// cümle (en az bir küçük harfli sözcüğüyle; "II Fast Furious" gibi başlık kalır) varsa atılır. Satır ortasındaki "II"
+    /// ("Mafia II") ve tek başına "I" dokunulmaz; "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
+    /// işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular (`Reading.withoutLeadingMarks`).
+    /// Windows (OcrNoise.WithoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
+    public static func withoutLeadingMark(_ line: String) -> String {
+        let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+        var marks = tokens.count >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0
+        var digit = false
+        while marks < 3, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) {
+            digit = digit || kind
+            marks += 1
+        }
+        guard marks > 0 else { return line }
+        let rest = Array(tokens[marks...])
+        let first = rest[0]
+        guard let letter = first.first(where: \.isLetter), letter.isUppercase,
+              first.drop(while: { "\"'“‘([¿¡".contains($0) }).first == letter else { return line }
+        let speaker = first.hasSuffix(":")
+        if !speaker && !first.contains(where: \.isLowercase) && first.filter(\.isLetter).count > 1 { return line }
+        if rest.count > 1 && !speaker && !rest.dropFirst().contains(where: { $0.first(where: \.isLetter)?.isLowercase == true }) {
+            return line
+        }
+        if digit && !SubtitleStabilizer.endsSentence(line) { return line }
+        return rest.joined(separator: " ")
+    }
+
+    /// Parça konuşma işaretinin okunuşu mu: nil değil; true ise rakam ya da daire ("0", "O", "1").
+    private static func leadingMark(_ token: String) -> Bool? {
+        if token.allSatisfy({ bullets.contains($0) }) { return false }
+        if token == "0" || token == "O" { return true }
+        let marks = token.filter { !markPunctuation.contains($0) }
+        guard !marks.isEmpty, marks.count <= 3, marks.allSatisfy({ strokes.contains($0) }) else { return nil }
+        // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir.
+        if marks == "I" && token.first == "I" { return nil }
+        return marks.allSatisfy { $0 == "1" }
     }
 
     /// Bir okumanın ne kadar sözcük gibi göründüğü: düzgün sözcüklerin harfleri artı, çöp ve karışık büyük-küçük

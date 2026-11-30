@@ -493,7 +493,7 @@ public final class SubtitlePipeline {
             log("kendi altyazısı: \(SubtitleLog.excerpt(ownLines.map(\.text).joined(separator: " "))) karede okundu, yok "
                 + "sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var joined = seen.withoutButtonPrompts().withoutOcrNoise().joiningRows()
+        var joined = seen.withoutButtonPrompts().withoutOcrNoise().joiningRows().withoutLeadingMarks()
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce ayrılır:
         // altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir (`NoticeCard`).
         var cards: [(block: Reading, card: TextBox)] = []

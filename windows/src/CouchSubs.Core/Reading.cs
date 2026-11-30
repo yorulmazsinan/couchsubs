@@ -122,6 +122,13 @@ public sealed class Reading
         new(Lines.Select(line => line with { Text = OcrNoise.Clean(line.Text, keepIdentifiers) }));
 
     /// <summary>
+    /// Satır başındaki konuşma işaretinin okunuşu atılmış hali (<see cref="OcrNoise.WithoutLeadingMark"/>). İşaret ayrı bir
+    /// parça okununca <see cref="JoiningRows"/> onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular.
+    /// </summary>
+    public Reading WithoutLeadingMarks() =>
+        new(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) }));
+
+    /// <summary>
     /// Aynı satırda yan yana okunan parçalar soldan sağa tek satır olur. Renkli konuşan adını ("Arthur:", RDR2) yazı
     /// tanıma cümleden ayrı okuyabiliyor; parçalar yalnız üst kenarlarına göre dizilince ad cümlenin sonuna düşüyor ya da
     /// ayrı blok sayılıp atılıyordu. Yatayda aralarında en çok <see cref="RowGap"/> (alan genişliğine oranla) olan

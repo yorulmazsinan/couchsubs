@@ -142,6 +142,17 @@ public struct Reading: Equatable, Sendable {
         })
     }
 
+    /// Satır başındaki konuşma işaretinin okunuşu atılmış hali (`OcrNoise.withoutLeadingMark`). İşaret ayrı bir parça
+    /// okununca `joiningRows` onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular (Windows:
+    /// Reading.WithoutLeadingMarks, Android: Reading.withoutLeadingMarks).
+    public func withoutLeadingMarks() -> Reading {
+        Reading(lines: lines.map { line in
+            var cleaned = line
+            cleaned.text = OcrNoise.withoutLeadingMark(line.text)
+            return cleaned
+        })
+    }
+
     /// Aynı satırda yan yana okunan parçalar soldan sağa tek satır olur. Renkli konuşan adını ("Arthur:", RDR2) yazı
     /// tanıma cümleden ayrı okuyor; parçalar yalnız üst kenarlarına göre dizilince ad cümlenin sonuna düşüyor ya da ayrı
     /// blok sayılıp atılıyordu. Yatayda aralarında en çok `rowGap` (alan genişliğine oranla) olan parçalar birleşir;

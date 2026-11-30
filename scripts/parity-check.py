@@ -293,6 +293,22 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "OcrCrumbsTests.cs", r"ocr-crumbs\.json"),
         ("android", _DROID_TESTS + "OcrCrumbsTest.kt", r"ocr-crumbs\.json"),
     ],
+    # GitHub #1443 (GTA 6): konuşma işareti "II Let's go." okunuyor, aynı replik işaretli/işaretsiz ya da adlı/adsız iki
+    # okunuşu arasında her karede gidip gelip TV'de yeniden çiziliyordu.
+    "Satır başındaki konuşma işareti atılır, kısa okunuş ekrandaki uzun okunuşun yerine geri konmaz (#1443)": [
+        ("mac", _CORE + "OcrNoise.swift", r"static func withoutLeadingMark\("),
+        ("windows", _WIN + "OcrNoise.cs", r"public static string WithoutLeadingMark\("),
+        ("android", _DROID + "OcrNoise.kt", r"fun withoutLeadingMark\("),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"joiningRows\(\)\.withoutLeadingMarks\(\)"),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"JoiningRows\(\)\.WithoutLeadingMarks\(\)"),
+        ("android", _DROID + "SubtitlePipeline.kt", r"joiningRows\(\)\.withoutLeadingMarks\(\)"),
+        ("mac", _CORE + "SubtitleStabilizer.swift", r"static func isPart\("),
+        ("windows", _WIN + "SubtitleStabilizer.cs", r"static bool IsPartOf\("),
+        ("android", _DROID + "SubtitleStabilizer.kt", r"fun isPart\("),
+        ("mac", _CORE_TESTS + "SpeakerMarkTests.swift", r"speaker-mark\.json"),
+        ("windows", _WIN_TESTS + "SpeakerMarkTests.cs", r"speaker-mark\.json"),
+        ("android", _DROID_TESTS + "SpeakerMarkTest.kt", r"speaker-mark\.json"),
+    ],
     # beta.89 (Mac, PS5 Türkçe ana ekranı): harfleri düz okunan Türkçe menü satırı paketle eşleşip çevriliyor, bozuk
     # parçası ("One [Ikan Ipufl") TV'de altyazı oluyor, döngü değişmeyen ekranda her 2,5 sn'de bir yineleniyordu.
     "Türkçe menü satırı, parçası ve çöp okuma altyazı sayılmaz; karara bağlanan satır ekranda durdukça sessiz (SettledText)": [

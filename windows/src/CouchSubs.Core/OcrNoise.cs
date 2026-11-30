@@ -68,7 +68,59 @@ public static partial class OcrNoise
         // Altyazının yanındaki göstergenin sayısı satırın başına yapışıyor ("9? We'll lose", "100. Mac and John").
         // Mesafe işareti de öyle ("23m CESARE: Here!"). Tek başına sayı ve ardından büyük harfle başlayan cümle: sayı atılır.
         if (kept.Count >= 3 && LeadingNumber().IsMatch(kept[0]) && char.IsUpper(kept[1][0])) kept.RemoveAt(0);
-        return string.Join(' ', kept);
+        var cleaned = string.Join(' ', kept);
+        return keepIdentifiers ? cleaned : WithoutLeadingMark(cleaned);
+    }
+
+    /// <summary>Konuşma işaretinin okunuşunda geçen dik çizgi benzeri imler ("II", "ll", "|", "1", "!").</summary>
+    private const string Strokes = "Il|1i!¦";
+    /// <summary>Konuşma işaretinin okunuşuna yapışan noktalama (";I..", ".1", "I'll").</summary>
+    private const string MarkPunctuation = ".,;:'’`";
+    /// <summary>Madde ve daire imleri.</summary>
+    private const string Bullets = "•·●○◦▪■□►▶◆◇";
+
+    /// <summary>
+    /// Satır başındaki konuşma işaretinin yazıya dönmüş hali atılır: GTA 6 konuşan kişinin altyazısının soluna çubuk ya da
+    /// daire simgesi koyuyor, yazı tanıma onu "II", "ill .1", ";I..", "I'll", "0", "•" okuyordu ("II Let's go."). Bu hali
+    /// ayrı çevriliyor, TV'de cümlenin başında "II" görünüyor, aynı replik iki kez çevrilip işaretli ve işaretsiz okunuşu
+    /// birbirinin yerine geçiyordu (GitHub #1443). Yalnız satırın başındaki en çok üç parça ve ardından büyük harfle başlayan
+    /// cümle (en az bir küçük harfli sözcüğüyle; "II Fast Furious" gibi başlık kalır) varsa atılır. Satır ortasındaki "II"
+    /// ("Mafia II") ve tek başına "I" dokunulmaz; "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
+    /// işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular (Reading.WithoutLeadingMarks).
+    /// Mac/iPhone (OcrNoise.withoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
+    /// </summary>
+    public static string WithoutLeadingMark(string line)
+    {
+        var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var marks = tokens.Length >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0;
+        var digit = false;
+        while (marks < 3 && marks < tokens.Length - 1 && LeadingMark(tokens[marks]) is { } kind)
+        {
+            digit |= kind;
+            marks++;
+        }
+        if (marks == 0) return line;
+        var rest = tokens[marks..];
+        var first = rest[0];
+        var letter = first.FirstOrDefault(char.IsLetter);
+        if (letter == '\0' || !char.IsUpper(letter) || first.TrimStart('"', '\'', '“', '‘', '(', '[', '¿', '¡')[0] != letter) return line;
+        var speaker = first.EndsWith(':');
+        if (!speaker && !first.Any(char.IsLower) && first.Count(char.IsLetter) > 1) return line;
+        if (rest.Length > 1 && !speaker && !rest.Skip(1).Any(word => word.FirstOrDefault(char.IsLetter) is var c && char.IsLower(c))) return line;
+        if (digit && !SubtitleStabilizer.EndsSentence(line)) return line;
+        return string.Join(' ', rest);
+    }
+
+    /// <summary>Parça konuşma işaretinin okunuşu mu: null değil; true ise rakam ya da daire ("0", "O", "1").</summary>
+    private static bool? LeadingMark(string token)
+    {
+        if (token.All(c => Bullets.Contains(c))) return false;
+        if (token is "0" or "O") return true;
+        var strokes = new string(token.Where(c => !MarkPunctuation.Contains(c)).ToArray());
+        if (strokes.Length is 0 or > 3 || !strokes.All(c => Strokes.Contains(c))) return null;
+        // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir.
+        if (strokes == "I" && token[0] == 'I') return null;
+        return strokes.All(c => c is '1');
     }
 
     [GeneratedRegex(@"^\d+(?:m|km|ft|yd)?[.?!:;]?$")]

@@ -58,7 +58,57 @@ object OcrNoise {
         }
         // Altyazının yanındaki göstergenin sayısı satırın başına yapışıyor ("9? We'll lose", "23m CESARE: Here!").
         if (kept.size >= 3 && leadingNumber.matches(kept[0]) && kept[1][0].isUpperCase()) kept.removeAt(0)
-        return kept.joinToString(" ")
+        val cleaned = kept.joinToString(" ")
+        return if (keepIdentifiers) cleaned else withoutLeadingMark(cleaned)
+    }
+
+    /** Konuşma işaretinin okunuşunda geçen dik çizgi benzeri imler ("II", "ll", "|", "1", "!"). */
+    private const val STROKES = "Il|1i!¦"
+    /** Konuşma işaretinin okunuşuna yapışan noktalama (";I..", ".1", "I'll"). */
+    private const val MARK_PUNCTUATION = ".,;:'’`"
+    /** Madde ve daire imleri. */
+    private const val BULLETS = "•·●○◦▪■□►▶◆◇"
+
+    /**
+     * Satır başındaki konuşma işaretinin yazıya dönmüş hali atılır: GTA 6 konuşan kişinin altyazısının soluna çubuk ya da
+     * daire simgesi koyuyor, yazı tanıma onu "II", "ill .1", ";I..", "I'll", "0", "•" okuyordu ("II Let's go."). Bu hali
+     * ayrı çevriliyor, TV'de cümlenin başında "II" görünüyor, aynı replik iki kez çevrilip işaretli ve işaretsiz okunuşu
+     * birbirinin yerine geçiyordu (GitHub #1443). Yalnız satırın başındaki en çok üç parça ve ardından büyük harfle başlayan
+     * cümle (en az bir küçük harfli sözcüğüyle; "II Fast Furious" gibi başlık kalır) varsa atılır. Satır ortasındaki "II"
+     * ("Mafia II") ve tek başına "I" dokunulmaz; "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
+     * işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular ([Reading.withoutLeadingMarks]).
+     * Mac/iPhone (OcrNoise.withoutLeadingMark) ve Windows (OcrNoise.WithoutLeadingMark) aynı kuralı uygular.
+     */
+    fun withoutLeadingMark(line: String): String {
+        val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        var marks = if (tokens.size >= 3 && tokens[0] == "I" && tokens[1] == "I") 2 else 0
+        var digit = false
+        while (marks < 3 && marks < tokens.size - 1) {
+            val kind = leadingMark(tokens[marks]) ?: break
+            digit = digit || kind
+            marks++
+        }
+        if (marks == 0) return line
+        val rest = tokens.drop(marks)
+        val first = rest[0]
+        val letter = first.firstOrNull { it.isLetter() } ?: return line
+        if (!letter.isUpperCase() || first.trimStart('"', '\'', '“', '‘', '(', '[', '¿', '¡').firstOrNull() != letter) return line
+        val speaker = first.endsWith(':')
+        if (!speaker && first.none { it.isLowerCase() } && first.count { it.isLetter() } > 1) return line
+        if (rest.size > 1 && !speaker && rest.drop(1).none { word -> word.firstOrNull { it.isLetter() }?.isLowerCase() == true }) return line
+        if (digit && !SubtitleStabilizer.endsSentence(line)) return line
+        return rest.joinToString(" ")
+    }
+
+    /** Parça konuşma işaretinin okunuşu mu: null değil; true ise rakam ya da daire ("0", "O", "1"). */
+    private fun leadingMark(token: String): Boolean? {
+        if (token.all { it in BULLETS }) return false
+        if (token == "0" || token == "O") return true
+        val strokes = token.filter { it !in MARK_PUNCTUATION }
+        if (strokes.isEmpty() || strokes.length > 3 || !strokes.all { it in STROKES }) return null
+        // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir.
+        if (strokes == "I" && token[0] == 'I') return null
+        return strokes.all { it == '1' }
     }
 
     /** Bir okumanın ne kadar sözcük gibi göründüğü; aynı karenin iki okumasından iyisini seçmek için. */
