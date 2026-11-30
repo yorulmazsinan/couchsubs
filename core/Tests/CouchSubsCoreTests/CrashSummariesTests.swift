@@ -57,7 +57,7 @@ final class CrashSummariesTests: XCTestCase {
     }
 
     func testRunMarkerReportsOnlyAfterUncleanExit() throws {
-        let defaults = UserDefaults(suiteName: "run-marker-\(UUID())")!
+        let defaults = TestDefaults.make("run-marker")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("run-marker-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
