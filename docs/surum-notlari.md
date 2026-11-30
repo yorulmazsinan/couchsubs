@@ -6,9 +6,12 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Araçta ve at üstünde altyazı** (#1528): Arka plan kayarken yerinde duran altyazı kayan tabela ya da eğik yazı sayılıp atılmıyor.
-- **Konuşma işareti ve tekrar** (#1529): GTA 6'da satır başındaki konuşma işareti ("II") yazı sayılmıyor; aynı replik adlı ve adsız okunuşlar arasında gidip gelip tekrar tekrar gösterilmiyor.
-- **GTA 6 harita kartı** (#1524): Görev kartı ve Hikâye listesi hazır alanın kenarından kesik okununca yarım çevrilmiyor.
+- **Android 11 ve sonrası TV'ler (TCL vb.)** (#1534): Bilgisayardan TV uygulaması, TV'nin "Kablosuz hata ayıklama › Eşleştirme koduyla cihaz eşleştir" ekranındaki adres ve 6 haneli kodla kuruluyor; bir kez eşlenen TV bir daha kod istemiyor.
+- **Samsung TV yeni adres alınca** (#1540): Modem TV'ye yeni adres verince uygulama TV'yi yeni adreste açıyor; TV'yi elle yeniden eklemek gerekmiyor.
+- **Günlüğü gönder** (#1541, #1545): Günlüğe çökme özetleri ve "önceki oturum beklenmedik bitti" satırı ekleniyor; Android günlüğü yaklaşık 8 kat daha uzun süreyi kapsıyor.
+- **Windows'ta tek kopya** (#1541): CouchSubs ikinci kez açılınca açık olan pencere öne geliyor; iki kopya aynı anda PS5'e bağlanıp birbirini düşürmüyor.
+
+**beta.113'te gelenler:** Araçta ve at üstünde altyazı, GTA 6 konuşma işareti ve tekrar, GTA 6 harita kartı.
 
 **beta.112'de gelenler:** Günlüğü gönder, karanlık sahnede telefon balonları, Mac'te altyazı kesilmesi, Windows'ta beyaz kenar.
 
