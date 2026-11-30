@@ -1632,7 +1632,7 @@ final class PhoneModel: ObservableObject {
                 SubtitleLog.write("okuma takıldı: \(stall.logText); \(rescued ? "okumalar yedek okuyucuda (ayrı Vision oturumu, işlemci) sürüyor" : "takılan okuma bekleniyor")")
             case .recovered(let ms): SubtitleLog.write("okuma düzeldi: takılan okuma \(ms) ms sonra bitti")
             case .rescueFailed(let stall, let failures):
-                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek bırakıldı, okuma kilit çözülene ya da uygulama yeniden açılana dek duruyor" : "yedek yeni oturumla yeniden kuruldu")")
+                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek bırakıldı, okuma kilit çözülene ya da uygulama yeniden açılana dek duruyor" : "yedek, yeni oturumla yeniden açıldı")")
             case .abandonedFinished(let still):
                 SubtitleLog.write("bırakılan takılı okuma sonunda bitti (bitmeyen bırakılmış okuma: \(still))")
             case .abandoned(let ms, _, let cancelled):
