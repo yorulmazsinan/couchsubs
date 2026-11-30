@@ -26,6 +26,13 @@ public enum OcrNoise {
                 continue
             }
             let (lead, core, trail) = split(token)
+            // Konuşmanın başında kesmeyle okunan "'II" "I'll"dır (`isMisreadIll`).
+            if trail.isEmpty, isMisreadIll(lead: lead, core: core),
+               index + 1 < tokens.count, tokens[index + 1].first(where: \.isLetter)?.isLowercase == true,
+               kept.last.map({ $0.last.map { ":.?!…".contains($0) } ?? false }) ?? true {
+                kept.append(String(lead.dropLast()) + "I'll")
+                continue
+            }
             // Tek başına "l" ya da "|" çoğu zaman yanlış okunmuş "I"dır ("l don't know", "|'ll go"); ardından küçük
             // harfle başlayan sözcük yoksa ve token ?/! ile bitmiyorsa altyazı kutusunun kenarı olabilir.
             if let pronoun = misreadI(core) {
@@ -237,6 +244,16 @@ public enum OcrNoise {
         if letters.allSatisfy(\.isUppercase) || letters.dropFirst().allSatisfy(\.isLowercase) { return true }
         // Tek iç büyük harf ("McDonald", "iPhone") olağan; daha fazlası OCR karışıklığıdır.
         return letters.dropFirst().filter(\.isUppercase).count == 1 && letters.filter(\.isLowercase).count >= 2
+    }
+
+    /// Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+    /// sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
+    /// başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
+    /// yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
+    /// `withoutLeadingMark`) dokunulmaz. Windows (OcrNoise.IsMisreadIll) ve Android (OcrNoise.isMisreadIll) aynı.
+    private static func isMisreadIll(lead: String, core: String) -> Bool {
+        guard let apostrophe = lead.last, apostrophe == "'" || apostrophe == "’" else { return false }
+        return core.count == 2 && core.allSatisfy { $0 == "I" || $0 == "l" || $0 == "|" }
     }
 
     /// "l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (nil: böyle bir okuma değil).

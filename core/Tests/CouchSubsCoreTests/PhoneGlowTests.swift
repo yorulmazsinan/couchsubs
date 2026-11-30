@@ -33,6 +33,17 @@ final class PhoneGlowTests: XCTestCase {
         }
     }
 
+    /// Uygulama değişince ekranın tonu kayıtlıdan çok sapar; iz kısmen tutuyorsa ışıklı ekran telefonu yine tutar (#1443,
+    /// beta.113 Windows günlüğü).
+    func testLitScreenWithPartialPrintHoldsThePhone() throws {
+        for item in try vectors()["holdsWithPrint"] as! [[String: Any]] {
+            let name = item["name"] as! String
+            let recorded = Self.glow(item["recorded"]), current = Self.glow(item["current"])
+            let similarity = (item["similarity"] as! NSNumber).doubleValue
+            XCTAssertEqual(PhoneGlow.holds(recorded, current, print: similarity), item["holds"] as! Bool, name)
+        }
+    }
+
     /// Işık kaydının yenilenmesi: ışıklı ölçülmeyen yenileme önceki ışıklı kaydı silmez (#1443, beta.111).
     func testGlowRefreshKeepsTheLastLitRecord() throws {
         func optional(_ value: Any?) -> PhoneGlow.Glow? { value is NSNull ? nil : Self.glow(value) }

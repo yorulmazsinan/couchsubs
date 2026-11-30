@@ -174,7 +174,7 @@ public sealed class GamePhoneTracker
             if (Elapsed(lastSeen, now) < PhoneGlow.HoldMs)
             {
                 lastGlow = GamePhoneGeometry.Glow(frame, lastPose);
-                glowHeld = lastGlow is { } current && PhoneGlow.Holds(recorded, current);
+                glowHeld = lastGlow is { } current && PhoneGlow.Holds(recorded, current, lastSimilarity);
             }
             else glowExpired = true;
         }

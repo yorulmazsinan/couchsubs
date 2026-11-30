@@ -83,6 +83,19 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "PhoneGlowTests.cs", r"void DarkPhoneIsHeldByItsScreenAndClosesWhenLowered"),
         ("android", _DROID_TESTS + "PhoneGlowTest.kt", r"fun darkPhoneIsHeldByItsScreenAndClosesWhenLowered"),
     ],
+    # beta.113 (#1443, Windows): oyuncu telefonda uygulama değiştirince ekranın tonu kayıtlıdan çok sapıyor, iz de 0,8'in
+    # hemen altında (%73–77) kalıyordu; telefon karanlıkta ~1 sn'de kapanıyordu.
+    "Karanlıkta ışıklı ekran ve kısmen tutan iz birlikte açık telefonu tutar (PhoneGlow.partialPrint, #1443; phone-glow.json holdsWithPrint)": [
+        ("mac", _CORE + "PhoneGlow.swift", r"static func holds\(_ recorded: Glow, _ current: Glow, print similarity: Double\)"),
+        ("windows", _WIN + "PhoneGlow.cs", r"internal static bool Holds\(Glow recorded, Glow current, double similarity\)"),
+        ("android", _DROID + "PhoneGlow.kt", r"fun holds\(recorded: Glow, current: Glow, similarity: Double\)"),
+        ("mac", _CORE + "GamePhoneTracker.swift", r"PhoneGlow\.holds\(glow, \$0, print: lastSimilarity\)"),
+        ("windows", _WIN + "GamePhoneTracker.cs", r"PhoneGlow\.Holds\(recorded, current, lastSimilarity\)"),
+        ("android", _DROID + "GamePhoneTracker.kt", r"PhoneGlow\.holds\(recorded, measured, lastSimilarity\)"),
+        ("mac", _CORE_TESTS + "PhoneGlowTests.swift", r"func testLitScreenWithPartialPrintHoldsThePhone"),
+        ("windows", _WIN_TESTS + "PhoneGlowTests.cs", r"void LitScreenWithPartialPrintHoldsThePhone"),
+        ("android", _DROID_TESTS + "PhoneGlowTest.kt", r"fun litScreenWithPartialPrintHoldsThePhone"),
+    ],
     "Altyazı hattının telefon takibi de karanlıkta ekran ışığıyla tutulur, telefonun yazıları altyazı sayılmaz (PhoneGlowKeeper, #1443; phone-glow.json subtitle)": [
         ("mac", _CORE + "PhoneGlow.swift", r"struct PhoneGlowKeeper"),
         ("windows", _WIN + "PhoneGlowKeeper.cs", r"internal sealed class PhoneGlowKeeper"),
@@ -299,6 +312,9 @@ CAPABILITIES = {
         ("mac", _CORE + "OcrNoise.swift", r"static func withoutLeadingMark\("),
         ("windows", _WIN + "OcrNoise.cs", r"public static string WithoutLeadingMark\("),
         ("android", _DROID + "OcrNoise.kt", r"fun withoutLeadingMark\("),
+        ("mac", _CORE + "OcrNoise.swift", r"static func isMisreadIll\("),
+        ("windows", _WIN + "OcrNoise.cs", r"static bool IsMisreadIll\("),
+        ("android", _DROID + "OcrNoise.kt", r"fun isMisreadIll\("),
         ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"joiningRows\(\)\.withoutLeadingMarks\(\)"),
         ("windows", _WIN + "SubtitlePipeline.cs", r"JoiningRows\(\)\.WithoutLeadingMarks\(\)"),
         ("android", _DROID + "SubtitlePipeline.kt", r"joiningRows\(\)\.withoutLeadingMarks\(\)"),

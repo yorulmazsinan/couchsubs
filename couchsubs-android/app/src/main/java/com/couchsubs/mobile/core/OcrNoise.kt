@@ -30,6 +30,14 @@ object OcrNoise {
                 continue
             }
             val (lead, core, trail) = split(token)
+            // Konuşmanın başında kesmeyle okunan "'II" "I'll"dır (isMisreadIll).
+            if (trail.isEmpty() && isMisreadIll(lead, core) && index + 1 < tokens.size &&
+                tokens[index + 1].firstOrNull { it.isLetter() }?.isLowerCase() == true &&
+                (kept.isEmpty() || kept.last().last() in ":.?!…")
+            ) {
+                kept.add(lead.dropLast(1) + "I'll")
+                continue
+            }
             // Tek başına "l" ya da "|" çoğu zaman yanlış okunmuş "I"dır; ardından küçük harfle başlayan sözcük yoksa
             // ve token ?/! ile bitmiyorsa altyazı kutusunun kenarı olabilir.
             val pronoun = misreadI(core)
@@ -233,6 +241,17 @@ object OcrNoise {
         if (letters.all { it.isUpperCase() } || letters.drop(1).all { it.isLowerCase() }) return true
         return letters.drop(1).count { it.isUpperCase() } == 1 && letters.count { it.isLowerCase() } >= 2
     }
+
+    /**
+     * Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+     * sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
+     * başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
+     * yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
+     * [withoutLeadingMark]) dokunulmaz. Mac/iPhone (OcrNoise.isMisreadIll) ve Windows (OcrNoise.IsMisreadIll) aynı.
+     */
+    private fun isMisreadIll(lead: String, core: String): Boolean =
+        lead.isNotEmpty() && (lead.last() == '\'' || lead.last() == '’') && core.length == 2 &&
+            core.all { it == 'I' || it == 'l' || it == '|' }
 
     /** "l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (null: böyle bir okuma değil). */
     private fun misreadI(core: String): String? {

@@ -36,6 +36,14 @@ public static partial class OcrNoise
                 continue;
             }
             var (lead, core, trail) = Split(token);
+            // Konuşmanın başında kesmeyle okunan "'II" "I'll"dır (IsMisreadIll).
+            if (trail.Length == 0 && IsMisreadIll(lead, core) && index + 1 < tokens.Length
+                && char.IsLower(tokens[index + 1].FirstOrDefault(char.IsLetter))
+                && (kept.Count == 0 || ":.?!…".Contains(kept[^1][^1])))
+            {
+                kept.Add(lead[..^1] + "I'll");
+                continue;
+            }
             // Tek başına "l" ya da "|" çoğu zaman yanlış okunmuş "I"dır ("l don't know", "|'ll go"); ardından küçük
             // harfle başlayan sözcük yoksa ve token ?/! ile bitmiyorsa altyazı kutusunun kenarı olabilir.
             if (MisreadI(core) is { } pronoun)
@@ -268,6 +276,16 @@ public static partial class OcrNoise
         // Tek iç büyük harf ("McDonald", "iPhone") olağan; daha fazlası OCR karışıklığıdır.
         return letters.Skip(1).Count(char.IsUpper) == 1 && letters.Count(char.IsLower) >= 2;
     }
+
+    /// <summary>
+    /// Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+    /// sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
+    /// başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
+    /// yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
+    /// <see cref="WithoutLeadingMark"/>) dokunulmaz. Mac/iPhone (OcrNoise.isMisreadIll) ve Android aynı.
+    /// </summary>
+    private static bool IsMisreadIll(string lead, string core) =>
+        lead.Length > 0 && lead[^1] is '\'' or '’' && core.Length == 2 && core.All(c => c is 'I' or 'l' or '|');
 
     /// <summary>"l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (null: böyle bir okuma değil).</summary>
     private static string? MisreadI(string core)
