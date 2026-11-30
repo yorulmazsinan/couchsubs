@@ -10,11 +10,17 @@ import com.couchsubs.mobile.core.AreaProfile
 import com.couchsubs.mobile.core.AreaProfiles
 import com.couchsubs.mobile.core.AreaSet
 import com.couchsubs.mobile.core.AreaStore
+import com.couchsubs.mobile.core.ChoiceFields
+import com.couchsubs.mobile.core.GamePacksChoice
+import com.couchsubs.mobile.core.GamePhoneChoice
+import com.couchsubs.mobile.core.ScreenTextChoice
+import com.couchsubs.mobile.core.SettingsChoices
 import com.couchsubs.mobile.core.SubtitlePipeline
 import com.couchsubs.mobile.core.SubtitlePlacement
 import com.couchsubs.mobile.core.toJson
 import com.couchsubs.mobile.core.SubtitleStyle
 import com.couchsubs.mobile.core.SubtitleTextColor
+import com.couchsubs.mobile.core.TranslationPace
 import com.couchsubs.mobile.remoteplay.LoginPasscode
 import com.couchsubs.mobile.remoteplay.RegisteredConsole
 import com.couchsubs.mobile.translation.AiProvider
@@ -466,6 +472,70 @@ class AppSettings(context: Context) : AreaStore {
     var phoneMessagesPanel: Boolean
         get() = prefs.getBoolean("phoneMessagesPanel", true)
         set(value) = prefs.edit().putBoolean("phoneMessagesPanel", value).apply()
+
+    /**
+     * Sadeleştirilmiş Ayarlar'ın "Ayarlar yenilendi" notu gösterildi (yeni düzenden sonraki ilk açılışta bir kez). Eski
+     * kayıtlarda yoktur (false). Mac/iPhone settingsLayoutNoticeSeen, Windows SettingsLayoutNoticeSeen.
+     */
+    var settingsLayoutNoticeSeen: Boolean
+        get() = prefs.getBoolean("settingsLayoutNoticeSeen", false)
+        set(value) = prefs.edit().putBoolean("settingsLayoutNoticeSeen", value).apply()
+
+    /**
+     * Sadeleştirilmiş Ayarlar'ın seçimlerinin okuyup yazdığı eski kayıt alanları ([ChoiceFields]; core/SettingsChoices.kt).
+     * Seçimler hesaplanır; kayıt anahtarları değişmez (Mac/iPhone ve Windows SettingsChoices ile aynı kurallar).
+     */
+    val choiceFields: ChoiceFields
+        get() = ChoiceFields(
+            autoScreenText = autoScreenText, gameAreaPresets = gameAreaPresets, screenTextPhone = screenTextPhone,
+            screenTextMission = screenTextMission, screenTextHelp = screenTextHelp, screenTextMenus = screenTextMenus,
+            screenTextOther = screenTextOther, autoReadGamePhone = autoReadGamePhone, phoneMessagesPanel = phoneMessagesPanel,
+            packsEnabled = packsEnabled, packOnlySubtitles = packOnlySubtitles, misreadWaitMs = misreadWaitMs,
+            partialWaitMs = partialWaitMs, speakerColors = speakerColors, nameColorMode = nameColorMode,
+            fastSubtitleDetection = fastSubtitleDetection, setTextApart = setTextApart, screenTextBeside = screenTextBeside,
+        )
+
+    /**
+     * Seçimin hesapladığı alanları kayda yazar: yalnız değişen anahtarlar (değişmeyen ve hiç kaydedilmemiş anahtar kayda
+     * eklenmez; "Özel" yazmak kaydı hiç değiştirmez). Otomatik ekran yazısı değişirse göç bilgisi kalkar (autoScreenText gibi).
+     */
+    fun applyChoiceFields(fields: ChoiceFields) {
+        val changes = fields.changes(choiceFields)
+        if (changes.isEmpty()) return
+        val edit = prefs.edit()
+        for ((key, value) in changes) {
+            when (value) {
+                is Boolean -> edit.putBoolean(key, value)
+                is Int -> edit.putInt(key, value)
+                else -> edit.putString(key, value.toString())
+            }
+        }
+        edit.apply()
+        if ("autoScreenText" in changes) autoScreenTextNotice = false
+    }
+
+    /** Ekran yazıları: Kapalı · Görev ve ipuçları · Hepsi (+ Özel). */
+    val screenTextChoice: ScreenTextChoice get() = SettingsChoices.screenText(choiceFields)
+    fun setScreenTextChoice(choice: ScreenTextChoice) = applyChoiceFields(SettingsChoices.withScreenText(choiceFields, choice))
+
+    /** GTA 6 telefonu: Kapalı · Yanda panel · Balonların üstünde. */
+    val gamePhoneChoice: GamePhoneChoice get() = SettingsChoices.gamePhone(choiceFields)
+    fun setGamePhoneChoice(choice: GamePhoneChoice) = applyChoiceFields(SettingsChoices.withGamePhone(choiceFields, choice))
+
+    /** Oyun paketleri: Kapalı · Açık · Yalnız paket. */
+    val gamePacksChoice: GamePacksChoice get() = SettingsChoices.gamePacks(choiceFields)
+    fun setGamePacksChoice(choice: GamePacksChoice) = applyChoiceFields(SettingsChoices.withGamePacks(choiceFields, choice))
+
+    /** Hız; null "Özel" (bekleme kaydırıcıları elle başka değerde). null yazmak hiçbir şeyi değiştirmez. */
+    val translationPace: TranslationPace? get() = SettingsChoices.pace(choiceFields)
+    fun setTranslationPace(pace: TranslationPace?) = applyChoiceFields(SettingsChoices.withPace(choiceFields, pace))
+
+    /** Karakter adı rengi: mod ve speakerColors birlikte yazılır. */
+    val nameColorChoice: com.couchsubs.mobile.core.NameColorMode get() = SettingsChoices.nameColor(choiceFields)
+    fun setNameColorChoice(mode: com.couchsubs.mobile.core.NameColorMode) = applyChoiceFields(SettingsChoices.withNameColor(choiceFields, mode))
+
+    /** Uygulama › Gelişmiş › "Tümünü varsayılana döndür" (Mac/iPhone restoringAdvancedDefaults). */
+    fun restoreAdvancedDefaults() = applyChoiceFields(SettingsChoices.restoringAdvancedDefaults(choiceFields))
 
     /** Bu PS5'te son seçilen oyun ("Hangi oyunu oynuyorsunuz?" kartının ilk önerisi). */
     fun lastGame(console: String): String? = prefs.getString("lastGame.$console", null)

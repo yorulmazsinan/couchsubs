@@ -177,6 +177,9 @@ public struct UserSettings: Codable, Equatable {
     public var usageData = UsageStats.enabledByDefault
     /// Kullanım verisi bilgi notu gösterildi (ilk açılışta bir kez). Eski kayıtlarda yoktur (false).
     public var usageNoticeSeen = false
+    /// Sadeleştirilmiş Ayarlar'ın "Ayarlar yenilendi" notu gösterildi (yeni düzenden sonraki ilk açılışta bir kez). Eski
+    /// kayıtlarda yoktur (false). Windows: SettingsLayoutNoticeSeen, Android: settingsLayoutNoticeSeen.
+    public var settingsLayoutNoticeSeen = false
     /// Altyazıdaki konuşan adı ("ARTHUR: …") çeviride gösterilir; kapalıysa yalnız Türkçe cümle görünür.
     public var showSpeakerNames = true
     /// Konuşan adını renklendir: "Mattia: …" satırında yalnız ad o konuşanın renginde, cümle `textColor`'da (bkz. `SpeakerColors`).
@@ -297,6 +300,7 @@ public struct UserSettings: Codable, Equatable {
         askGame = try values.decodeIfPresent(Bool.self, forKey: .askGame) ?? defaults.askGame
         usageData = try values.decodeIfPresent(Bool.self, forKey: .usageData) ?? defaults.usageData
         usageNoticeSeen = try values.decodeIfPresent(Bool.self, forKey: .usageNoticeSeen) ?? defaults.usageNoticeSeen
+        settingsLayoutNoticeSeen = (try? values.decodeIfPresent(Bool.self, forKey: .settingsLayoutNoticeSeen)) ?? defaults.settingsLayoutNoticeSeen
         showSpeakerNames = try values.decodeIfPresent(Bool.self, forKey: .showSpeakerNames) ?? defaults.showSpeakerNames
         speakerColors = try values.decodeIfPresent(Bool.self, forKey: .speakerColors) ?? defaults.speakerColors
         fastSubtitleDetection = try values.decodeIfPresent(Bool.self, forKey: .fastSubtitleDetection) ?? defaults.fastSubtitleDetection

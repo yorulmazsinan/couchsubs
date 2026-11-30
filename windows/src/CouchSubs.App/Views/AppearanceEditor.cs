@@ -203,7 +203,8 @@ public sealed class AppearanceEditor : Grid
         text = Math.Max(0, Array.FindIndex(TextColors, item => Hex(item.Value) == style.TextRgb));
         if (style.TextHex is null && style.TextColor == SubtitleTextColor.Yellow) text = 2;
         ((ColorSwatch)textSwatches.Children[text]).IsChecked = true;
-        nameMode = !settings.SpeakerColors || style.NameColorMode == NameColorMode.Text ? 0 : style.NameColorMode == NameColorMode.Single ? 1 : style.NameColorMode == NameColorMode.Line ? 3 : 2;
+        // Mac, iPhone ve Android ile aynı türetme (SettingsChoices.NameColorChoiceOf): konuşan rengi kapalıysa Yazıyla Aynı.
+        nameMode = settings.NameColorChoiceOf() switch { NameColorMode.Text => 0, NameColorMode.Single => 1, NameColorMode.Line => 3, _ => 2 };
         singleName = Math.Max(0, Array.FindIndex(NameColors, item => Hex(item.Value) == SubtitleStyle.Hex(style.NameHex)));
         var known = controller.SpeakerBook.Known;
         if (known.Count > 0) characters = [.. known.Take(8).Select(person => Title(person.Key))];

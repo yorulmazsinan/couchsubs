@@ -402,6 +402,19 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "GrowingLinesTests.cs", r"growing-lines\.json"),
         ("android", _DROID_TESTS + "GrowingLinesTest.kt", r"growing-lines\.json"),
     ],
+    # Ayarlar sadeleştirme (1. adım): yeni seçimler eski kayıt alanlarından okunur ve onlara yazılır; kayıt anahtarı değişmez.
+    "Ayar seçimleri: ekran yazıları, GTA 6 telefonu, oyun paketleri, hız, karakter adı, bölüm eşlemesi, Gelişmiş varsayılanları (settings-choices.json)": [
+        ("mac", _CORE + "Pipeline/SettingsChoices.swift", r"public var screenTextChoice: ScreenTextChoice"),
+        ("windows", "windows/src/CouchSubs.Shell/SettingsChoices.cs", r"public static UserSettings WithScreenTextChoice\("),
+        ("android", _DROID + "SettingsChoices.kt", r"fun withScreenText\("),
+        ("mac", _CORE + "Pipeline/SettingsChoices.swift", r"func restoringAdvancedDefaults\(\)"),
+        ("windows", "windows/src/CouchSubs.Shell/SettingsChoices.cs", r"RestoringAdvancedDefaults\(this UserSettings"),
+        ("android", _DROID + "SettingsChoices.kt", r"fun restoringAdvancedDefaults\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/settings/AppSettings.kt", r"fun applyChoiceFields\("),
+        ("mac", _CORE_TESTS + "SettingsChoicesTests.swift", r"settings-choices\.json"),
+        ("windows", "windows/tests/CouchSubs.Shell.Tests/SettingsChoicesTests.cs", r"settings-choices\.json"),
+        ("android", _DROID_TESTS + "SettingsChoicesTest.kt", r"settings-choices\.json"),
+    ],
     "Uzun satırda gevşek uzama, yazı tanıma farkı ve altyazı gecikme dökümü": [
         ("mac", _CORE + "TextMatch.swift", r"static func isLooseGrowth\("),
         ("windows", _WIN + "TextMatch.cs", r"public static bool IsLooseGrowth\("),

@@ -515,6 +515,11 @@ public sealed record UserSettings
     public bool UsageData { get; init; } = UsageStats.EnabledByDefault;
     /// <summary>Kullanım verisi bilgi notu gösterildi (ilk açılışta bir kez). Eski ayar dosyalarında yoktur (false).</summary>
     public bool UsageNoticeSeen { get; init; }
+    /// <summary>
+    /// Sadeleştirilmiş Ayarlar'ın "Ayarlar yenilendi" notu gösterildi (yeni düzenden sonraki ilk açılışta bir kez). Eski ayar
+    /// dosyalarında yoktur (false). Mac/iPhone: settingsLayoutNoticeSeen, Android aynı.
+    /// </summary>
+    public bool SettingsLayoutNoticeSeen { get; init; }
     /// <summary>Altyazıdaki konuşan adı ("ARTHUR: …") çeviride gösterilir; kapalıysa yalnız Türkçe cümle görünür.</summary>
     public bool ShowSpeakerNames { get; init; } = true;
     /// <summary>
