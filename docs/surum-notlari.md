@@ -6,9 +6,11 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **GTA 6 telefonu** (#1554): Oyuncu telefonda uygulama değiştirince ekranın tonu değişse de çeviri telefonun üstünde kalıyor; karanlık sahnede bir saniyede kaybolmuyor.
-- **"I'll" yanlış okunması** (#1554): Konuşmanın başındaki "I'll" artık "II" okunup çeviriye bozuk gitmiyor.
-- **Bozuk Türkçe karakterler** (#1553): Yapay zekâ motorundan bozuk kodlamayla gelen yanıtlar ("Saƒü ol" gibi) onarılıyor; onarılamazsa yeniden isteniyor.
+- **Aynı konuşma tekrar tekrar çevrilmiyor** (#1559): Konuşma simgesi ya da bozuk okunan konuşmacı adı yüzünden aynı replik ikinci kez çevrilmiyor; Hogwarts Legacy'de iki satırlık altyazı da bir kez çevriliyor. Satır başında ")" gibi kalıntılar çıkmıyor.
+- **GTA 6 harita kartı** (#1564): Harita işaretinin uzaklığı kartın satırına katılmıyor; aynı kart iki kez, biri kartın dışına taşarak çizilmiyor.
+- **Android 11+ TV eşleştirme** (#1560): TV adresine bağlantı noktası yazılmazsa uygulama ağda kendisi buluyor; bulamazsa nerede yazdığını gösteriyor, eşleşme kodu boşa gitmiyor.
+
+**beta.115'te gelenler:** GTA 6 telefonu karanlıkta ve uygulama değiştirince, "I'll" okuması, bozuk Türkçe karakter onarımı.
 
 **beta.114'te gelenler:** Android 11+ TV'lere eşleştirme koduyla kurulum, Samsung TV yeni adres, Günlüğü gönder'de çökme özetleri, Windows'ta tek kopya.
 
