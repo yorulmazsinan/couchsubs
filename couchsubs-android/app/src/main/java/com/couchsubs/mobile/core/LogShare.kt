@@ -48,6 +48,22 @@ object LogShare {
         )
     }
 
+    /**
+     * Yazı tanıma ve cihaz üstü çeviri kitaplıklarının her karede yazdığı satırların etiketleri (ML Kit "PipelineManager",
+     * TensorFlow Lite "tflite", çevirmenin "native" dökümü, kod çözücünün "BufferPoolAccessor2.0").
+     */
+    private val noiseTags = setOf("PipelineManager", "tflite", "native", "BufferPoolAccessor2.0")
+    private val threadtimeLine = Regex("""^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+([VDI])\s+(.+?)\s*:""")
+
+    /**
+     * logcat'ten kitaplık gürültüsü ([noiseTags]; yalnız V/D/I, uyarı ve hata kalır) atılır. CS-QF3P3E (Android beta.113,
+     * 64 dk oturum): [MAX_BYTES_PER_LOG]'un %95'i bu satırlardı, gönderilen günlük oturumun yalnız son 7 dakikasını
+     * kapsıyordu; şikâyet edilen an günlükte yoktu.
+     */
+    fun withoutLibraryNoise(logcat: String): String = logcat.lineSequence().filterNot { line ->
+        threadtimeLine.find(line)?.let { it.groupValues[2] in noiseTags } == true
+    }.joinToString("\n")
+
     /** Metindeki kişisel verileri maskeler; IP adresleri, saatler ve hata kodları kalır. */
     fun redact(text: String): String = rules.fold(text) { acc, (regex, template) -> regex.replace(acc, template) }
 

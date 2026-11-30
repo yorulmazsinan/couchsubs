@@ -20,7 +20,8 @@ internal fun collectLogText(app: Context): String {
     val logcat = runCatching {
         val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "--pid=${android.os.Process.myPid()}")
             .redirectErrorStream(true).start()
-        process.inputStream.bufferedReader().use { it.readText() }.takeLast(LogShare.MAX_BYTES_PER_LOG)
+        // Kitaplık gürültüsü atılmadan kesilince günlük oturumun yalnız son birkaç dakikasını kapsıyordu (CS-QF3P3E).
+        LogShare.withoutLibraryNoise(process.inputStream.bufferedReader().use { it.readText() }).takeLast(LogShare.MAX_BYTES_PER_LOG)
     }.getOrNull()
     val header = "CouchSubs Android ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
         "${Build.MANUFACTURER} ${Build.MODEL}" +
