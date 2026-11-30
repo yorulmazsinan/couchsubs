@@ -592,8 +592,42 @@ final class ScreenLock {
         return result == old ? nil : result
     }
 
+    /// Aynı öncelikteki öbür alanların öğeleri.
+    private static func sameRank(_ id: String, _ areas: [(String, [ScreenTranslation.Item])]) -> [(id: String, item: ScreenTranslation.Item)] {
+        let level = Self.rank(id)
+        return areas.filter { $0.0 != id && Self.rank($0.0) == level }.flatMap { area in area.1.map { (area.0, $0) } }
+    }
+
+    /// Kapladığı en büyük dikdörtgenin alanı (örtü, yanına yazılan ya da ikiz kutu).
+    private static func extent(_ item: ScreenTranslation.Item) -> Double {
+        footprint(item).map { max(0, $0.right - $0.left) * max(0, $0.bottom - $0.top) }.max() ?? 0
+    }
+
+    /// Aynı yolun iki alanı aynı yazıyı aynı yere çiziyor: kutuları küçüğünün en az `samePlace` kadarıyla örtüşüyor ya da
+    /// yazıları aynı/biri ötekinin parçası ve kutuları çakışıyor (`routeOverlap`).
+    static func sameSpot(_ a: ScreenTranslation.Item, _ b: ScreenTranslation.Item) -> Bool {
+        let fa = footprint(a), fb = footprint(b)
+        if fa.contains(where: { x in fb.contains { overlap(x, $0) >= samePlace } }) { return true }
+        guard clash(fa, fb) else { return false }
+        let ka = key(a.source), kb = key(b.source)
+        return similar(ka, kb) || part(ka, kb)
+    }
+
+    /// Öğe aynı öncelikteki başka alanın öğesinin kopyası ve o daha büyük (eşitse kimliği önce gelen kalır): aynı yer için tek
+    /// örtü. #1391 (beta.115): haritada iki otomatik alan aynı kartı okuyunca ikisi de çiziliyordu; yalnız farklı öncelikteki
+    /// yollar ayıklanıyordu, kart Türkçesi kartın içinde ve solunda gri kutuda iki kez görünüyordu. Windows ve Android aynı.
+    static func shadowed(_ id: String, _ item: ScreenTranslation.Item, _ peers: [(id: String, item: ScreenTranslation.Item)]) -> Bool {
+        let size = extent(item)
+        return peers.contains { peer in
+            guard peer.id != id, sameSpot(peer.item, item) else { return false }
+            let other = extent(peer.item)
+            return other > size || (other == size && peer.id < id)
+        }
+    }
+
     /// İzleyicinin istediği (`intended`), yollar arası çakışması çözülmüş hâli: alanlar öncelik sırasıyla yerleşir; daha
-    /// öncelikli yolun kutusuyla çakışan öğe çizilmez, bütün öğeleri çakışan alan hiç gönderilmez.
+    /// öncelikli yolun kutusuyla çakışan öğe çizilmez, bütün öğeleri çakışan alan hiç gönderilmez. Aynı öncelikteki iki
+    /// alanın aynı yere düşen öğelerinden yalnız büyüğü çizilir (`shadowed`).
     private func resolved() -> [String: Payload] {
         var result: [String: Payload] = [:]
         hidden = [:]
@@ -613,7 +647,8 @@ final class ScreenLock {
                 result[id] = payload
                 continue
             }
-            let keep = items.filter { free(Self.footprint($0)) }
+            let peers = Self.sameRank(id, intended.map { ($0.key, $0.value.blocks ?? []) }).filter { free(Self.footprint($0.item)) }
+            let keep = items.filter { free(Self.footprint($0)) && !Self.shadowed(id, $0, peers) }
             if keep.count < items.count { hidden[id] = items.count - keep.count }
             guard !keep.isEmpty else { continue }
             boxes += keep.map { (rank, Self.footprint($0)) }
@@ -666,7 +701,12 @@ final class ScreenLock {
             guard let owner = slot.id, Self.rank(owner) < rank, let item = slot.item else { continue }
             above.append(Self.footprint(item))
         }
-        return all.filter { item in !above.contains { Self.clash($0, Self.footprint(item)) } }
+        // Aynı öncelikteki başka alanın yuvasında aynı yere düşen büyük öğe varsa küçük kopya çizilmez (`shadowed`).
+        let peers: [(id: String, item: ScreenTranslation.Item)] = slots.compactMap { slot in
+            guard let owner = slot.id, owner != id, Self.rank(owner) == rank, let item = slot.item else { return nil }
+            return (owner, item)
+        }
+        return all.filter { item in !above.contains { Self.clash($0, Self.footprint(item)) } && !Self.shadowed(id, item, peers) }
     }
 
     private func render(_ id: String) -> Send? {

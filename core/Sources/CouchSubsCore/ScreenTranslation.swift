@@ -1040,6 +1040,15 @@ public enum ScreenTranslation {
         text.range(of: #"^\s*\d[\d.,]*\s?(ft|m|mi|km|yd|yds)\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// Harita işaretinin uzaklığı ya da rakamları okunamamış kalıntısı: `isDistance` ya da tek başına birim ("km", "m",
+    /// "ft"; "m" bazen "rn" okunur). #1391 (beta.115): "MOVE TO VICE CITY km When ready…". Yalnız satırın ucunda geniş
+    /// boşlukla ayrı duran parça ve yan yana parça birleştirmesi için (`RegionWatcher.withoutEdgeDistance`, `pieceOf`).
+    /// Windows ve Android aynı.
+    static func isMapDistance(_ text: String) -> Bool {
+        isDistance(text)
+            || text.range(of: #"^\s*(ft|m|mi|km|yd|yds|rn)\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     private static func wordCount(_ text: String) -> Int { text.split(whereSeparator: \.isWhitespace).count }
 
     /// Çevirilerin TV'de kalma süresi (ms): yazı çoksa daha uzun; tuşa yeniden basınca hemen kalkar.

@@ -551,4 +551,32 @@ class ScreenLockTest {
         lock.observe(header, 5500, listOf(headerArea))
         assertEquals(1, lock.unlocks)
     }
+
+    /**
+     * #1391 (beta.115, Windows): GTA 6 haritasında iki otomatik alan aynı kartı okudu; aynı öncelikteki alanlar
+     * ayıklanmıyordu, kartın açıklaması kartın içinde ve solunda, kartın dışına taşan gri kutuda iki kez çiziliyordu. Aynı
+     * yer için tek örtü: büyük olan kalır, küçük kopya çizilmez; kilitliyken de. Mac/iPhone ve Windows aynı.
+     */
+    @Test
+    fun twoAutoAreasReadingTheSameCardDrawItOnce() {
+        val body = "when ready pack up and leave the motel to meet dre'quan in vice city"
+        val card = ScreenLock.Block(body, TextBox(0.44, 0.40, 0.82, 0.47))
+        val wide = ScreenLock.Block("km $body", TextBox(0.18, 0.40, 0.82, 0.50))
+        val label = ScreenLock.Block("recenter", TextBox(0.86, 0.78, 0.95, 0.81))
+        val lock = ScreenLock()
+        lock.offer("auto-1", payload(listOf(item(body, card))))
+        lock.offer("auto-2", payload(listOf(item("km $body", wide), item("recenter", label))))
+        assertNull(lock.displayed("auto-1"))
+        assertEquals(listOf(wide.box, label.box), lock.displayed("auto-2")!!.blocks!!.map { it.box })
+        lock.offer("auto-2", payload(listOf(item("recenter", label))))
+        assertEquals(listOf(card.box), lock.displayed("auto-1")!!.blocks!!.map { it.box })
+
+        val locked = ScreenLock()
+        locked.offer("auto-1", payload(listOf(item(body, card))))
+        locked.observe(listOf(card), 0)
+        locked.observe(listOf(card), 500)
+        assertTrue(locked.isLocked)
+        locked.offer("auto-2", payload(listOf(item("km $body", wide))))
+        assertEquals(1, locked.displayedIds.sumOf { locked.displayed(it)!!.blocks!!.size })
+    }
 }

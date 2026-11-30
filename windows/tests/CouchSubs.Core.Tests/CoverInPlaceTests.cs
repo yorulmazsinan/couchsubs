@@ -139,6 +139,61 @@ public class CoverInPlaceTests
             if (block.Paint is { } paint) Assert.True(paint.Cover.Left >= cardLeft, $"{paint.Cover.Left} < {cardLeft}");
     }
 
+    /// <summary>
+    /// #1391 (beta.115, Windows): yazı tanıma işaretin uzaklığını kartın satırıyla tek satır okuyordu ("1.00km Vicki wants…",
+    /// "km When ready, pack up and"; rakamı okunamayan "km" de). Satır haritaya uzanıyor, açıklamanın örtüsü kartın 38×7'lik
+    /// yerine 64×10 çiziliyor, Türkçesi kartın solunda haritanın üstünde görünüyordu. Aynı gerçek kart karesi; "4 ft" kartın
+    /// satırına yazı tanımanın tek satırı olarak katılmış (sözcük kutularıyla).
+    /// </summary>
+    [Theory]
+    [InlineData("4", "ft")]
+    [InlineData(null, "km")]
+    [InlineData(null, "rn")]
+    public void DistanceReadIntoTheCardLineIsCutOff(string? number, string unit)
+    {
+        var shot = Shots().Single(shot => shot.Id == "gta6-harita-kart");
+        var area = shot.Areas[0];
+        var label = area.Reading.Lines.Single(line => line.Text == "4 ft").Box!.Value;
+        var row = area.Reading.Lines.Single(line => line.Text == "summer wear.").Box!.Value;
+        var mid = (label.Left + label.Right) / 2;
+        List<TextWord> words = number is null
+            ? [new(unit, new TextBox(label.Left, row.Top, label.Right, row.Bottom))]
+            : [new(number, new TextBox(label.Left, row.Top, mid - 0.01, row.Bottom)), new(unit, new TextBox(mid, row.Top, label.Right, row.Bottom))];
+        var split = row.Left + 0.45 * (row.Right - row.Left);
+        words.Add(new("summer", new TextBox(row.Left, row.Top, split, row.Bottom)));
+        words.Add(new("wear.", new TextBox(split + 0.02, row.Top, row.Right, row.Bottom)));
+        var merged = new TextLine(string.Join(' ', words.Select(word => word.Text)), new TextBox(label.Left, row.Top, row.Right, row.Bottom),
+                                  0.9, words);
+        var lines = area.Reading.Lines.Where(line => line.Text is not "4 ft" and not "summer wear.").Append(merged)
+            .OrderBy(line => line.Box!.Value.Top).ToList();
+        var made = RegionWatcher.MakeCandidate(new Reading(lines), area.Region, RegionCropper.Crop(shot.Image, area.Region),
+            auto: true, menu: area.Menu, styled: true, kind: area.Menu ? ScreenTextKind.Menu : null, screen: shot.Image, beside: false);
+        Assert.DoesNotContain(made.Paragraphs, paragraph => paragraph.Split(' ').Contains(unit));
+        Assert.Contains(made.Paragraphs, paragraph => paragraph.Contains("summer wear."));
+        var cardLeft = area.Region.Left + 0.12 * (area.Region.Right - area.Region.Left);
+        foreach (var block in made.Blocks ?? [])
+            if (block.Paint is { } paint) Assert.True(paint.Cover.Left >= cardLeft, $"{paint.Cover.Left} < {cardLeft}");
+    }
+
+    [Fact]
+    public void EdgeDistanceIsCutOnlyWhenItStandsApart()
+    {
+        static TextWord W(string text, double left, double right) => new(text, new TextBox(left, 0.5, right, 0.55));
+        static TextLine L(params TextWord[] words) =>
+            new(string.Join(' ', words.Select(w => w.Text)), words.Select(w => w.Box).Aggregate((a, b) => a.Union(b)), 0.9, words);
+        // Uzak duran uzaklık (başta ya da sonda) atılır, kutu kalan sözcüklerindir.
+        var cut = RegionWatcher.WithoutEdgeDistance(L(W("1.00km", 0.1, 0.16), W("Vicki", 0.3, 0.36), W("wants", 0.37, 0.43)), 16.0 / 9);
+        Assert.Equal("Vicki wants", cut.Text);
+        Assert.Equal(0.3, cut.Box!.Value.Left, 6);
+        Assert.Equal("Kolt use", RegionWatcher.WithoutEdgeDistance(
+            L(W("Kolt", 0.3, 0.35), W("use", 0.36, 0.4), W("1.29", 0.6, 0.64), W("km", 0.645, 0.67)), 16.0 / 9).Text);
+        // Cümlenin içindeki ya da bitişik birim atılmaz ("5 m away", "km" sözcük aralığında).
+        var near = L(W("5", 0.3, 0.31), W("m", 0.315, 0.33), W("away", 0.335, 0.38));
+        Assert.Same(near, RegionWatcher.WithoutEdgeDistance(near, 16.0 / 9));
+        var unit = L(W("km", 0.28, 0.3), W("left", 0.305, 0.35));
+        Assert.Same(unit, RegionWatcher.WithoutEdgeDistance(unit, 16.0 / 9));
+    }
+
     [Fact]
     public void ReadWithUiTextCoversItsLabelsToo()
     {

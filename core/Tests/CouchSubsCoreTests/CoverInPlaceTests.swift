@@ -138,6 +138,62 @@ final class CoverInPlaceTests: XCTestCase {
         }
     }
 
+    /// #1391 (beta.115, Windows): yazı tanıma işaretin uzaklığını kartın satırıyla tek satır okuyordu ("1.00km Vicki wants…",
+    /// "km When ready, pack up and"); satır haritaya uzanıyor, açıklamanın örtüsü kartın dışına taşıyordu. Aynı gerçek kart
+    /// karesi; "4 ft" (ya da rakamsız "km", "rn") kartın satırına yazı tanımanın tek satırı olarak katılmış. Windows ve Android aynı.
+    func testDistanceReadIntoTheCardLineIsCutOff() throws {
+        let shot = try XCTUnwrap(try shots().first { $0.id == "gta6-harita-kart" })
+        let area = shot.areas[0]
+        let label = try XCTUnwrap(area.reading.lines.first { $0.text == "4 ft" }?.box)
+        let row = try XCTUnwrap(area.reading.lines.first { $0.text == "summer wear." }?.box)
+        let mid = (label.left + label.right) / 2
+        let split = row.left + 0.45 * (row.right - row.left)
+        for (number, unit) in [("4", "ft"), (nil, "km"), (nil, "rn")] as [(String?, String)] {
+            var words: [TextWord] = number.map {
+                [TextWord($0, box: TextBox(left: label.left, top: row.top, right: mid - 0.01, bottom: row.bottom)),
+                 TextWord(unit, box: TextBox(left: mid, top: row.top, right: label.right, bottom: row.bottom))]
+            } ?? [TextWord(unit, box: TextBox(left: label.left, top: row.top, right: label.right, bottom: row.bottom))]
+            words.append(TextWord("summer", box: TextBox(left: row.left, top: row.top, right: split, bottom: row.bottom)))
+            words.append(TextWord("wear.", box: TextBox(left: split + 0.02, top: row.top, right: row.right, bottom: row.bottom)))
+            var merged = TextLine(words.map(\.text).joined(separator: " "),
+                                  box: TextBox(left: label.left, top: row.top, right: row.right, bottom: row.bottom), confidence: 0.9)
+            merged.words = words
+            let lines = (area.reading.lines.filter { $0.text != "4 ft" && $0.text != "summer wear." } + [merged])
+                .sorted { $0.box!.top < $1.box!.top }
+            let made = RegionWatcher.candidate(Reading(lines: lines), in: area.region, frame: RegionCropper.crop(shot.image, to: area.region),
+                                               auto: true, menu: area.menu, styled: true, kind: area.menu ? .menu : nil,
+                                               screen: RegionWatcher.ScreenFrame(shot.image), beside: false)
+            XCTAssertFalse(made.paragraphs.contains { $0.split(separator: " ").contains(Substring(unit)) }, "\(made.paragraphs)")
+            XCTAssertTrue(made.paragraphs.contains { $0.contains("summer wear.") }, "\(made.paragraphs)")
+            let cardLeft = area.region.left + 0.12 * (area.region.right - area.region.left)
+            for block in made.blocks ?? [] {
+                if let paint = block.paint { XCTAssertGreaterThanOrEqual(paint.cover.left, cardLeft) }
+            }
+        }
+    }
+
+    func testEdgeDistanceIsCutOnlyWhenItStandsApart() {
+        func w(_ text: String, _ left: Double, _ right: Double) -> TextWord {
+            TextWord(text, box: TextBox(left: left, top: 0.5, right: right, bottom: 0.55))
+        }
+        func l(_ words: [TextWord]) -> TextLine {
+            var line = TextLine(words.map(\.text).joined(separator: " "),
+                                box: words.dropFirst().reduce(words[0].box) { $0.union($1.box) }, confidence: 0.9)
+            line.words = words
+            return line
+        }
+        let cut = RegionWatcher.withoutEdgeDistance(l([w("1.00km", 0.1, 0.16), w("Vicki", 0.3, 0.36), w("wants", 0.37, 0.43)]),
+                                                    aspect: 16.0 / 9)
+        XCTAssertEqual(cut.text, "Vicki wants")
+        XCTAssertEqual(cut.box!.left, 0.3, accuracy: 1e-6)
+        XCTAssertEqual(RegionWatcher.withoutEdgeDistance(
+            l([w("Kolt", 0.3, 0.35), w("use", 0.36, 0.4), w("1.29", 0.6, 0.64), w("km", 0.645, 0.67)]), aspect: 16.0 / 9).text, "Kolt use")
+        let near = l([w("5", 0.3, 0.31), w("m", 0.315, 0.33), w("away", 0.335, 0.38)])
+        XCTAssertEqual(RegionWatcher.withoutEdgeDistance(near, aspect: 16.0 / 9), near)
+        let unit = l([w("km", 0.28, 0.3), w("left", 0.305, 0.35)])
+        XCTAssertEqual(RegionWatcher.withoutEdgeDistance(unit, aspect: 16.0 / 9), unit)
+    }
+
     func testReadWithUiTextCoversItsLabelsToo() {
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.mission, .other], beside: false), [nil, nil])
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other], beside: false), [.other, .other])

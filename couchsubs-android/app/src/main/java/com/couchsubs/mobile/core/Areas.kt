@@ -167,6 +167,15 @@ object ScreenText {
      */
     fun isDistance(text: String): Boolean = distance.matches(text)
 
+    private val bareUnit = Regex("""^\s*(ft|m|mi|km|yd|yds|rn)\s*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Harita işaretinin uzaklığı ya da rakamları okunamamış kalıntısı: [isDistance] ya da tek başına birim ("km", "m", "ft";
+     * "m" bazen "rn" okunur). #1391 (beta.115): "MOVE TO VICE CITY km When ready…". Yalnız satırın ucunda geniş boşlukla ayrı
+     * duran parça ve yan yana parça birleştirmesi için (RegionWatcher.withoutEdgeDistance, pieceOf). Mac/iPhone ve Windows aynı.
+     */
+    fun isMapDistance(text: String): Boolean = isDistance(text) || bareUnit.matches(text)
+
     /**
      * Önceki parça cümleyi bitirdiyse ya da kısa bir başlık/menü satırıysa (en çok üç sözcük, virgülsüz) ve yeni satır
      * büyük harfle başlıyorsa yeni parça başlar; yoksa satır öncekinin devamıdır.
@@ -1078,6 +1087,42 @@ class RegionWatcher(
         /** [joinedPieces]: parçalar arası boşluk (satır yüksekliğine oranla); satır içi simge ve iki yanındaki boşluklar sığar. */
         const val PIECE_GAP = 2.5
 
+        /** [withoutEdgeDistance]: uzaklık ile satırın kalanı arasındaki en dar boşluk (satır yüksekliğine oranla). */
+        const val DISTANCE_GAP = 0.3
+
+        /**
+         * Satırın başında ya da sonunda, kalanından en az [DISTANCE_GAP] satır boyu boşlukla ayrı duran harita uzaklığı
+         * ([ScreenText.isMapDistance]; bir iki sözcük: "1.00km", "402 m", "km") satırdan çıkarılır; kutu kalan sözcüklerin
+         * kutusudur. #1391 (beta.115, Windows): kartın solundaki işaretin uzaklığı açıklamanın satırıyla aynı hizada durunca
+         * yazı tanıma ikisini tek satır okuyordu ("km When ready, pack up and"); satır kartın sınırından haritaya uzanıyor,
+         * açıklama kart sayılmıyor, örtüsü kartın 38×7'lik yerine 64×10 çiziliyordu. Sözcük kutusu yoksa satıra dokunulmaz.
+         * Mac/iPhone ve Windows aynı.
+         */
+        internal fun withoutEdgeDistance(line: TextLine, aspect: Double): TextLine {
+            val box = line.box ?: return line
+            val words = line.words ?: return line
+            if (words.size < 2) return line
+            val height = box.bottom - box.top
+            if (height <= 0) return line
+            fun apart(left: TextWord, right: TextWord) = (right.box.left - left.box.right) * aspect >= DISTANCE_GAP * height
+            fun distance(from: Int, to: Int) =
+                ScreenText.isMapDistance(IconText.plain(words.subList(from, to).joinToString(" ") { it.text }))
+            var start = 0
+            var end = words.size
+            for (k in 1..2) {
+                if (k >= words.size) break
+                if (distance(0, k) && apart(words[k - 1], words[k])) { start = k; break }
+            }
+            for (k in 1..2) {
+                if (end - k <= start) break
+                if (distance(end - k, end) && apart(words[end - k - 1], words[end - k])) { end -= k; break }
+            }
+            if (start == 0 && end == words.size) return line
+            val kept = words.subList(start, end).toList()
+            val span = kept.drop(1).fold(kept[0].box) { a, w -> a.union(w.box) }
+            return line.copy(text = kept.joinToString(" ") { it.text }, box = span, words = kept)
+        }
+
         /**
          * Aynı satırda yan yana okunan parçalar (dikeyde küçüğün %60'ı örtüşür, yazı boyları 1,3 kattan az farklı, aradaki
          * boşluk satır yüksekliğinin en çok [PIECE_GAP] katı) soldan sağa tek satır olur; en az birinde küçük harf olmalı
@@ -1133,7 +1178,7 @@ class RegionWatcher(
             // Haritadaki uzaklık ("1.13 km", "4 ft") kartın solundaki işaretin yazısıdır, kartın satırıyla aynı hizada dursa da
             // ona katılmaz (#1391 beta.109: açıklamanın satırına katılıp çeviriye "1,13 km kulübü" diye giriyor, örtüsü kartın
             // dışına, işaretin üstüne taşıyor, açıklama bölünüyordu). Mac/iPhone ve Windows aynı.
-            if (ScreenText.isDistance(IconText.plain(text)) || ScreenText.isDistance(IconText.plain(row.text))) return false
+            if (ScreenText.isMapDistance(IconText.plain(text)) || ScreenText.isMapDistance(IconText.plain(row.text))) return false
             // Tuş çubuğu ("◯ Back  ✕ Select"): her parça kendi başına bir istemse ayrı kalır, ayrı küçük etiket olarak çizilir.
             if (ButtonPrompts.isBarPiece(text) && ButtonPrompts.isBarPiece(row.text)) return false
             val gap = (next.left - box.right) * aspect
@@ -1902,7 +1947,9 @@ class RegionWatcher(
         // ([joinedPieces], [cutAtAreaEdge]; Sinan Bey beta.100 3380-3383).
         val pieced = if (!area.auto) own else {
             val aspect = (area.region.right - area.region.left) * 16 / maxOf(1e-6, (area.region.bottom - area.region.top) * 9)
-            Reading(joinedPieces(own.lines, aspect).filter { !area.menu || !cutAtAreaEdge(it, area.region) })
+            // Kartın yanındaki harita işaretinin uzaklığı yazı tanımada kartın satırına katılmışsa ayrılır (#1391 beta.115).
+            Reading(joinedPieces(own.lines.map { withoutEdgeDistance(it, aspect) }, aspect)
+                .filter { !area.menu || !cutAtAreaEdge(it, area.region) })
         }
         // Otomatik alanda ürün/ambalaj yazısı (bira kutusu, süt kartonu; sahnede, desenli zeminde) ekran yazısı değildir
         // ([PackageText], Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).

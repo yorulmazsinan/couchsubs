@@ -1194,6 +1194,16 @@ public static class ScreenTranslation
         System.Text.RegularExpressions.Regex.IsMatch(text, @"^\s*\d[\d.,]*\s?(ft|m|mi|km|yd|yds)\s*$",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
+    /// <summary>
+    /// Harita işaretinin uzaklığı ya da rakamları okunamamış kalıntısı: <see cref="IsDistance"/> ya da tek başına birim
+    /// ("km", "m", "ft"; "m" bazen "rn" okunur). #1391 (beta.115): "MOVE TO VICE CITY km When ready…", "JOIN BILLY ON A JOB rn
+    /// Billy…". Yalnız satırın ucunda geniş boşlukla ayrı duran parça ve yan yana parça birleştirmesi için
+    /// (RegionWatcher.WithoutEdgeDistance, PieceOf). Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static bool IsMapDistance(string text) =>
+        IsDistance(text) || System.Text.RegularExpressions.Regex.IsMatch(text, @"^\s*(ft|m|mi|km|yd|yds|rn)\s*$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     private static int WordCount(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>

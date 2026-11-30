@@ -606,4 +606,38 @@ public class ScreenLockTests(ITestOutputHelper output)
         lockOn.Observe(header, 5500, [headerArea]);
         Assert.Equal(1, lockOn.Unlocks);
     }
+
+    /// <summary>
+    /// #1391 (beta.115, Windows): GTA 6 haritasında iki otomatik alan aynı kartı okudu (günlükte aynı anda iki "ROB VICKI'S
+    /// BOSS" okuması); aynı öncelikteki alanlar ayıklanmıyordu, kartın açıklaması kartın içinde ve solunda, kartın dışına
+    /// taşan gri kutuda iki kez çiziliyordu. Aynı yer için tek örtü: büyük olan kalır, küçük kopya çizilmez; kilitliyken de.
+    /// Aynı yerde olmayan başka alanın yazısı etkilenmez.
+    /// </summary>
+    [Fact]
+    public void TwoAutoAreasReadingTheSameCardDrawItOnce()
+    {
+        const string body = "when ready pack up and leave the motel to meet dre'quan in vice city";
+        var card = new ScreenLock.Block(body, new TextBox(0.44, 0.40, 0.82, 0.47));
+        var wide = new ScreenLock.Block("km " + body, new TextBox(0.18, 0.40, 0.82, 0.50));
+        var label = new ScreenLock.Block("recenter", new TextBox(0.86, 0.78, 0.95, 0.81));
+        var lockOn = new ScreenLock();
+        lockOn.Offer("auto-1", PayloadOf([Item(body, card)]));
+        lockOn.Offer("auto-2", PayloadOf([Item("km " + body, wide), Item("recenter", label)]));
+        // Küçük kopya (auto-1) kalkar; büyük olan ve ayrı yerdeki etiket kalır.
+        Assert.Null(lockOn.Displayed("auto-1"));
+        Assert.Equal([wide.Box, label.Box], lockOn.Displayed("auto-2")!.Blocks!.Select(i => i.Box));
+        // Büyük kopya kalkınca küçük olan geri gelir.
+        lockOn.Offer("auto-2", PayloadOf([Item("recenter", label)]));
+        Assert.Equal([card.Box], lockOn.Displayed("auto-1")!.Blocks!.Select(i => i.Box));
+
+        // Kilitliyken de: kilit kurulurken iki alanın aynı yerdeki öğeleri tek örtü olarak çizilir.
+        var locked = new ScreenLock();
+        locked.Offer("auto-1", PayloadOf([Item(body, card)]));
+        locked.Observe([card], 0);
+        locked.Observe([card], 500);
+        Assert.True(locked.Locked);
+        locked.Offer("auto-2", PayloadOf([Item("km " + body, wide)]));
+        var shown = locked.DisplayedIds.SelectMany(id => locked.Displayed(id)!.Blocks!).ToList();
+        Assert.Single(shown);
+    }
 }

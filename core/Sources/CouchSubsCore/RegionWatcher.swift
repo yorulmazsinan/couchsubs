@@ -916,7 +916,9 @@ public final class RegionWatcher {
         let cleaned = (auto && kind != .phone ? PackageText.filter(unpacked, in: place, look: frame.map(PackageText.sampler)).kept
             : unpacked).lines
         // Otomatik alanda aynı satırın yan yana okunan parçaları (simgeden, renkli addan bölünen cümle) tek satırdır.
-        let joined: [TextLine] = auto ? joinedPieces(cleaned, aspect: aspect) : cleaned
+        // Kartın yanındaki harita işaretinin uzaklığı yazı tanımada kartın satırına katılmışsa ayrılır (#1391 beta.115).
+        let joined: [TextLine] = auto
+            ? joinedPieces(cleaned.map { withoutEdgeDistance($0, aspect: aspect) }, aspect: aspect) : cleaned
         // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365).
         let unbadged: [TextLine] = joined.map { (line: TextLine) -> TextLine in
             screenText ? ScreenTranslation.withoutBadge(line) : line
@@ -1538,6 +1540,39 @@ public final class RegionWatcher {
     /// `pieceGap`: parçalar arası boşluk (satır yüksekliğine oranla); satır içi simge ve iki yanındaki boşluklar sığar.
     static let pieceGap = 2.5
 
+    /// `withoutEdgeDistance`: uzaklık ile satırın kalanı arasındaki en dar boşluk (satır yüksekliğine oranla).
+    static let distanceGap = 0.3
+
+    /// Satırın başında ya da sonunda, kalanından en az `distanceGap` satır boyu boşlukla ayrı duran harita uzaklığı
+    /// (`ScreenTranslation.isMapDistance`; bir iki sözcük: "1.00km", "402 m", "km") satırdan çıkarılır; kutu kalan sözcüklerin
+    /// kutusudur. #1391 (beta.115, Windows): kartın solundaki işaretin uzaklığı açıklamanın satırıyla aynı hizada durunca
+    /// yazı tanıma ikisini tek satır okuyordu ("km When ready, pack up and"); satır kartın sınırından haritaya uzanıyor,
+    /// açıklama kart sayılmıyor, örtüsü kartın 38×7'lik yerine 64×10 çiziliyordu. Sözcük kutusu yoksa satıra dokunulmaz.
+    /// Windows ve Android aynı.
+    static func withoutEdgeDistance(_ line: TextLine, aspect: Double) -> TextLine {
+        guard let box = line.box, let words = line.words, words.count >= 2 else { return line }
+        let height = box.bottom - box.top
+        guard height > 0 else { return line }
+        func apart(_ left: TextWord, _ right: TextWord) -> Bool { (right.box.left - left.box.right) * aspect >= distanceGap * height }
+        func distance(_ from: Int, _ to: Int) -> Bool {
+            ScreenTranslation.isMapDistance(IconText.plain(words[from..<to].map(\.text).joined(separator: " ")))
+        }
+        var start = 0, end = words.count
+        for k in 1...2 where k < words.count {
+            if distance(0, k) && apart(words[k - 1], words[k]) { start = k; break }
+        }
+        for k in 1...2 where end - k > start {
+            if distance(end - k, end) && apart(words[end - k - 1], words[end - k]) { end -= k; break }
+        }
+        if start == 0 && end == words.count { return line }
+        let kept = Array(words[start..<end])
+        var result = line
+        result.text = kept.map(\.text).joined(separator: " ")
+        result.box = kept.dropFirst().reduce(kept[0].box) { $0.union($1.box) }
+        result.words = kept
+        return result
+    }
+
     private static func pieceOf(_ next: TextBox, _ text: String, _ row: TextLine, aspect: Double) -> Bool {
         let box = row.box!
         let a = next.bottom - next.top, b = box.bottom - box.top
@@ -1547,7 +1582,7 @@ public final class RegionWatcher {
         // Haritadaki uzaklık ("1.13 km", "4 ft") kartın solundaki işaretin yazısıdır, kartın satırıyla aynı hizada dursa da
         // ona katılmaz (#1391 beta.109: açıklamanın satırına katılıp çeviriye "1,13 km kulübü" diye giriyor, örtüsü kartın
         // dışına, işaretin üstüne taşıyor, açıklama bölünüyordu). Windows ve Android aynı.
-        guard !ScreenTranslation.isDistance(IconText.plain(text)), !ScreenTranslation.isDistance(IconText.plain(row.text)) else {
+        guard !ScreenTranslation.isMapDistance(IconText.plain(text)), !ScreenTranslation.isMapDistance(IconText.plain(row.text)) else {
             return false
         }
         // Tuş çubuğu ("◯ Back  ✕ Select"): her parça kendi başına bir istemse ayrı kalır, ayrı küçük etiket olarak çizilir.

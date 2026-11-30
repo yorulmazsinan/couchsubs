@@ -626,6 +626,31 @@ extension ScreenLockTests {
         XCTAssertEqual(lock.unlocks, 1)
     }
 
+    /// #1391 (beta.115, Windows): GTA 6 haritasında iki otomatik alan aynı kartı okudu; aynı öncelikteki alanlar
+    /// ayıklanmıyordu, kartın açıklaması kartın içinde ve solunda, kartın dışına taşan gri kutuda iki kez çiziliyordu. Aynı
+    /// yer için tek örtü: büyük olan kalır, küçük kopya çizilmez; kilitliyken de. Windows ve Android aynı.
+    func testTwoAutoAreasReadingTheSameCardDrawItOnce() {
+        let body = "when ready pack up and leave the motel to meet dre'quan in vice city"
+        let card = ScreenLock.Block(key: body, box: TextBox(left: 0.44, top: 0.40, right: 0.82, bottom: 0.47))
+        let wide = ScreenLock.Block(key: "km " + body, box: TextBox(left: 0.18, top: 0.40, right: 0.82, bottom: 0.50))
+        let label = ScreenLock.Block(key: "recenter", box: TextBox(left: 0.86, top: 0.78, right: 0.95, bottom: 0.81))
+        let lock = ScreenLock()
+        _ = lock.offer(id: "auto-1", payload: Self.payload([Self.item(body, card)]))
+        _ = lock.offer(id: "auto-2", payload: Self.payload([Self.item("km " + body, wide), Self.item("recenter", label)]))
+        XCTAssertNil(lock.displayed["auto-1"])
+        XCTAssertEqual(lock.displayed["auto-2"]?.blocks?.map(\.box), [wide.box, label.box])
+        _ = lock.offer(id: "auto-2", payload: Self.payload([Self.item("recenter", label)]))
+        XCTAssertEqual(lock.displayed["auto-1"]?.blocks?.map(\.box), [card.box])
+
+        let locked = ScreenLock()
+        _ = locked.offer(id: "auto-1", payload: Self.payload([Self.item(body, card)]))
+        _ = locked.observe([card], at: 0)
+        _ = locked.observe([card], at: 500)
+        XCTAssertTrue(locked.locked)
+        _ = locked.offer(id: "auto-2", payload: Self.payload([Self.item("km " + body, wide)]))
+        XCTAssertEqual(locked.displayed.values.flatMap { $0.blocks ?? [] }.count, 1)
+    }
+
     private final class RoutesTranslator: TextTranslator {
         func translate(_ text: String) async throws -> String { "TR " + text }
     }
