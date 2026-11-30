@@ -6,10 +6,11 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Günlüğü gönder** (#1510): GitHub hesabı gerekmeden günlük tek dokunuşla gönderiliyor; karşılığında kısa bir kod (CS-…) çıkıyor. Anahtarlar gönderimden önce gizleniyor, günlük 30 gün sonra siliniyor.
-- **GTA 6 telefonu karanlık sahnede** (#1505): Telefon bir iki karede bulunamayınca balonlar silinip yeniden gelmiyor; telefon indirilince balonlar hemen kalkıyor.
-- **Mac'te altyazı kesilmesi** (#1512): Satırlar birikince en son satırın alt yarısı pencerenin dışında kalmıyor.
-- **Windows'ta beyaz kenar** (#1516): chiaki tam ekranında çeviri açıkken ekran kenarlarında beyaz çizgi çıkmıyor.
+- **Araçta ve at üstünde altyazı** (#1528): Arka plan kayarken yerinde duran altyazı kayan tabela ya da eğik yazı sayılıp atılmıyor.
+- **Konuşma işareti ve tekrar** (#1529): GTA 6'da satır başındaki konuşma işareti ("II") yazı sayılmıyor; aynı replik adlı ve adsız okunuşlar arasında gidip gelip tekrar tekrar gösterilmiyor.
+- **GTA 6 harita kartı** (#1524): Görev kartı ve Hikâye listesi hazır alanın kenarından kesik okununca yarım çevrilmiyor.
+
+**beta.112'de gelenler:** Günlüğü gönder, karanlık sahnede telefon balonları, Mac'te altyazı kesilmesi, Windows'ta beyaz kenar.
 
 **beta.111'de gelenler:** iPhone'da kapanma (bellek), GTA 6 telefon balonları, Yalnızca Oyun Paketi.
 
