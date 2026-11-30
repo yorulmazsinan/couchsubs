@@ -393,7 +393,8 @@ public sealed class LiveServices : IAppServices
         _ => DevModeError.InstallFailed,
     };
 
-    public Task<bool> IsAndroidDebugOnAsync(string host) => AndroidTvInstaller.IsReachableAsync(host);
+    /// <summary>5555 ya da bu TV'nin hatırlanan kablosuz hata ayıklama portu yanıt veriyor (AdbWireless).</summary>
+    public Task<bool> IsAndroidDebugOnAsync(string host) => AdbWireless.IsDebugOnAsync(host, DataDirectory("adb"));
 
     public Task<IReadOnlyList<string>> ScanAndroidTvsAsync() => AndroidTvInstaller.ScanAsync();
 
@@ -404,12 +405,20 @@ public sealed class LiveServices : IAppServices
                                                Action<TvInstallEvent> onEvent) =>
         InstallAndroidAppAsync(host, app, openIfInstalled, launchParams, replaceForeign: false, onEvent);
 
+    public Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams,
+                                               bool replaceForeign, Action<TvInstallEvent> onEvent) =>
+        InstallAndroidAppAsync(host, app, openIfInstalled, launchParams, replaceForeign, null, onEvent);
+
     public async Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams,
-                                                     bool replaceForeign, Action<TvInstallEvent> onEvent)
+                                                     bool replaceForeign, AndroidWireless? wireless, Action<TvInstallEvent> onEvent)
     {
         void Approve() => onEvent(new TvInstallEvent(TvInstallEventKind.ApproveOnTv));
-        var installer = new AndroidTvInstaller(host, DataDirectory("adb"))
+        // Kablosuz hata ayıklama (Android 11+): TV'de yazan port ve ilk kurulumda eşleme kodu; yoksa 5555 ya da bu TV'nin
+        // hatırlanan kablosuz hata ayıklama portu.
+        var port = wireless?.Port ?? await AdbWireless.PortForAsync(host, DataDirectory("adb"));
+        var installer = new AndroidTvInstaller(host, DataDirectory("adb"), port)
         {
+            Pairing = wireless is { Pairs: true } ? new AdbPairingCode(wireless.PairPort!.Value, wireless.Code!) : null,
             OnApprovalNeeded = Approve,
             LaunchParams = launchParams,
             ReplaceForeign = replaceForeign,
@@ -433,6 +442,8 @@ public sealed class LiveServices : IAppServices
                 AndroidInstallError.Unreachable => DevModeError.Unreachable,
                 AndroidInstallError.NotApproved => DevModeError.NotApproved,
                 AndroidInstallError.ForeignApp => DevModeError.ForeignApp,
+                AndroidInstallError.NotPaired => DevModeError.NotPaired,
+                AndroidInstallError.PairingFailed => DevModeError.PairingFailed,
                 _ => DevModeError.InstallFailed,
             }, error.Message);
         }

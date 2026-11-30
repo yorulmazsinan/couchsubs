@@ -249,18 +249,31 @@ public sealed class LinuxServices : IAppServices
     internal static int? ServerPortFrom(string? value) =>
         int.TryParse(value, out var port) && port is > 0 and <= 65535 ? port : null;
 
-    public Task<bool> IsAndroidDebugOnAsync(string host) => AndroidTvInstaller.IsReachableAsync(host);
+    /// <summary>5555 ya da bu TV'nin hatırlanan kablosuz hata ayıklama portu yanıt veriyor (AdbWireless).</summary>
+    public Task<bool> IsAndroidDebugOnAsync(string host) => AdbWireless.IsDebugOnAsync(host, AppPaths.Folder("adb"));
 
     public Task<IReadOnlyList<string>> ScanAndroidTvsAsync() => AndroidTvInstaller.ScanAsync();
 
     public Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, Action<TvInstallEvent> onEvent) =>
         InstallAndroidAppAsync(host, app, openIfInstalled, null, onEvent);
 
+    public Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams,
+                                               Action<TvInstallEvent> onEvent) =>
+        InstallAndroidAppAsync(host, app, openIfInstalled, launchParams, replaceForeign: false, wireless: null, onEvent);
+
     public async Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams,
-                                                     Action<TvInstallEvent> onEvent)
+                                                     bool replaceForeign, AndroidWireless? wireless, Action<TvInstallEvent> onEvent)
     {
         void Approve() => onEvent(new TvInstallEvent(TvInstallEventKind.ApproveOnTv));
-        var installer = new AndroidTvInstaller(host, AppPaths.Folder("adb")) { OnApprovalNeeded = Approve, LaunchParams = launchParams };
+        // Kablosuz hata ayıklama (Android 11+): Windows ve Mac ile aynı yol (AdbWireless, AdbPairing).
+        var port = wireless?.Port ?? await AdbWireless.PortForAsync(host, AppPaths.Folder("adb"));
+        var installer = new AndroidTvInstaller(host, AppPaths.Folder("adb"), port)
+        {
+            OnApprovalNeeded = Approve,
+            LaunchParams = launchParams,
+            ReplaceForeign = replaceForeign,
+            Pairing = wireless is { Pairs: true } ? new AdbPairingCode(wireless.PairPort!.Value, wireless.Code!) : null,
+        };
         try
         {
             // TV'den kaldırılıp kaydı kalan uygulama da kurulur; "yeniden kur"da güncel uygulama açılır (AndroidTvApp.cs).
@@ -276,6 +289,8 @@ public sealed class LinuxServices : IAppServices
                 AndroidInstallError.Unreachable => DevModeError.Unreachable,
                 AndroidInstallError.NotApproved => DevModeError.NotApproved,
                 AndroidInstallError.ForeignApp => DevModeError.ForeignApp,
+                AndroidInstallError.NotPaired => DevModeError.NotPaired,
+                AndroidInstallError.PairingFailed => DevModeError.PairingFailed,
                 _ => DevModeError.InstallFailed,
             }, error.Message);
         }

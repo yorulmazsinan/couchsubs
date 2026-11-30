@@ -981,6 +981,13 @@ public interface IAppServices
     Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams, bool replaceForeign,
                                         Action<TvInstallEvent> onEvent) => InstallAndroidAppAsync(host, app, openIfInstalled, launchParams, onEvent);
     /// <summary>
+    /// <paramref name="wireless"/>: Android 11+ kablosuz hata ayıklama (TV'de yazan port, ilk kurulumda eşleme kodu; #1433).
+    /// Null ise 5555 ya da bu TV'nin hatırlanan kablosuz hata ayıklama portu. Desteklemeyen derlemede eski yol.
+    /// </summary>
+    Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams, bool replaceForeign,
+                                        AndroidWireless? wireless, Action<TvInstallEvent> onEvent) =>
+        InstallAndroidAppAsync(host, app, openIfInstalled, launchParams, replaceForeign, onEvent);
+    /// <summary>
     /// Altyazı sunucusunun dinleyeceği port; null ise 8787 (doluysa boş bir port). Linux sunucusunda
     /// COUCHSUBS_SERVER_PORT ile seçilir (#617).
     /// </summary>

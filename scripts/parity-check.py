@@ -649,6 +649,23 @@ CAPABILITIES = {
         ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/tv/TvReach.kt", r"fun locate\("),
         ("android", "couchsubs-android/app/src/test/java/com/couchsubs/mobile/tv/TvReachTest.kt", r"TvReach"),
     ],
+    # #1433: Android 11+ TV'lerde 5555 kapalı; "Kablosuz hata ayıklama"nın eşleme koduyla (SPAKE2 + TLS 1.3, adb pair ile
+    # aynı) eşlenip TLS'li ADB'yle kurulur. Masaüstünde (Windows, Mac yardımcısı) eksikti; dört platformda aynı SPAKE2 sonucu.
+    "Android TV kablosuz hata ayıklama: eşleme kodu (SPAKE2, TLS), STLS'li bağlantı, form (#1433)": [
+        ("windows", "windows/src/CouchSubs.TvInstall/Android/AdbPairing.cs", r"public static async Task PairAsync\("),
+        ("windows", "windows/src/CouchSubs.TvInstall/Android/AdbConnection.cs", r"case Stls when !Secure"),
+        ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"public async Task<string\?> InstallAndroidTvWirelessAsync\("),
+        ("windows", "windows/src/CouchSubs.App/Views/Steps/TvAppCard.xaml", r"x:Name=\"WirelessSteps\""),
+        ("windows", "windows/tests/CouchSubs.TvInstall.Tests/AdbPairingTests.cs", r"void Spake2KnownAnswerIsTheSameOnEveryPlatform"),
+        ("mac", "windows/src/CouchSubs.TvHelper/Program.cs", r"COUCHSUBS_ADB_PAIR_CODE"),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"func installAndroidTVWireless\(address: String, pairAddress: String, code: String\)"),
+        ("mac", "mac/CouchSubs/UI/Yeni/TVSetupView.swift", r"AndroidWirelessForm\(\)"),
+        ("ios", "couchsubs-ios/CouchSubs/TVInstall/AndroidTvInstall.swift", r"static func pair\(host: String, port: UInt16, code: String"),
+        ("ios", "couchsubs-ios/CouchSubsTests/AdbPairingTests.swift", r"func testSpake2KnownAnswerIsTheSameOnEveryPlatform"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/tv/android/AdbPairing.kt", r"fun pair\(host: String, port: Int, code: String"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/tv/android/AdbConnection.kt", r"AdbPacket\.STLS"),
+        ("android", "couchsubs-android/app/src/test/java/com/couchsubs/mobile/tv/android/AndroidTvTest.kt", r"fun spake2KnownAnswerIsTheSameOnEveryPlatform"),
+    ],
     "Eşli TV kartı: kendiliğinden yeniden bulma, Yeniden Ara, IP Adresi Gir, Eşleşmeyi Kaldır": [
         ("mac", "mac/CouchSubs/AppModel.swift", r"func checkTVReachable\(\)"),
         ("mac", "mac/CouchSubs/AppModel.swift", r"func searchTVAgain\(\)"),

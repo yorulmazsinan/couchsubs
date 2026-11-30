@@ -20,6 +20,7 @@ produce the bundled libraries, is available at https://github.com/yorulmazsinan/
 | TizenSdb.Core (Samsung TV connection and package signing) | MIT, Copyright (c) Patrick Stel | https://github.com/PatrickSt1991/tizen-sdb |
 | Apps2Samsung (Samsung sign-in and certificate request flow, adapted) | MIT, Copyright (c) 2025 Patrick Stel | https://github.com/Jellyfin2Samsung/Samsung-Jellyfin-Installer |
 | .NET runtime (Mac TV install helper, Native AOT) | MIT | https://github.com/dotnet/runtime |
+| BouncyCastle.Cryptography 2.7.0 (TLS 1.3 of Android TV wireless debugging pairing; Mac TV install helper and Windows app) | MIT, Copyright (c) The Legion of the Bouncy Castle Inc. | https://github.com/bcgit/bc-csharp |
 | pocket-tts (Turkish dubbing voice engine, unmodified release binary; includes xn-ptts, Apache-2.0, and SentencePiece, Apache-2.0) | MIT, Copyright (c) Kyutai | https://github.com/kyutai-labs/pocket-tts |
 
 The Android phone app (`couchsubs-android`, experimental "install the TV app from this phone") contains a Kotlin port of

@@ -419,6 +419,14 @@ internal sealed class FakeServices : IAppServices
         Foreign(replaceForeign);
         return InstallAndroidAppAsync(host, app, openIfInstalled, launchParams, onEvent);
     }
+    /// <summary>Android kurulumlarının kablosuz hata ayıklama istekleri (null: 5555 / hatırlanan port; #1433).</summary>
+    public List<AndroidWireless?> AndroidWirelessRequests { get; } = [];
+    public Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams, bool replaceForeign,
+                                               AndroidWireless? wireless, Action<TvInstallEvent> onEvent)
+    {
+        AndroidWirelessRequests.Add(wireless);
+        return InstallAndroidAppAsync(host, app, openIfInstalled, launchParams, replaceForeign, onEvent);
+    }
     public Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, Action<TvInstallEvent> onEvent)
     {
         AndroidOpenRequests.Add(openIfInstalled);

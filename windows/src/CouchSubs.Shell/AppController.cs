@@ -1565,12 +1565,39 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private static bool IsInstallStep(string? step) =>
         step is "signin" or "certificate" or "signing" or "installing" or "uninstalling";
 
+    /// <summary>Kablosuz hata ayıklamayla kurulum isteği (formdan; bir kerelik). Bkz. <see cref="InstallAndroidTvWirelessAsync"/>.</summary>
+    private AndroidWireless? androidWireless;
+
+    /// <summary>
+    /// Android 11+ "Kablosuz hata ayıklama" ile kurulum (#1433): TV'de yazan IP adresi ve port, ilk kurulumda eşleme
+    /// penceresinin adresi ve 6 haneli kod (daha önce eşlenen TV'de kod boş bırakılır). Formdaki değerler geçersizse kurulum
+    /// başlamaz, gösterilecek metnin anahtarı döner. Mac'teki installAndroidTVWireless ve telefonlardaki kurulum ekranıyla aynı.
+    /// </summary>
+    public async Task<string?> InstallAndroidTvWirelessAsync(string address, string pairAddress, string code)
+    {
+        var (request, problem) = AndroidWireless.Parse(address, pairAddress, code);
+        if (request is null) return problem;
+        if (tv is not { Brand: TvBrand.AndroidTv }) return null;
+        services.WriteTvInstallLog($"TV kurulumu (Android TV): kablosuz hata ayıklama, {request.Host}:{request.Port}"
+            + (request.Pairs ? $", eşleme portu {request.PairPort}" : ", eşleme kodu yok (daha önce eşlendi)"));
+        // Süren bir denetim (3 sn'de bir yenileme) varsa bitmesi beklenir; istek bir sonraki denetimde kullanılır.
+        if (refreshingTvApp && tvAppRefreshDone is { } running) await running.Task;
+        androidWireless = request;
+        TvApp = new TvAppState(TvAppKind.Working);
+        await RefreshTvAppAsync();
+        return null;
+    }
+
     /// <summary>Android TV: ağda ADB'si açık TV'yi bulur, uygulamayı kurar ve açar.</summary>
     private async Task RefreshAndroidAppAsync(LgTv target)
     {
         if (services.BundledApp(TvBrand.AndroidTv) is not { } bundled) return;
         var host = target.Host;
-        if (host.Length == 0 || !await services.IsAndroidDebugOnAsync(host))
+        // Kablosuz hata ayıklama formu: adres ve port kullanıcıdan; ağ taranmaz, 5555'e bakılmaz.
+        var wireless = androidWireless;
+        androidWireless = null;
+        if (wireless is not null) host = wireless.Host;
+        else if (host.Length == 0 || !await services.IsAndroidDebugOnAsync(host))
         {
             // Bu bilgisayarın kurduğu sürüm kayıtlıysa ve TV'de hata ayıklama kapalıysa yapılacak bir şey yok. Ama kayda
             // ancak TV'nin adresi biliniyorsa ya da TV uygulaması şu an bağlıysa güvenilir: TV sihirbazda yeniden seçilince
@@ -1610,7 +1637,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             // Linux'ta COUCHSUBS_SERVER_PORT) TV uygulaması onu bulur (#617). Eşleştirme yine TV'deki kodla yapılır.
             try { await StartServerAsync(); } catch (SocketException) { }
             var launch = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["server"] = ServerAddress(target with { Host = host }) });
-            var version = await services.InstallAndroidAppAsync(host, bundled, open, launch, replaceForeignApp, e => post(() => InstallEvent(e)));
+            var version = await services.InstallAndroidAppAsync(host, bundled, open, launch, replaceForeignApp, wireless, e => post(() => InstallEvent(e)));
             // TV'nin adresi bundan sonra sürüm denetimi için kullanılır.
             var located = target with { Host = host };
             var addressChanged = tv?.Host != located.Host;

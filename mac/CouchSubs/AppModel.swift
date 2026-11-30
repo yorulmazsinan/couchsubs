@@ -134,6 +134,10 @@ protocol AppServices: AnyObject {
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> (version: String, installed: Bool)
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String
+    /// `wireless`: Android 11+ kablosuz hata ayıklama (TV'de yazan port, ilk kurulumda eşleme kodu; #1433). nil ise 5555 ya
+    /// da bu TV'nin hatırlanan kablosuz hata ayıklama portu (Windows'taki IAppServices ile aynı).
+    func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
+                           onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String
 }
 
 extension AppServices {
@@ -151,6 +155,11 @@ extension AppServices {
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
         try await installAndroidApp(host: host, app: app, open: open, onEvent: onEvent)
+    }
+
+    func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
+                           onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
+        try await installAndroidApp(host: host, app: app, open: open, replaceForeign: replaceForeign, onEvent: onEvent)
     }
 }
 
@@ -489,7 +498,13 @@ final class LiveServices: AppServices {
         return result.map(TVHelper.sdbOpen) ?? .failed
     }
 
-    func isAndroidDebugOn(host: String) async -> Bool { await Self.isPortOpen(host: host, port: 5555) }
+    /// 5555 ya da bu TV'nin hatırlanan kablosuz hata ayıklama portu yanıt veriyor (yardımcının `wireless.json`'u; AdbWireless).
+    func isAndroidDebugOn(host: String) async -> Bool {
+        if await Self.isPortOpen(host: host, port: 5555) { return true }
+        guard let port = AndroidWireless.rememberedPort(host: host, keyDirectory: TVHelper.dataDirectory.appendingPathComponent("adb"))
+        else { return false }
+        return await Self.isPortOpen(host: host, port: port)
+    }
 
     func scanAndroidTVs() async -> [String] {
         (try? await TVHelper.run(["android-scan"]).hosts) ?? []
@@ -501,12 +516,29 @@ final class LiveServices: AppServices {
 
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
+        try await installAndroidApp(host: host, app: app, open: open, replaceForeign: replaceForeign, wireless: nil, onEvent: onEvent)
+    }
+
+    func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
+                           onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
+        // Kablosuz hata ayıklama (#1433): bağlantı portu ve eşleme portu komut satırında; 6 haneli kod komut satırında
+        // görünmesin diye ortam değişkeniyle gider (yardımcı onu günlüğe yazmaz).
+        var wirelessArguments: [String] = []
+        var environment: [String: String] = [:]
+        if let wireless {
+            wirelessArguments = ["--port", String(wireless.port)]
+            if let pairPort = wireless.pairPort, let code = wireless.code {
+                wirelessArguments += ["--pair-port", String(pairPort)]
+                environment["COUCHSUBS_ADB_PAIR_CODE"] = code
+            }
+        }
         let arguments = ["android-install", "--host", host, "--package", app.url.path, "--version", app.version,
                          "--key-dir", TVHelper.dataDirectory.appendingPathComponent("adb").path,
-                         "--log", TVInstallLog.file.path] + (open ? ["--open"] : []) + (replaceForeign ? ["--replace-foreign"] : [])
+                         "--log", TVInstallLog.file.path] + wirelessArguments
+            + (open ? ["--open"] : []) + (replaceForeign ? ["--replace-foreign"] : [])
         // Aynı TV'de kurulum zaten sürüyorsa yenisi başlatılmaz; bekçinin ADB açması kurulum bitene kadar bekler (#1223).
         let result = try await TVLane.shared.installAsync(host: host, log: { TVInstallLog.write($0) }) {
-            try await TVHelper.run(arguments, onEvent: onEvent)
+            try await TVHelper.run(arguments, environment: environment, onEvent: onEvent)
         }
         return result.version ?? app.version
     }
@@ -729,6 +761,8 @@ final class AppModel: ObservableObject {
     /// Birden çok Android TV bulununca kullanıcının seçtiği TV'nin adresi; yalnız bir sonraki denetimde kullanılır.
     /// Kurulum başarılı olursa TV'nin adresi zaten kaydedilir; olmazsa bir sonraki denemede yeniden sorulur (#425).
     private var androidTVChoice: String?
+    /// Kablosuz hata ayıklamayla kurulum isteği (formdan; bir kerelik). Bkz. `installAndroidTVWireless`.
+    private var androidWireless: AndroidWireless?
     /// Samsung kurulumu ya da sürüm denetimi sürüyor: olaylar (giriş, kurulum adımı) kartı değiştirebilir.
     @Published private var samsungCheckRunning = false
     @Published var settings: UserSettings {
@@ -2062,11 +2096,32 @@ final class AppModel: ObservableObject {
         return .failed(failure.error, reason: reason.isEmpty ? nil : reason)
     }
 
+    /// Android 11+ "Kablosuz hata ayıklama" ile kurulum (#1433): TV'de yazan IP adresi ve port, ilk kurulumda eşleme
+    /// penceresinin adresi ve 6 haneli kod (daha önce eşlenen TV'de kod boş bırakılır). Formdaki değerler geçersizse kurulum
+    /// başlamaz, gösterilecek metin döner. Windows'taki InstallAndroidTvWirelessAsync ve telefonlardaki kurulum ekranıyla aynı.
+    func installAndroidTVWireless(address: String, pairAddress: String, code: String) async -> String? {
+        let parsed = AndroidWireless.parse(address: address, pairAddress: pairAddress, code: code)
+        guard let request = parsed.request else { return parsed.problem }
+        guard tv?.brand == .androidTV else { return nil }
+        let note = request.pairs ? "eşleme portu \(request.pairPort ?? 0)" : "eşleme kodu yok (daha önce eşlendi)"
+        TVInstallLog.write("TV kurulumu (Android TV): kablosuz hata ayıklama, \(request.host):\(request.port), \(note)")
+        // Süren bir denetim (3 sn'de bir yenileme) varsa bitmesi beklenir; istek bir sonraki denetimde kullanılır.
+        if refreshingTVApp { await withCheckedContinuation { refreshWaiters.append($0) } }
+        androidWireless = request
+        tvApp = .working
+        await refreshTVApp()
+        return nil
+    }
+
     /// Android TV: ağda ADB'si açık TV'yi bulur, uygulamayı kurar ve açar.
     private func refreshAndroidApp(_ tv: LGTV) async {
         guard let bundled = services.bundledApp(for: .androidTV) else { return }
         var host = tv.host
-        let reachable = host.isEmpty ? false : await services.isAndroidDebugOn(host: host)
+        // Kablosuz hata ayıklama formu: adres ve port kullanıcıdan; ağ taranmaz, 5555'e bakılmaz.
+        let wireless = androidWireless
+        androidWireless = nil
+        if let wireless { host = wireless.host }
+        let reachable = wireless != nil ? true : host.isEmpty ? false : await services.isAndroidDebugOn(host: host)
         if !reachable {
             // Bu Mac'in kurduğu sürüm kayıtlıysa ve TV'de hata ayıklama kapalıysa yapılacak bir şey yok. Ama kayda ancak
             // TV'nin adresi biliniyorsa ya da TV uygulaması şu an bağlıysa güvenilir: TV sihirbazda yeniden seçilince adres
@@ -2102,7 +2157,7 @@ final class AppModel: ObservableObject {
         openTVAppAfterCheck = false
         do {
             let version = try await services.installAndroidApp(host: host, app: bundled, open: open,
-                                                               replaceForeign: replaceForeignApp) { [weak self] event in
+                                                               replaceForeign: replaceForeignApp, wireless: wireless) { [weak self] event in
                 Task { @MainActor in self?.installEvent(event) }
             }
             // TV'nin adresi bundan sonra sürüm denetimi için kullanılır.
