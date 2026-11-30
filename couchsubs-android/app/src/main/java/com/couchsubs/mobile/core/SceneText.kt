@@ -76,7 +76,12 @@ object SceneText {
         return null
     }
 
-    /** Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır. */
+    /**
+     * Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır. Eğiklik tek
+     * sözcükten gelmez: kayma en az iki ardışık sözcük çiftinde görülmeli, uzun kutu da en uzun sözcük çıkarılınca uzun
+     * kalmalı. Araçta ya da at üstünde yazı tanıma yatay altyazının ucuna zemin lekesini sözcük diye ekliyor, satır
+     * "eğik satır (tabela)" sayılıp atılıyordu (beta.112, Mafia: The Old Country). Mac ve Windows aynı.
+     */
     internal fun isTilted(line: TextLine): Boolean {
         val words = line.words ?: return false
         val box = line.box ?: return false
@@ -84,14 +89,30 @@ object SceneText {
         val heights = words.map { it.box.bottom - it.box.top }.sorted()
         val median = heights[heights.size / 2]
         if (median <= 0) return false
-        if (box.bottom - box.top > TILTED_LINE_HEIGHT * median) return true
+        if (box.bottom - box.top > TILTED_LINE_HEIGHT * median) {
+            // En uzun sözcük çıkarılınca kalan sözcükler de o boyu kaplıyor mu.
+            val tallest = words.indices.maxBy { words[it].box.bottom - words[it].box.top }
+            val rest = words.filterIndexed { index, _ -> index != tallest }
+            if (rest.maxOf { it.box.bottom } - rest.minOf { it.box.top } > TILTED_LINE_HEIGHT * median) return true
+        }
         val middles = words.sortedBy { it.box.left }.map { (it.box.top + it.box.bottom) / 2 }
         val shift = middles.last() - middles.first()
         if (abs(shift) <= TILT_SHIFT * median) return false
         // Tek yöne kayma: aradaki sözcükler geri dönmez (yazı tanımanın kutu oynaması sözcük boyunun %15'i kadar).
         val direction = if (shift > 0) 1.0 else -1.0
-        return middles.zipWithNext().all { (a, b) -> (b - a) * direction >= -0.15 * median }
+        val steps = middles.zipWithNext().map { (a, b) -> (b - a) * direction }
+        if (!steps.all { it >= -TILT_JITTER * median }) return false
+        return steps.count { it > TILT_JITTER * median } >= 2
     }
+
+    /** Yazı tanımanın aynı satırda sözcük kutusu oynaması (sözcük boyuna oranla). */
+    internal const val TILT_JITTER = 0.15
+
+    /**
+     * Satır sözcük yerleriyle ölçülüp yatay bulundu mu (en az üç sözcük, eğik değil). Az önce eğik sayılan satırın yeniden
+     * okunuşu yatay ölçülürse eğik tabela değildir ([SceneTextMemory]).
+     */
+    internal fun isLevel(line: TextLine): Boolean = (line.words?.size ?: 0) >= 3 && line.box != null && !isTilted(line)
 
     /**
      * Plaka ya da tabela: en az iki satır ve her satır [isSignLine]; noktalama yalnız son satırın sonunda ve o satır tek

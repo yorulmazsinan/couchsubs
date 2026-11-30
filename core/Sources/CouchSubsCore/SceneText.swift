@@ -122,18 +122,42 @@ public enum SceneText {
     }
 
     /// Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır.
+    ///
+    /// Eğiklik tek sözcükten gelmez: perspektifli tabelada her sözcük bir öncekinden kaydığı için kayma en az iki ardışık
+    /// sözcük çiftinde görülür, uzun kutu da tek uzun sözcük çıkarılınca uzun kalır. Araçta ya da at üstünde arka plan
+    /// kayarken yazı tanıma yatay altyazı satırının ucuna zemin lekesini sözcük diye ekliyor ("me in San Celeste" →
+    /// "me İn San Celeş e ı"), tek sözcüğün kayması ya da boyu bütün satırı eğik gösteriyor, altyazı "eğik satır (tabela)"
+    /// sayılıp atılıyordu (Windows beta.112, Mafia: The Old Country). Windows ve Android aynı.
     static func isTilted(_ line: TextLine) -> Bool {
         guard let words = line.words, words.count >= 3, let box = line.box else { return false }
         let heights = words.map { $0.box.bottom - $0.box.top }.sorted()
         let median = heights[heights.count / 2]
         guard median > 0 else { return false }
-        if box.bottom - box.top > tiltedLineHeight * median { return true }
+        if box.bottom - box.top > tiltedLineHeight * median {
+            // En uzun sözcük çıkarılınca kalan sözcükler de o boyu kaplıyor mu.
+            var rest = words
+            rest.remove(at: rest.indices.max { rest[$0].box.bottom - rest[$0].box.top < rest[$1].box.bottom - rest[$1].box.top }!)
+            let span = rest.map(\.box.bottom).max()! - rest.map(\.box.top).min()!
+            if span > tiltedLineHeight * median { return true }
+        }
         let middles = words.sorted { $0.box.left < $1.box.left }.map { ($0.box.top + $0.box.bottom) / 2 }
         let shift = middles.last! - middles.first!
         guard abs(shift) > tiltShift * median else { return false }
         // Tek yöne kayma: aradaki sözcükler geri dönmez (yazı tanımanın kutu oynaması sözcük boyunun %15'i kadar).
         let direction: Double = shift > 0 ? 1 : -1
-        return zip(middles, middles.dropFirst()).allSatisfy { ($1 - $0) * direction >= -0.15 * median }
+        let steps = zip(middles, middles.dropFirst()).map { ($1 - $0) * direction }
+        guard steps.allSatisfy({ $0 >= -tiltJitter * median }) else { return false }
+        return steps.filter { $0 > tiltJitter * median }.count >= 2
+    }
+
+    /// Yazı tanımanın aynı satırda sözcük kutusu oynaması (sözcük boyuna oranla).
+    static let tiltJitter = 0.15
+
+    /// Satır sözcük yerleriyle ölçülüp yatay bulundu mu (en az üç sözcük, eğik değil). Az önce eğik sayılan satırın
+    /// yeniden okunuşu yatay ölçülürse eğik tabela değildir (`SceneTextMemory`).
+    static func isLevel(_ line: TextLine) -> Bool {
+        guard let words = line.words, words.count >= 3, line.box != nil else { return false }
+        return !isTilted(line)
     }
 
     /// Plaka ya da tabela: en az iki satır ve her satır `isSignLine`; noktalama yalnız son satırın sonunda ve o satır tek

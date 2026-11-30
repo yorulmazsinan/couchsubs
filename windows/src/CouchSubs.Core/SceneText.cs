@@ -78,21 +78,43 @@ public static class SceneText
         return null;
     }
 
-    /// <summary>Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır.</summary>
+    /// <summary>
+    /// Sözcük yerleri biliniyorsa satır eğik mi (perspektifli tabela, yan duran tişört). Altyazı yatay yazılır. Eğiklik tek
+    /// sözcükten gelmez: kayma en az iki ardışık sözcük çiftinde görülmeli, uzun kutu da en uzun sözcük çıkarılınca uzun
+    /// kalmalı. Araçta ya da at üstünde yazı tanıma yatay altyazının ucuna zemin lekesini sözcük diye ekliyor, satır
+    /// "eğik satır (tabela)" sayılıp atılıyordu (beta.112, Mafia: The Old Country). Mac ve Android aynı.
+    /// </summary>
     internal static bool IsTilted(TextLine line)
     {
         if (line.Words is not { Count: >= 3 } words || line.Box is not { } box) return false;
         var heights = words.Select(word => word.Box.Bottom - word.Box.Top).OrderBy(height => height).ToList();
         var median = heights[heights.Count / 2];
         if (median <= 0) return false;
-        if (box.Bottom - box.Top > TiltedLineHeight * median) return true;
+        if (box.Bottom - box.Top > TiltedLineHeight * median)
+        {
+            // En uzun sözcük çıkarılınca kalan sözcükler de o boyu kaplıyor mu.
+            var tallest = words.MaxBy(word => word.Box.Bottom - word.Box.Top)!;
+            var rest = words.Where(word => !ReferenceEquals(word, tallest)).ToList();
+            if (rest.Max(word => word.Box.Bottom) - rest.Min(word => word.Box.Top) > TiltedLineHeight * median) return true;
+        }
         var middles = words.OrderBy(word => word.Box.Left).Select(word => (word.Box.Top + word.Box.Bottom) / 2).ToList();
         var shift = middles[^1] - middles[0];
         if (Math.Abs(shift) <= TiltShift * median) return false;
         // Tek yöne kayma: aradaki sözcükler geri dönmez (yazı tanımanın kutu oynaması sözcük boyunun %15'i kadar).
         var direction = shift > 0 ? 1.0 : -1.0;
-        return middles.Zip(middles.Skip(1)).All(pair => (pair.Second - pair.First) * direction >= -0.15 * median);
+        var steps = middles.Zip(middles.Skip(1)).Select(pair => (pair.Second - pair.First) * direction).ToList();
+        if (!steps.All(step => step >= -TiltJitter * median)) return false;
+        return steps.Count(step => step > TiltJitter * median) >= 2;
     }
+
+    /// <summary>Yazı tanımanın aynı satırda sözcük kutusu oynaması (sözcük boyuna oranla).</summary>
+    internal const double TiltJitter = 0.15;
+
+    /// <summary>
+    /// Satır sözcük yerleriyle ölçülüp yatay bulundu mu (en az üç sözcük, eğik değil). Az önce eğik sayılan satırın
+    /// yeniden okunuşu yatay ölçülürse eğik tabela değildir (<see cref="SceneTextMemory"/>).
+    /// </summary>
+    internal static bool IsLevel(TextLine line) => line.Words is { Count: >= 3 } && line.Box is not null && !IsTilted(line);
 
     /// <summary>
     /// Plaka ya da tabela: en az iki satır ve her satır <see cref="IsSignLine"/>; noktalama yalnız son satırın sonunda ve o
