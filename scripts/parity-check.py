@@ -49,6 +49,20 @@ _DROID_TESTS = "couchsubs-android/app/src/test/java/com/couchsubs/mobile/core/"
 # ve ortak deneme dosyasını okuyan testi olmalı. (platform, dosya, düzenli ifade) üçlüleri; biri eksikse denetim kırmızı.
 # Android'de "RECENTER 13" gibi yanlış okunmuş tuş simgesi kutuda kalıyordu: markFree yalnız Mac ve Windows'taydı (#860).
 CAPABILITIES = {
+    "Yapay zekânın bozuk kodlamalı yanıtı (Mac Roman/Windows-1252 mojibake) onarılır, onarılamazsa bir kez yeniden istenir, sonra ücretsiz motora düşer (MojibakeRepair, #1551; mojibake-repair.json)": [
+        ("mac", _CORE + "MojibakeRepair.swift", r"public static func repair\(_ text: String\) -> String"),
+        ("windows", _WIN + "MojibakeRepair.cs", r"public static string Repair\(string text\)"),
+        ("android", _DROID + "MojibakeRepair.kt", r"fun repair\(text: String\): String"),
+        ("mac", _CORE + "AITranslation.swift", r"private func repairedEncoding\("),
+        ("windows", "windows/src/CouchSubs.Translation/AiTranslator.cs", r"private async Task<string\[\]> RepairedEncodingAsync\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/translation/OnlineTranslators.kt", r"private fun repairedEncoding\("),
+        ("mac", _CORE_TESTS + "AITranslationTests.swift", r"func testSharedMojibakeCases"),
+        ("windows", _WIN_TESTS + "MojibakeRepairTests.cs", r"void SharedMojibakeCases"),
+        ("android", _DROID_TESTS + "MojibakeRepairTest.kt", r"fun sharedMojibakeCases"),
+        ("mac", _CORE_TESTS + "AITranslationTests.swift", r"func testUnrepairableEncodingIsAskedAgainThenFallsBack"),
+        ("windows", "windows/tests/CouchSubs.Translation.Tests/AiTranslatorTests.cs", r"Task UnrepairableEncodingIsAskedAgainThenFallsBack"),
+        ("android", "couchsubs-android/app/src/test/java/com/couchsubs/mobile/translation/BrokenEncodingTest.kt", r"fun unrepairableEncodingIsAskedAgainThenFallsBack"),
+    ],
     "GTA 6 sağ alt bildirim kartı: altyazı alanından bağımsız, koyu yazı kuralından önce ayrılır, kartın tamamı kendi yerinde (NoticeCard, #1443)": [
         ("mac", _CORE + "NoticeCard.swift", r"public static func split\("),
         ("windows", _WIN + "NoticeCard.cs", r"public static \(Reading Kept, List<\(Reading Block, TextBox Card\)> Cards\) Split\("),

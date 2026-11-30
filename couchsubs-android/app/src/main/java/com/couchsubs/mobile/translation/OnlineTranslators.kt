@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.couchsubs.mobile.translation
 
+import com.couchsubs.mobile.core.MojibakeRepair
 import com.couchsubs.mobile.core.SubtitleSegmenter
 import com.couchsubs.mobile.core.TextMatch
 import com.couchsubs.mobile.core.TextTranslator
@@ -380,11 +381,11 @@ abstract class SentenceTranslator<C>(
         // Arama, istek ve kayıt aynı oyunla yapılır; oyun işlem sırasında değişse de sonuç başka oyuna yazılmaz.
         val game = game()
         val context = context(text, game)
-        cache.get(cacheKey(text, game))?.let { return it.also { remember(text, it, game) } }
+        cached(cacheKey(text, game))?.let { return it.also { remember(text, it, game) } }
         val pieces = SubtitleSegmenter.split(text)
         for (name in pieces.mapNotNull(SubtitleSegmenter::labelName)) noteSpeaker(name)
         val known = names.toSet() + extraNames
-        val translations = pieces.map { if (it.translate) cache.get(cacheKey(it.text, game)) else null }.toMutableList()
+        val translations = pieces.map { if (it.translate) cached(cacheKey(it.text, game)) else null }.toMutableList()
         val missing = pieces.indices.filter { pieces[it].translate && translations[it] == null }
         val sources = missing.map { SubtitleSegmenter.normalizeCase(pieces[it].text, known) }
         // Hizmetin beklemesi yalnız eksik çeviriler içindir; önbellekteki parçalar yerel motor istemez. Hata sonrası
@@ -407,10 +408,10 @@ abstract class SentenceTranslator<C>(
             remember(text, it, game)
             return it
         }
+        val present = SpeakerNameGuard.occurring(speakers.protected, sources.joinToString("\n"), exact = true)
         val translated = try {
             if (sources.isEmpty()) emptyList()
-            else request(sources, context, game, SpeakerNameGuard.occurring(speakers.protected, sources.joinToString("\n"), exact = true))
-                .also { report(null) }
+            else repairedEncoding(request(sources, context, game, present).also { report(null) }, sources, game, present)
         } catch (error: AiRateLimitedException) {
             rateLimited(error.limit)
             noteFallback("dakikalık hizmet sınırı")
@@ -455,6 +456,40 @@ abstract class SentenceTranslator<C>(
         remember(text, result, game)
         return result
     }
+
+    /** Önbellekteki çeviri; yapay zekâda eski sürümden kalmış bozuk kodlamalı kayıt onarılarak döner (#1551). */
+    protected fun cached(key: String): String? = cache.get(key)?.let { if (retriesEcho) MojibakeRepair.repair(it) else it }
+
+    /**
+     * Bozuk kodlamalı yanıt (#1551: "Saƒü ol"; yalnız yapay zekâ): önce baytlar geri çevrilir; yine bozuksa cümle
+     * bağlamsız bir kez yeniden istenir ([requestAgain]); o da bozuksa boş sayılır ve cümle ücretsiz motorla çevrilir
+     * (boş yanıt kuralı). Yeniden istekteki hata satırı düşürmez. Mac/iPhone ve Windows ile aynı.
+     */
+    private fun repairedEncoding(translated: List<String>, sources: List<String>, game: String?, names: List<String>): List<String> {
+        if (!retriesEcho) return translated
+        return translated.mapIndexed { index, reply ->
+            val fixed = MojibakeRepair.repair(reply)
+            if (fixed != reply) fallbackLog?.invoke("çeviri: $logName bozuk kodlamalı yanıt onarıldı")
+            if (!MojibakeRepair.isBroken(fixed) || index >= sources.size) return@mapIndexed fixed
+            val again = try {
+                requestAgain(sources[index], game, names)?.let(MojibakeRepair::repair)
+            } catch (error: InterruptedException) {
+                throw error
+            } catch (error: Exception) {
+                null
+            }
+            if (again != null && again.isNotBlank() && !MojibakeRepair.isBroken(again)) {
+                fallbackLog?.invoke("çeviri: $logName bozuk kodlamalı yanıt yeniden istendi, düzgün geldi")
+                again
+            } else {
+                fallbackLog?.invoke("çeviri: $logName bozuk kodlamalı yanıt yeniden istendi, yine bozuk; ücretsiz motora düştü")
+                ""
+            }
+        }
+    }
+
+    /** Tek cümlenin bağlamsız yeniden isteği (bozuk kodlama, #1551); yalnız yapay zekâ çevirmeni yapar. */
+    protected open fun requestAgain(sentence: String, game: String?, names: List<String>): String? = null
 
     /**
      * Çevirmeden geri verilen cümle yerel motorla yeniden denensin mi (yalnız yapay zekâ; Windows ve iPhone'da da
@@ -1137,7 +1172,7 @@ class AiTranslator(
     override fun cachedTranslation(text: String): String? {
         val previous = enterInstructionScope()
         return try {
-            cache.get(cacheKey(text, game()))
+            cached(cacheKey(text, game()))
         } finally {
             leaveInstructionScope(previous)
         }
@@ -1154,7 +1189,7 @@ class AiTranslator(
 
     private fun translateAllInCurrentScope(texts: List<String>): List<String> {
         val game = game()
-        val results = texts.map { cache.get(cacheKey(it, game)) }.toMutableList()
+        val results = texts.map { cached(cacheKey(it, game)) }.toMutableList()
         val missing = texts.indices.filter { results[it] == null }
         var stopped = paused()
         for (chunk in missing.chunked(SCREEN_BATCH)) {
@@ -1171,7 +1206,14 @@ class AiTranslator(
                 succeeded()
                 val limits = AiRequest.screenLimits(sentences)
                 for ((offset, pair) in chunk.zip(translated).withIndex()) {
-                    val (index, translation) = pair
+                    val (index, reply) = pair
+                    // Bozuk kodlama onarılır; onarılamıyorsa parça önbelleğe yazılmaz, ücretsiz motorla çevrilir (#1551).
+                    val translation = MojibakeRepair.repair(reply)
+                    if (translation != reply) fallbackLog?.invoke("çeviri: ${provider.id} bozuk kodlamalı yanıt onarıldı")
+                    if (MojibakeRepair.isBroken(translation)) {
+                        fallbackLog?.invoke("çeviri: ${provider.id} bozuk kodlamalı yanıt onarılamadı, ücretsiz motora düştü")
+                        continue
+                    }
                     AiRequest.screenIssue(texts[index], translation, limits[offset])?.let { drops.note("translateAll", it, texts[index]) }
                     results[index] = translation
                     cache.store(cacheKey(texts[index], game), translation)
@@ -1259,6 +1301,9 @@ class AiTranslator(
 
     /** Ollama düşünmeyi kapatan alanları reddettiyse (eski sürüm) oturum boyunca bu alanlar gönderilmez. */
     @Volatile private var thinkingOff = true
+
+    override fun requestAgain(sentence: String, game: String?, names: List<String>): String? =
+        request(listOf(sentence), emptyList(), game, names).firstOrNull()
 
     override fun request(sentences: List<String>, context: List<AiRequest.ContextLine>, game: String?, names: List<String>): List<String> {
         val timeout = if (provider == AiProvider.LOCAL) LocalAiServer.TIMEOUT_MS else 5000

@@ -13,6 +13,8 @@ private final class FakeAI: URLProtocol {
     nonisolated(unsafe) static var timeout = false
     /// Verilirse hizmetin döndüğü metin bu olur.
     nonisolated(unsafe) static var replyText: String?
+    /// Verilirse yanıtlar sırayla bundan alınır (boşalınca `replyText`).
+    nonisolated(unsafe) static var replyQueue: [String] = []
     /// İstek uçuşta iken oyun değişimini taklit eder; yanıt verilmeden çağrılır.
     nonisolated(unsafe) static var onRequest: (() -> Void)?
     /// Verilirse eski Ollama gibi düşünmeyi kapatan alanı 400 ile reddeder.
@@ -48,7 +50,8 @@ private final class FakeAI: URLProtocol {
         } else if let failure = Self.failure {
             reply = Data(failure.body.utf8)
         } else {
-            let text = Self.replyText ?? Self.echo(Self.userText(body, url: request.url!))
+            let queued = Self.replyQueue.isEmpty ? nil : Self.replyQueue.removeFirst()
+            let text = queued ?? Self.replyText ?? Self.echo(Self.userText(body, url: request.url!))
             reply = try! JSONSerialization.data(withJSONObject: Self.wrap(text, url: request.url!))
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!,
@@ -112,6 +115,7 @@ final class AITranslationTests: XCTestCase {
         FakeAI.failure = nil
         FakeAI.timeout = false
         FakeAI.replyText = nil
+        FakeAI.replyQueue = []
         FakeAI.onRequest = nil
         FakeAI.rejectThinking = false
         LocalThinking.reset()
@@ -375,6 +379,59 @@ final class AITranslationTests: XCTestCase {
         XCTAssertEqual(kept, "Doesn't 00k good.")
         _ = try await blank.translate("Doesn't 00k good.", fallback: empty)
         XCTAssertEqual(FakeAI.requests.count, 4)
+    }
+
+    /// Ortak deneme dosyası (Fixtures/mojibake-repair.json): bozuk kodlama onarılır, gerçek Türkçe metne dokunulmaz
+    /// (#1551; Windows MojibakeRepairTests, Android MojibakeRepairTest aynı dosyayı okur).
+    func testSharedMojibakeCases() throws {
+        let url = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!.appendingPathComponent("mojibake-repair.json")
+        let cases = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [[String: Any]]
+        XCTAssertGreaterThan(cases.count, 10)
+        for item in cases {
+            let input = item["input"] as! String
+            let repaired = MojibakeRepair.repair(input)
+            XCTAssertEqual(repaired, item["repaired"] as? String, item["note"] as? String ?? "")
+            XCTAssertEqual(MojibakeRepair.isBroken(repaired), item["broken"] as? Bool, item["note"] as? String ?? "")
+        }
+    }
+
+    /// #1551: Claude "Sağ ol" yerine "Saƒü ol" döndürdü. Baytlar geri çevrilir, yeniden istek gitmez, önbelleğe
+    /// düzgün hali yazılır; gerçek Türkçe yanıta dokunulmaz.
+    func testBrokenEncodingReplyIsRepaired() async throws {
+        FakeAI.replyText = #"["Saƒü ol. G√∂rd√ºn m√º?"]"#
+        let cache = TranslationCache()
+        let core = make(.claude, cache: cache)
+        let first = try await core.translate("Thanks, you see that?", fallback: local)
+        XCTAssertEqual(first, "Sağ ol. Gördün mü?")
+        XCTAssertEqual(FakeAI.requests.count, 1)
+        let cachedReply = try await core.translate("Thanks, you see that?", fallback: local)
+        XCTAssertEqual(cachedReply, "Sağ ol. Gördün mü?")
+        XCTAssertEqual(FakeAI.requests.count, 1)
+
+        FakeAI.replyText = #"["Ağaç, şöyle; İyi öğle! Çünkü Iğdır ıslak, hâlâ…"]"#
+        let turkish = try await make(.claude).translate("Tree.", fallback: local)
+        XCTAssertEqual(turkish, "Ağaç, şöyle; İyi öğle! Çünkü Iğdır ıslak, hâlâ…")
+        XCTAssertEqual(FakeAI.requests.count, 2)
+    }
+
+    /// Onarılamayan yanıt bağlamsız bir kez yeniden istenir; o da bozuksa cümle ücretsiz motorla çevrilir ve
+    /// önbelleğe yazılmaz (#1551; Windows UnrepairableEncodingIsAskedAgainThenFallsBack).
+    func testUnrepairableEncodingIsAskedAgainThenFallsBack() async throws {
+        let core = make(.claude)
+        _ = try await core.translate("Hello.", fallback: local)
+        FakeAI.replyQueue = [#"["Sa� ol."]"#, #"["Sağ ol."]"#]
+        let again = try await core.translate("Thanks.", fallback: local)
+        XCTAssertEqual(again, "Sağ ol.")
+        XCTAssertEqual(FakeAI.requests.count, 3)
+        XCTAssertTrue(user(1).contains("Previous subtitles"))
+        XCTAssertFalse(user(2).contains("Previous subtitles"))
+
+        FakeAI.replyText = #"["Sa� ol."]"#
+        let fallen = try await core.translate("Bye.", fallback: local)
+        XCTAssertEqual(fallen, "yerel: Bye.")
+        XCTAssertEqual(FakeAI.requests.count, 5)
+        _ = try await core.translate("Bye.", fallback: local)
+        XCTAssertEqual(FakeAI.requests.count, 7)
     }
 
     func testOpenAIRequest() async throws {
