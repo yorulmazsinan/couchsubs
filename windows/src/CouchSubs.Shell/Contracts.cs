@@ -968,6 +968,14 @@ public interface IAppServices
     Task<(string Version, bool Installed)> InstallSamsungAppAsync(string host, BundledTvApp app, bool openIfInstalled, bool replaceForeign,
         Action<TvInstallEvent> onEvent) => InstallSamsungAppAsync(host, app, openIfInstalled, onEvent);
     Task<bool> IsAndroidDebugOnAsync(string host);
+    /// <summary>
+    /// Kablosuz hata ayıklamanın bağlantı portu ağda (mDNS, <c>_adb-tls-connect._tcp</c>; TvInstall AdbDiscovery) aranır;
+    /// bulunamazsa null (#1433: formda yalnız IP yazılınca).
+    /// </summary>
+    Task<int?> FindAndroidWirelessPortAsync(string host) => Task.FromResult<int?>(null);
+    /// <summary>Yalnız eşleme (bağlantı portu bilinmiyor; kod boşa gitmesin). Kod yanlışsa DevModeException(PairingFailed).</summary>
+    Task PairAndroidTvAsync(string host, int pairPort, string code) =>
+        throw new DevModeException(DevModeError.PairingFailed, "eşleme bu platformda yok");
     /// <summary>Ağda ADB'si açık cihazlar.</summary>
     Task<IReadOnlyList<string>> ScanAndroidTvsAsync();
     /// <summary>

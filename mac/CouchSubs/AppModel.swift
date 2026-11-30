@@ -138,6 +138,11 @@ protocol AppServices: AnyObject {
     /// da bu TV'nin hatırlanan kablosuz hata ayıklama portu (Windows'taki IAppServices ile aynı).
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String
+    /// Kablosuz hata ayıklamanın bağlantı portu ağda (mDNS, `_adb-tls-connect._tcp`; CouchSubsCore AdbDiscovery) aranır;
+    /// bulunamazsa nil (#1433: formda yalnız IP yazılınca). Windows'taki IAppServices ile aynı.
+    func findAndroidWirelessPort(host: String) async -> Int?
+    /// Yalnız eşleme (bağlantı portu bilinmiyor; kod boşa gitmesin). Kod yanlışsa `DevModeFailure(.pairingFailed)`.
+    func pairAndroidTV(host: String, pairPort: Int, code: String) async throws
 }
 
 extension AppServices {
@@ -160,6 +165,12 @@ extension AppServices {
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
         try await installAndroidApp(host: host, app: app, open: open, replaceForeign: replaceForeign, onEvent: onEvent)
+    }
+
+    func findAndroidWirelessPort(host: String) async -> Int? { nil }
+
+    func pairAndroidTV(host: String, pairPort: Int, code: String) async throws {
+        throw DevModeFailure(.pairingFailed, detail: "eşleme bu platformda yok")
     }
 }
 
@@ -543,6 +554,18 @@ final class LiveServices: AppServices {
             try await TVHelper.run(arguments, environment: environment, onEvent: onEvent)
         }
         return result.version ?? app.version
+    }
+
+    func findAndroidWirelessPort(host: String) async -> Int? {
+        await AdbDiscovery.findConnectPort(host: host)
+    }
+
+    /// Yalnız eşleme yardımcıdadır (`android-pair`; AdbPairing, Windows'la aynı kod). Kod ortam değişkeniyle gider.
+    func pairAndroidTV(host: String, pairPort: Int, code: String) async throws {
+        _ = try await TVHelper.run(["android-pair", "--host", host, "--pair-port", String(pairPort),
+                                    "--key-dir", TVHelper.dataDirectory.appendingPathComponent("adb").path,
+                                    "--log", TVInstallLog.file.path],
+                                   environment: ["COUCHSUBS_ADB_PAIR_CODE": code])
     }
 
     static func isPortOpen(host: String, port: UInt16) async -> Bool {
@@ -2110,11 +2133,34 @@ final class AppModel: ObservableObject {
 
     /// Android 11+ "Kablosuz hata ayıklama" ile kurulum (#1433): TV'de yazan IP adresi ve port, ilk kurulumda eşleme
     /// penceresinin adresi ve 6 haneli kod (daha önce eşlenen TV'de kod boş bırakılır). Formdaki değerler geçersizse kurulum
-    /// başlamaz, gösterilecek metin döner. Windows'taki InstallAndroidTvWirelessAsync ve telefonlardaki kurulum ekranıyla aynı.
+    /// başlamaz, gösterilecek metin döner. Adreste port yoksa ağda aranır; bulunamazsa kod varsa yalnız eşlenir ve port
+    /// istenir (AdbDiscovery.resolvePort). Windows'taki InstallAndroidTvWirelessAsync ve telefonlardaki kurulum ekranıyla aynı.
     func installAndroidTVWireless(address: String, pairAddress: String, code: String) async -> String? {
         let parsed = AndroidWireless.parse(address: address, pairAddress: pairAddress, code: code)
-        guard let request = parsed.request else { return parsed.problem }
+        guard let form = parsed.request else { return parsed.problem }
         guard tv?.brand == .androidTV else { return nil }
+        let services = services
+        let resolution: AdbDiscovery.PortResolution
+        do {
+            resolution = try await AdbDiscovery.resolvePort(port: form.port, pairs: form.pairs, discover: {
+                let found = await services.findAndroidWirelessPort(host: form.host)
+                TVInstallLog.write("TV kurulumu (Android TV): formda port yok; ağda (mDNS) " + (found.map { "bulundu: \(form.host):\($0)" } ?? "bulunamadı"))
+                return found
+            }, pair: {
+                try await services.pairAndroidTV(host: form.host, pairPort: form.pairPort ?? 0, code: form.code ?? "")
+            })
+        } catch {
+            TVInstallLog.write("TV kurulumu (Android TV): eşleme olmadı: \(error)")
+            return String(localized: AndroidWireless.pairingFailed)
+        }
+        let request: AndroidWireless
+        switch resolution {
+        case .needPort: return String(localized: AndroidWireless.needPort)
+        case .pairedNeedPort: return String(localized: AndroidWireless.pairedNeedPort)
+        case .port(let port, let pairs):
+            request = pairs ? AndroidWireless(host: form.host, port: port, pairPort: form.pairPort, code: form.code)
+                : AndroidWireless(host: form.host, port: port)
+        }
         let note = request.pairs ? "eşleme portu \(request.pairPort ?? 0)" : "eşleme kodu yok (daha önce eşlendi)"
         TVInstallLog.write("TV kurulumu (Android TV): kablosuz hata ayıklama, \(request.host):\(request.port), \(note)")
         // Süren bir denetim (3 sn'de bir yenileme) varsa bitmesi beklenir; istek bir sonraki denetimde kullanılır.

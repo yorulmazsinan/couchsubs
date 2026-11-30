@@ -259,7 +259,8 @@ public partial class TvAppCard : UserControl
             var problem = await controller.InstallAndroidTvWirelessAsync(WirelessAddress.Text, WirelessPairAddress.Text, WirelessCode.Text);
             WirelessProblem.Text = problem is null ? "" : Localizer.Current[problem];
             WirelessProblem.Visibility = Visible(problem is not null);
-            if (problem is null) WirelessCode.Text = "";
+            // Kod tek kullanımlık: eşleşme yapıldıysa (port eksik olsa da) silinir.
+            if (problem is null || problem == AndroidWireless.PairedNeedPortMessage) WirelessCode.Text = "";
         }
         finally
         {

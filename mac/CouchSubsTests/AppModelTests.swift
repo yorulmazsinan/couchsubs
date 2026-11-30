@@ -221,6 +221,22 @@ final class FakeServices: AppServices {
     }
     func isAndroidDebugOn(host: String) async -> Bool { androidHosts.contains(host) }
     func scanAndroidTVs() async -> [String] { androidHosts }
+    /// Kablosuz hata ayıklama (#1433): mDNS'in bulacağı portlar (sırayla; nil: bulunamaz), yalnız eşleme istekleri ve
+    /// kurulumların kablosuz istekleri.
+    var wirelessPorts: [Int?] = []
+    var androidPairings: [(host: String, pairPort: Int, code: String)] = []
+    var pairingFails = false
+    var wirelessRequests: [AndroidWireless?] = []
+    func findAndroidWirelessPort(host: String) async -> Int? { wirelessPorts.isEmpty ? nil : wirelessPorts.removeFirst() }
+    func pairAndroidTV(host: String, pairPort: Int, code: String) async throws {
+        androidPairings.append((host, pairPort, code))
+        if pairingFails { throw DevModeFailure(.pairingFailed, detail: "kod yanlış") }
+    }
+    func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
+                           onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
+        wirelessRequests.append(wireless)
+        return try await installAndroidApp(host: host, app: app, open: open, onEvent: onEvent)
+    }
     /// Her Android kurulumunda "güncelse de aç" istendi mi.
     var androidOpenRequests: [Bool] = []
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {

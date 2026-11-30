@@ -84,6 +84,17 @@ try
             return 0;
         }
 
+        case "android-pair":
+        {
+            // Yalnız eşleme (#1433): formda bağlantı portu yok ve Mac ağda bulamadı. Kod COUCHSUBS_ADB_PAIR_CODE'dan.
+            var pairCode = Environment.GetEnvironmentVariable("COUCHSUBS_ADB_PAIR_CODE") is { } given ? AdbPairing.Digits(given) : "";
+            if (!int.TryParse(Option("--pair-port"), out var pairPort) || pairPort is <= 0 or > 65535 || pairCode.Length == 0)
+                throw new ArgumentException("--pair-port ya da kod eksik");
+            await AdbWireless.PairOnlyAsync(Option("--host"), new AdbPairingCode(pairPort, pairCode), Option("--key-dir"), log.Write, cancel.Token);
+            Emit("done", ("version", ""), ("installed", false));
+            return 0;
+        }
+
         case "android-open":
         {
             // Çeviri başlarken Mac'in bekçisi kurulu TV uygulamasını Mac'in adresiyle açar; TV onay sorarsa beklenmez
@@ -136,7 +147,7 @@ try
             return 0;
 
         default:
-            Console.Error.WriteLine("kullanım: couchsubs-tv-helper android-scan | android-install --host IP --package APK --version V --key-dir DİZİN [--port P] [--pair-port P (kod: COUCHSUBS_ADB_PAIR_CODE)] [--open] [--replace-foreign] | android-open --host IP --key-dir DİZİN [--params JSON] [--restart] | samsung-install --host IP --package WGT --version V --profiles DİZİN [--log DOSYA] [--replace-foreign] | samsung-open --host IP --profiles DİZİN [--log DOSYA] [--restart] | self-test");
+            Console.Error.WriteLine("kullanım: couchsubs-tv-helper android-scan | android-install --host IP --package APK --version V --key-dir DİZİN [--port P] [--pair-port P (kod: COUCHSUBS_ADB_PAIR_CODE)] [--open] [--replace-foreign] | android-pair --host IP --key-dir DİZİN --pair-port P (kod: COUCHSUBS_ADB_PAIR_CODE) | android-open --host IP --key-dir DİZİN [--params JSON] [--restart] | samsung-install --host IP --package WGT --version V --profiles DİZİN [--log DOSYA] [--replace-foreign] | samsung-open --host IP --profiles DİZİN [--log DOSYA] [--restart] | self-test");
             return 2;
     }
 }

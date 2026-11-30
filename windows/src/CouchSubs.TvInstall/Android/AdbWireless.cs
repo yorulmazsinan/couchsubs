@@ -92,6 +92,27 @@ public static class AdbWireless
         return AndroidTvInstaller.DefaultPort;
     }
 
+    /// <summary>
+    /// Yalnız eşleme (#1433): formda bağlantı portu yok ve ağda bulunamadı. Kod tek kullanımlık olduğu için eşleme yine de
+    /// yapılır, sonra kullanıcıdan yalnız port istenir (kod bir daha gerekmez). Kod ve anahtar günlüğe yazılmaz.
+    /// </summary>
+    public static async Task PairOnlyAsync(string host, AdbPairingCode code, string keyDirectory, Action<string>? log,
+        CancellationToken cancellationToken = default)
+    {
+        log?.Invoke($"--- Android TV eşlemesi (bağlantı portu bilinmiyor): TV {host}, eşleme portu {code.Port}");
+        using var key = AndroidTvInstaller.LoadOrCreateKey(keyDirectory);
+        try
+        {
+            await AdbPairing.PairAsync(host, code.Port, code.Code, key, cancellationToken);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            log?.Invoke($"HATA eşleme: {error.Message}");
+            throw;
+        }
+        log?.Invoke($"Eşleme tamam (port {code.Port}).");
+    }
+
     /// <summary>TV'de hata ayıklama açık mı: 5555 ya da hatırlanan kablosuz hata ayıklama portu yanıt veriyor.</summary>
     public static async Task<bool> IsDebugOnAsync(string host, string keyDirectory, TimeSpan? timeout = null)
     {

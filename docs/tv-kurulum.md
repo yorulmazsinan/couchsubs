@@ -238,11 +238,13 @@ portuna (5555) yanıt vermedi" diyorsa bu yolu kullanın. Bilgisayar, iPhone ve 
 
 1. TV'de **Geliştirici seçenekleri › Kablosuz hata ayıklama**'yı açın ve içine girin. TV ile bilgisayar aynı Wi-Fi
    ağında olmalı.
-2. Ekranın üstündeki **IP adresi ve bağlantı noktası**'nı (ör. `192.168.1.13:46873`) CouchSubs'ın TV adımındaki
-   **Eşleştirme kodu ile bağlan** bölümünde **TV'nin IP adresi ve portu** kutusuna yazın.
-3. İlk kurulumda TV'de **Cihazı eşleme kodu ile eşle**'ye basın. Açılan penceredeki **IP adresi ve bağlantı noktası**'nı
-   (bu port ötekinden farklıdır) **Eşleme penceresindeki IP adresi ve port** kutusuna, 6 haneli kodu **Eşleme kodu**
-   kutusuna yazın.
+2. Kablosuz hata ayıklama ekranının üstündeki **IP adresi ve bağlantı noktası**'nı (ör. `192.168.1.13:46873`)
+   CouchSubs'ın TV adımındaki **Eşleştirme kodu ile bağlan** bölümünde ilk kutuya yazın. Bağlantı noktası TV'nin
+   **Hakkında** sayfasında yazmaz, yalnız bu ekranda yazar. Yalnız IP adresini yazarsanız CouchSubs portu ağda kendisi
+   arar; bulamazsa bu satırı ister.
+3. İlk kurulumda TV'de **Cihazı eşleme koduyla eşle**'ye basın. Açılan penceredeki **IP adresi ve bağlantı noktası**'nı
+   (bu port ötekinden farklıdır) ikinci kutuya, **Kablosuz eşleme kodu**'nu (6 hane) üçüncü kutuya yazın. Port
+   bulunamasa da eşleşme yapılır; o zaman yalnız portu yazıp kod kutusu boşken yeniden deneyin.
 4. Pencere TV'de açıkken **Eşleştir ve kur**'a basın. CouchSubs TV ile eşleşir, uygulamayı kurar ve açar. TV'nin
    **Eşlenen cihazlar** listesinde bu bilgisayar görünür.
 
@@ -361,7 +363,7 @@ CouchSubs TV'yi ağda bulamazsa (bazı TV'ler ağdan hata ayıklamaya izin verme
      ver**'i işaretleyip **İzin ver**'e basın.
    - **Kablosuz hata ayıklama** (Android 11 ve sonrası, ör. Google TV): **Geliştirici seçenekleri › Kablosuz hata
      ayıklama**'yı açıp içine girin. Üstteki **IP adresi ve bağlantı noktası**'nı TV'nin adresine yazın. İlk kurulumda
-     **Cihazı eşleme kodu ile eşle**'ye basın; açılan penceredeki adresi ve 6 haneli kodu telefona yazıp pencere
+     **Cihazı eşleme koduyla eşle**'ye basın; açılan penceredeki adresi ve 6 haneli kodu telefona yazıp pencere
      açıkken **Kur ve aç**'a basın. Sonraki kurulumlarda kod gerekmez, yalnız adres ve port (port her açılışta değişir).
 3. Telefon uygulamayı kurar, "diğer uygulamaların üzerinde göster" iznini verir ve açar.
 

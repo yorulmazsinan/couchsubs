@@ -6,10 +6,57 @@ import XCTest
 
 /// Android 11+ kablosuz hata ayıklama formu (#1433): Windows'taki AndroidWirelessTests ile aynı kural; yardımcının hata
 /// kodları ve hatırladığı port.
+@MainActor
 final class AndroidWirelessTests: XCTestCase {
-    func testFormNeedsThePortOfWirelessDebugging() {
-        XCTAssertNil(AndroidWireless.parse(address: "192.168.1.13", pairAddress: "", code: "").request)
+    override func setUp() {
+        super.setUp()
+        TVInstallLog.testFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CouchSubsTests-\(UUID().uuidString)/tvinstall.log")
+    }
+
+    override func tearDown() {
+        if let file = TVInstallLog.testFile { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        TVInstallLog.testFile = nil
+        super.tearDown()
+    }
+
+    func testAddressWithoutPortIsLookedUpOnTheNetwork() {
+        // İlk gerçek kullanıcı (TCL, #1433) yalnız IP yazdı: istek port 0 ile döner, port ağda aranır.
+        XCTAssertEqual(AndroidWireless.parse(address: "192.168.1.13", pairAddress: "", code: "").request,
+                       AndroidWireless(host: "192.168.1.13", port: 0))
+        XCTAssertEqual(AndroidWireless.parse(address: "192,168,1,13", pairAddress: "", code: "").request?.host, "192.168.1.13")
         XCTAssertNotNil(AndroidWireless.parse(address: "", pairAddress: "", code: "").problem)
+    }
+
+    func testWirelessFormFindsThePortOrPairsAndAsksForIt() async {
+        let services = FakeServices()
+        services.bundled[.androidTV] = BundledTVApp(url: URL(fileURLWithPath: "/tmp/couchsubs-androidtv_0.9.129.apk"), version: "0.9.129")
+        let model = AppModel(services: services, store: MemoryStore(), defaults: .isolated())
+        model.tv = LGTV(name: "TCL 65C8L", host: "192.168.1.13", brand: .androidTV)
+
+        // Yalnız IP, ağda yok, kod yok: port istenir; metin portun TV'de nerede yazdığını söyler.
+        let needPort = await model.installAndroidTVWireless(address: "192.168.1.13", pairAddress: "", code: "")
+        XCTAssertEqual(needPort, String(localized: AndroidWireless.needPort))
+        XCTAssertTrue(services.wirelessRequests.isEmpty)
+
+        // Ağda yok, kod var: yalnız eşlenir (kod boşa gitmez), port istenir.
+        let paired = await model.installAndroidTVWireless(address: "192.168.1.13", pairAddress: "192.168.1.13:37099", code: "482913")
+        XCTAssertEqual(paired, String(localized: AndroidWireless.pairedNeedPort))
+        XCTAssertEqual(services.androidPairings.map(\.pairPort), [37099])
+        XCTAssertEqual(services.androidPairings.map(\.code), ["482913"])
+        XCTAssertTrue(services.wirelessRequests.isEmpty)
+
+        // Eşleme olmadı: eşleme metni.
+        services.pairingFails = true
+        let failed = await model.installAndroidTVWireless(address: "192.168.1.13", pairAddress: "37099", code: "111111")
+        XCTAssertEqual(failed, String(localized: AndroidWireless.pairingFailed))
+
+        // mDNS portu buldu: kurulum o portla başlar.
+        services.wirelessPorts = [41234]
+        let installed = await model.installAndroidTVWireless(address: "192.168.1.13", pairAddress: "", code: "")
+        XCTAssertNil(installed)
+        XCTAssertEqual(services.wirelessRequests.last ?? nil, AndroidWireless(host: "192.168.1.13", port: 41234))
+        XCTAssertEqual(model.tvApp, .upToDate("0.9.129"))
     }
 
     func testAlreadyPairedTvNeedsNoCode() {

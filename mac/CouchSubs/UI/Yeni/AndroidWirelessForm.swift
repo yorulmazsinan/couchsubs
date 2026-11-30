@@ -31,17 +31,17 @@ struct AndroidWirelessForm: View {
             Text("Connect with a pairing code (Android 11 and later)").font(.dsBodyStrong).foregroundStyle(Color.dsText)
             Text("Newer Android TV and Google TV models keep the USB/network debugging port closed and use Wireless debugging instead.")
                 .dsMuted().fixedSize(horizontal: false, vertical: true)
-            Text("1. On the TV, turn on Developer options › Wireless debugging and open it. Type the “IP address & Port” at the top below.")
+            Text("1. On the TV, open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address & Port” at the top of that screen below. If you type only the IP address, CouchSubs looks up the port itself.")
                 .font(.dsSmall).foregroundStyle(Color.dsText).fixedSize(horizontal: false, vertical: true)
-            Text("2. The first time, press “Pair device with pairing code” on the TV. Type the IP address and port from that window and the 6-digit code, then press Pair and install while the window is still open.")
+            Text("2. The first time, press “Pair device with pairing code” on the TV. Type the “IP address & Port” and the “Wi-Fi pairing code” from that window (its port is different from the one above), then press Pair and install while the window is still open.")
                 .font(.dsSmall).foregroundStyle(Color.dsText).fixedSize(horizontal: false, vertical: true)
-            DSUnit(title: "TV's IP address and port (e.g. 192.168.1.20:41235)") {
-                DSFieldChrome(mono: true) { TextField(text: $address) { Text(verbatim: "192.168.1.20:41235") }.textFieldStyle(.plain) }
+            DSUnit(title: "“IP address & Port” on the TV's Wireless debugging screen (e.g. 192.168.1.13:41234)") {
+                DSFieldChrome(mono: true) { TextField(text: $address) { Text(verbatim: "192.168.1.13:41234") }.textFieldStyle(.plain) }
             }
-            DSUnit(title: "IP address and port in the pairing window") {
-                DSFieldChrome(mono: true) { TextField(text: $pairAddress) { Text(verbatim: "192.168.1.20:37099") }.textFieldStyle(.plain) }
+            DSUnit(title: "“IP address & Port” in the “Pair device with pairing code” window (e.g. 192.168.1.13:37099)") {
+                DSFieldChrome(mono: true) { TextField(text: $pairAddress) { Text(verbatim: "192.168.1.13:37099") }.textFieldStyle(.plain) }
             }
-            DSUnit(title: "Pairing code (6 digits; leave empty if already paired)") {
+            DSUnit(title: "“Wi-Fi pairing code” (6 digits; leave empty if already paired)") {
                 DSFieldChrome(mono: true) {
                     TextField(text: $code) { Text(verbatim: "123456") }.textFieldStyle(.plain)
                         .onChange(of: code) { value in
@@ -59,7 +59,7 @@ struct AndroidWirelessForm: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
-            // Adres alanı TV'nin adresiyle dolar; port TV'den yazılır.
+            // Adres alanı TV'nin adresiyle dolar; port yazılmazsa ağda aranır (#1433).
             if address.isEmpty, let host = model.tv?.host, !host.isEmpty { address = host }
         }
     }
@@ -68,7 +68,7 @@ struct AndroidWirelessForm: View {
         busy = true
         defer { busy = false }
         problem = await model.installAndroidTVWireless(address: address, pairAddress: pairAddress, code: code)
-        // Kod tek kullanımlık.
-        if problem == nil { code = "" }
+        // Kod tek kullanımlık: eşleşme yapıldıysa (port eksik olsa da) silinir.
+        if problem == nil || problem == String(localized: AndroidWireless.pairedNeedPort) { code = "" }
     }
 }

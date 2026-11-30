@@ -1571,13 +1571,30 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// Android 11+ "Kablosuz hata ayıklama" ile kurulum (#1433): TV'de yazan IP adresi ve port, ilk kurulumda eşleme
     /// penceresinin adresi ve 6 haneli kod (daha önce eşlenen TV'de kod boş bırakılır). Formdaki değerler geçersizse kurulum
-    /// başlamaz, gösterilecek metnin anahtarı döner. Mac'teki installAndroidTVWireless ve telefonlardaki kurulum ekranıyla aynı.
+    /// başlamaz, gösterilecek metnin anahtarı döner. Adreste port yoksa ağda aranır; bulunamazsa kod varsa yalnız eşlenir ve
+    /// port istenir (AndroidWireless.ResolvePortAsync). Mac'teki installAndroidTVWireless ve telefonlardaki kurulum ekranıyla aynı.
     /// </summary>
     public async Task<string?> InstallAndroidTvWirelessAsync(string address, string pairAddress, string code)
     {
-        var (request, problem) = AndroidWireless.Parse(address, pairAddress, code);
-        if (request is null) return problem;
+        var (parsed, problem) = AndroidWireless.Parse(address, pairAddress, code);
+        if (parsed is null) return problem;
         if (tv is not { Brand: TvBrand.AndroidTv }) return null;
+        AndroidWireless? request;
+        try
+        {
+            (request, problem) = await AndroidWireless.ResolvePortAsync(parsed, async host =>
+            {
+                var found = await services.FindAndroidWirelessPortAsync(host);
+                services.WriteTvInstallLog($"TV kurulumu (Android TV): formda port yok; ağda (mDNS) {(found is { } port ? $"bulundu: {host}:{port}" : "bulunamadı")}");
+                return found;
+            }, pairing => services.PairAndroidTvAsync(pairing.Host, pairing.PairPort!.Value, pairing.Code!));
+        }
+        catch (Exception error)
+        {
+            services.WriteTvInstallLog($"TV kurulumu (Android TV): eşleme olmadı: {error.Message}");
+            return TvAppMessages.PairingFailedMessage;
+        }
+        if (request is null) return problem;
         services.WriteTvInstallLog($"TV kurulumu (Android TV): kablosuz hata ayıklama, {request.Host}:{request.Port}"
             + (request.Pairs ? $", eşleme portu {request.PairPort}" : ", eşleme kodu yok (daha önce eşlendi)"));
         // Süren bir denetim (3 sn'de bir yenileme) varsa bitmesi beklenir; istek bir sonraki denetimde kullanılır.
