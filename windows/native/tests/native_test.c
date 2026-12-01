@@ -391,6 +391,41 @@ static int crash_main(const char *directory, int kind)
 }
 #endif
 
+/* PS4 oturumu da (H.264, 1080p isteği; düz PS4'te libchiaki 720p'ye indirir) açılır ve hemen durdurulabilir. */
+static void test_stop_right_after_start_ps4(void)
+{
+	uint8_t key[16] = { 0 }, morning[16] = { 0 }, account[8] = { 0 };
+	cs_session *session = cs_session_start_console("127.0.0.1", key, morning, account, 15, 1080, 0, NULL, NULL, NULL, NULL);
+	CHECK(session != NULL);
+	cs_session_stop(session);
+}
+
+static void count_console_kind(const char *host, const char *name, int awake, const char *titleid, const char *app,
+		const char *host_id, int kind, const char *system_version, void *user)
+{
+	(void)host;
+	(void)name;
+	(void)awake;
+	(void)titleid;
+	(void)app;
+	(void)host_id;
+	(void)kind;
+	(void)system_version;
+	(*(int *)user)++;
+}
+
+/* PS5 ve PS4 araması (iki kapıya ayrı paket) süre dolunca döner; tür verilmezse ya da geri çağrı yoksa başlamaz. */
+static void test_discover_kind_returns_after_timeout(void)
+{
+	const char *targets[] = { "127.0.0.1" };
+	int found = 0;
+	CHECK(cs_discover_kind(targets, 1, 600, CS_KIND_PS5 | CS_KIND_PS4, count_console_kind, &found) == 0);
+	CHECK(cs_discover_kind(targets, 1, 300, CS_KIND_PS4, count_console_kind, &found) == 0);
+	CHECK(found == 0);
+	CHECK(cs_discover_kind(targets, 1, 100, 0, count_console_kind, &found) != 0);
+	CHECK(cs_discover_kind(targets, 1, 100, CS_KIND_PS4, NULL, &found) != 0);
+}
+
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
@@ -413,9 +448,11 @@ int main(int argc, char **argv)
 	test_discover_returns_after_timeout();
 	test_discover_ex_returns_after_timeout();
 	test_discover_id_returns_after_timeout();
+	test_discover_kind_returns_after_timeout();
 	test_session_to_closed_port_quits_and_stops();
 	test_stop_right_after_start();
 	test_stop_right_after_start_720p();
+	test_stop_right_after_start_ps4();
 	if(failures)
 	{
 		fprintf(stderr, "%d check(s) failed\n", failures);

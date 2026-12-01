@@ -105,9 +105,9 @@
     <string name="psn_problem_other">Something went wrong while loading the page.</string>
     <string name="pair_title">Pair your PS5</string>
     <string name="pair_hide_status">To hide the \"Remote Play connected\" message on the screen: on the PS5, go to Settings › System › Remote Play and turn on Hide Remote Play Connection Status Pop-Up. Do it for both your main account and the second account.</string>
-    <string name="pair_body">On the PS5, with the second account, choose Settings › System › Remote Play › Pair Device and enter the code shown.</string>
-    <string name="pair_searching">Looking for PS5…</string>
-    <string name="pair_address">PS5 address (e.g. 192.168.1.20)</string>
+    <string name="pair_body">On the PS5, with the second account, choose Settings › System › Remote Play › Pair Device and enter the code shown. On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account.</string>
+    <string name="pair_searching">Looking for the PS5 / PS4…</string>
+    <string name="pair_address">PS5 / PS4 address (e.g. 192.168.1.20)</string>
     <string name="pair_code">Pairing code</string>
     <string name="pair_button">Pair</string>
     <string name="pair_working">Connecting to PS5 (up to 30 s)…</string>

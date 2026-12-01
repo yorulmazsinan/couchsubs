@@ -22,11 +22,13 @@ public static class Registration
 
     /// <summary>PS5'in "Cihazı Bağla" ekranındaki 8 haneli kodla kayıt olur. Başarısızlıkta
     /// <see cref="RegistrationException"/>; iptal beklemeyi bırakır (OperationCanceledException), PS5'le
-    /// konuşma kendi zaman aşımında (en çok ~30 sn) biter.</summary>
-    public static Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin, CancellationToken ct = default)
+    /// konuşma kendi zaman aşımında (en çok ~30 sn) biter. <paramref name="target"/>: konsolun hedefi (<see cref="ConsoleTarget"/>,
+    /// aramada bulunan <see cref="ConsoleInfo.Target"/>); verilmezse adres PS5 ve PS4 aramasıyla bir kez sorulur, yanıt yoksa
+    /// PS5 sayılır.</summary>
+    public static Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin, CancellationToken ct = default, int? target = null)
     {
         if (accountId.Length != 8) throw new ArgumentException("PSN account id must be 8 bytes", nameof(accountId));
-        return Task.Factory.StartNew(() => Register(host, accountId, pin), CancellationToken.None,
+        return Task.Factory.StartNew(() => Register(host, accountId, pin, target ?? ProbeTarget(host)), CancellationToken.None,
                                      TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(ct);
     }
 
@@ -93,10 +95,16 @@ public static class Registration
         return errors.Count > 0 ? errors[0] : null;
     }
 
-    private static unsafe RegisteredConsole Register(string host, byte[] accountId, uint pin)
+    /// <summary>Adresteki konsolun hedefi: adres PS5 ve PS4 aramasıyla bir kez sorulur; yanıt yoksa PS5.</summary>
+    internal static int ProbeTarget(string host) =>
+        ConsoleDiscovery.Discover(host, TimeSpan.FromMilliseconds(1500), ConsoleTarget.All).FirstOrDefault()?.Target ?? ConsoleTarget.Ps5V1;
+
+    private static unsafe RegisteredConsole Register(string host, byte[] accountId, uint pin, int target)
     {
         NativeMethods.EnsureInitialized();
-        RemotePlayLog.Note($"PS5 kaydı başlıyor: {host}, hesap kimliği {Convert.ToBase64String(accountId)}");
+        var kind = ConsoleTarget.KindOf(target).Name();
+        RemotePlayLog.Note($"{kind} kaydı başlıyor: {host}, hesap kimliği {Convert.ToBase64String(accountId)}"
+                           + (kind == "PS5" ? "" : $" (hedef {target})"));
         for (var attempt = 1; ; attempt++)
         {
             var errors = new List<string>();
@@ -108,7 +116,8 @@ public static class Registration
             {
                 delegate* unmanaged[Cdecl]<int, byte*, nint, void> log = &OnLog;
                 fixed (byte* account = accountId)
-                    result = NativeMethods.cs_register(host, account, pin, &output, &reason, (nint)log, GCHandle.ToIntPtr(handle));
+                    result = NativeMethods.cs_register_target(host, account, pin, target, &output, &reason, (nint)log,
+                                                              GCHandle.ToIntPtr(handle));
             }
             finally
             {
@@ -120,8 +129,8 @@ public static class Registration
                 var registered = new RegisteredConsole(host, NativeMethods.FixedString(output.Nickname, 0x20),
                                                        new ReadOnlySpan<byte>(output.RegistKey, 0x10).ToArray(),
                                                        new ReadOnlySpan<byte>(output.Morning, 0x10).ToArray(),
-                                                       ConsoleIdentity.FromMac(new ReadOnlySpan<byte>(output.ServerMac, 6)));
-                RemotePlayLog.Note($"PS5 kaydı tamam ({host}): {registered.Name}");
+                                                       ConsoleIdentity.FromMac(new ReadOnlySpan<byte>(output.ServerMac, 6)), target);
+                RemotePlayLog.Note($"{kind} kaydı tamam ({host}): {registered.Name}");
                 return registered;
             }
 
@@ -141,7 +150,7 @@ public static class Registration
                 2 => "no answer within 30 s",
                 _ => $"native error {result}",
             };
-            RemotePlayLog.Write(0, $"PS5 kaydı başarısız ({host}, deneme {attempt}): {failure} {detail}");
+            RemotePlayLog.Write(0, $"{kind} kaydı başarısız ({host}, deneme {attempt}): {failure} {detail}");
             if (!ShouldRetry(failure, attempt))
                 throw new RegistrationException(failure, reported, detail);
             Thread.Sleep(500);

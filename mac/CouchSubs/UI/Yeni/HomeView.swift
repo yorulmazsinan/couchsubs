@@ -373,7 +373,9 @@ private struct StatusTiles: View {
             HomeTile(key: "PS5", value: String(localized: "Remote Play Window on This Mac"), detail: shortState, tone: tone,
                        icon: .symbol("gamecontroller", .gray)) { model.openSettings(.console) }
         } else {
-            HomeTile(key: "PS5", value: model.console.map { $0.name.isEmpty ? "PS5" : $0.name } ?? String(localized: "Not Set Up"),
+            // Kayıtlı konsolun türü (PS5 ya da PS4).
+            let kind = model.console?.kind.displayName ?? "PS5"
+            HomeTile(key: LocalizedStringKey(kind), value: model.console.map { $0.name.isEmpty ? kind : $0.name } ?? String(localized: "Not Set Up"),
                        detail: shortState, tone: tone, icon: .symbol("gamecontroller", .gray)) { model.openSettings(.console) }
         }
     }

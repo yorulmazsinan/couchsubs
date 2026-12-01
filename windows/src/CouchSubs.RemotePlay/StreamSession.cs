@@ -672,7 +672,7 @@ public sealed class StreamSession : IStreamSession
         queue.PostAfter(TimeSpan.FromSeconds(2), () =>
         {
             if (!IsCurrent(current)) return;
-            var atHost = ConsoleDiscovery.Discover(console.Host, TimeSpan.FromSeconds(2));
+            var atHost = ConsoleDiscovery.Discover(console.Host, TimeSpan.FromSeconds(2), [console.Kind]);
             if (atHost.Any(c => c.IsAwake))
             {
                 SetStep(ConnectStep.Opening);
@@ -904,9 +904,11 @@ public sealed class StreamSession : IStreamSession
                 fixed (byte* key = registKey)
                 fixed (byte* morningPointer = morning)
                 fixed (byte* account = accountId)
-                    box.native = NativeMethods.cs_session_start_ex(console.Host, key, morningPointer, account, MaxFps, videoHeight,
-                                                                   (nint)frame, (nint)eventCallback, (nint)log,
-                                                                   GCHandle.ToIntPtr(box.handle));
+                    // PS4: H.264; düz PS4'te 1080p isteği libchiaki'de 720p'ye iner, PS4 Pro 1080p verir. PS5 değişmez.
+                    box.native = NativeMethods.cs_session_start_console(console.Host, key, morningPointer, account, MaxFps, videoHeight,
+                                                                        console.Kind == ConsoleKind.PS5 ? 1 : 0,
+                                                                        (nint)frame, (nint)eventCallback, (nint)log,
+                                                                        GCHandle.ToIntPtr(box.handle));
             }
             catch (Exception error)
             {

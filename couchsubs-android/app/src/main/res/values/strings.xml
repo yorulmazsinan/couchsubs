@@ -107,9 +107,9 @@
     <string name="psn_problem_other">Sayfa yüklenirken bir hata oldu.</string>
     <string name="pair_title">PS5\'i eşle</string>
     <string name="pair_hide_status">Ekrandaki \"Uzaktan Oynama bağlandı\" yazısını gizlemek için: PS5\'te Ayarlar › Sistem › Uzaktan Oynama\'ya gidip Uzaktan Oynama Bağlantı Durumu Açılır Penceresini Gizle\'yi aç. Bunu hem ana hesabında hem ikinci hesapta yap.</string>
-    <string name="pair_body">PS5\'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşle\'yi seç, ekrandaki kodu yaz.</string>
-    <string name="pair_searching">PS5 aranıyor…</string>
-    <string name="pair_address">PS5 adresi (ör. 192.168.1.20)</string>
+    <string name="pair_body">PS5\'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşle\'yi seç, ekrandaki kodu yaz. PS4\'te: ikinci hesapla Ayarlar › Uzaktan Oynatma Bağlantısı Ayarları › Cihaz Ekle.</string>
+    <string name="pair_searching">PS5 / PS4 aranıyor…</string>
+    <string name="pair_address">PS5 / PS4 adresi (ör. 192.168.1.20)</string>
     <string name="pair_code">Eşleme kodu</string>
     <string name="pair_button">Eşle</string>
     <string name="pair_working">PS5\'e bağlanılıyor (en çok 30 sn)…</string>

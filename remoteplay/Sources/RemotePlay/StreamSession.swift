@@ -546,16 +546,19 @@ final class ChiakiSessionBox {
     }
 
     /// `chiaki_session_init`; başarısızsa kutu kullanılmamış sayılır (kapatılacak iş parçacığı yok).
-    /// `lowQuality`: bağlantı sık koptu, 720p (~10 Mbit/sn) istenir; yoksa 1080p (~15 Mbit/sn).
+    /// `lowQuality`: bağlantı sık koptu, 720p (~10 Mbit/sn) istenir; yoksa 1080p (~15 Mbit/sn). Görüntü her zaman H.264
+    /// (PS4 HEVC vermez).
     func initialize(console: RegisteredConsole, accountId: Data, lowQuality: Bool = false) -> ChiakiErrorCode {
         var info = ChiakiConnectInfo()
-        info.ps5 = true
+        info.ps5 = console.kind == .ps5
         copy(console.registKey, into: &info.regist_key)
         copy(console.morning, into: &info.morning)
         chiaki_connect_video_profile_preset(&info.video_profile,
                                             lowQuality ? CHIAKI_VIDEO_RESOLUTION_PRESET_720p : CHIAKI_VIDEO_RESOLUTION_PRESET_1080p,
                                             CHIAKI_VIDEO_FPS_PRESET_30)
         info.video_profile.codec = CHIAKI_CODEC_H264
+        // PS4'te libchiaki sunucu türünü (0 PS4, 1 PS4 Pro) bağlanırken öğrenir: düz PS4 1080p veremez, istek 720p'ye iner;
+        // PS4 Pro 1080p verir. PS5'te bir şey değişmez.
         info.video_profile_auto_downgrade = true
         info.enable_keyboard = false
         info.enable_dualsense = false
@@ -788,7 +791,7 @@ public final class StreamSession: @unchecked Sendable {
     private func waitForWake(_ current: Int, deadline: Date) {
         queue.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self, self.isCurrent(current) else { return }
-            let atHost = Console.blockingDiscover(timeout: 2, host: self.console.host)
+            let atHost = Console.blockingDiscover(timeout: 2, host: self.console.host, kind: self.console.kind)
             if atHost.contains(where: \.isAwake) {
                 self.setStep(.opening)
                 self.openSession(current)
@@ -1032,7 +1035,7 @@ public final class StreamSession: @unchecked Sendable {
 
 extension Console {
     /// Senkron arama (yalnız oturum kuyruğunda kullanılır).
-    static func blockingDiscover(timeout: Double, host: String) -> [ConsoleInfo] {
-        search(timeout: .seconds(timeout), host: host)
+    static func blockingDiscover(timeout: Double, host: String, kind: ConsoleKind) -> [ConsoleInfo] {
+        search(timeout: .seconds(timeout), host: host, kinds: [kind])
     }
 }

@@ -326,8 +326,12 @@ public partial class MainView : UserControl
         else if (controller.IsXbox)
             ConsoleTile.Show(text["Xbox · Beta"], "Xbox", shortState, consoleTone, "\uE7FC", IconTone.Olive);
         else
-            ConsoleTile.Show("PS5", controller.Console?.Name is { Length: > 0 } name ? name : controller.CanStart ? "PS5" : text["Not Set Up"],
+        {
+            // Kayıtlı konsolun türü (PS5 ya da PS4).
+            var kind = controller.Console is { } registered ? global::CouchSubs.RemotePlay.ConsoleTarget.Name(registered.Kind) : "PS5";
+            ConsoleTile.Show(kind, controller.Console?.Name is { Length: > 0 } name ? name : controller.CanStart ? kind : text["Not Set Up"],
                 shortState ?? (controller.CanStart ? text["Ready"] : null), consoleTone, "\uE7FC", IconTone.Gray);
+        }
 
         if (!controller.ShowsOnTv) TvTile.Show(text["Computer Screen"], text["This PC"], null, StatusTone.Good, "\uE7F8", IconTone.Teal);
         else if (!controller.HasTv) TvTile.Show("TV", text["Not Set Up"], null, StatusTone.Idle, "\uE7F4", IconTone.Gray);

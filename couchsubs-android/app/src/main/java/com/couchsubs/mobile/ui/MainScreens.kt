@@ -243,7 +243,8 @@ fun MainScreen(
                         { if (xbox) StatusTile(CouchIcons.Gamepad, "Xbox · Beta", settings.xboxConsole?.name ?: stringResource(R.string.perde_choose_xbox), it,
                             status = stringResource(if (paired) R.string.main_ready else R.string.perde_not_set_up), statusOk = paired,
                             iconTone = if (paired) IconTone.TEAL else IconTone.GRAY, onClick = onPairing)
-                          else StatusTile(CouchIcons.Gamepad, "PS5", settings.console?.name ?: stringResource(R.string.perde_pair_ps5), it,
+                          else StatusTile(CouchIcons.Gamepad, settings.console?.kind?.displayName ?: "PS5",
+                            settings.console?.name ?: stringResource(R.string.perde_pair_ps5), it,
                             status = stringResource(if (settings.console != null) R.string.perde_paired else R.string.perde_not_set_up),
                             statusOk = settings.console != null, iconTone = if (settings.console != null) IconTone.TEAL else IconTone.GRAY,
                             onClick = onPairing) },

@@ -49,6 +49,23 @@ _DROID_TESTS = "couchsubs-android/app/src/test/java/com/couchsubs/mobile/core/"
 # ve ortak deneme dosyasını okuyan testi olmalı. (platform, dosya, düzenli ifade) üçlüleri; biri eksikse denetim kırmızı.
 # Android'de "RECENTER 13" gibi yanlış okunmuş tuş simgesi kutuda kalıyordu: markFree yalnız Mac ve Windows'taydı (#860).
 CAPABILITIES = {
+    "PS4 desteği: arama PS5 ve PS4'ü birlikte bulur, PS4'ün hedefi sistem yazılımından seçilir (ConsoleTarget), kayıt ve oturum konsolun türüyle yapılır, kayıtlı konsol yalnız kendi türüyle aranır": [
+        ("mac", "remoteplay/Sources/RemotePlay/ConsoleKind.swift", r"public static func from\(kind: ConsoleKind, systemVersion: String\?\) -> Int"),
+        ("windows", "windows/src/CouchSubs.RemotePlay/ConsoleKind.cs", r"public static int From\(ConsoleKind kind, string\? systemVersion\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/remoteplay/ConsoleKind.kt", r"fun from\(kind: ConsoleKind, systemVersion: String\?\): Int"),
+        ("mac", "remoteplay/Sources/RemotePlay/StreamSession.swift", r"info\.ps5 = console\.kind == \.ps5"),
+        ("windows", "windows/native/couchsubs_native.c", r"info\.ps5 = ps5 != 0"),
+        ("android", "couchsubs-android/app/src/main/cpp/couchsubs-jni.c", r"info\.ps5 = ps5 == JNI_TRUE"),
+        ("mac", "remoteplay/Sources/RemotePlay/Registration.swift", r"info\.target = ChiakiTarget\(rawValue: numericCast\(target\)\)"),
+        ("windows", "windows/native/couchsubs_native.c", r"info\.target = \(ChiakiTarget\)target"),
+        ("android", "couchsubs-android/app/src/main/cpp/couchsubs-jni.c", r"info\.target = \(ChiakiTarget\)target"),
+        ("mac", "remoteplay/Tests/RemotePlayTests/ConsoleKindTests.swift", r"func testPs4TargetFollowsSystemVersion"),
+        ("windows", "windows/tests/CouchSubs.RemotePlay.Tests/ConsoleKindTests.cs", r"void Ps4TargetFollowsSystemVersion"),
+        ("android", "couchsubs-android/app/src/test/java/com/couchsubs/mobile/remoteplay/ConsoleKindTest.kt", r"fun ps4TargetFollowsSystemVersion"),
+        ("mac", "remoteplay/Tests/RemotePlayTests/ConsoleKindTests.swift", r"func testOtherKindIsNotTheRegisteredConsole"),
+        ("windows", "windows/tests/CouchSubs.RemotePlay.Tests/ConsoleKindTests.cs", r"void OtherKindIsNotTheRegisteredConsole"),
+        ("android", "couchsubs-android/app/src/test/java/com/couchsubs/mobile/remoteplay/ConsoleKindTest.kt", r"fun otherKindIsNotTheRegisteredConsole"),
+    ],
     "Yapay zekânın bozuk kodlamalı yanıtı (Mac Roman/Windows-1252 mojibake) onarılır, onarılamazsa bir kez yeniden istenir, sonra ücretsiz motora düşer (MojibakeRepair, #1551; mojibake-repair.json)": [
         ("mac", _CORE + "MojibakeRepair.swift", r"public static func repair\(_ text: String\) -> String"),
         ("windows", _WIN + "MojibakeRepair.cs", r"public static string Repair\(string text\)"),

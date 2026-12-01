@@ -529,7 +529,9 @@ fun AccountCards(onPsn: () -> Unit, onConsole: () -> Unit) {
                 if (signedIn) null else stringResource(R.string.perde_sign_in), modifier, onPsn)
         },
         { modifier ->
-            AccountTile(if (xbox) "XB" else "PS5", CouchIcons.Gamepad, consoleName?.ifEmpty { null } ?: if (xbox) "Xbox" else "PS5",
+            // Kayıtlı konsolun türü (PS5 ya da PS4).
+            val kind = settings.console?.kind?.displayName ?: "PS5"
+            AccountTile(if (xbox) "XB" else kind, CouchIcons.Gamepad, consoleName?.ifEmpty { null } ?: if (xbox) "Xbox" else kind,
                 if (xbox) settings.xboxConsole?.model else settings.console?.host, paired,
                 stringResource(if (paired) R.string.perde_paired else R.string.perde_not_set_up),
                 if (paired) null else stringResource(if (xbox) R.string.perde_choose_xbox else R.string.perde_pair_ps5), modifier, onConsole)

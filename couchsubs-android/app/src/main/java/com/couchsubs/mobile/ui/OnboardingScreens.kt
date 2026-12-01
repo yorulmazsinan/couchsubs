@@ -190,7 +190,9 @@ fun PairScreen(onBack: (() -> Unit)? = null, onSkip: (() -> Unit)? = null, onDon
             problem = null
             scope.launch {
                 try {
-                    val console = withContext(Dispatchers.IO) { Registration.register(address, accountId, pin!!) }
+                    // Aramada bulunan konsolun türü (PS5/PS4) biliniyorsa kayıt onunla yapılır; elle yazılan adres sorulur.
+                    val target = consoles?.firstOrNull { it.host == address }?.target
+                    val console = withContext(Dispatchers.IO) { Registration.register(address, accountId, pin!!, target) }
                     settings.console = console
                     paired = console.name.ifEmpty { address }
                     kotlinx.coroutines.delay(CELEBRATION_MS + 100)

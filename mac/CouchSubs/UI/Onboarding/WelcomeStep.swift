@@ -22,7 +22,7 @@ struct WelcomeStep: View {
                     }
                 } else {
                     Card(title: "You will need:") {
-                        Label("A PS5 on the same Wi-Fi network as this Mac", systemImage: "gamecontroller")
+                        Label("A PS5 or PS4 on the same Wi-Fi network as this Mac", systemImage: "gamecontroller")
                         Label("An LG TV with the CouchSubs TV app", systemImage: "tv")
                         Label("A free second PlayStation Network account", systemImage: "person.2")
                     }
