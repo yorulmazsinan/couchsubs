@@ -183,15 +183,6 @@ object UiCommands {
         return if (any) joined(translated) else null
     }
 
-    /** Yazı tanımanın Kiril harfle okuduğu Latin harfler ("Мар" → "Map"). */
-    private fun latin(text: String): String = text.map { c ->
-        when (c) {
-            'А' -> 'A'; 'В' -> 'B'; 'Е' -> 'E'; 'К' -> 'K'; 'М' -> 'M'; 'Н' -> 'H'; 'О' -> 'O'; 'Р' -> 'P'; 'С' -> 'C'
-            'Т' -> 'T'; 'Х' -> 'X'; 'а' -> 'a'; 'е' -> 'e'; 'о' -> 'o'; 'р' -> 'p'; 'с' -> 'c'; 'х' -> 'x'; 'у' -> 'y'
-            else -> c
-        }
-    }.joinToString("")
-
     /**
      * Menüdeki kısa etiketin Türkçesi ("OFF" → "KAPALI", "Off" → "Kapalı", "off" → "kapalı"): etiketin tamamı sözlükte
      * olmalı (büyük/küçük harf fark etmez); biçimi Türkçe kurallarıyla korunur (i → İ, ı → I). Sözlükte yoksa null.
@@ -199,7 +190,7 @@ object UiCommands {
     fun translateLabel(label: String): String? {
         val words = trimmed(label)
         if (words.none { it.isLetter() }) return null
-        val key = latin(words).uppercase(Locale.ROOT)
+        val key = LatinLookalikes.latin(words).uppercase(Locale.ROOT)
         val near = nearKey(key) ?: ""
         val turkishText = commands[key] ?: labels[key] ?: commands[near] ?: labels[near] ?: return null
         val letters = words.filter { it.isLetter() }

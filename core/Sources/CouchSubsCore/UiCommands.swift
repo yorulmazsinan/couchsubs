@@ -171,15 +171,6 @@ enum UiCommands {
         "STAGE", "SEASON", "EPISODE", "FLOOR", "ROOM", "SLOT", "PLAYER", "MODE", "SECTION",
     ]
 
-    /// Yazı tanımanın Kiril harfle okuduğu Latin harfler ("Мар" → "Map").
-    static func latin(_ text: String) -> String {
-        let map: [Character: Character] = [
-            "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X",
-            "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y",
-        ]
-        return String(text.map { map[$0] ?? $0 })
-    }
-
     /// `translateLabel`, yazı tanımanın etikete kattığı kırıntıyla da: simge imleriyle ayrılan her parça ayrı aranır;
     /// baştaki ya da sondaki en çok iki harflik kırıntı (simgenin yanlış okunuşu: "pi Settings", "EXIT OR") olduğu gibi
     /// kalır (baştaki tuş adı değilse atılır). Bir parça bulunmazsa nil (Windows/Android ile aynı).
@@ -245,7 +236,7 @@ enum UiCommands {
             .trimmingCharacters(in: CharacterSet(charactersIn: ".,:!?"))
             .trimmingCharacters(in: .whitespaces)
         guard words.contains(where: \.isLetter) else { return nil }
-        let key = latin(words).uppercased(with: Locale(identifier: "en_US_POSIX"))
+        let key = LatinLookalikes.latin(words).uppercased(with: Locale(identifier: "en_US_POSIX"))
         guard let turkish = commands[key] ?? labels[key] ?? commands[nearKey(key) ?? ""] ?? labels[nearKey(key) ?? ""] else { return nil }
         let letters = words.filter(\.isLetter)
         let turkishLocale = Locale(identifier: "tr_TR")

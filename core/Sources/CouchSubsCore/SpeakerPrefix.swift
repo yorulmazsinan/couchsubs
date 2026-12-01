@@ -47,6 +47,26 @@ public enum SpeakerPrefix {
         return isName(name) ? name : nil
     }
 
+    /// Altyazı değişirken yazı tanımanın iki kez okuduğu konuşan adı teke iner: "Dunk: You Dunk: You gotta…" →
+    /// "Dunk: You gotta…" (ikinci adın önünde en çok iki sözcük), "Cop: Cop: Hands up!" → "Cop: Hands up!", yarım okunan
+    /// ad "Kyl Kyle: …" → "Kyle: …" (yarım ad tam adın en az %60'ı; "Al Alvarez", "Dan Daniels" gerçek addır). Kayıt
+    /// (GTA 6): TV'de "Dunk: You Dunk: Uyuklarsam…" görünüyordu. Tekrar yoksa metin olduğu gibi döner (Windows:
+    /// CollapsingRepeatedName, Android: collapsingRepeatedName).
+    public static func collapsingRepeatedName(_ text: String) -> String {
+        guard let first = split(text) else { return text }
+        let parts = first.name.split(separator: " ").map(String.init)
+        if parts.count >= 2, let last = parts.last,
+           parts.dropLast().allSatisfy({ $0 != last && last.hasPrefix($0) && $0.count * 5 >= last.count * 3 }) {
+            return "\(last): \(first.body)"
+        }
+        let words = first.body.split(separator: " ")
+        for skip in 0...min(2, words.count - 1) {
+            let rest = words.dropFirst(skip).joined(separator: " ")
+            if split(rest)?.name == first.name { return rest }
+        }
+        return text
+    }
+
     /// Ad uzunluğu aşılmamış ve tek sözcükse oyun başlığı ("Note", "Objective") değil.
     private static func isName(_ name: String) -> Bool {
         name.count <= maxNameLength && !(!name.contains(" ") && SubtitleSegmenter.notNames.contains(name.lowercased()))

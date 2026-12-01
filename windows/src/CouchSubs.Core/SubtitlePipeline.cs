@@ -597,7 +597,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 Write($"kendi altyazısı: {SubtitleLog.Excerpt(ownText)} karede okundu, yok sayıldı (görüntü kaynağı "
                       + "CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)");
         }
-        var cleaned = learnedPrompts.Filter(seen).WithoutOcrNoise();
+        var cleaned = learnedPrompts.Filter(seen).WithLatinLetters().WithoutOcrNoise();
         foreach (var prompt in learnedPrompts.Removed)
         {
             if (prompt == loggedLearnedPrompt) continue;
@@ -606,7 +606,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         }
         // GTA ekran yazısı (silah adı, plaka, tabela, menü) altyazı değildir; konuşmaya yapışsa da çevrilmez.
         if (DropsScreenText?.Invoke() == true) cleaned = cleaned.WithoutScreenText();
-        var rows = cleaned.JoiningRows().WithoutLeadingMarks();
+        var rows = cleaned.JoiningRows().WithoutLeadingMarks().WithoutRepeatedNames();
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce
         // ayrılır: altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir (NoticeCard).
         List<(Reading Block, TextBox Card)> cards = [];

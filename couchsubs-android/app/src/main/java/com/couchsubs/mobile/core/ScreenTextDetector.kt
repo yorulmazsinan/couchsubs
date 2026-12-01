@@ -942,12 +942,6 @@ object ScreenTextNoise {
  *   "REPUBLIC OF") atılır; küçük harfli gövdesi olan kutunun başlığı ("ROB VICKI'S BOSS") kalır.
  */
 object AutoText {
-    private val homoglyphs = mapOf(
-        'А' to 'A', 'В' to 'B', 'Е' to 'E', 'К' to 'K', 'М' to 'M', 'Н' to 'H', 'О' to 'O', 'Р' to 'P', 'С' to 'C',
-        'Т' to 'T', 'Х' to 'X', 'а' to 'a', 'е' to 'e', 'о' to 'o', 'р' to 'p', 'с' to 'c', 'у' to 'y', 'х' to 'x',
-        'Α' to 'A', 'Β' to 'B', 'Ε' to 'E', 'Η' to 'H', 'Ι' to 'I', 'Κ' to 'K', 'Μ' to 'M', 'Ν' to 'N', 'Ο' to 'O',
-        'Ρ' to 'P', 'Τ' to 'T', 'Χ' to 'X', 'Υ' to 'Y', 'ο' to 'o',
-    )
     private val keyNames = Regex("^(?:[LR][123]?|[LR]B|[LR]T|△|□|○|✕)$")
     private val dimension = Regex("^[0-9][A-Za-z]$")
     private val shortWords = setOf("OF", "TO", "ON", "UP", "IN", "IT", "AT", "BY", "OR", "GO", "NO", "MY", "ME", "US", "WE",
@@ -978,7 +972,7 @@ object AutoText {
             val height = words.map { it.box.bottom - it.box.top }.sorted()[words.size / 2]
             if (height > 0 && kotlin.math.abs((first.top + first.bottom) / 2 - (last.top + last.bottom) / 2) > 0.15 * height) return null
         }
-        var text = line.text.map { homoglyphs[it] ?: it }.joinToString("")
+        var text = LatinLookalikes.latin(line.text)
         val letters = text.filter { it.isLetter() }
         if (letters.isNotEmpty() && letters.count { !isLatin(it) } > 0.3 * letters.length) return null
         val tokens = text.split(' ').filter { it.isNotEmpty() }.toMutableList()

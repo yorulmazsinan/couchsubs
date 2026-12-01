@@ -168,7 +168,7 @@ public static class UiCommands
     {
         var words = label.Trim().Trim('.', ',', ':', '!', '?').Trim();
         if (words.Length == 0 || !words.Any(char.IsLetter)) return null;
-        var key = Latin(words).ToUpperInvariant();
+        var key = LatinLookalikes.Latin(words).ToUpperInvariant();
         if (!Commands.TryGetValue(key, out var turkish) && !Labels.TryGetValue(key, out turkish))
         {
             if (NearKey(key) is not { } near) return null;
@@ -215,14 +215,6 @@ public static class UiCommands
         }
         return true;
     }
-
-    /// <summary>Yazı tanımanın Kiril harfle okuduğu Latin harfler ("Мар" → "Map").</summary>
-    private static string Latin(string text) => string.Concat(text.Select(c => c switch
-    {
-        'А' => 'A', 'В' => 'B', 'Е' => 'E', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O', 'Р' => 'P', 'С' => 'C',
-        'Т' => 'T', 'Х' => 'X', 'а' => 'a', 'е' => 'e', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'х' => 'x', 'у' => 'y',
-        _ => c,
-    }));
 
     /// <summary>
     /// <see cref="TranslateLabel"/>, yazı tanımanın etikete kattığı kırıntıyla da: simge imleriyle ayrılan her parça ayrı

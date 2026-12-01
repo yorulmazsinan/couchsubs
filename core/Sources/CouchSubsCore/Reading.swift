@@ -153,6 +153,27 @@ public struct Reading: Equatable, Sendable {
         })
     }
 
+    /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler düzeltilmiş hali (`LatinLookalikes.fold`). Altyazı hattı
+    /// okumanın başında uygular (Windows: Reading.WithLatinLetters, Android: Reading.withLatinLetters).
+    public func withLatinLetters() -> Reading {
+        Reading(lines: lines.map { line in
+            var cleaned = line
+            cleaned.text = LatinLookalikes.fold(line.text)
+            return cleaned
+        })
+    }
+
+    /// İki kez okunan konuşan adı teke inmiş hali (`SpeakerPrefix.collapsingRepeatedName`). Renkli ad ayrı parça okunup
+    /// `joiningRows` ile cümleye katılabildiğinden altyazı hattı birleşmiş satırlara uygular (Windows:
+    /// Reading.WithoutRepeatedNames, Android: Reading.withoutRepeatedNames).
+    public func withoutRepeatedNames() -> Reading {
+        Reading(lines: lines.map { line in
+            var cleaned = line
+            cleaned.text = SpeakerPrefix.collapsingRepeatedName(line.text)
+            return cleaned
+        })
+    }
+
     /// Aynı satırda yan yana okunan parçalar soldan sağa tek satır olur. Renkli konuşan adını ("Arthur:", RDR2) yazı
     /// tanıma cümleden ayrı okuyor; parçalar yalnız üst kenarlarına göre dizilince ad cümlenin sonuna düşüyor ya da ayrı
     /// blok sayılıp atılıyordu. Yatayda aralarında en çok `rowGap` (alan genişliğine oranla) olan parçalar birleşir;

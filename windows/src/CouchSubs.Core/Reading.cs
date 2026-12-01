@@ -129,6 +129,20 @@ public sealed class Reading
         new(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) }));
 
     /// <summary>
+    /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler düzeltilmiş hali (<see cref="LatinLookalikes.Fold"/>).
+    /// Altyazı hattı okumanın başında uygular (Mac: Reading.withLatinLetters, Android: Reading.withLatinLetters).
+    /// </summary>
+    public Reading WithLatinLetters() =>
+        new(Lines.Select(line => line with { Text = LatinLookalikes.Fold(line.Text) }));
+
+    /// <summary>
+    /// İki kez okunan konuşan adı teke inmiş hali (<see cref="SpeakerPrefix.CollapsingRepeatedName"/>). Renkli ad ayrı parça
+    /// okunup <see cref="JoiningRows"/> ile cümleye katılabildiğinden altyazı hattı birleşmiş satırlara uygular.
+    /// </summary>
+    public Reading WithoutRepeatedNames() =>
+        new(Lines.Select(line => line with { Text = SpeakerPrefix.CollapsingRepeatedName(line.Text) }));
+
+    /// <summary>
     /// Aynı satırda yan yana okunan parçalar soldan sağa tek satır olur. Renkli konuşan adını ("Arthur:", RDR2) yazı
     /// tanıma cümleden ayrı okuyabiliyor; parçalar yalnız üst kenarlarına göre dizilince ad cümlenin sonuna düşüyor ya da
     /// ayrı blok sayılıp atılıyordu. Yatayda aralarında en çok <see cref="RowGap"/> (alan genişliğine oranla) olan

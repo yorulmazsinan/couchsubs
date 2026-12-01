@@ -936,6 +936,23 @@ CAPABILITIES = {
         ("mac", _CORE_TESTS + "ReadPaceTests.swift", r"func testIntervalSlowsDownWithHeat"),
         ("android", _DROID_TESTS + "ReadPaceTest.kt", r"fun intervalSlowsDownWithHeat"),
     ],
+    "Altyazıda yazı tanıma hataları: Latin satırdaki Kiril/Yunan harf Latin karşılığıyla, iki kez okunan konuşan adı teke iner (LatinLookalikes, SpeakerPrefix)": [
+        ("mac", _CORE + "LatinLookalikes.swift", r"public static func fold\(_ text: String\) -> String"),
+        ("windows", _WIN + "LatinLookalikes.cs", r"public static string Fold\(string text\)"),
+        ("android", _DROID + "LatinLookalikes.kt", r"fun fold\(text: String\): String"),
+        ("mac", _CORE + "SpeakerPrefix.swift", r"public static func collapsingRepeatedName\(_ text: String\) -> String"),
+        ("windows", _WIN + "SpeakerPrefix.cs", r"public static string CollapsingRepeatedName\(string text\)"),
+        ("android", _DROID + "SpeakerPrefix.kt", r"fun collapsingRepeatedName\(text: String\): String"),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"learnedPrompts\.filter\(seen\)\.withLatinLetters\(\)"),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"learnedPrompts\.Filter\(seen\)\.WithLatinLetters\(\)"),
+        ("android", _DROID + "SubtitlePipeline.kt", r"learnedPrompts\.filter\(seen\)\.withLatinLetters\(\)"),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"\.withoutRepeatedNames\(\)"),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"\.WithoutRepeatedNames\(\)"),
+        ("android", _DROID + "SubtitlePipeline.kt", r"\.withoutRepeatedNames\(\)"),
+        ("mac", _CORE_TESTS + "OcrMisreadTests.swift", r"func testPipelineTranslatesTheCorrectedLine"),
+        ("windows", _WIN_TESTS + "OcrMisreadTests.cs", r"PipelineTranslatesTheCorrectedLine"),
+        ("android", _DROID_TESTS + "OcrMisreadTest.kt", r"fun pipelineTranslatesTheCorrectedLine"),
+    ],
 }
 
 

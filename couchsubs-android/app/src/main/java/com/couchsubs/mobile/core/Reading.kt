@@ -195,6 +195,19 @@ class Reading(lines: List<TextLine>) {
      */
     fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) })
 
+    /**
+     * Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler düzeltilmiş hali ([LatinLookalikes.fold]). Altyazı hattı
+     * okumanın başında uygular (Mac: withLatinLetters, Windows: WithLatinLetters).
+     */
+    fun withLatinLetters() = Reading(lines.map { it.copy(text = LatinLookalikes.fold(it.text)) })
+
+    /**
+     * İki kez okunan konuşan adı teke inmiş hali ([SpeakerPrefix.collapsingRepeatedName]). Renkli ad ayrı parça okunup
+     * [joiningRows] ile cümleye katılabildiğinden altyazı hattı birleşmiş satırlara uygular (Mac: withoutRepeatedNames,
+     * Windows: WithoutRepeatedNames).
+     */
+    fun withoutRepeatedNames() = Reading(lines.map { it.copy(text = SpeakerPrefix.collapsingRepeatedName(it.text)) })
+
     /** Yazının içindeki kumanda simgeleri [ButtonIcons.MARKER] ile işaretlenmiş hali (bkz. [ButtonIcons.mark]). */
     fun withButtonIcons() = Reading(ButtonIcons.joinHints(this).lines.map { ButtonIcons.mark(it) })
 

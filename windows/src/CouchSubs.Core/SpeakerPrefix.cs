@@ -63,6 +63,29 @@ public static partial class SpeakerPrefix
         return IsName(name) ? name : null;
     }
 
+    /// <summary>
+    /// Altyazı değişirken yazı tanımanın iki kez okuduğu konuşan adı teke iner: "Dunk: You Dunk: You gotta…" →
+    /// "Dunk: You gotta…" (ikinci adın önünde en çok iki sözcük), "Cop: Cop: Hands up!" → "Cop: Hands up!", yarım okunan
+    /// ad "Kyl Kyle: …" → "Kyle: …" (yarım ad tam adın en az %60'ı; "Al Alvarez", "Dan Daniels" gerçek addır). Tekrar
+    /// yoksa metin olduğu gibi döner. Mac (SpeakerPrefix.collapsingRepeatedName) ve Android (SpeakerPrefix.collapsingRepeatedName) ile aynı.
+    /// </summary>
+    public static string CollapsingRepeatedName(string text)
+    {
+        if (Parse(text) is not { } first) return text;
+        var parts = first.Name.Split(' ');
+        var last = parts[^1];
+        if (parts.Length >= 2 && parts[..^1].All(part => part != last && last.StartsWith(part, StringComparison.Ordinal)
+                                                        && part.Length * 5 >= last.Length * 3))
+            return $"{last}: {first.Body}";
+        var words = first.Body.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (var skip = 0; skip <= Math.Min(2, words.Length - 1); skip++)
+        {
+            var rest = string.Join(' ', words.Skip(skip));
+            if (Parse(rest)?.Name == first.Name) return rest;
+        }
+        return text;
+    }
+
     /// <summary>Ad uzunluğu aşılmamış ve tek sözcükse oyun başlığı ("Note", "Objective") değil.</summary>
     private static bool IsName(string name) =>
         // "İpucu": büyük noktalı İ, sistem dilinden bağımsız küçük i sayılır.

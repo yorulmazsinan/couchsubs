@@ -43,6 +43,27 @@ object SpeakerPrefix {
         return if (isName(name)) name else null
     }
 
+    /**
+     * Altyazı değişirken yazı tanımanın iki kez okuduğu konuşan adı teke iner: "Dunk: You Dunk: You gotta…" →
+     * "Dunk: You gotta…" (ikinci adın önünde en çok iki sözcük), "Cop: Cop: Hands up!" → "Cop: Hands up!", yarım okunan ad
+     * "Kyl Kyle: …" → "Kyle: …" (yarım ad tam adın en az %60'ı; "Al Alvarez", "Dan Daniels" gerçek addır). Tekrar yoksa metin
+     * olduğu gibi döner. Mac (SpeakerPrefix.collapsingRepeatedName) ve Windows (SpeakerPrefix.CollapsingRepeatedName) ile aynı.
+     */
+    fun collapsingRepeatedName(text: String): String {
+        val first = split(text) ?: return text
+        val parts = first.name.split(" ")
+        val last = parts.last()
+        if (parts.size >= 2 && parts.dropLast(1).all { it != last && last.startsWith(it) && it.length * 5 >= last.length * 3 }) {
+            return "$last: ${first.body}"
+        }
+        val words = first.body.split(" ").filter { it.isNotEmpty() }
+        for (skip in 0..minOf(2, words.size - 1)) {
+            val rest = words.drop(skip).joinToString(" ")
+            if (split(rest)?.name == first.name) return rest
+        }
+        return text
+    }
+
     /** Ad uzunluğu aşılmamış ve tek sözcükse oyun başlığı ("Note", "Objective") değil. */
     private fun isName(name: String): Boolean =
         name.length <= MAX_NAME_LENGTH && (name.contains(' ') || name.lowercase(Locale.ROOT) !in SubtitleSegmenter.notNames)
