@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.129';
+  var APP_VERSION = '0.9.130';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -3285,6 +3285,11 @@
   // tamamlanmadı, Tamam'a basın"da kalıyor, yeni istek göndermiyordu; telefonda çeviri sürse de onay penceresi hiç
   // çıkmıyordu.
   var PAIR_RETRY_MS = 3000;
+  // Verilen adresin /hello'su yanıtsız kalınca (TV'nin ağı açılışta henüz hazır değil, bilgisayar o an meşgul) aynı adres
+  // bu aralıkla yeniden sorulur; ağ taraması da sürer. Eskiden yalnız taranıyordu: tarama yalnız 8787'yi ve TV'nin ağını
+  // sorduğu için bilgisayar başka porttaysa (8787 doluydu, Linux'ta elle seçilen port) ya da TV'nin ağı bilinmiyorsa
+  // (tahmin edilen ağlar dakikalarca taranır) tek bir geç yanıt yüzünden TV bağlanmadan kalıyordu.
+  var HELLO_RETRY_MS = 5000;
   // Art arda yanıtsız kalan (ya da bozuk yanıt alan) eşleştirme isteği sayısı. GitHub #1058 (LG UK6470, iPhone): istek
   // telefona ulaşmadığında TV birkaç saniyede bir sessizce yeniden deniyor, bu arada kod olmadan "Bu kodu telefon/
   // bilgisayarda karşılaştırıp onaylayın" yazıyordu; kullanıcı olmayan kodu arıyordu. Artık kod gelene kadar "kod
@@ -3356,6 +3361,7 @@
         var asking = $('pairing').textContent;
         if (asking && asking !== t('pairRetry') && asking !== t('pairClosed')) notePairMiss('hello ' + status);
         scanForServer();
+        if (!hello) pairingTimer = setTimeout(function () { if (generation === connectionGeneration) connect(address); }, HELLO_RETRY_MS);
         return;
       }
       // Do not restart discovery while waiting for human approval.

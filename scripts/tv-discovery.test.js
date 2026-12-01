@@ -498,6 +498,38 @@ test('kayıtlı kimlik varken iki yabancı CouchSubs arasından tahminle seçilm
   assert.strictEqual(tv.saved(), 'http://192.168.1.109:8787');
 });
 
+// Tarama yalnız 8787'yi sorar; bilgisayar başka porttaysa (8787 doluydu) açılıştaki tek yanıtsız /hello TV'yi hiç
+// bağlanmadan bırakıyordu (beta.119 sürüm testinde Windows'ta yük altında görüldü). Verilen adres yeniden sorulur.
+test('başlatma parametresindeki adresin ilk /hello\'su yanıtsız kalırsa aynı adres yeniden sorulur (8787 dışı port)', () => {
+  const server = 'http://192.168.1.20:50123';
+  const alive = new Set();
+  const tv = startTv({ params: { server }, alive, hasLocalAddress: true, localIp: '192.168.1.30' });
+  tv.clock.advance(3000);
+  assert.strictEqual(tv.streamCount(), 0);
+  alive.add(server);
+  tv.clock.advance(12000);
+  assert.strictEqual(tv.lastOpened(), server + '/events');
+  assert.strictEqual(tv.openStreams().length, 1);
+  // TV'nin ağı bilinmiyorsa da (tahmin edilen ağlar dakikalarca taranır) beklenmez.
+  const alive2 = new Set();
+  const tv2 = startTv({ params: { server }, alive: alive2, hasLocalAddress: false });
+  tv2.clock.advance(3000);
+  alive2.add(server);
+  tv2.clock.advance(12000);
+  assert.strictEqual(tv2.lastOpened(), server + '/events');
+});
+
+test('yanıt vermeyen adres bırakılıp taramada bulunan yeni adrese geçilince eski adres yeniden sorulmaz', () => {
+  const moved = 'http://192.168.1.42:8787';
+  const tv = startTv({ saved: 'http://192.168.1.109:8787', alive: new Set([moved]), hasLocalAddress: true, localIp: '192.168.1.30' });
+  tv.clock.advance(60000);
+  assert.strictEqual(tv.lastOpened(), moved + '/events');
+  const before = tv.probed().filter((url) => url.startsWith('http://192.168.1.109:8787/hello')).length;
+  tv.clock.advance(60000);
+  assert.strictEqual(tv.probed().filter((url) => url.startsWith('http://192.168.1.109:8787/hello')).length, before);
+  assert.strictEqual(tv.lastOpened(), moved + '/events');
+});
+
 test('bilgisayarın başlatma parametresiyle verdiği CouchSubs\'ın kimliği kaydedilir', () => {
   const tv = startTv({
     savedId: 'id-a', params: { server: B },
