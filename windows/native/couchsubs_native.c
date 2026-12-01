@@ -383,6 +383,12 @@ CS_API int cs_register(const char *host, const uint8_t account_id[8], uint32_t p
 CS_API int cs_register_target(const char *host, const uint8_t account_id[8], uint32_t pin, int target,
 		cs_registered_console *out, uint32_t *reason, cs_log_cb log, void *user)
 {
+	return cs_register_search(host, account_id, pin, target, 0, out, reason, log, user);
+}
+
+CS_API int cs_register_search(const char *host, const uint8_t account_id[8], uint32_t pin, int target, int broadcast,
+		cs_registered_console *out, uint32_t *reason, cs_log_cb log, void *user)
+{
 	if(reason)
 		*reason = 0;
 	if(!host || !account_id || !out)
@@ -412,7 +418,9 @@ CS_API int cs_register_target(const char *host, const uint8_t account_id[8], uin
 	memset(&info, 0, sizeof(info));
 	info.target = (ChiakiTarget)target;
 	info.host = host;
-	info.broadcast = false;
+	/* chiaki-ng arayüzündeki gibi: yayın açıkken arama bağlanmamış soketten gider ve yanıt hangi adresten gelirse
+	 * gelsin alınır (adres 255.255.255.255 ise ağın tamamına sorulur); kayıt isteği yanıt veren adrese gider. */
+	info.broadcast = broadcast != 0;
 	info.psn_online_id = NULL;
 	memcpy(info.psn_account_id, account_id, CHIAKI_PSN_ACCOUNT_ID_SIZE);
 	info.pin = pin;

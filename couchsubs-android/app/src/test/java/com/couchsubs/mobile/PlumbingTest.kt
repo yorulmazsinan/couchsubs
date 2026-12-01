@@ -4,7 +4,12 @@ package com.couchsubs.mobile
 import com.couchsubs.mobile.core.LinePool
 import com.couchsubs.mobile.core.PackKey
 import com.couchsubs.mobile.core.RunningGame
+import com.couchsubs.mobile.remoteplay.ConsoleInfo
+import com.couchsubs.mobile.remoteplay.ConsoleKind
+import com.couchsubs.mobile.remoteplay.ConsoleSearchLog
+import com.couchsubs.mobile.remoteplay.ConsoleTarget
 import com.couchsubs.mobile.remoteplay.PsnAccount
+import com.couchsubs.mobile.remoteplay.RegistSearch
 import com.couchsubs.mobile.remoteplay.PsnPageProblem
 import com.couchsubs.mobile.remoteplay.RegisteredConsole
 import com.couchsubs.mobile.remoteplay.Registration
@@ -67,6 +72,42 @@ class RemotePlayLogicTest {
                 RegistrationFailure.WRONG_CODE, RegistrationFailure.NO_REPLY)) {
             assertFalse(failure.name, Registration.shouldRetry(failure, 1))
         }
+    }
+
+    /** PS5'in kayıt araması değişmedi; PS4 doğrudan aramaya yanıt vermezse bağlanmamış soketle, sonra yayınla aranır (#1576). */
+    @Test
+    fun ps4SearchFallsBackToOpenSocketAndBroadcast() {
+        for (attempt in 1..3) assertEquals(RegistSearch.DIRECT, Registration.searchMode(ConsoleKind.PS5, attempt, "192.168.1.20"))
+        assertEquals(RegistSearch.DIRECT, Registration.searchMode(ConsoleKind.PS4, 1, "192.168.100.11"))
+        assertEquals(RegistSearch.OPEN, Registration.searchMode(ConsoleKind.PS4, 2, "192.168.100.11"))
+        assertEquals(RegistSearch.BROADCAST, Registration.searchMode(ConsoleKind.PS4, 3, "192.168.100.11"))
+        assertEquals(RegistSearch.OPEN, Registration.searchMode(ConsoleKind.PS4, 3, "fe80::1"))
+        assertEquals("192.168.100.11", Registration.searchHost("192.168.100.11", RegistSearch.OPEN))
+        assertEquals("255.255.255.255", Registration.searchHost("192.168.100.11", RegistSearch.BROADCAST))
+        assertEquals("PS4 kayıt araması ağa yayınla, 255.255.255.255 (deneme 3)",
+            Registration.searchNote(ConsoleKind.PS4, RegistSearch.BROADCAST, 3))
+    }
+
+    /** Yedek yol konsola ulaşmadan düşerse önceki "yanıt vermedi" gösterilir; konsol kodu reddettiyse o gösterilir. */
+    @Test
+    fun fallbackSendErrorKeepsTheEarlierNoAnswer() {
+        assertTrue(Registration.keepPrevious(RegistrationFailure.NO_ANSWER, RegistrationFailure.NO_FREE_PORT, RegistSearch.BROADCAST))
+        assertTrue(Registration.keepPrevious(RegistrationFailure.NO_ANSWER, RegistrationFailure.FAILED, RegistSearch.BROADCAST))
+        assertTrue(Registration.keepPrevious(RegistrationFailure.NO_ANSWER, RegistrationFailure.NO_ANSWER, RegistSearch.BROADCAST))
+        assertFalse(Registration.keepPrevious(RegistrationFailure.NO_ANSWER, RegistrationFailure.WRONG_CODE, RegistSearch.BROADCAST))
+        assertFalse(Registration.keepPrevious(RegistrationFailure.NO_ANSWER, RegistrationFailure.WRONG_ACCOUNT, RegistSearch.OPEN))
+        assertFalse(Registration.keepPrevious(RegistrationFailure.NO_ANSWER, RegistrationFailure.NO_FREE_PORT, RegistSearch.DIRECT))
+    }
+
+    /** Kurulumdaki arama satırı PS5'e özgü değil; PS4'te kayıt hedefi de yazılır. */
+    @Test
+    fun consoleSearchLineNamesKindAndTarget() {
+        assertEquals("Konsol araması: bulunamadı", ConsoleSearchLog.line(emptyList()))
+        assertEquals("Konsol araması: PS4-106 192.168.100.11 (PS4, hedef 1000), PS5-123 192.168.1.20 (dinlenmede)",
+            ConsoleSearchLog.line(listOf(
+                ConsoleInfo("192.168.100.11", "PS4-106", true, target = ConsoleTarget.PS4_10),
+                ConsoleInfo("192.168.1.20", "PS5-123", false, target = ConsoleTarget.PS5_1),
+            )))
     }
 
     @Test

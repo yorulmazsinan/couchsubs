@@ -233,3 +233,15 @@ public enum Console {
         return (1..<hostCount).map { network + $0 }.filter { $0 != address }
     }
 }
+
+/// Kurulumdaki konsol aramasının remoteplay.log satırı (Windows ve Android `ConsoleSearchLog` ile aynı). PS4'te kaydın hangi
+/// hedefle yapılacağı da yazılır (sistem yazılımından seçilen `ConsoleTarget`).
+public enum ConsoleSearchLog {
+    public static func line(_ found: [ConsoleInfo]) -> String {
+        "Konsol araması: " + (found.isEmpty ? "bulunamadı" : found.map { console in
+            "\(console.name) \(console.host)"
+                + (console.kind == .ps4 ? " (PS4, hedef \(console.target ?? ConsoleTarget.ps4v10))" : "")
+                + (console.isAwake ? "" : " (dinlenmede)")
+        }.joined(separator: ", "))
+    }
+}

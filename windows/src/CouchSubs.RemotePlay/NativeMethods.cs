@@ -82,6 +82,14 @@ internal static unsafe partial class NativeMethods
     internal static partial int cs_register_target(string host, byte* accountId, uint pin, int target, RegisteredConsoleNative* output,
                                                    uint* reason, nint log, nint user);
 
+    /// <param name="broadcast">1: kayıt araması bağlanmamış soketten gider, yanıt hangi adresten gelirse alınır
+    /// (<see cref="RegistSearch"/>).</param>
+    /// <param name="log">void (*)(int level, const char *message, void *user)</param>
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int cs_register_search(string host, byte* accountId, uint pin, int target, int broadcast,
+                                                   RegisteredConsoleNative* output, uint* reason, nint log, nint user);
+
     /// <param name="log">void (*)(int level, const char *message, void *user)</param>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

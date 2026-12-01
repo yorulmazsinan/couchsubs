@@ -87,6 +87,12 @@ CS_API int cs_register(const char *host, const uint8_t account_id[8], uint32_t p
 CS_API int cs_register_target(const char *host, const uint8_t account_id[8], uint32_t pin, int target,
                               cs_registered_console *out, uint32_t *reason, cs_log_cb log, void *user);
 
+/* cs_register_target ile aynı; broadcast 1 ise kayıt araması (SRC2/SRC3) bağlanmamış soketten gönderilir ve yanıt
+ * hangi adresten gelirse alınır (libchiaki ChiakiRegistInfo.broadcast). host 255.255.255.255 ise ağın tamamına sorulur.
+ * cs_register_target broadcast 0 ile bunu çağırır. */
+CS_API int cs_register_search(const char *host, const uint8_t account_id[8], uint32_t pin, int target, int broadcast,
+                              cs_registered_console *out, uint32_t *reason, cs_log_cb log, void *user);
+
 /* --- Görüntü akışı --- */
 
 /* Çözülmüş kare: BGRA, satır başına stride bayt. Bellek yalnız geri çağrı süresince geçerlidir. */

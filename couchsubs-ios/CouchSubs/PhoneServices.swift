@@ -129,7 +129,7 @@ final class LivePhoneServices: PhoneServices {
         // bir kez daha aranır.
         var found = await Console.discover()
         if found.isEmpty { found = await Console.discover() }
-        RemotePlayLog.write("PS5 araması: \(found.isEmpty ? "bulunamadı" : found.map { "\($0.name) \($0.host)" }.joined(separator: ", "))")
+        RemotePlayLog.write(ConsoleSearchLog.line(found))
         return found
     }
 

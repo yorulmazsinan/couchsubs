@@ -273,8 +273,7 @@ final class DemoStream: StreamControlling {
 final class LiveServices: AppServices {
     func discoverConsoles() async -> [ConsoleInfo] {
         let found = await Console.discover()
-        let names = found.map { "\($0.name) \($0.host)\($0.isAwake ? "" : " (dinlenmede)")" }
-        RemotePlayLog.write("PS5 araması: \(names.isEmpty ? "bulunamadı" : names.joined(separator: ", "))")
+        RemotePlayLog.write(ConsoleSearchLog.line(found))
         return found
     }
 

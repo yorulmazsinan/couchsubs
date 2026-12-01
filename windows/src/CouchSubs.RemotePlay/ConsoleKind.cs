@@ -52,3 +52,13 @@ public static class ConsoleTarget
     internal static int NativeMask(IEnumerable<ConsoleKind> kinds) =>
         kinds.Aggregate(0, (mask, kind) => mask | (kind == ConsoleKind.PS5 ? 1 : 2));
 }
+
+/// <summary>Kurulumdaki konsol aramasının remoteplay.log satırı (Mac/iPhone ve Android <c>ConsoleSearchLog</c> ile aynı).
+/// PS4'te kaydın hangi hedefle yapılacağı da yazılır (sistem yazılımından seçilen <see cref="ConsoleTarget"/>).</summary>
+public static class ConsoleSearchLog
+{
+    public static string Line(IReadOnlyList<ConsoleInfo> found) => "Konsol araması: " + (found.Count == 0 ? "bulunamadı"
+        : string.Join(", ", found.Select(c => $"{c.Name} {c.Host}"
+            + (c.Kind == ConsoleKind.PS4 ? $" (PS4, hedef {c.Target ?? ConsoleTarget.Ps4V10})" : "")
+            + (c.IsAwake ? "" : " (dinlenmede)"))));
+}

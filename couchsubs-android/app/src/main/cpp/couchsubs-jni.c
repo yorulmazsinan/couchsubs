@@ -380,10 +380,10 @@ static jbyteArray byte_array(JNIEnv *env, const void *data, size_t size)
 }
 
 /* PS5'in (ya da PS4'ün) "Cihazı Bağla" kodu ile kayıt (bloklar, en çok ~30 sn). target: libchiaki hedefi (PS5 1000100;
- * PS4 8.0+ 1000, 7.x 900). Sonuç outcome'a yazılır:
+ * PS4 8.0+ 1000, 7.x 900). broadcast: aramanın yolu (Kotlin RegistSearch; Windows cs_register_search ile aynı). Sonuç outcome'a yazılır:
  * code 0 başarı, 1 konsol reddetti ya da hata (reason, errors), 2 yanıt yok (zaman aşımı), -1 başlatılamadı. */
 JNIEXPORT void JNICALL JNI_FCN(register)(JNIEnv *env, jclass cls, jstring host_string, jbyteArray account_array,
-		jint pin, jint target, jobject outcome)
+		jint pin, jint target, jboolean broadcast, jobject outcome)
 {
 	(void)cls;
 	int result = -1;
@@ -407,7 +407,9 @@ JNIEXPORT void JNICALL JNI_FCN(register)(JNIEnv *env, jclass cls, jstring host_s
 	memset(&info, 0, sizeof(info));
 	info.target = (ChiakiTarget)target;
 	info.host = host;
-	info.broadcast = false;
+	/* chiaki-ng arayüzündeki gibi: yayın açıkken arama bağlanmamış soketten gider ve yanıt hangi adresten gelirse
+	 * gelsin alınır (adres 255.255.255.255 ise ağın tamamına sorulur); kayıt isteği yanıt veren adrese gider. */
+	info.broadcast = broadcast ? true : false;
 	info.psn_online_id = NULL;
 	(*env)->GetByteArrayRegion(env, account_array, 0, CHIAKI_PSN_ACCOUNT_ID_SIZE, (jbyte *)info.psn_account_id);
 	info.pin = (uint32_t)pin;

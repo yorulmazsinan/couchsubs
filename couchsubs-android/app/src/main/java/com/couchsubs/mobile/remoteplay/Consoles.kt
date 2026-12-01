@@ -99,6 +99,29 @@ enum class RegistrationFailure {
 class RegistrationException(val failure: RegistrationFailure, val reason: Int? = null, val detail: String? = null) :
     Exception("PS5 registration failed: $failure ${detail ?: ""}")
 
+/** Kayıt aramasının (SRC2/SRC3, UDP 9295) gidiş yolu. Windows `RegistSearch`, Mac/iPhone `RegistSearch` ile aynı. */
+enum class RegistSearch {
+    /** Konsolun adresine bağlı soketten (chiaki-ng arayüzünün varsayılanı): yanıt yalnız o adres ve kapıdan alınır. */
+    DIRECT,
+    /** Konsolun adresine bağlanmamış soketten: yanıt hangi adresten gelirse alınır. */
+    OPEN,
+    /**
+     * 255.255.255.255'e yayın (chiaki-ng'nin elle kayıttaki yayın adresi): konsol doğrudan aramaya yanıt vermiyorsa. Kayıt
+     * isteği yanıt veren adrese gider.
+     */
+    BROADCAST,
+}
+
+/** Kurulumdaki konsol aramasının günlük satırı (Windows ve Mac/iPhone `ConsoleSearchLog` ile aynı); PS4'te kayıt hedefi de yazılır. */
+object ConsoleSearchLog {
+    fun line(found: List<ConsoleInfo>): String = "Konsol araması: " + if (found.isEmpty()) "bulunamadı" else
+        found.joinToString(", ") { console ->
+            "${console.name} ${console.host}" +
+                (if (console.kind == ConsoleKind.PS4) " (PS4, hedef ${console.target ?: ConsoleTarget.PS4_10})" else "") +
+                (if (console.isAwake) "" else " (dinlenmede)")
+        }
+}
+
 object Registration {
     private const val INVALID_PSN_ID = 0x80108b02.toInt()
     private const val REGIST_FAILED = 0x80108b09.toInt()
@@ -106,6 +129,7 @@ object Registration {
     private const val VERSION = 0x80108b11.toInt()
     private const val CRASH = 0x80108b15.toInt()
     private const val SEARCH_ATTEMPTS = 3
+    const val BROADCAST_HOST = "255.255.255.255"
     private const val REASON_PREFIX = "Reported Application Reason: "
     /** Boş port ya da soket kalmadığını söyleyen strerror metinleri (EADDRNOTAVAIL, ENOBUFS, EMFILE). */
     private val NO_FREE_PORT_ERRORS = arrayOf("assign requested address", "No buffer space", "Too many open files")
@@ -116,6 +140,41 @@ object Registration {
      * "Connection refused"u görüp PS5'in bağlanmayı reddettiğini sanıyordu (GitHub #590).
      */
     fun shouldRetry(failure: RegistrationFailure, attempt: Int) = failure == RegistrationFailure.NO_ANSWER && attempt < SEARCH_ATTEMPTS
+
+    /**
+     * Kaçıncı denemede aramanın hangi yoldan gideceği. PS5: hep [RegistSearch.DIRECT] (değişmedi). PS4: önce doğrudan, yanıt
+     * yoksa bağlanmamış soketten, o da yanıtsızsa yayınla (IPv6 adreste yayın yok). İlk gerçek PS4 denemesinde (#1576, Windows
+     * beta.117) PS4 aramada bulundu ama doğrudan kayıt aramasına üç kez yanıt vermedi.
+     */
+    fun searchMode(kind: ConsoleKind, attempt: Int, host: String): RegistSearch = when {
+        kind == ConsoleKind.PS5 || attempt <= 1 -> RegistSearch.DIRECT
+        attempt == 2 || host.contains(':') -> RegistSearch.OPEN
+        else -> RegistSearch.BROADCAST
+    }
+
+    /** Aramanın gönderileceği adres: yayında 255.255.255.255, yoksa konsolun adresi. */
+    fun searchHost(host: String, mode: RegistSearch) = if (mode == RegistSearch.BROADCAST) BROADCAST_HOST else host
+
+    /** Konsol aramaya yanıt verdikten sonra mı düştü (kod, hesap, bağlantı ya da yanıt hatası). */
+    fun consoleAnswered(failure: RegistrationFailure) = failure in setOf(
+        RegistrationFailure.WRONG_ACCOUNT, RegistrationFailure.WRONG_CODE, RegistrationFailure.IN_USE,
+        RegistrationFailure.VERSION_MISMATCH, RegistrationFailure.CONSOLE_CRASHED, RegistrationFailure.PAIRING_CLOSED,
+        RegistrationFailure.CONNECT_FAILED, RegistrationFailure.NO_REPLY,
+    )
+
+    /**
+     * Önceki denemenin hatası mı gösterilsin: yedek yol (bağlanmamış soket, yayın) konsola hiç ulaşmadan düştüyse (ör. yayın
+     * bu ağda gönderilemedi) asıl hata önceki denemenin "yanıt vermedi"sidir.
+     */
+    fun keepPrevious(previous: RegistrationFailure, current: RegistrationFailure, mode: RegistSearch) =
+        mode != RegistSearch.DIRECT && previous == RegistrationFailure.NO_ANSWER && !consoleAnswered(current)
+
+    /** Yedek yolla yapılan denemenin günlük satırı. */
+    fun searchNote(kind: ConsoleKind, mode: RegistSearch, attempt: Int) = when (mode) {
+        RegistSearch.OPEN -> "${kind.displayName} kayıt araması bağlanmamış soketle (deneme $attempt)"
+        RegistSearch.BROADCAST -> "${kind.displayName} kayıt araması ağa yayınla, $BROADCAST_HOST (deneme $attempt)"
+        RegistSearch.DIRECT -> "${kind.displayName} kayıt araması doğrudan (deneme $attempt)"
+    }
 
     /** PS5'in gösterdiği 8 haneli kod; boşluk, tire, nokta atlanır. Başka karakter ya da 8'den farklı hane: null. */
     fun parsePin(text: String?): Int? {
@@ -175,9 +234,12 @@ object Registration {
         val resolved = target ?: probeTarget(host)
         val kind = ConsoleTarget.kindOf(resolved)
         var attempt = 1
+        var previous: RegistrationException? = null
         while (true) {
+            val mode = searchMode(kind, attempt, host)
+            if (mode != RegistSearch.DIRECT) runCatching { android.util.Log.i("CouchSubsSession", searchNote(kind, mode, attempt)) }
             val outcome = NativeOutcome()
-            NativeBridge.register(host, accountId, pin, resolved, outcome)
+            NativeBridge.register(searchHost(host, mode), accountId, pin, resolved, mode != RegistSearch.DIRECT, outcome)
             if (outcome.code == 0) {
                 return RegisteredConsole(host, outcome.nickname ?: kind.displayName, outcome.registKey!!, outcome.morning!!,
                     ConsoleIdentity.fromMac(outcome.serverMac), resolved)
@@ -190,8 +252,13 @@ object Registration {
                 else -> RegistrationFailure.FAILED
             }
             // Kod PS5'e gitmeden biten arama aşamasında paket kaybı olabilir; yeniden denemek güvenlidir.
-            if (!shouldRetry(failure, attempt))
-                throw RegistrationException(failure, reported, detailFrom(lines))
+            val error = RegistrationException(failure, reported, detailFrom(lines))
+            if (!shouldRetry(failure, attempt)) {
+                val earlier = previous
+                if (earlier != null && keepPrevious(earlier.failure, failure, mode)) throw earlier
+                throw error
+            }
+            previous = error
             attempt++
             Thread.sleep(500)
         }

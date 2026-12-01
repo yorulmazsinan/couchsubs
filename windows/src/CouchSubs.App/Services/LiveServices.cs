@@ -73,9 +73,8 @@ public sealed class LiveServices : IAppServices
     public async Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync()
     {
         var found = await ConsoleDiscovery.DiscoverAsync();
-        // Eşleştirme olmazsa remoteplay.log'da PS5'in bulunup bulunmadığı da görünsün.
-        RemotePlayLog.Note("PS5 araması: " + (found.Count == 0 ? "bulunamadı"
-            : string.Join(", ", found.Select(c => $"{c.Name} {c.Host}{(c.IsAwake ? "" : " (dinlenmede)")}"))));
+        // Eşleştirme olmazsa remoteplay.log'da konsolun (PS5/PS4) bulunup bulunmadığı da görünsün.
+        RemotePlayLog.Note(ConsoleSearchLog.Line(found));
         return found;
     }
 
