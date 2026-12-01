@@ -287,7 +287,8 @@ public sealed class ScreenTextDetector
     }
 
     /// <summary>
-    /// Altyazı alanında konuşma satırı (konuşan adıyla) okundu: ekranda menü yoktur. Menü durumu hemen biter (menü alanları
+    /// Altyazı alanında konuşma satırı okundu (konuşan adıyla ya da çevrilip gönderilen konuşma satırı,
+    /// SilenceWatch.IsSpokenLine): ekranda menü yoktur. Menü durumu hemen biter (menü alanları
     /// kalkar) ve <see cref="DialogueMs"/> boyunca yeniden açılmaz (#1240). Gerçek menüde (duraklatma, ayarlar, harita)
     /// altyazı alanında konuşma satırı olmaz.
     /// </summary>

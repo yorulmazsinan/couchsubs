@@ -307,8 +307,9 @@ public final class SubtitlePipeline {
     /// Altyazı günlüğü (`SubtitleLog`): ilk kare, okunan her kararlı satır ve akıbeti (paket, önbellek, çeviri, geç
     /// kaldı, atıldı), çöp sayılıp bırakılan ve yok sayılan yeniden okumalar. Kararları değiştirmez.
     public var onLog: ((String) -> Void)?
-    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada). Uygulama ekran yazısı dedektörüne bildirir
-    /// (`ScreenTextDetector.noteDialogue`): konuşma sürerken menü sayılmaz (#1240). Windows ve Android aynı.
+    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada) ya da altyazı alanından okunan konuşma
+    /// satırı (`SilenceWatch.isSpokenLine`, adı olmasa da) çevrilip gönderiliyor. Uygulama ekran yazısı dedektörüne
+    /// bildirir (`ScreenTextDetector.noteDialogue`): konuşma sürerken menü sayılmaz (#1240). Windows ve Android aynı.
     public var onDialogue: (() -> Void)?
     /// Altyazı alanında menünün geçmiş listesi okundu (`Reading.isHistoryList`; her okumada). Uygulama ekran yazısı
     /// dedektörüne (`ScreenTextDetector.noteList`) ve menü göndericisine (`MenuHeldSender.forget`) bildirir: liste
@@ -353,6 +354,9 @@ public final class SubtitlePipeline {
     private func send(_ translation: String, source: String, durationMs: Int, box: TextBox?, replaces: Bool) {
         silence.sent()
         own.record(translation, source: source, durationMs: durationMs)
+        // Altyazı alanından okunup çevrilen konuşma satırı (adı olmasa da) ekranda menü olmadığını gösterir: ara sahnede
+        // ekran yazıları bir an menü sanılınca satır bekletilmesin (#1240). Menü etiketi konuşma satırı sayılmaz.
+        if let onDialogue, SilenceWatch.isSpokenLine(source) { onDialogue() }
         server.sendSubtitle(translation, durationMs: durationMs, box: box, replaces: replaces)
     }
 

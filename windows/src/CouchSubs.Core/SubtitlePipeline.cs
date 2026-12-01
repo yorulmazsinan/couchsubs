@@ -354,8 +354,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// <summary>Doğruysa bu karede okunan blok kaydedilmez (ekranda menü var, altyazı gönderilmiyor).</summary>
     public Func<bool>? EchoPaused { get; init; }
     /// <summary>
-    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada). Uygulama ekran yazısı dedektörüne bildirir
-    /// (<see cref="ScreenTextDetector.NoteDialogue"/>): konuşma sürerken menü sayılmaz (#1240). Mac/iPhone ve Android aynı.
+    /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada) ya da altyazı alanından okunan konuşma
+    /// satırı (<see cref="SilenceWatch.IsSpokenLine"/>, adı olmasa da) çevrilip gönderiliyor. Uygulama ekran yazısı
+    /// dedektörüne bildirir (<see cref="ScreenTextDetector.NoteDialogue"/>): konuşma sürerken menü sayılmaz (#1240).
+    /// Mac/iPhone ve Android aynı.
     /// </summary>
     public Action? DialogueRead { get; init; }
     /// <summary>
@@ -1852,6 +1854,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     {
         lock (gate) silence.Sent();
         Own.Record(translation, source, durationMs);
+        // Altyazı alanından okunup çevrilen konuşma satırı (adı olmasa da) ekranda menü olmadığını gösterir: ara sahnede
+        // ekran yazıları bir an menü sanılınca satır bekletilmesin (#1240). Menü etiketi konuşma satırı sayılmaz.
+        if (DialogueRead is { } dialogue && SilenceWatch.IsSpokenLine(source)) dialogue();
         sender.SendSubtitle(translation, durationMs, box, replaces: replaces);
     }
 

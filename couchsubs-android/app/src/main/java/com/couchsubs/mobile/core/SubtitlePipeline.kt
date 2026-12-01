@@ -225,7 +225,8 @@ class SubtitlePipeline(
     /** Altyazı günlüğü (Mac/iPhone `onLog`, Windows `Log`): şimdilik sahne yazısı sayılıp atılan bloklar. */
     var onLog: ((String) -> Unit)? = null
     /**
-     * Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada). Hizmet ekran yazısı bulucusuna bildirir
+     * Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada) ya da altyazı alanından okunan konuşma
+     * satırı ([SilenceWatch.isSpokenLine], adı olmasa da) çevrilip gönderiliyor. Hizmet ekran yazısı bulucusuna bildirir
      * ([ScreenTextDetector.noteDialogue]): konuşma sürerken menü sayılmaz (#1240). Mac/iPhone ve Windows aynı.
      */
     @Volatile var onDialogue: (() -> Unit)? = null
@@ -1277,6 +1278,9 @@ class SubtitlePipeline(
         synchronized(lock) { silence.sent() }
         own.record(translation, source, durationMs)
         lastSentBox = box
+        // Altyazı alanından okunup çevrilen konuşma satırı (adı olmasa da) ekranda menü olmadığını gösterir: ara sahnede
+        // ekran yazıları bir an menü sanılınca satır bekletilmesin (#1240). Menü etiketi konuşma satırı sayılmaz.
+        if (SilenceWatch.isSpokenLine(source)) onDialogue?.invoke()
         sender.sendSubtitle(translation, durationMs, box, replaces)
     }
 
