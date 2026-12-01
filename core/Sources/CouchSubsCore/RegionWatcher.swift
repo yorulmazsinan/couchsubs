@@ -323,6 +323,9 @@ public final class RegionWatcher {
     public var onAutoHud: ((String) -> Void)?
     /// Her okumanın süresi (ms; ölçüm için).
     public var onReadMs: ((Int) -> Void)?
+    /// Alanda okunan yazı (boş değilse; süzülmeden): konsolun ana ekranı görülünce tanınan oyun bırakılır
+    /// (`GameSense.noteScreenText`, #1576).
+    public var onTextRead: ((String) -> Void)?
     /// Tamamlanan tur sayısı ve okuma sayısı (ölçüm ve testler için).
     public private(set) var passes = 0
     public private(set) var reads = 0
@@ -604,6 +607,7 @@ public final class RegionWatcher {
         reads += 1
         onReadMs?(now() - started)
         timing.add(Self.stageRead, milliseconds: now() - started)
+        if !reading.lines.isEmpty { onTextRead?(reading.text) }
         if !reading.lines.isEmpty {
             await screen.prepare()
             guard session == self.session else { return }

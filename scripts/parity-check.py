@@ -764,6 +764,27 @@ CAPABILITIES = {
         ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"PlayedGame\.noteLine\(pair\.origin == \"paket\", library, identify\)"),
         ("android", _DROID_TESTS + "GameSenseTest.kt", r"fun phoneIdleIsLoggedOncePerSessionWhileTheGameIsUnknown\("),
     ],
+    # #1576 (Windows beta.116): GTA 6'dan PS5 ana ekranına dönüp Lies of P'ye geçilince paketten tanınan GTA 6 kalıyordu.
+    # Ana ekran görülünce, ya da 60 sn kendi satırı yokken başka oyunun paketine 3 satır düşünce oyun bırakılır; elle seçim değişmez.
+    "Paketten tanınan oyunun ana ekranda ve başka oyunun satırlarıyla bırakılması (#1576; game-change.json)": [
+        ("mac", _CORE + "GameSense.swift", r"public func noteScreenText\("),
+        ("mac", _CORE + "GameSense.swift", r"public static func isConsoleHome\("),
+        ("mac", _CORE + "RegionWatcher.swift", r"onTextRead\?\(reading\.text\)"),
+        ("mac", _CORE + "GameChoice.swift", r"public func noteScreenText\("),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"self\.gameChoice\.noteScreenText\(text\)"),
+        ("mac", _CORE_TESTS + "GameSenseTests.swift", r"func testGameChangesFollowTheConsoleHomeAndOtherGamesLines\("),
+        ("ios", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"self\.gameChoice\.noteScreenText\(text\)"),
+        ("windows", _WIN + "GameSense.cs", r"public bool NoteScreenText\("),
+        ("windows", _WIN + "GameSense.cs", r"public static bool IsConsoleHome\("),
+        ("windows", _WIN + "RegionWatcher.cs", r"textRead\(reading\.Text\)"),
+        ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"gameSense\.NoteScreenText\(text\)"),
+        ("windows", _WIN_TESTS + "GameSenseTests.cs", r"void GameChangesFollowTheConsoleHomeAndOtherGamesLines\("),
+        ("android", _DROID + "GameSense.kt", r"fun noteScreenText\("),
+        ("android", _DROID + "GameSense.kt", r"fun isConsoleHome\("),
+        ("android", _DROID + "Areas.kt", r"onTextRead\?\.invoke\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"PlayedGame\.noteScreenText\(text\)"),
+        ("android", _DROID_TESTS + "GameSenseTest.kt", r"fun gameChangesFollowTheConsoleHomeAndOtherGamesLines\("),
+    ],
     # #1443 beta-109 günlüğü: "telefon aranmıyor" satırı okunan satırların bir pakete hiç uymadığını söylüyordu; oysa üç
     # satır GTA 6 paketindeydi, tanımaya beş gerekir. Satır artık bakılan satır sayısını ve en çok oy alan paketi yazıyor.
     "Telefon aranmıyor günlüğünde okunan satır ve paket oyu sayısı (#1443)": [

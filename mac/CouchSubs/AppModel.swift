@@ -3563,6 +3563,15 @@ final class AppModel: ObservableObject {
         watcher.onAutoRejected = { [weak self] id in self?.screenTextDetector?.reject(id) }
         // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
         watcher.onAutoHud = { [weak self] id in self?.screenTextDetector?.markHud(id) }
+        // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576: GTA 6'dan Lies of P'ye geçilince GTA 6'nın
+        // alanları ve telefon araması sürüyordu). Windows ve Android aynı.
+        watcher.onTextRead = { [weak self] text in
+            guard GameSense.isConsoleHome(text) else { return }
+            Task { @MainActor in
+                guard let self, !self.demoMode else { return }
+                self.gameChoice.noteScreenText(text)
+            }
+        }
         return watcher
     }
 

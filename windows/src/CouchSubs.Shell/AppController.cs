@@ -3893,7 +3893,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             var hit = services.GamePacks?.TakeDistinctiveHit();
             if (origin != LineOrigin.Pack) hit = IdentifyFromPacks(source);
             var recognised = gameSense.NoteLine(hit?.Id, hit?.Title);
-            if (recognised && gameSense.Current?.Name is { } recognisedName) SubtitleLog.Write(GameSense.RecognizedLog(recognisedName));
+            // Oyun tanındı, başka oyuna geçildi ya da bırakıldı (#1576): günlükte "oyun değişti: X → Y (neden)".
+            if (recognised && gameSense.ChangeLine is { } changeLine) SubtitleLog.Write(changeLine);
             var pack = origin == LineOrigin.Pack ? services.GamePacks?.SearchScope : null;
             post(() =>
             {
@@ -4133,6 +4134,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             regionWatcher.TranslatesUiCommands = settings.SourceLanguage == "en" && settings.TargetLanguage == "tr";
             regionWatcher.EnglishPhoneMessages = settings.SourceLanguage == "en";
             regionWatcher.Game = () => gameSense.Current?.Name;
+            // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576: GTA 6'dan Lies of P'ye geçilince GTA 6'nın
+            // alanları ve telefon araması sürüyordu). Mac, iPhone ve Android aynı.
+            regionWatcher.TextRead = text =>
+            {
+                if (demoMode || !gameSense.NoteScreenText(text)) return;
+                if (gameSense.ChangeLine is { } line) SubtitleLog.Write(line);
+                post(PublishGame);
+            };
             // Ayarlar'daki ekran yazısı türleri (telefon, görev, yardım/eylemler, menüler, diğer).
             regionWatcher.Allows = kind => Volatile.Read(ref settings).ScreenTextAllows(kind);
             // "GTA 6 Telefon Mesajları: Yanda Panel / Balonların Üstünde"; panelin yazısı altyazı boyutuyla (Mac ile aynı).

@@ -1058,6 +1058,8 @@ class TranslationService : Service() {
             }
             // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
             onAutoHud = { id -> detector.markHud(id) }
+            // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576; Windows, Mac ve iPhone aynı).
+            onTextRead = { text -> if (!demo) PlayedGame.noteScreenText(text) }
             packLookup = { text ->
                 if (packTitles != null && settings.packsEnabled) {
                     library.setDisabled(settings.disabledPacks)

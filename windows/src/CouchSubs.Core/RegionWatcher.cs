@@ -328,6 +328,8 @@ public sealed partial class RegionWatcher
     public Action<string>? Hud { get; set; }
     /// <summary>Her okumanın süresi (ms; ölçüm için).</summary>
     public Action<long>? ReadMeasured { get; set; }
+    /// <summary>Alanda okunan yazı (boş değilse; süzülmeden): konsolun ana ekranı görülünce tanınan oyun bırakılır (<see cref="GameSense.NoteScreenText"/>, #1576).</summary>
+    public Action<string>? TextRead { get; set; }
     public int Passes => Volatile.Read(ref passes);
     public int Reads => Volatile.Read(ref reads);
     public bool IsBusy => Volatile.Read(ref busy) == 1;
@@ -1054,6 +1056,7 @@ public sealed partial class RegionWatcher
         Interlocked.Increment(ref reads);
         ReadMeasured?.Invoke(now() - clock);
         Timing.Add(StageRead, System.Diagnostics.Stopwatch.GetElapsedTime(readBegun));
+        if (TextRead is { } textRead && reading.Lines.Count > 0) textRead(reading.Text);
         state.Signature = signature;
         state.LastReadCrop = crop;
         state.LastFullCheck = now();

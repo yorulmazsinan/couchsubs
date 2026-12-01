@@ -1677,6 +1677,8 @@ class RegionWatcher(
      * Bulucu bu alanı menü bileşeni saymaz ([ScreenTextDetector.markHud], #1240).
      */
     @Volatile var onAutoHud: ((String) -> Unit)? = null
+    /** Alanda okunan yazı (boş değilse; süzülmeden): konsolun ana ekranı görülünce tanınan oyun bırakılır ([GameSense.noteScreenText], #1576). */
+    @Volatile var onTextRead: ((String) -> Unit)? = null
 
     /** Bir tur sürüyor mu. */
     val isBusy: Boolean get() = synchronized(lock) { busy }
@@ -1933,6 +1935,7 @@ class RegionWatcher(
         }
         if (started != session) return
         reads++
+        if (reading.lines.isNotEmpty()) onTextRead?.invoke(reading.lines.joinToString("\n") { it.text })
         // Altyazı alanındaki ya da altyazı hattının okuduğu satırlar ekran yazısı değildir; altyazı iki yerde çizilmesin
         // (bkz. [SubtitleEcho]). Menüde ve görev satırının kendi alanında yalnız metin eşleşmesi uygulanır.
         val geometry = (area.auto || GameAreaPresets.isPreset(area.id)) && !area.menu && area.id != MissionLine.AREA_ID &&
