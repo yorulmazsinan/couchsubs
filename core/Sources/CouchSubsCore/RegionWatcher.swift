@@ -1933,7 +1933,8 @@ public final class RegionWatcher {
     /// - Başka kip verdiyse: satır önceden örtülüyorsa yine örtülür (yeni yerinde); yanına yazılıyor ya da ikizdeyse eski
     ///   ölçüler satırın yeni yerine taşınır. Satır yana kaydıysa (`rowPaintShift`) eski ölçüler taşınamaz; satır örtülür ve
     ///   bundan sonra hep örtülür (kip en çok bir kez, örtüye döner).
-    /// - `map`: harita düzeninde ikiz kutu çizilmez (haritanın üstünde yüzen kutular); ikiz seçilen blok örtülür.
+    /// - `map`: harita düzeninde ikiz kutu çizilmez (haritanın üstünde yüzen kutular); ikiz seçilen blok örtülür, düzen
+    ///   bulunmadan önce ikiz saklanan satır da örtülür (saklı ikiz geri taşınmaz).
     /// - `inPlace` (yanına yazma kapalı): yeni ölçüm satırı yerinde örtüyorsa örtü kazanır, saklı yan/ikiz geri taşınmaz;
     ///   satır bundan sonra hep örtülür (#1391 beta.109: bir kez yana düşen kart etiketi kart bütün okununca da yanda
     ///   kalıyor, aynı yazı başka alanda da yanına çiziliyordu).
@@ -1954,7 +1955,9 @@ public final class RegionWatcher {
             let box = result[i].box
             if let kept = memory[key], kept.mode != paint.mode, !(inPlace && paint.mode == .cover) {
                 let dx = box.left - kept.box.left, dy = box.top - kept.box.top
-                if kept.mode == .cover || abs(dx) > rowPaintShift {
+                // Haritada saklı ikiz de geri gelmez (#1385, CS-SF2Y83): harita bulunmadan önce ikiz seçilen satır (tuş çubuğu
+                // "RECENTER", "ADD MARKER") düzen boyunca haritanın üstünde dev ikiz kutuda kalıyordu.
+                if kept.mode == .cover || abs(dx) > rowPaintShift || (map && kept.mode == .twin) {
                     paint = coverOnly(paint)
                 } else {
                     paint = shifted(kept.paint, dx: dx, dy: dy)

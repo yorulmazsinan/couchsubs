@@ -2332,7 +2332,7 @@ public sealed partial class RegionWatcher
     /// ölçüler satırın yeni yerine taşınır. Satır yana kaydıysa (<see cref="RowPaintShift"/>) eski ölçüler taşınamaz; satır
     /// örtülür ve bundan sonra hep örtülür (kip en çok bir kez, örtüye döner).</item>
     /// <item><paramref name="map"/>: harita düzeninde ikiz kutu çizilmez (haritanın üstünde yüzen kutular); ikiz seçilen blok
-    /// örtülür.</item>
+    /// örtülür, düzen bulunmadan önce ikiz saklanan satır da örtülür (saklı ikiz geri taşınmaz).</item>
     /// <item><paramref name="inPlace"/> (yanına yazma kapalı): yeni ölçüm satırı yerinde örtüyorsa örtü kazanır, saklı yan/ikiz
     /// geri taşınmaz; satır bundan sonra hep örtülür (#1391 beta.109: bir kez yana düşen kart etiketi kart bütün okununca da
     /// yanda kalıyor, aynı yazı başka alanda da yanına çiziliyordu).</item>
@@ -2359,7 +2359,10 @@ public sealed partial class RegionWatcher
             if (memory.TryGetValue(key, out var kept) && kept.Mode != paint.Mode && !(inPlace && paint.Mode == PaintMode.Cover))
             {
                 double dx = box.Left - kept.Box.Left, dy = box.Top - kept.Box.Top;
-                paint = kept.Mode == PaintMode.Cover || Math.Abs(dx) > RowPaintShift ? CoverOnly(paint) : Shifted(kept.Paint, dx, dy);
+                // Haritada saklı ikiz de geri gelmez (#1385, CS-SF2Y83): harita bulunmadan önce ikiz seçilen satır (tuş çubuğu
+                // "RECENTER", "ADD MARKER") düzen boyunca haritanın üstünde dev ikiz kutuda kalıyordu.
+                paint = kept.Mode == PaintMode.Cover || Math.Abs(dx) > RowPaintShift || (map && kept.Mode == PaintMode.Twin)
+                    ? CoverOnly(paint) : Shifted(kept.Paint, dx, dy);
             }
             memory[key] = new RowPaint(paint.Mode, paint, box);
             result[i] = result[i] with { Paint = paint };
