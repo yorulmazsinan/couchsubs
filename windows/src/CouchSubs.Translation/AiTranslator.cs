@@ -190,6 +190,23 @@ public static class AiRequest
                 };
                 if (model.Effort is { } effort) body["reasoning_effort"] = effort;
                 break;
+            case AiProvider.DeepSeek:
+                // https://api-docs.deepseek.com/api/create-chat-completion (OpenAI uyumlu): POST /chat/completions,
+                // "Authorization: Bearer", "system" rolü ve "max_tokens". Düşünme varsayılan olarak açıktır; altyazı için
+                // hız önemli olduğundan listedeki modelle kapatılır ("thinking": {"type": "disabled"}).
+                request = new HttpRequestMessage(HttpMethod.Post, "https://api.deepseek.com/chat/completions");
+                request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {key}");
+                body = new JsonObject
+                {
+                    ["model"] = model.Id,
+                    ["messages"] = new JsonArray(
+                        new JsonObject { ["role"] = "system", ["content"] = system },
+                        new JsonObject { ["role"] = "user", ["content"] = user }),
+                    ["max_tokens"] = maxOutputTokens,
+                    ["stream"] = false,
+                };
+                if (model.Thinking is { } deepSeekThinking) body["thinking"] = new JsonObject { ["type"] = deepSeekThinking };
+                break;
             case AiProvider.Local:
                 // Ollama ve LM Studio'nun OpenAI uyumlu Chat Completions'ı: POST {adres}/chat/completions. Yalnız iki
                 // sunucunun da tanıdığı alanlar gider ("developer" rolü, reasoning_effort, max_completion_tokens gitmez).
@@ -260,7 +277,7 @@ public static class AiRequest
                         .Where(p => p?["thought"]?.GetValueKind() is not JsonValueKind.True)
                         .Select(p => p?["text"]?.GetValue<string>() ?? ""));
                     break;
-                case AiProvider.OpenAi or AiProvider.Local:
+                case AiProvider.OpenAi or AiProvider.DeepSeek or AiProvider.Local:
                     text = root?["choices"]?.AsArray().FirstOrDefault()?["message"]?["content"]?.GetValue<string>();
                     break;
                 default:
@@ -398,17 +415,21 @@ public static class AiRequest
         return type == "rate_limit_error" || code is "slow_down" or "rate_limit_exceeded";
     }
 
-    public static OnlineKeyState Failure(HttpStatusCode status, string body)
+    /// <summary>
+    /// DeepSeek'te 429 her zaman geçici hız sınırıdır, bakiye bitmesi 402'dir (api-docs.deepseek.com/quick_start/error_codes);
+    /// hata gövdesinin biçimi belgelenmediği için gövdeye bakılmaz (Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    public static OnlineKeyState Failure(HttpStatusCode status, string body, AiProvider? provider = null)
     {
         var message = body.ToLowerInvariant();
         return (int)status switch
         {
             401 or 403 => OnlineKeyState.Invalid,
-            429 when IsTemporaryProviderRateLimit(body) => OnlineKeyState.Busy,
+            429 when provider == AiProvider.DeepSeek || IsTemporaryProviderRateLimit(body) => OnlineKeyState.Busy,
             402 or 429 => OnlineKeyState.QuotaExceeded,
             400 when message.Contains("api_key_invalid") || message.Contains("api key not valid") => OnlineKeyState.Invalid,
             400 when message.Contains("credit balance") || message.Contains("insufficient_quota") => OnlineKeyState.QuotaExceeded,
-            400 or 404 => OnlineKeyState.ModelRejected,
+            400 or 404 or 422 => OnlineKeyState.ModelRejected,
             // Hizmete ulaşıldı ama şu an yoğun ya da arızalı (Gemini 503 "overloaded", Claude 529); internet çalışıyor.
             408 or (>= 500 and <= 599) => OnlineKeyState.Busy,
             _ => OnlineKeyState.Unreachable,
@@ -465,10 +486,10 @@ public static class AiRequest
     /// içinde google.rpc.QuotaFailure (violations[].quotaId, ör. "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
     /// quotaValue "15") ve google.rpc.RetryInfo (retryDelay "37s") bulunur.
     /// </summary>
-    public static AiRateLimit? RateLimit(HttpStatusCode status, string body)
+    public static AiRateLimit? RateLimit(HttpStatusCode status, string body, AiProvider? provider = null)
     {
         if ((int)status != 429) return null;
-        if (IsTemporaryProviderRateLimit(body)) return new AiRateLimit();
+        if (provider == AiProvider.DeepSeek || IsTemporaryProviderRateLimit(body)) return new AiRateLimit();
         JsonArray? details;
         try { details = JsonNode.Parse(body)?["error"]?["details"] as JsonArray; }
         catch (JsonException) { return null; }
@@ -1021,8 +1042,8 @@ public sealed class AiTranslator : ITextTranslator, IOnlineTranslator
             // Anahtar yazılmaz: özet onu ve anahtar biçimindeki her diziyi siler.
             if ((int)response.StatusCode is >= 400 and <= 499)
                 SubtitleLog.Write($"çeviri: {Provider.ToString().ToLowerInvariant()} hizmet yanıtı: {AiRequest.ErrorSummary(response.StatusCode, body, _key)}");
-            if (AiRequest.RateLimit(response.StatusCode, body) is { } limit) throw new AiRateLimitedException(limit);
-            throw new AiException(AiRequest.Failure(response.StatusCode, body));
+            if (AiRequest.RateLimit(response.StatusCode, body, Provider) is { } limit) throw new AiRateLimitedException(limit);
+            throw new AiException(AiRequest.Failure(response.StatusCode, body, Provider));
         }
         return AiRequest.Translations(AiRequest.Text(Provider, body), count);
     }

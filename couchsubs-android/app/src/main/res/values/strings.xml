@@ -1013,6 +1013,6 @@
     <string name="ss_setup_again_confirm">Yeniden kur</string>
     <string name="ss_setup_again_confirm_body">Kayıtlı PS5, hesap ve TV bağlantısı silinecek.</string>
     <string name="ss_other_engine">Diğer Motor</string>
-    <string name="ss_other_engine_note">Kendi anahtarınızla OpenAI ya da Claude.</string>
+    <string name="ss_other_engine_note">Kendi anahtarınızla OpenAI, Claude ya da DeepSeek.</string>
     <string name="ss_placement_note">TV\'de ve OBS\'te Türkçe satırın İngilizce altyazıya göre yeri.</string>
 </resources>

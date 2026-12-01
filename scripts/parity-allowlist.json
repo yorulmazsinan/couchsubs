@@ -121,7 +121,7 @@
     "Where the translation of a free area you select is shown.": "Serbest alan fareyle donmuş PC görüntüsünde seçilir; telefonda serbest alan yok.",
     "Draw in Place": "Önce Mac'te deneniyor, Sinan Bey kararı (24 Kas): GTA 6 telefonunu yerinde Türkçe çizme (GamePhoneChoice.inPlaceAvailable yalnız Mac).",
     "The original text is erased and the Turkish is drawn on the phone in the game window. Works when the picture is read from a window on this Mac.": "Önce Mac'te deneniyor, Sinan Bey kararı (24 Kas): GTA 6 telefonunu yerinde Türkçe çizme (GamePhoneChoice.inPlaceAvailable yalnız Mac).",
-    "OpenAI, Claude or a model running on this computer.": "Bilgisayarda Diğer motor yerel modeli de içerir; telefonda yerel model başka bir bilgisayarda çalıştığı için iPhone 'OpenAI or Claude with your own key.' der.",
+    "OpenAI, Claude, DeepSeek or a model running on this computer.": "Bilgisayarda Diğer motor yerel modeli de içerir; telefonda yerel model başka bir bilgisayarda çalıştığı için iPhone 'OpenAI or Claude with your own key.' der.",
     "Send Log": "Aynı akış telefonda 'Send log' anahtarıyla (LogSendButton) Uygulama bölümünde; Mac düğmesi masaüstü üst çubuktaki adı taşır.",
     "Resizing the reading area moves both edges, so it stays centered.": "Mac'te Ortada Tut Gelişmiş'te açıklamalı satır; telefonda Ortada Tut alan düzenleyicisinin içinde (dokunmatik tutamaklar) ve ayrı açıklaması yok.",
     "The left end is the bottom of the screen. You can also move subtitles with the ▲ and ▼ buttons on the TV remote.": "Telefonda Sabit konum kaydırıcısının açıklaması kaydırıcıyı bırakınca deneme altyazısı gittiğini de söyler (ayrı anahtar, aynı bilgi)."
@@ -179,6 +179,7 @@
       "geminiModel": "Android'de aiModel(provider)/setAiModel ile aynı prefs anahtarında (geminiModel).",
       "openAIModel": "Android'de aiModel(provider)/setAiModel ile aynı prefs anahtarında (openAIModel).",
       "claudeModel": "Android'de aiModel(provider)/setAiModel ile aynı prefs anahtarında (claudeModel).",
+      "deepSeekModel": "Android'de aiModel(provider)/setAiModel ile aynı prefs anahtarında (deepSeekModel).",
       "localAIServer": "Hesaplanan (localAIBaseURL + localAIModel); Android'de val localAiServer.",
       "onlineEngine": "Android tek alanda saklar (engine); iPhone'da translationEngine onlineTranslation + onlineEngine'den hesaplanır.",
       "onlineTranslation": "Android tek alanda saklar (engine); iPhone'da translationEngine onlineTranslation + onlineEngine'den hesaplanır.",

@@ -137,7 +137,7 @@ private fun SectionRow(icon: ImageVector, tint: Color, title: String, hint: Stri
 }
 
 /**
- * Yapay zekâ modeli: Gemini, OpenAI ve Claude (Mac ve Windows'taki Model seçimi, iPhone ile aynı). Seçenekler ortak
+ * Yapay zekâ modeli: Gemini, OpenAI, Claude ve DeepSeek (Mac ve Windows'taki Model seçimi, iPhone ile aynı). Seçenekler ortak
  * ai-models.json'dan gelir, ilki varsayılandır. Kayıt "geminiModel" / "openAIModel" / "claudeModel" adıyla tutulur;
  * Gemini'de dakikalık istek hakkı seçilen modelin sınırıdır.
  */

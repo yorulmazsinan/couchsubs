@@ -611,7 +611,7 @@ Gelişmiş › Ekran yazıları kartında "GTA 6 Telefonunu Çevir" satırının
 | Local Model | Yerel Model |
 | Ollama or LM Studio; no quota. | Ollama ya da LM Studio; kota yok. |
 | Other AI | Diğer Yapay Zekâ |
-| OpenAI or Claude with your own key. | Kendi anahtarınızla OpenAI ya da Claude. |
+| OpenAI, Claude or DeepSeek with your own key. | Kendi anahtarınızla OpenAI, Claude ya da DeepSeek. |
 | API Key | API Anahtarı |
 | Stored only on this device. | Yalnız bu cihazda saklanır. |
 | On-screen text | Ekran yazıları |
@@ -941,8 +941,8 @@ satır. Eski bölümlere giden bağlantılar `SettingsGroup.of(legacySection:)` 
 | Free | Ücretsiz |
 | The free engine works without a key; Gemini and DeepL translate better with your own key. | Ücretsiz motor anahtarsız çalışır; Gemini ve DeepL kendi anahtarınızla daha iyi çevirir. |
 | Other Engine | Diğer Motor |
-| OpenAI, Claude or a model running on this computer. | OpenAI, Claude ya da bu bilgisayarda çalışan bir model. |
-| OpenAI or Claude with your own key. | Kendi anahtarınızla OpenAI ya da Claude. |
+| OpenAI, Claude, DeepSeek or a model running on this computer. | OpenAI, Claude, DeepSeek ya da bu bilgisayarda çalışan bir model. |
+| OpenAI, Claude or DeepSeek with your own key. | Kendi anahtarınızla OpenAI, Claude ya da DeepSeek. |
 | Custom (Your Earlier Setting) | Özel (Eski Ayarınız) |
 | The wait times were changed by hand in Advanced. Pick one above to use a ready setting. | Bekleme süreleri Gelişmiş'te elle değiştirilmiş. Hazır bir ayar için yukarıdan birini seçin. |
 | Translated into Turkish. | Türkçeye çevrilir. |

@@ -398,7 +398,7 @@ private struct TwoColumns<Left: View, Right: View>: View {
 
 // MARK: Çeviri
 
-/// Çeviri motoru gruplaması: Ücretsiz · Gemini · DeepL · Diğer (OpenAI, Claude, Yerel model).
+/// Çeviri motoru gruplaması: Ücretsiz · Gemini · DeepL · Diğer (OpenAI, Claude, DeepSeek, Yerel model).
 private enum EngineFamily: Hashable {
     case free, gemini, deepL, other
 
@@ -407,7 +407,7 @@ private enum EngineFamily: Hashable {
         case .free: self = .free
         case .gemini: self = .gemini
         case .deepL: self = .deepL
-        case .openAI, .claude, .local: self = .other
+        case .openAI, .claude, .deepSeek, .local: self = .other
         }
     }
 }
@@ -433,9 +433,9 @@ private struct TranslationSettings: View {
                     }), items: [(EngineFamily.free, LocalizedStringKey("Free")), (.gemini, "Gemini"), (.deepL, "DeepL"), (.other, "Other")])
                 }
                 if EngineFamily(engine) == .other {
-                    DSUnit(title: "Other Engine", hint: "OpenAI, Claude or a model running on this computer.") {
+                    DSUnit(title: "Other Engine", hint: "OpenAI, Claude, DeepSeek or a model running on this computer.") {
                         DSTabs(selection: $model.settings.translationEngine,
-                               items: [(TranslationEngine.openAI, "OpenAI"), (.claude, "Claude"), (.local, "Local Model")])
+                               items: [(TranslationEngine.openAI, "OpenAI"), (.claude, "Claude"), (.deepSeek, "DeepSeek"), (.local, "Local Model")])
                     }
                 }
                 engineDetails
@@ -483,7 +483,7 @@ private struct TranslationSettings: View {
         case .free: "Apple's translation runs on this Mac; subtitle text never leaves it."
         case .gemini: "Better translation with a free Google key."
         case .deepL: "With your own DeepL key."
-        case .openAI, .claude: "With your own key."
+        case .openAI, .claude, .deepSeek: "With your own key."
         case .local: "Ollama or LM Studio; no quota."
         }
     }
@@ -505,7 +505,7 @@ private struct TranslationSettings: View {
                 .buttonStyle(.dsSecondary)
             }
         case .deepL: DeepLKeySection()
-        case .gemini, .openAI, .claude:
+        case .gemini, .openAI, .claude, .deepSeek:
             if let provider = engine.aiProvider { AIKeySection(provider: provider).id(provider) }
         case .local: LocalAISection()
         }

@@ -84,7 +84,7 @@ Yeni yamalar ve düzeltmeler kendiliğinden iner. Listede olmayan oyunlar da ça
 
 ÇEVİRİ MOTORU
 • Ücretsiz: Google ML Kit ile telefonun içinde çeviri. Dil modeli ilk kullanımda bir kez iner, sonra internet gerekmez.
-• İstersen kendi anahtarınla DeepL, Gemini, OpenAI ya da Claude.
+• İstersen kendi anahtarınla DeepL, Gemini, OpenAI, Claude ya da DeepSeek.
 
 NE GEREKİR
 • PS5 ve aynı Wi-Fi ağında bir Android telefon (Android 8 ve üstü, 64 bit).
@@ -128,7 +128,7 @@ New packs and fixes download automatically. Other games work too: lines that are
 
 TRANSLATION ENGINE
 • Free: on-device translation with Google ML Kit. The language model downloads once on first use, then no internet is needed.
-• Or use your own DeepL, Gemini, OpenAI or Claude key.
+• Or use your own DeepL, Gemini, OpenAI, Claude or DeepSeek key.
 
 WHAT YOU NEED
 • A PS5 and an Android phone on the same Wi-Fi (Android 8 or later, 64-bit).
@@ -319,7 +319,7 @@ e-posta, telefon, kişiler, mesajlar, fotoğraf/video, ses, dosyalar, takvim, sa
   (`SecretStore`), yalnız ev ağındaki PS5'e gider. Geliştiriciye ya da başka üçüncü tarafa gitmediği için
   **toplanmış sayılmaz**. İnceleyici farklı düşünürse "Kişisel bilgiler › Kullanıcı kimlikleri: toplanır, paylaşılmaz,
   zorunlu, uygulama işlevi" eklenir.
-- **Çevrimiçi çeviri motorları:** Kullanıcı kendi DeepL/Gemini/OpenAI/Claude anahtarını girip motoru kendisi seçerse
+- **Çevrimiçi çeviri motorları:** Kullanıcı kendi DeepL/Gemini/OpenAI/Claude/DeepSeek anahtarını girip motoru kendisi seçerse
   okunan İngilizce satır (ve bağlam olarak son üç satır, AI motorlarında çevirileriyle) doğrudan o servise gider
   (`OnlineTranslators.kt`). Kullanıcının başlattığı, beklediği bir aktarım olduğu için Play'in tanımında **paylaşım
   değildir**; veri Enmera'ya gelmez. Muhafazakâr seçenek: "Kullanıcının oluşturduğu diğer içerik" satırında

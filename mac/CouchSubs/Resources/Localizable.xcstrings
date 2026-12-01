@@ -7633,6 +7633,22 @@
         }
       }
     },
+    "DeepSeek translates with the game's tone and keeps names as they are. Subtitle text is sent to DeepSeek with your own key, and any cost is billed to your DeepSeek account. When DeepSeek cannot be reached, the free translation takes over.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DeepSeek translates with the game's tone and keeps names as they are. Subtitle text is sent to DeepSeek with your own key, and any cost is billed to your DeepSeek account. When DeepSeek cannot be reached, the free translation takes over."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DeepSeek oyunun havasına uygun çevirir, adları olduğu gibi bırakır. Altyazı metni kendi anahtarınızla DeepSeek'e gönderilir; ücret çıkarsa DeepSeek hesabınıza yansır. DeepSeek'e ulaşılamazsa ücretsiz çeviri devreye girer."
+          }
+        }
+      }
+    },
     "Online engines translate English games only. For other game languages the free translation is used.": {
       "localizations": {
         "en": {
@@ -16197,7 +16213,7 @@
     "Local Model": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Local Model"}}, "tr": {"stringUnit": {"state": "translated", "value": "Yerel Model"}}}},
     "Ollama or LM Studio; no quota.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Ollama or LM Studio; no quota."}}, "tr": {"stringUnit": {"state": "translated", "value": "Ollama ya da LM Studio; kota yok."}}}},
     "Other AI": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Other AI"}}, "tr": {"stringUnit": {"state": "translated", "value": "Diğer Yapay Zekâ"}}}},
-    "OpenAI or Claude with your own key.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "OpenAI or Claude with your own key."}}, "tr": {"stringUnit": {"state": "translated", "value": "Kendi anahtarınızla OpenAI ya da Claude."}}}},
+    "OpenAI, Claude or DeepSeek with your own key.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "OpenAI, Claude or DeepSeek with your own key."}}, "tr": {"stringUnit": {"state": "translated", "value": "Kendi anahtarınızla OpenAI, Claude ya da DeepSeek."}}}},
     "API Key": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API Key"}}, "tr": {"stringUnit": {"state": "translated", "value": "API Anahtarı"}}}},
     "Stored only on this device.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stored only on this device."}}, "tr": {"stringUnit": {"state": "translated", "value": "Yalnız bu cihazda saklanır."}}}},
     "EXPERIMENTAL": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "EXPERIMENTAL"}}, "tr": {"stringUnit": {"state": "translated", "value": "DENEYSEL"}}}},
@@ -16409,7 +16425,7 @@
     "Translation Engine": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translation Engine"}}, "tr": {"stringUnit": {"state": "translated", "value": "Çeviri Motoru"}}}},
     "The free engine works without a key; Gemini and DeepL translate better with your own key.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The free engine works without a key; Gemini and DeepL translate better with your own key."}}, "tr": {"stringUnit": {"state": "translated", "value": "Ücretsiz motor anahtarsız çalışır; Gemini ve DeepL kendi anahtarınızla daha iyi çevirir."}}}},
     "Other Engine": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Other Engine"}}, "tr": {"stringUnit": {"state": "translated", "value": "Diğer Motor"}}}},
-    "OpenAI, Claude or a model running on this computer.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "OpenAI, Claude or a model running on this computer."}}, "tr": {"stringUnit": {"state": "translated", "value": "OpenAI, Claude ya da bu bilgisayarda çalışan bir model."}}}},
+    "OpenAI, Claude, DeepSeek or a model running on this computer.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "OpenAI, Claude, DeepSeek or a model running on this computer."}}, "tr": {"stringUnit": {"state": "translated", "value": "OpenAI, Claude, DeepSeek ya da bu bilgisayarda çalışan bir model."}}}},
     "Custom (Your Earlier Setting)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Custom (Your Earlier Setting)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Özel (Eski Ayarınız)"}}}},
     "The wait times were changed by hand in Advanced. Pick one above to use a ready setting.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The wait times were changed by hand in Advanced. Pick one above to use a ready setting."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bekleme süreleri Gelişmiş'te elle değiştirilmiş. Hazır bir ayar için yukarıdan birini seçin."}}}},
     "Translated into Turkish.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translated into Turkish."}}, "tr": {"stringUnit": {"state": "translated", "value": "Türkçeye çevrilir."}}}},
