@@ -6,8 +6,13 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **PS4 eşleştirme** (#1585): PS4 kayıt isteğine yanıt gelmezse uygulama iki farklı yoldan daha deniyor (bağlanmamış soket ve ağa yayın); Remote Play kitaplığındaki yayınlı arama hatası giderildi.
-- **Ünlemler çevrilmiyor** (#1583): Yalnızca "Hey!", "Oh.", "Uh..." gibi ünlemlerden oluşan satırlar çevrilmeden aslıyla gösteriliyor; ünlemle başlayan anlamlı cümleler çevrilmeye devam ediyor.
+- **Ayarlar sadeleşti** (#1542): Ayarlar beş bölümde: Çeviri, Altyazı, Okuma, Cihazlar, Uygulama (Gelişmiş, Uygulama'nın içinden). Hiçbir ayar kaldırılmadı; her seçimin altında ne yaptığı yazıyor.
+- **DeepSeek çeviri motoru** (#1588): Çeviri › Diğer altında; anahtar seçilen motorla doğrulanıyor.
+- **Lies of P ve tuş çubukları** (#1587): Ortasında tuş simgesi olan tuş çubukları çevrilmiyor; kenardan kesik HUD yazıları altyazı sanılıp ekranda asılı kalmıyor.
+- **PS5 ağdan düşünce kendiliğinden yeniden bağlanma** (#1595): PS5 Wi-Fi'dan düşerse uygulama 15 dakika boyunca ağı yormadan yeniden deniyor; PS5 dönünce çeviri kendiliğinden sürüyor.
+- **GTA 6 harita kartı** (#1591): Kartın açıklaması kartın sol kenarına hizalı, tek boyutta çiziliyor.
+
+**beta.118'de gelenler:** PS4 eşleştirme düzeltmesi, ünlem satırlarının çevrilmemesi.
 
 **beta.117'de gelenler:** PS4 desteği, GTA 6 mesaj kartı, oyun değişince tanıma, gereksiz karakter ve tuş simgeleri, Türkçe menüler.
 
