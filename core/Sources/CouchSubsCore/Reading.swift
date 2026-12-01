@@ -696,7 +696,53 @@ public enum ButtonPrompts {
            isButton(tokens[1]) || lookalikes.contains(tokens[1]) {
             return true
         }
-        return isIconPrompt(tokens, line: line) || isGlyphPrompt(line)
+        return isIconPrompt(tokens, line: line) || isGlyphPrompt(line) || isGlyphBar(line)
+    }
+
+    /// Lies of P (#1576, beta.117): tuş çubuğunda simgeler satırın ortasında da durur; yazı tanıma onları ayraçlı harf/rakam
+    /// ("(U) Equip (O Unequip Rotate (e) Charactc", "Unequip IP] R2) Rotate RQ) Characte"), tuş adı ("Rotate R3 Character")
+    /// ya da tek harf ("Back D U Next") okuyordu; `isGlyphPrompt` yalnız baştaki/sondaki kalıntıyı tanıdığı için çubuk
+    /// altyazı gibi çevriliyordu. Simge sayılan parça: tuş adı, ayraçlı tek karakter ya da ayraçlı iki büyük harf/rakam
+    /// ("(U)", "IP]", "R2)"), "A"/"I" dışındaki tek büyük harf ve "•" (bu ikisinden en az iki tane gerekir); tek rakam ve
+    /// yalnız noktalama yok sayılır. Öbür bütün sözcükler büyük harfle başlıyor, simgeler arasındaki parça en çok üç, toplam
+    /// en çok sekiz sözcükse ve satırda cümle sonu, konuşmacı adı, tırnak yoksa satır tuş çubuğudur. Ayraçlı simgeyle başlayıp
+    /// fiille süren en çok beş sözcüklük satır da ipucudur ("(8) Press the button") (Windows: ButtonPrompts.IsGlyphBar,
+    /// Android: isGlyphBar).
+    static func isGlyphBar(_ line: String) -> Bool {
+        if SubtitleStabilizer.endsSentence(line) { return false }
+        let raw = line.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard raw.count >= 2 else { return false }
+        var strong = 0, weak = 0, words = 0, run = 0
+        var instruction = false
+        for token in raw {
+            let core = String(token.filter { $0.isLetter || $0.isNumber })
+            if core.isEmpty {
+                if token.contains("•") { weak += 1 }
+                continue
+            }
+            let bracketed = token.contains(where: { "()[]{}<>「」".contains($0) })
+            if buttons.contains(core.uppercased())
+                || bracketed && (core.count == 1 || core.count == 2 && !core.contains(where: \.isLowercase)) {
+                strong += 1
+                run = 0
+                continue
+            }
+            if core.count == 1, !bracketed, let c = core.first {
+                if c.isNumber { continue }
+                if c.isUppercase, c != "A", c != "I" {
+                    weak += 1
+                    run = 0
+                    continue
+                }
+            }
+            if token.contains(where: { "!?\"“”:".contains($0) }) { return false }
+            if words == 0, strong > 0, weak == 0, verbs.contains(core.lowercased()) { instruction = true }
+            if !instruction, token.first?.isUppercase != true { return false }
+            words += 1
+            run += 1
+            if instruction ? words > 5 : (run > 3 || words > 8) { return false }
+        }
+        return words > 0 && (strong > 0 || weak >= 2)
     }
 
     /// Tuş simgesinin yazı tanımada kalan tek karakterlik okunuşu: ayraçlı tek karakter ("(8)", "(8", "x)", "(A)"),

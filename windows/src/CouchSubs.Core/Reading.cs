@@ -754,7 +754,60 @@ public static class ButtonPrompts
         if (Verbs.Contains(first) && tokens.Count is >= 2 and <= 10 &&
             (Buttons.Contains(tokens[1]) || Lookalikes.Contains(tokens[1])))
             return true;
-        return IsIconPrompt(tokens, line) || IsGlyphPrompt(line);
+        return IsIconPrompt(tokens, line) || IsGlyphPrompt(line) || IsGlyphBar(line);
+    }
+
+    /// <summary>
+    /// Lies of P (#1576, beta.117): tuş çubuğunda simgeler satırın ortasında da durur; yazı tanıma onları ayraçlı harf/rakam
+    /// ("(U) Equip (O Unequip Rotate (e) Charactc", "Unequip IP] R2) Rotate RQ) Characte"), tuş adı ("Rotate R3 Character")
+    /// ya da tek harf ("Back D U Next") okuyordu; <see cref="IsGlyphPrompt"/> yalnız baştaki/sondaki kalıntıyı tanıdığı için
+    /// çubuk altyazı gibi çevriliyordu. Simge sayılan parça: tuş adı, ayraçlı tek karakter ya da ayraçlı iki büyük harf/rakam
+    /// ("(U)", "IP]", "R2)"), "A"/"I" dışındaki tek büyük harf ve "•" (bu ikisinden en az iki tane gerekir); tek rakam ve
+    /// yalnız noktalama yok sayılır. Öbür bütün sözcükler büyük harfle başlıyor, simgeler arasındaki parça en çok üç, toplam
+    /// en çok sekiz sözcükse ve satırda cümle sonu, konuşmacı adı, tırnak yoksa satır tuş çubuğudur. Ayraçlı simgeyle başlayıp
+    /// fiille süren en çok beş sözcüklük satır da ipucudur ("(8) Press the button") (Mac: ButtonPrompts.isGlyphBar, Android:
+    /// isGlyphBar).
+    /// </summary>
+    internal static bool IsGlyphBar(string line)
+    {
+        if (SubtitleStabilizer.EndsSentence(line)) return false;
+        var raw = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (raw.Length < 2) return false;
+        int strong = 0, weak = 0, words = 0, run = 0;
+        var instruction = false;
+        foreach (var token in raw)
+        {
+            var core = new string(token.Where(char.IsLetterOrDigit).ToArray());
+            if (core.Length == 0)
+            {
+                if (token.Contains('•')) weak++;
+                continue;
+            }
+            var bracketed = token.IndexOfAny(Brackets) >= 0;
+            if (Buttons.Contains(core) || bracketed && (core.Length == 1 || core.Length == 2 && !core.Any(char.IsLower)))
+            {
+                strong++;
+                run = 0;
+                continue;
+            }
+            if (core.Length == 1 && !bracketed)
+            {
+                if (char.IsDigit(core[0])) continue;
+                if (char.IsUpper(core[0]) && core is not ("A" or "I"))
+                {
+                    weak++;
+                    run = 0;
+                    continue;
+                }
+            }
+            if (token.Any(c => "!?\"“”:".Contains(c))) return false;
+            if (words == 0 && strong > 0 && weak == 0 && Verbs.Contains(core)) instruction = true;
+            if (!instruction && !char.IsUpper(token[0])) return false;
+            words++;
+            run++;
+            if (instruction ? words > 5 : run > 3 || words > 8) return false;
+        }
+        return words > 0 && (strong > 0 || weak >= 2);
     }
 
     private static readonly char[] GlyphTrim = ['(', ')', '[', ']', '{', '}', '<', '>', '「', '」', '\'', '’', '‘', '`', '.', ',', ';'];

@@ -634,6 +634,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             rows = stickyRows.Filter(rows, now());
             foreach (var row in stickyRows.NewlySticky)
                 Write($"sabit satır: {SubtitleLog.Excerpt(row)} görev/HUD yazısı sayıldı, çevrilmiyor");
+            foreach (var row in stickyRows.NewlyHud)
+                Write($"sabit satır: {SubtitleLog.Excerpt(row)} daha önce HUD yazısı sayılan satırın yeniden okunuşu, tek başına da çevrilmiyor");
             // Kamerayla kayan yazı (plaka, tabela, dükkân adı) altyazı değildir (SceneMotion, GitHub #1259).
             rows = sceneMotion.Filter(rows, area, now());
             foreach (var line in sceneMotion.Removed) LogSceneText(line.Text, SceneMotion.Reason);

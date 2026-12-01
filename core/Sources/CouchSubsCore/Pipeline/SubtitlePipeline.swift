@@ -520,6 +520,9 @@ public final class SubtitlePipeline {
         // Kamerayla kayan yazı (plaka, tabela, dükkân adı) altyazı değildir (`SceneMotion`, GitHub #1259).
         let moving = sceneMotion.filter(stickyRows.filter(cleaned, at: now()), in: place, at: now())
         for row in stickyRows.newlySticky { log("sabit satır: \(SubtitleLog.excerpt(row)) görev/HUD yazısı sayıldı, çevrilmiyor") }
+        for row in stickyRows.newlyHud {
+            log("sabit satır: \(SubtitleLog.excerpt(row)) daha önce HUD yazısı sayılan satırın yeniden okunuşu, tek başına da çevrilmiyor")
+        }
         for line in sceneMotion.removed { logSceneText(line.text, SceneMotion.reason) }
         // Hareketsiz ürün/ambalaj yazısı (bira kutusu, süt kartonu) altyazı değildir (`PackageText`, Sinan Bey beta.101).
         let packaged = PackageText.filter(moving, in: place, look: PackageText.sampler(area))

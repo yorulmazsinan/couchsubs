@@ -662,7 +662,57 @@ object ButtonPrompts {
         if (first == "A" && tokens.size in 2..4 && !SubtitleStabilizer.endsSentence(line) &&
             tokens.drop(1).all { it[0].isUpperCase() } && line.any { it.isLowerCase() }) return true
         if (first.lowercase() in verbs && tokens.size in 2..10 && (isButton(tokens[1]) || tokens[1] in lookalikes)) return true
-        return isIconPrompt(tokens, line) || isGlyphPrompt(line)
+        return isIconPrompt(tokens, line) || isGlyphPrompt(line) || isGlyphBar(line)
+    }
+
+    /**
+     * Lies of P (#1576, beta.117): tuş çubuğunda simgeler satırın ortasında da durur; yazı tanıma onları ayraçlı harf/rakam
+     * ("(U) Equip (O Unequip Rotate (e) Charactc", "Unequip IP] R2) Rotate RQ) Characte"), tuş adı ("Rotate R3 Character")
+     * ya da tek harf ("Back D U Next") okuyordu; [isGlyphPrompt] yalnız baştaki/sondaki kalıntıyı tanıdığı için çubuk
+     * altyazı gibi çevriliyordu. Simge sayılan parça: tuş adı, ayraçlı tek karakter ya da ayraçlı iki büyük harf/rakam
+     * ("(U)", "IP]", "R2)"), "A"/"I" dışındaki tek büyük harf ve "•" (bu ikisinden en az iki tane gerekir); tek rakam ve
+     * yalnız noktalama yok sayılır. Öbür bütün sözcükler büyük harfle başlıyor, simgeler arasındaki parça en çok üç, toplam
+     * en çok sekiz sözcükse ve satırda cümle sonu, konuşmacı adı, tırnak yoksa satır tuş çubuğudur. Ayraçlı simgeyle başlayıp
+     * fiille süren en çok beş sözcüklük satır da ipucudur ("(8) Press the button") (Mac: ButtonPrompts.isGlyphBar, Windows:
+     * IsGlyphBar).
+     */
+    internal fun isGlyphBar(line: String): Boolean {
+        if (SubtitleStabilizer.endsSentence(line)) return false
+        val raw = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (raw.size < 2) return false
+        var strong = 0
+        var weak = 0
+        var words = 0
+        var run = 0
+        var instruction = false
+        for (token in raw) {
+            val core = token.filter { it.isLetterOrDigit() }
+            if (core.isEmpty()) {
+                if ('•' in token) weak++
+                continue
+            }
+            val bracketed = token.any { it in BRACKETS }
+            if (isButton(core) || bracketed && (core.length == 1 || core.length == 2 && core.none { it.isLowerCase() })) {
+                strong++
+                run = 0
+                continue
+            }
+            if (core.length == 1 && !bracketed) {
+                if (core[0].isDigit()) continue
+                if (core[0].isUpperCase() && core != "A" && core != "I") {
+                    weak++
+                    run = 0
+                    continue
+                }
+            }
+            if (token.any { it in "!?\"“”:" }) return false
+            if (words == 0 && strong > 0 && weak == 0 && core.lowercase() in verbs) instruction = true
+            if (!instruction && !token[0].isUpperCase()) return false
+            words++
+            run++
+            if (if (instruction) words > 5 else run > 3 || words > 8) return false
+        }
+        return words > 0 && (strong > 0 || weak >= 2)
     }
 
     /**
