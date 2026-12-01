@@ -19,6 +19,10 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Yalnız CI: dar pencere görüntüleri Türkçe çizilir (windows.yml, COUCHSUBS_RENDER_LANG); dil, metinler yüklenmeden seçilir.
+        if (args is ["--render-screens", _] && Environment.GetEnvironmentVariable("COUCHSUBS_RENDER_LANG") is { Length: > 0 } renderLanguage)
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.CurrentUICulture =
+                new System.Globalization.CultureInfo(renderLanguage);
         var hook = StartupGuard.InstallHook(args);
         try
         {

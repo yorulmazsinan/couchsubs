@@ -423,6 +423,25 @@ jobs:
           path: screens/*.png
           retention-days: 14
 
+      # Dar pencere (küçük ekran, %125-150 ölçek) Türkçe: üst çubuk hapları sekmelere binmemeli, Ayarlar menüsü kaymalı (#1576).
+      - name: Dar pencere ekran görüntüleri
+        shell: pwsh
+        run: |
+          $env:COUCHSUBS_RENDER_SET = 'dar'
+          $env:COUCHSUBS_RENDER_LANG = 'tr-TR'
+          $p = Start-Process publish/CouchSubs/CouchSubs.exe -ArgumentList "--render-screens", "$PWD/screens-dar" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "dar pencere görüntüleri zamanında bitmedi" }
+          if (Test-Path screens-dar/errors.txt) { Get-Content screens-dar/errors.txt; throw "dar pencere ekranlarından biri hata verdi" }
+          $count = (Get-ChildItem screens-dar -Filter *.png).Count
+          if ($count -lt 24) { throw "beklenen 24 dar pencere görüntüsü, bulunan: $count" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: couchsubs-windows-screens-dar
+          path: screens-dar/*.png
+          retention-days: 14
+
       # Perde: boşta işlemci (hedef ≤ %2). Sanal makinede ekran kartı yok (WPF yazılımla çizer), değer gerçek bilgisayardakinden
       # yüksek çıkar; bilgi amaçlıdır, adımı düşürmez. Aynı komut bir Windows bilgisayarda gerçek değeri verir.
       - name: Boşta işlemci (bilgi)

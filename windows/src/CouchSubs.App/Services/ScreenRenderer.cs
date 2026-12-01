@@ -38,6 +38,12 @@ public static class ScreenRenderer
             File.AppendAllText(log, $"[dispatcher] {e.Exception}\n\n");
             e.Handled = true;
         };
+        if (Environment.GetEnvironmentVariable("COUCHSUBS_RENDER_SET") == "dar")
+        {
+            RunNarrow(app, folder);
+            app.Shutdown();
+            return;
+        }
         foreach (var dark in new[] { false, true })
         {
             ThemeManager.Apply(app.Resources, dark);
@@ -111,6 +117,32 @@ public static class ScreenRenderer
             Save(() => Detach(new AboutWindow()), 460, 640, Path.Combine(folder, $"hakkinda-{suffix}.png"));
         }
         app.Shutdown();
+    }
+
+    /// <summary>
+    /// Dar pencere seti (windows.yml ikinci çizim, COUCHSUBS_RENDER_SET=dar; dil COUCHSUBS_RENDER_LANG): küçük ekran ve yüksek
+    /// ölçekte pencerenin alabildiği boylar. Pencere en küçük boyu ekranın çalışma alanına iner (ShellWindow.ApplyMinimumSize),
+    /// o yüzden 1366 × 768 %125'te ~1093 × 582, 1920 × 1080 %150'de ~1280 × 688 olur (#1576: üst haplar sekmelere biniyordu).
+    /// </summary>
+    private static void RunNarrow(Application app, string folder)
+    {
+        var sizes = new (int Width, int Height, string Name)[]
+        {
+            (1093, 582, "1366x768-125"), (1180, 700, "1180x700"), (1280, 688, "1920x1080-150"), (1536, 816, "1920x1080-125"),
+        };
+        foreach (var dark in new[] { true, false })
+        {
+            ThemeManager.Apply(app.Resources, dark);
+            var suffix = dark ? "koyu" : "acik";
+            foreach (var (width, height, name) in sizes)
+            {
+                Save(() => Detach(Shell(Running(), ShellTab.Home)), width, height, Path.Combine(folder, $"dar-{name}-ana-{suffix}.png"));
+                Save(() => Detach(Shell(Demo(OnboardingStep.Done), ShellTab.Settings, SettingsDestination.Translation)), width, height,
+                    Path.Combine(folder, $"dar-{name}-ayarlar-{suffix}.png"));
+                Save(() => Detach(Shell(Demo(OnboardingStep.Done), ShellTab.Settings, SettingsDestination.Devices)), width, height,
+                    Path.Combine(folder, $"dar-{name}-cihazlar-{suffix}.png"));
+            }
+        }
     }
 
     /// <summary>Ayarlar'ın sayfaları (beş bölüm ve alt sayfalar; Mac ayarlar-*.png ile aynı adlar).</summary>
