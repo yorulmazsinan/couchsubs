@@ -446,7 +446,7 @@ private struct DevicesPage: View {
         Tile(spacing: 0) {
             VStack(alignment: .leading, spacing: Mobile.Space.hair) {
                 SectionTitle("Console")
-                Text("The PS5 or Xbox the picture comes from.").dsMuted()
+                Text("The PS5, PS4 or Xbox the picture comes from.").dsMuted()
             }
             .padding(.vertical, Mobile.Space.gap)
             RowDivider()

@@ -586,7 +586,7 @@ private struct NameCard: View {
             DSUnit(title: "Name Color",
                    hint: mode.wrappedValue == .text ? "The character name is shown in the same color as the text." : nil) {
                 VStack(alignment: .leading, spacing: DS.space("s")) {
-                    DSTabs(selection: mode, items: [(NameColorMode.text, "Same as Text"), (.single, "Single Color"), (.speaker, "By Character"), (.line, "Whole Line")])
+                    DSTabs(selection: mode, items: [(NameColorMode.text, "Same as Text"), (.single, "Single Color"), (.speaker, "By Character"), (.line, "Whole Line")], wraps: true)
                     switch mode.wrappedValue {
                     case .text:
                         EmptyView()
@@ -682,7 +682,7 @@ private struct ReadingSettings: View {
     }
 }
 
-/// Ekran yazıları: Kapalı · Görev ve İpuçları · Hepsi. Eski türler bunlara uymuyorsa "Özel (Eski Ayarınız)" görünür,
+/// Ekran yazıları: Kapalı · Görev ve İpuçları · Tümü. Eski türler bunlara uymuyorsa "Özel (Eski Ayarınız)" görünür,
 /// hiçbir sekme seçili olmaz ve değerlere dokunulmaz.
 private struct ScreenTextCard: View {
     @EnvironmentObject private var model: AppModel

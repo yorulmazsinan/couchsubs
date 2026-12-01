@@ -9,7 +9,7 @@
 
 import Foundation
 
-/// "Ekran yazıları": Kapalı · Görev ve ipuçları · Hepsi (+ Özel). Yedi eski anahtarın yerini alır: `autoScreenText`,
+/// "Ekran yazıları": Kapalı · Görev ve ipuçları · Tümü (+ Özel). Yedi eski anahtarın yerini alır: `autoScreenText`,
 /// dört tür (`screenTextMission`, `screenTextHelp`, `screenTextMenus`, `screenTextOther`) ve `gameAreaPresets`.
 /// Telefon türü (`screenTextPhone`) bu seçime ait değildir; GTA 6 telefonu seçimine aittir (`GamePhoneChoice`).
 public enum ScreenTextChoice: String, CaseIterable, Sendable {
@@ -99,7 +99,7 @@ public enum SettingsGroup: String, CaseIterable, Sendable {
 
 extension UserSettings {
     /// Ekran yazıları seçimi. Okuma: !auto && !hazır alan → Kapalı; auto && görev && yardım && !menü && !diğer → Görev ve
-    /// ipuçları; auto && dört tür açık → Hepsi; değilse Özel. Yazma Özel'de hiçbir şeyi değiştirmez; `screenTextPhone`'a
+    /// ipuçları; auto && dört tür açık → Tümü; değilse Özel. Yazma Özel'de hiçbir şeyi değiştirmez; `screenTextPhone`'a
     /// hiçbir zaman dokunmaz.
     public var screenTextChoice: ScreenTextChoice {
         get {

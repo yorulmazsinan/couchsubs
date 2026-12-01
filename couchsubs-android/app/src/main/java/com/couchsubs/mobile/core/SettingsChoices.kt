@@ -10,7 +10,7 @@
 package com.couchsubs.mobile.core
 
 /**
- * "Ekran yazıları": Kapalı · Görev ve ipuçları · Hepsi (+ Özel). Yedi eski anahtarın yerini alır: autoScreenText, dört tür
+ * "Ekran yazıları": Kapalı · Görev ve ipuçları · Tümü (+ Özel). Yedi eski anahtarın yerini alır: autoScreenText, dört tür
  * (screenTextMission, screenTextHelp, screenTextMenus, screenTextOther) ve gameAreaPresets. Telefon türü (screenTextPhone)
  * GTA 6 telefonu seçimine aittir.
  */
@@ -103,7 +103,7 @@ data class ChoiceFields(
 object SettingsChoices {
     /**
      * Ekran yazıları seçimi: !auto && !hazır alan → Kapalı; auto && görev && yardım && !menü && !diğer → Görev ve ipuçları;
-     * auto && dört tür açık → Hepsi; değilse Özel.
+     * auto && dört tür açık → Tümü; değilse Özel.
      */
     fun screenText(f: ChoiceFields): ScreenTextChoice = when {
         !f.autoScreenText && !f.gameAreaPresets -> ScreenTextChoice.OFF

@@ -972,7 +972,7 @@
     <string name="ss_game_profiles">Game Profiles</string>
     <string name="ss_game_profiles_note">Areas saved separately for each game.</string>
     <string name="ss_console">Console</string>
-    <string name="ss_console_note">The PS5 or Xbox the picture comes from.</string>
+    <string name="ss_console_note">The PS5, PS4 or Xbox the picture comes from.</string>
     <string name="ss_hdmi_note">The TV input the console is plugged into; the TV app opens it.</string>
     <string name="ss_obs">Stream (OBS)</string>
     <string name="ss_obs_note">Add the subtitles to your stream as a browser source.</string>

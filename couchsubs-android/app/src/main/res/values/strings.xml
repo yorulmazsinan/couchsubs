@@ -935,7 +935,7 @@
     <string name="ss_engine_note">Ücretsiz motor anahtarsız çalışır; Gemini ve DeepL kendi anahtarınızla daha iyi çevirir.</string>
     <string name="ss_pace_custom">Özel (Eski Ayarınız)</string>
     <string name="ss_pace_custom_note">Bekleme süreleri Gelişmiş\'te elle değiştirilmiş. Hazır bir ayar için yukarıdan birini seçin.</string>
-    <string name="ss_game_language">Oyun Dili</string>
+    <string name="ss_game_language">Oyunun Dili</string>
     <string name="ss_translated_into">Türkçeye çevrilir.</string>
     <string name="ss_off">Kapalı</string>
     <string name="ss_on">Açık</string>
@@ -982,7 +982,7 @@
     <string name="ss_game_profiles">Oyun Profilleri</string>
     <string name="ss_game_profiles_note">Her oyun için ayrı kaydedilen alanlar.</string>
     <string name="ss_console">Konsol</string>
-    <string name="ss_console_note">Görüntünün geldiği PS5 ya da Xbox.</string>
+    <string name="ss_console_note">Görüntünün geldiği PS5, PS4 ya da Xbox.</string>
     <string name="ss_hdmi_note">Konsolun takılı olduğu TV girişi; TV uygulaması bu girişi açar.</string>
     <string name="ss_obs">Yayın (OBS)</string>
     <string name="ss_obs_note">Altyazıyı tarayıcı kaynağı olarak yayınınıza ekleyin.</string>

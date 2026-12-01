@@ -787,7 +787,7 @@ Her işin iki tuşu: sayı tuş takımı rakamı ve ⌃⇧rakam. Tuşa tıklayı
 | Remote Play Window on This Mac | Bu Mac'teki Remote Play Penceresi |
 | OBS Projector or Game Window | OBS Projektörü veya Oyun Penceresi |
 | Language | Dil |
-| Game Language | Oyun Dili |
+| Game Language | Oyunun Dili |
 | English | İngilizce |
 | App Language | Uygulama Dili |
 | Same as System | Sistemle Aynı |
@@ -994,7 +994,7 @@ satır. Eski bölümlere giden bağlantılar `SettingsGroup.of(legacySection:)` 
 | Other parts of the screen you want translated. | Ekranda çevrilmesini istediğiniz başka bölümler. |
 | Areas saved separately for each game. | Her oyun için ayrı kaydedilen alanlar. |
 | Keys for translating the screen or a free area. | Ekranı ya da serbest bir alanı çevirme tuşları. |
-| The PS5 or Xbox the picture comes from. | Görüntünün geldiği PS5 ya da Xbox. |
+| The PS5, PS4 or Xbox the picture comes from. | Görüntünün geldiği PS5, PS4 ya da Xbox. |
 | Picture Source | Görüntü Kaynağı |
 | Where this computer reads the game picture from. | Bilgisayarın oyun görüntüsünü okuduğu yer. |
 | Stream (OBS) | Yayın (OBS) |

@@ -198,7 +198,7 @@ seslendirme ›), **Altyazı** (Altyazıyı göster: TV · Bu bilgisayar [telefo
 Görünüm: önizleme, yazı boyutu, zemin rengi, zemin koyuluğu Az/Orta/Tam, yazı rengi, kalın yazı; Karakter adı: adı göster,
 ad rengi; Türkçenin yeri (TV ve OBS): Örtsün/Üstünde/Altında/Sabit, Sabit'te yükseklik; bilgisayarda Altyazı penceresi:
 pencereyi taşı, tıklamalar geçsin; Deneme altyazısı gönder), **Okuma** (Okuma alanı: Alt/Üst/Tam ekran/Özel + önizleme;
-Ekran yazıları: Kapalı · Görev ve ipuçları · Hepsi, eski karışık seçim "Özel" olarak görünür ama seçilemez; GTA 6
+Ekran yazıları: Kapalı · Görev ve ipuçları · Tümü, eski karışık seçim "Özel" olarak görünür ama seçilemez; GTA 6
 telefonu: Kapalı · Yanda panel · Balonların üstünde, Mac'te ayrıca Yerinde çiz; Ek alanlar ›, Oyun profilleri ›,
 bilgisayarda Klavye kısayolları ›), **Cihazlar** (Konsol, bilgisayarda Görüntü kaynağı, PS5 giriş şifresi, TV kartı ve
 TV uygulamasını kur, TV girişi (HDMI), Yayın (OBS), Başka cihazda göster) ve **Uygulama** (Tema: Koyu/Açık/Sistem;
