@@ -145,30 +145,48 @@ public class CoverInPlaceTests
     /// yerine 64×10 çiziliyor, Türkçesi kartın solunda haritanın üstünde görünüyordu. Aynı gerçek kart karesi; "4 ft" kartın
     /// satırına yazı tanımanın tek satırı olarak katılmış (sözcük kutularıyla).
     /// </summary>
+    /// <summary>Ortak veri (testdata/frames/ocr/map-card-distance.json): Mac/iPhone ve Android aynı dosyayı okur.</summary>
+    private static JsonDocument MapCardDistance() =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(Directory(), "ocr", "map-card-distance.json")));
+
+    public static IEnumerable<object[]> MapCardLabels()
+    {
+        using var data = MapCardDistance();
+        return [.. data.RootElement.GetProperty("labels").EnumerateArray()
+            .Select(label => new object[] { string.Join('|', label.EnumerateArray().Select(word => word.GetString())) })];
+    }
+
+    /// <summary>
+    /// #1391 (beta.115, Windows): yazı tanıma işaretin uzaklığını kartın satırıyla tek satır okuyordu ("1.00km Vicki wants…",
+    /// "km When ready, pack up and"; rakamı okunamayan "km" de). Satır haritaya uzanıyor, açıklamanın örtüsü kartın 38×7'lik
+    /// yerine 64×10 çiziliyor, Türkçesi kartın solunda haritanın üstünde görünüyordu. #1589 (beta.118, Windows + Xbox): uzaklık
+    /// işaretin çizgisiyle ("207m-") ya da simgesinden okunan kırıntıyla ("J 207m") okununca ayrılmıyordu; açıklamanın Türkçesi
+    /// kartın sol kenarından taşan, "Sadece Jason"dan iri yazılı bir kutuda çiziliyordu. Aynı gerçek kart karesi; işaretin
+    /// sözcükleri "4 ft" kutusunda, kartın satırına yazı tanımanın tek satırı olarak katılmış (sözcük kutularıyla).
+    /// </summary>
     [Theory]
-    [InlineData("4", "ft")]
-    [InlineData(null, "km")]
-    [InlineData(null, "rn")]
-    public void DistanceReadIntoTheCardLineIsCutOff(string? number, string unit)
+    [MemberData(nameof(MapCardLabels))]
+    public void DistanceReadIntoTheCardLineIsCutOff(string joinedLabel)
     {
         var shot = Shots().Single(shot => shot.Id == "gta6-harita-kart");
         var area = shot.Areas[0];
         var label = area.Reading.Lines.Single(line => line.Text == "4 ft").Box!.Value;
         var row = area.Reading.Lines.Single(line => line.Text == "summer wear.").Box!.Value;
-        var mid = (label.Left + label.Right) / 2;
-        List<TextWord> words = number is null
-            ? [new(unit, new TextBox(label.Left, row.Top, label.Right, row.Bottom))]
-            : [new(number, new TextBox(label.Left, row.Top, mid - 0.01, row.Bottom)), new(unit, new TextBox(mid, row.Top, label.Right, row.Bottom))];
+        var parts = joinedLabel.Split('|');
+        var step = (label.Right - label.Left) / parts.Length;
+        List<TextWord> words = [.. parts.Select((part, i) =>
+            new TextWord(part, new TextBox(label.Left + i * step, row.Top, label.Left + (i + 1) * step - 0.005, row.Bottom)))];
         var split = row.Left + 0.45 * (row.Right - row.Left);
         words.Add(new("summer", new TextBox(row.Left, row.Top, split, row.Bottom)));
         words.Add(new("wear.", new TextBox(split + 0.02, row.Top, row.Right, row.Bottom)));
-        var merged = new TextLine(string.Join(' ', words.Select(word => word.Text)), new TextBox(label.Left, row.Top, row.Right, row.Bottom),
-                                  0.9, words);
+        // İşaretin kutusu satırdan yüksek: birleşik satırın kutusu ikisini de kapsar.
+        var merged = new TextLine(string.Join(' ', words.Select(word => word.Text)),
+                                  new TextBox(label.Left, Math.Min(label.Top, row.Top), row.Right, Math.Max(label.Bottom, row.Bottom)), 0.9, words);
         var lines = area.Reading.Lines.Where(line => line.Text is not "4 ft" and not "summer wear.").Append(merged)
             .OrderBy(line => line.Box!.Value.Top).ToList();
         var made = RegionWatcher.MakeCandidate(new Reading(lines), area.Region, RegionCropper.Crop(shot.Image, area.Region),
             auto: true, menu: area.Menu, styled: true, kind: area.Menu ? ScreenTextKind.Menu : null, screen: shot.Image, beside: false);
-        Assert.DoesNotContain(made.Paragraphs, paragraph => paragraph.Split(' ').Contains(unit));
+        Assert.DoesNotContain(made.Paragraphs, paragraph => paragraph.Split(' ').Any(word => parts.Contains(word) || word == "207m"));
         Assert.Contains(made.Paragraphs, paragraph => paragraph.Contains("summer wear."));
         var cardLeft = area.Region.Left + 0.12 * (area.Region.Right - area.Region.Left);
         foreach (var block in made.Blocks ?? [])
@@ -178,20 +196,37 @@ public class CoverInPlaceTests
     [Fact]
     public void EdgeDistanceIsCutOnlyWhenItStandsApart()
     {
-        static TextWord W(string text, double left, double right) => new(text, new TextBox(left, 0.5, right, 0.55));
-        static TextLine L(params TextWord[] words) =>
+        static TextLine L(IReadOnlyList<TextWord> words) =>
             new(string.Join(' ', words.Select(w => w.Text)), words.Select(w => w.Box).Aggregate((a, b) => a.Union(b)), 0.9, words);
-        // Uzak duran uzaklık (başta ya da sonda) atılır, kutu kalan sözcüklerindir.
-        var cut = RegionWatcher.WithoutEdgeDistance(L(W("1.00km", 0.1, 0.16), W("Vicki", 0.3, 0.36), W("wants", 0.37, 0.43)), 16.0 / 9);
-        Assert.Equal("Vicki wants", cut.Text);
-        Assert.Equal(0.3, cut.Box!.Value.Left, 6);
-        Assert.Equal("Kolt use", RegionWatcher.WithoutEdgeDistance(
-            L(W("Kolt", 0.3, 0.35), W("use", 0.36, 0.4), W("1.29", 0.6, 0.64), W("km", 0.645, 0.67)), 16.0 / 9).Text);
-        // Cümlenin içindeki ya da bitişik birim atılmaz ("5 m away", "km" sözcük aralığında).
-        var near = L(W("5", 0.3, 0.31), W("m", 0.315, 0.33), W("away", 0.335, 0.38));
-        Assert.Same(near, RegionWatcher.WithoutEdgeDistance(near, 16.0 / 9));
-        var unit = L(W("km", 0.28, 0.3), W("left", 0.305, 0.35));
-        Assert.Same(unit, RegionWatcher.WithoutEdgeDistance(unit, 16.0 / 9));
+        using var data = MapCardDistance();
+        // Uzak duran uzaklık (başta ya da sonda; çizgisi, işaret kırıntısıyla) atılır, kutu kalan sözcüklerindir. Cümlenin
+        // içindeki ya da bitişik birim, tek başına harf ("J Jason only", "A 4 ft") atılmaz.
+        foreach (var edge in data.RootElement.GetProperty("edges").EnumerateArray())
+        {
+            var words = edge.GetProperty("words").EnumerateArray().Select(word => new TextWord(word[0].GetString()!,
+                new TextBox(word[1].GetDouble(), 0.5, word[2].GetDouble(), 0.55))).ToList();
+            var line = L(words);
+            var cut = RegionWatcher.WithoutEdgeDistance(line, 16.0 / 9);
+            var expected = edge.GetProperty("text").GetString()!;
+            Assert.Equal(expected, cut.Text);
+            Assert.Equal(edge.GetProperty("left").GetDouble(), cut.Box!.Value.Left, 6);
+            if (expected == line.Text) Assert.Same(line, cut);
+        }
+    }
+
+    [Fact]
+    public void MarkerCrumbIsNotAWord()
+    {
+        Assert.True(ScreenTranslation.IsMarkerCrumb("J"));
+        Assert.True(ScreenTranslation.IsMarkerCrumb("@"));
+        Assert.True(ScreenTranslation.IsMarkerCrumb("(!)"));
+        Assert.False(ScreenTranslation.IsMarkerCrumb("A"));
+        Assert.False(ScreenTranslation.IsMarkerCrumb("I"));
+        Assert.False(ScreenTranslation.IsMarkerCrumb("Jo"));
+        Assert.False(ScreenTranslation.IsMarkerCrumb("207"));
+        Assert.True(ScreenTranslation.IsMapDistance("207m-"));
+        Assert.True(ScreenTranslation.IsMapDistance("- 1.13 km."));
+        Assert.False(ScreenTranslation.IsMapDistance("-"));
     }
 
     [Fact]

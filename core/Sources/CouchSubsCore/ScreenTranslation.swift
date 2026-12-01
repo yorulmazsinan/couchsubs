@@ -1043,10 +1043,26 @@ public enum ScreenTranslation {
     /// Harita işaretinin uzaklığı ya da rakamları okunamamış kalıntısı: `isDistance` ya da tek başına birim ("km", "m",
     /// "ft"; "m" bazen "rn" okunur). #1391 (beta.115): "MOVE TO VICE CITY km When ready…". Yalnız satırın ucunda geniş
     /// boşlukla ayrı duran parça ve yan yana parça birleştirmesi için (`RegionWatcher.withoutEdgeDistance`, `pieceOf`).
-    /// Windows ve Android aynı.
+    /// Windows ve Android aynı. Sözcüklerin ucundaki çizgi ve noktalama atılarak bakılır: yazı tanıma işaretin çizgisini
+    /// uzaklığa katıyor ("207m-"; #1589 beta.118, Windows).
     static func isMapDistance(_ text: String) -> Bool {
-        isDistance(text)
-            || text.range(of: #"^\s*(ft|m|mi|km|yd|yds|rn)\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        let trimmed = text.split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: mapMarkPunctuation) }.filter { !$0.isEmpty }.joined(separator: " ")
+        return isDistance(trimmed)
+            || trimmed.range(of: #"^\s*(ft|m|mi|km|yd|yds|rn)\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// `isMapDistance`: harita işaretinin uzaklığına yapışan çizgi ve noktalama.
+    private static let mapMarkPunctuation = CharacterSet(charactersIn: "-–—_.,:;|~•·'\"‘’“”")
+
+    /// Harita işaretinin simgesinden okunan kırıntı ("J", "@", "(!)"): en çok üç işaret, en çok bir harf (tek başına "a", "A",
+    /// "I" sözcüktür, birim "m" uzaklığındır; sayılmaz), rakam yok. Yalnız uzaklıkla birlikte satırın ucunda atılır
+    /// (`RegionWatcher.withoutEdgeDistance`; #1589). Windows ve Android aynı.
+    static func isMarkerCrumb(_ word: String) -> Bool {
+        let plain = word.trimmingCharacters(in: .whitespaces)
+        if plain.isEmpty || plain.count > 3 || plain.contains(where: \.isNumber) || isMapDistance(plain) { return false }
+        let letters = plain.filter(\.isLetter).count
+        return letters == 0 || (letters == 1 && !["a", "A", "I"].contains(plain))
     }
 
     private static func wordCount(_ text: String) -> Int { text.split(whereSeparator: \.isWhitespace).count }

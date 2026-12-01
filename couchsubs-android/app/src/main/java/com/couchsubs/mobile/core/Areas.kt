@@ -173,8 +173,29 @@ object ScreenText {
      * Harita işaretinin uzaklığı ya da rakamları okunamamış kalıntısı: [isDistance] ya da tek başına birim ("km", "m", "ft";
      * "m" bazen "rn" okunur). #1391 (beta.115): "MOVE TO VICE CITY km When ready…". Yalnız satırın ucunda geniş boşlukla ayrı
      * duran parça ve yan yana parça birleştirmesi için (RegionWatcher.withoutEdgeDistance, pieceOf). Mac/iPhone ve Windows aynı.
+     * Sözcüklerin ucundaki çizgi ve noktalama atılarak bakılır: yazı tanıma işaretin çizgisini uzaklığa katıyor ("207m-";
+     * #1589 beta.118, Windows).
      */
-    fun isMapDistance(text: String): Boolean = isDistance(text) || bareUnit.matches(text)
+    fun isMapDistance(text: String): Boolean {
+        val trimmed = text.split(Regex("""\s+""")).map { it.trim(*MAP_MARK_PUNCTUATION) }.filter { it.isNotEmpty() }
+            .joinToString(" ")
+        return isDistance(trimmed) || bareUnit.matches(trimmed)
+    }
+
+    /** [isMapDistance]: harita işaretinin uzaklığına yapışan çizgi ve noktalama. */
+    private val MAP_MARK_PUNCTUATION = charArrayOf('-', '–', '—', '_', '.', ',', ':', ';', '|', '~', '•', '·', '\'', '"', '‘', '’', '“', '”')
+
+    /**
+     * Harita işaretinin simgesinden okunan kırıntı ("J", "@", "(!)"): en çok üç işaret, en çok bir harf (tek başına "a", "A",
+     * "I" sözcüktür, birim "m" uzaklığındır; sayılmaz), rakam yok. Yalnız uzaklıkla birlikte satırın ucunda atılır
+     * (RegionWatcher.withoutEdgeDistance; #1589). Mac/iPhone ve Windows aynı.
+     */
+    fun isMarkerCrumb(word: String): Boolean {
+        val plain = word.trim()
+        if (plain.isEmpty() || plain.length > 3 || plain.any { it.isDigit() } || isMapDistance(plain)) return false
+        val letters = plain.count { it.isLetter() }
+        return letters == 0 || (letters == 1 && plain !in setOf("a", "A", "I"))
+    }
 
     /**
      * Önceki parça cümleyi bitirdiyse ya da kısa bir başlık/menü satırıysa (en çok üç sözcük, virgülsüz) ve yeni satır
@@ -1090,13 +1111,20 @@ class RegionWatcher(
         /** [withoutEdgeDistance]: uzaklık ile satırın kalanı arasındaki en dar boşluk (satır yüksekliğine oranla). */
         const val DISTANCE_GAP = 0.3
 
+        /** [withoutEdgeDistance]: satırın ucunda ayrılan parçanın en çok sözcüğü (uzaklık ve işaret kırıntısı). */
+        const val EDGE_DISTANCE_WORDS = 3
+
         /**
          * Satırın başında ya da sonunda, kalanından en az [DISTANCE_GAP] satır boyu boşlukla ayrı duran harita uzaklığı
          * ([ScreenText.isMapDistance]; bir iki sözcük: "1.00km", "402 m", "km") satırdan çıkarılır; kutu kalan sözcüklerin
          * kutusudur. #1391 (beta.115, Windows): kartın solundaki işaretin uzaklığı açıklamanın satırıyla aynı hizada durunca
          * yazı tanıma ikisini tek satır okuyordu ("km When ready, pack up and"); satır kartın sınırından haritaya uzanıyor,
          * açıklama kart sayılmıyor, örtüsü kartın 38×7'lik yerine 64×10 çiziliyordu. Sözcük kutusu yoksa satıra dokunulmaz.
-         * Mac/iPhone ve Windows aynı.
+         * Mac/iPhone ve Windows aynı. #1589 (beta.118, Windows + Xbox): uzaklık işaretin çizgisiyle ("207m-") ya da simgesinden
+         * okunan kırıntıyla ("J 207m") okununca ayrılmıyordu; açıklamanın kutusu kartın solundan haritaya uzanıyor, uzaklığın
+         * yüksek kutusu satır boyunu da büyütüyordu: Türkçesi kartın sol kenarından taşan, "Sadece Jason"dan iri yazılı bir
+         * kutuda çiziliyor, "Sadece Jason" kimi okumada açıklamanın kutusuna katılıyordu. Çizgi/noktalama ve kırıntı (en çok
+         * [EDGE_DISTANCE_WORDS] sözcük) uzaklıkla birlikte ayrılır; kartın satırları kartın sol kenarında ve aynı satır boyunda kalır.
          */
         internal fun withoutEdgeDistance(line: TextLine, aspect: Double): TextLine {
             val box = line.box ?: return line
@@ -1105,15 +1133,20 @@ class RegionWatcher(
             val height = box.bottom - box.top
             if (height <= 0) return line
             fun apart(left: TextWord, right: TextWord) = (right.box.left - left.box.right) * aspect >= DISTANCE_GAP * height
-            fun distance(from: Int, to: Int) =
-                ScreenText.isMapDistance(IconText.plain(words.subList(from, to).joinToString(" ") { it.text }))
+            // Uzaklığın yanında işaretin simgesinden okunan kırıntı ("J 207m") da parçanın içindedir (#1589).
+            fun distance(from: Int, to: Int): Boolean {
+                val piece = IconText.plain(words.subList(from, to).joinToString(" ") { it.text }).split(Regex("""\s+"""))
+                    .filter { it.isNotEmpty() }
+                val rest = piece.filter { !ScreenText.isMarkerCrumb(it) }
+                return rest.size in 1..2 && ScreenText.isMapDistance(rest.joinToString(" "))
+            }
             var start = 0
             var end = words.size
-            for (k in 1..2) {
+            for (k in 1..EDGE_DISTANCE_WORDS) {
                 if (k >= words.size) break
                 if (distance(0, k) && apart(words[k - 1], words[k])) { start = k; break }
             }
-            for (k in 1..2) {
+            for (k in 1..EDGE_DISTANCE_WORDS) {
                 if (end - k <= start) break
                 if (distance(end - k, end) && apart(words[end - k - 1], words[end - k])) { end -= k; break }
             }

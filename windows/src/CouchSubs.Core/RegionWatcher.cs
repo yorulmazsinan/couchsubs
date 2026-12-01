@@ -1566,6 +1566,9 @@ public sealed partial class RegionWatcher
     /// <summary><see cref="WithoutEdgeDistance"/>: uzaklık ile satırın kalanı arasındaki en dar boşluk (satır yüksekliğine oranla).</summary>
     internal const double DistanceGap = 0.3;
 
+    /// <summary><see cref="WithoutEdgeDistance"/>: satırın ucunda ayrılan parçanın en çok sözcüğü (uzaklık ve işaret kırıntısı).</summary>
+    internal const int EdgeDistanceWords = 3;
+
     /// <summary>
     /// Satırın başında ya da sonunda, kalanından en az <see cref="DistanceGap"/> satır boyu boşlukla ayrı duran harita uzaklığı
     /// (<see cref="ScreenTranslation.IsMapDistance"/>; bir iki sözcük: "1.00km", "402 m", "km") satırdan çıkarılır; kutu kalan
@@ -1573,6 +1576,11 @@ public sealed partial class RegionWatcher
     /// durunca yazı tanıma ikisini tek satır okuyordu ("km When ready, pack up and"); satır kartın sınırından haritaya uzanıyor,
     /// açıklama kart sayılmıyor, örtüsü kartın 38×7'lik yerine 64×10 çiziliyordu (günlük "örtü 64.4×10.1"), Türkçesi kartın
     /// solunda gri kutuda haritanın üstüne taşıyordu. Sözcük kutusu yoksa satıra dokunulmaz. Mac/iPhone ve Android aynı.
+    /// #1589 (beta.118, Windows + Xbox): uzaklık işaretin çizgisiyle ("207m-") ya da simgesinden okunan kırıntıyla ("J 207m")
+    /// okununca ayrılmıyordu; açıklamanın kutusu kartın solundan haritaya uzanıyor, uzaklığın yüksek kutusu satır boyunu da
+    /// büyütüyordu: Türkçesi kartın sol kenarından taşan, "Sadece Jason"dan iri yazılı bir kutuda çiziliyor, "Sadece Jason"
+    /// kimi okumada açıklamanın kutusuna katılıyordu. Çizgi/noktalama ve kırıntı (en çok <see cref="EdgeDistanceWords"/>
+    /// sözcük) uzaklıkla birlikte ayrılır; kartın satırları kartın sol kenarında ve aynı satır boyunda kalır.
     /// </summary>
     internal static TextLine WithoutEdgeDistance(TextLine line, double aspect)
     {
@@ -1580,12 +1588,18 @@ public sealed partial class RegionWatcher
         var height = box.Bottom - box.Top;
         if (height <= 0) return line;
         bool Apart(TextWord left, TextWord right) => (right.Box.Left - left.Box.Right) * aspect >= DistanceGap * height;
-        bool Distance(int from, int to) =>
-            ScreenTranslation.IsMapDistance(IconText.Plain(string.Join(' ', words.Skip(from).Take(to - from).Select(w => w.Text))));
+        // Uzaklığın yanında işaretin simgesinden okunan kırıntı ("J 207m") da parçanın içindedir (#1589).
+        bool Distance(int from, int to)
+        {
+            var piece = IconText.Plain(string.Join(' ', words.Skip(from).Take(to - from).Select(w => w.Text)))
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var rest = piece.Where(word => !ScreenTranslation.IsMarkerCrumb(word)).ToList();
+            return rest.Count is > 0 and <= 2 && ScreenTranslation.IsMapDistance(string.Join(' ', rest));
+        }
         int start = 0, end = words.Count;
-        for (var k = 1; k <= 2 && k < words.Count; k++)
+        for (var k = 1; k <= EdgeDistanceWords && k < words.Count; k++)
             if (Distance(0, k) && Apart(words[k - 1], words[k])) { start = k; break; }
-        for (var k = 1; k <= 2 && end - k > start; k++)
+        for (var k = 1; k <= EdgeDistanceWords && end - k > start; k++)
             if (Distance(end - k, end) && Apart(words[end - k - 1], words[end - k])) { end -= k; break; }
         if (start == 0 && end == words.Count) return line;
         var kept = words.Skip(start).Take(end - start).ToList();

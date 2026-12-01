@@ -1547,25 +1547,35 @@ public final class RegionWatcher {
     /// `withoutEdgeDistance`: uzaklık ile satırın kalanı arasındaki en dar boşluk (satır yüksekliğine oranla).
     static let distanceGap = 0.3
 
+    /// `withoutEdgeDistance`: satırın ucunda ayrılan parçanın en çok sözcüğü (uzaklık ve işaret kırıntısı).
+    static let edgeDistanceWords = 3
+
     /// Satırın başında ya da sonunda, kalanından en az `distanceGap` satır boyu boşlukla ayrı duran harita uzaklığı
     /// (`ScreenTranslation.isMapDistance`; bir iki sözcük: "1.00km", "402 m", "km") satırdan çıkarılır; kutu kalan sözcüklerin
     /// kutusudur. #1391 (beta.115, Windows): kartın solundaki işaretin uzaklığı açıklamanın satırıyla aynı hizada durunca
     /// yazı tanıma ikisini tek satır okuyordu ("km When ready, pack up and"); satır kartın sınırından haritaya uzanıyor,
     /// açıklama kart sayılmıyor, örtüsü kartın 38×7'lik yerine 64×10 çiziliyordu. Sözcük kutusu yoksa satıra dokunulmaz.
-    /// Windows ve Android aynı.
+    /// Windows ve Android aynı. #1589 (beta.118, Windows + Xbox): uzaklık işaretin çizgisiyle ("207m-") ya da simgesinden
+    /// okunan kırıntıyla ("J 207m") okununca ayrılmıyordu; açıklamanın kutusu kartın solundan haritaya uzanıyor, uzaklığın
+    /// yüksek kutusu satır boyunu da büyütüyordu: Türkçesi kartın sol kenarından taşan, "Sadece Jason"dan iri yazılı bir
+    /// kutuda çiziliyor, "Sadece Jason" kimi okumada açıklamanın kutusuna katılıyordu. Çizgi/noktalama ve kırıntı (en çok
+    /// `edgeDistanceWords` sözcük) uzaklıkla birlikte ayrılır; kartın satırları kartın sol kenarında ve aynı satır boyunda kalır.
     static func withoutEdgeDistance(_ line: TextLine, aspect: Double) -> TextLine {
         guard let box = line.box, let words = line.words, words.count >= 2 else { return line }
         let height = box.bottom - box.top
         guard height > 0 else { return line }
         func apart(_ left: TextWord, _ right: TextWord) -> Bool { (right.box.left - left.box.right) * aspect >= distanceGap * height }
+        // Uzaklığın yanında işaretin simgesinden okunan kırıntı ("J 207m") da parçanın içindedir (#1589).
         func distance(_ from: Int, _ to: Int) -> Bool {
-            ScreenTranslation.isMapDistance(IconText.plain(words[from..<to].map(\.text).joined(separator: " ")))
+            let piece = IconText.plain(words[from..<to].map(\.text).joined(separator: " ")).split(whereSeparator: \.isWhitespace)
+            let rest = piece.map(String.init).filter { !ScreenTranslation.isMarkerCrumb($0) }
+            return (1...2).contains(rest.count) && ScreenTranslation.isMapDistance(rest.joined(separator: " "))
         }
         var start = 0, end = words.count
-        for k in 1...2 where k < words.count {
+        for k in 1...edgeDistanceWords where k < words.count {
             if distance(0, k) && apart(words[k - 1], words[k]) { start = k; break }
         }
-        for k in 1...2 where end - k > start {
+        for k in 1...edgeDistanceWords where end - k > start {
             if distance(end - k, end) && apart(words[end - k - 1], words[end - k]) { end -= k; break }
         }
         if start == 0 && end == words.count { return line }

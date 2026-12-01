@@ -138,60 +138,97 @@ final class CoverInPlaceTests: XCTestCase {
         }
     }
 
+    /// Ortak veri (testdata/frames/ocr/map-card-distance.json): Windows ve Android aynı dosyayı okur.
+    private struct MapCardDistance: Decodable {
+        struct Edge: Decodable { let words: [[Word]]; let text: String; let left: Double }
+        enum Word: Decodable {
+            case text(String), number(Double)
+            init(from decoder: Decoder) throws {
+                let value = try decoder.singleValueContainer()
+                if let text = try? value.decode(String.self) { self = .text(text) } else { self = .number(try value.decode(Double.self)) }
+            }
+            var text: String { if case .text(let t) = self { return t }; return "" }
+            var number: Double { if case .number(let n) = self { return n }; return 0 }
+        }
+        let labels: [[String]]
+        let edges: [Edge]
+    }
+
+    private func mapCardDistance() throws -> MapCardDistance {
+        try JSONDecoder().decode(MapCardDistance.self,
+                                 from: Data(contentsOf: FrameReplayTests.directory.appendingPathComponent("ocr/map-card-distance.json")))
+    }
+
     /// #1391 (beta.115, Windows): yazı tanıma işaretin uzaklığını kartın satırıyla tek satır okuyordu ("1.00km Vicki wants…",
-    /// "km When ready, pack up and"); satır haritaya uzanıyor, açıklamanın örtüsü kartın dışına taşıyordu. Aynı gerçek kart
-    /// karesi; "4 ft" (ya da rakamsız "km", "rn") kartın satırına yazı tanımanın tek satırı olarak katılmış. Windows ve Android aynı.
+    /// "km When ready, pack up and"); satır haritaya uzanıyor, açıklamanın örtüsü kartın dışına taşıyordu. #1589 (beta.118,
+    /// Windows + Xbox): uzaklık işaretin çizgisiyle ("207m-") ya da simgesinden okunan kırıntıyla ("J 207m") okununca
+    /// ayrılmıyordu; açıklamanın Türkçesi kartın sol kenarından taşan, "Sadece Jason"dan iri yazılı bir kutuda çiziliyordu.
+    /// Aynı gerçek kart karesi; işaretin sözcükleri "4 ft" kutusunda, kartın satırına yazı tanımanın tek satırı olarak katılmış.
+    /// Windows ve Android aynı.
     func testDistanceReadIntoTheCardLineIsCutOff() throws {
         let shot = try XCTUnwrap(try shots().first { $0.id == "gta6-harita-kart" })
         let area = shot.areas[0]
         let label = try XCTUnwrap(area.reading.lines.first { $0.text == "4 ft" }?.box)
         let row = try XCTUnwrap(area.reading.lines.first { $0.text == "summer wear." }?.box)
-        let mid = (label.left + label.right) / 2
         let split = row.left + 0.45 * (row.right - row.left)
-        for (number, unit) in [("4", "ft"), (nil, "km"), (nil, "rn")] as [(String?, String)] {
-            var words: [TextWord] = number.map {
-                [TextWord($0, box: TextBox(left: label.left, top: row.top, right: mid - 0.01, bottom: row.bottom)),
-                 TextWord(unit, box: TextBox(left: mid, top: row.top, right: label.right, bottom: row.bottom))]
-            } ?? [TextWord(unit, box: TextBox(left: label.left, top: row.top, right: label.right, bottom: row.bottom))]
+        for parts in try mapCardDistance().labels {
+            let step = (label.right - label.left) / Double(parts.count)
+            var words = parts.enumerated().map { i, part in
+                TextWord(part, box: TextBox(left: label.left + Double(i) * step, top: row.top,
+                                            right: label.left + Double(i + 1) * step - 0.005, bottom: row.bottom))
+            }
             words.append(TextWord("summer", box: TextBox(left: row.left, top: row.top, right: split, bottom: row.bottom)))
             words.append(TextWord("wear.", box: TextBox(left: split + 0.02, top: row.top, right: row.right, bottom: row.bottom)))
+            // İşaretin kutusu satırdan yüksek: birleşik satırın kutusu ikisini de kapsar.
             var merged = TextLine(words.map(\.text).joined(separator: " "),
-                                  box: TextBox(left: label.left, top: row.top, right: row.right, bottom: row.bottom), confidence: 0.9)
+                                  box: TextBox(left: label.left, top: min(label.top, row.top), right: row.right,
+                                               bottom: max(label.bottom, row.bottom)), confidence: 0.9)
             merged.words = words
             let lines = (area.reading.lines.filter { $0.text != "4 ft" && $0.text != "summer wear." } + [merged])
                 .sorted { $0.box!.top < $1.box!.top }
             let made = RegionWatcher.candidate(Reading(lines: lines), in: area.region, frame: RegionCropper.crop(shot.image, to: area.region),
                                                auto: true, menu: area.menu, styled: true, kind: area.menu ? .menu : nil,
                                                screen: RegionWatcher.ScreenFrame(shot.image), beside: false)
-            XCTAssertFalse(made.paragraphs.contains { $0.split(separator: " ").contains(Substring(unit)) }, "\(made.paragraphs)")
-            XCTAssertTrue(made.paragraphs.contains { $0.contains("summer wear.") }, "\(made.paragraphs)")
+            XCTAssertFalse(made.paragraphs.contains { $0.split(separator: " ").contains { parts.contains(String($0)) || $0 == "207m" } },
+                           "\(parts) \(made.paragraphs)")
+            XCTAssertTrue(made.paragraphs.contains { $0.contains("summer wear.") }, "\(parts) \(made.paragraphs)")
             let cardLeft = area.region.left + 0.12 * (area.region.right - area.region.left)
             for block in made.blocks ?? [] {
-                if let paint = block.paint { XCTAssertGreaterThanOrEqual(paint.cover.left, cardLeft) }
+                if let paint = block.paint { XCTAssertGreaterThanOrEqual(paint.cover.left, cardLeft, "\(parts)") }
             }
         }
     }
 
-    func testEdgeDistanceIsCutOnlyWhenItStandsApart() {
-        func w(_ text: String, _ left: Double, _ right: Double) -> TextWord {
-            TextWord(text, box: TextBox(left: left, top: 0.5, right: right, bottom: 0.55))
-        }
+    func testEdgeDistanceIsCutOnlyWhenItStandsApart() throws {
         func l(_ words: [TextWord]) -> TextLine {
             var line = TextLine(words.map(\.text).joined(separator: " "),
                                 box: words.dropFirst().reduce(words[0].box) { $0.union($1.box) }, confidence: 0.9)
             line.words = words
             return line
         }
-        let cut = RegionWatcher.withoutEdgeDistance(l([w("1.00km", 0.1, 0.16), w("Vicki", 0.3, 0.36), w("wants", 0.37, 0.43)]),
-                                                    aspect: 16.0 / 9)
-        XCTAssertEqual(cut.text, "Vicki wants")
-        XCTAssertEqual(cut.box!.left, 0.3, accuracy: 1e-6)
-        XCTAssertEqual(RegionWatcher.withoutEdgeDistance(
-            l([w("Kolt", 0.3, 0.35), w("use", 0.36, 0.4), w("1.29", 0.6, 0.64), w("km", 0.645, 0.67)]), aspect: 16.0 / 9).text, "Kolt use")
-        let near = l([w("5", 0.3, 0.31), w("m", 0.315, 0.33), w("away", 0.335, 0.38)])
-        XCTAssertEqual(RegionWatcher.withoutEdgeDistance(near, aspect: 16.0 / 9), near)
-        let unit = l([w("km", 0.28, 0.3), w("left", 0.305, 0.35)])
-        XCTAssertEqual(RegionWatcher.withoutEdgeDistance(unit, aspect: 16.0 / 9), unit)
+        // Uzak duran uzaklık (başta ya da sonda; çizgisi, işaret kırıntısıyla) atılır, kutu kalan sözcüklerindir. Cümlenin
+        // içindeki ya da bitişik birim, tek başına harf ("J Jason only", "A 4 ft") atılmaz.
+        for edge in try mapCardDistance().edges {
+            let line = l(edge.words.map { TextWord($0[0].text, box: TextBox(left: $0[1].number, top: 0.5, right: $0[2].number, bottom: 0.55)) })
+            let cut = RegionWatcher.withoutEdgeDistance(line, aspect: 16.0 / 9)
+            XCTAssertEqual(cut.text, edge.text)
+            XCTAssertEqual(cut.box!.left, edge.left, accuracy: 1e-6, edge.text)
+            if edge.text == line.text { XCTAssertEqual(cut, line) }
+        }
+    }
+
+    func testMarkerCrumbIsNotAWord() {
+        XCTAssertTrue(ScreenTranslation.isMarkerCrumb("J"))
+        XCTAssertTrue(ScreenTranslation.isMarkerCrumb("@"))
+        XCTAssertTrue(ScreenTranslation.isMarkerCrumb("(!)"))
+        XCTAssertFalse(ScreenTranslation.isMarkerCrumb("A"))
+        XCTAssertFalse(ScreenTranslation.isMarkerCrumb("I"))
+        XCTAssertFalse(ScreenTranslation.isMarkerCrumb("Jo"))
+        XCTAssertFalse(ScreenTranslation.isMarkerCrumb("m"))
+        XCTAssertFalse(ScreenTranslation.isMarkerCrumb("207"))
+        XCTAssertTrue(ScreenTranslation.isMapDistance("207m-"))
+        XCTAssertTrue(ScreenTranslation.isMapDistance("- 1.13 km."))
+        XCTAssertFalse(ScreenTranslation.isMapDistance("-"))
     }
 
     func testReadWithUiTextCoversItsLabelsToo() {
