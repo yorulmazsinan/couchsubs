@@ -139,6 +139,16 @@ object UiCommands {
         return if (glyph) head.joinToString(" ") else label
     }
 
+    /**
+     * Kullanıcının kendi ek alanında [withoutKeyGlyph]: sondaki tuş simgesi harfi yalnız kalanı bilinen bir tuş çubuğu
+     * komutuysa ([translate]) atılır (#1606: GTA 6 duş sahnesinde sol çubuk simgesi "L" okununca "MOVE HANDS L" sözlükte
+     * bulunmuyor, tuş istemi sayılmayıp İngilizcenin üstü örtülüyordu). Mac/iPhone ve Windows aynı.
+     */
+    fun withoutCommandGlyph(label: String): String {
+        val stripped = withoutKeyGlyph(label)
+        return if (stripped != label && translate(stripped) != null) stripped else label
+    }
+
     /** Ardındaki tek harf kendisine ait olan sözcükler ("PRESS A", "PLAN B", "BUTTON X"). */
     private val glyphOwners: Set<String> = setOf(
         "PRESS", "HOLD", "TAP", "USE", "KEY", "BUTTON", "PLAN", "TYPE", "CLASS", "GRADE", "PART", "SIDE", "VITAMIN",

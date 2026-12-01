@@ -1227,7 +1227,7 @@ public sealed partial class RegionWatcher
         if (!phone)
             lines = [.. ScreenTranslation.WithoutDuplicateLines([.. lines.Select(ScreenTranslation.WithoutEdgeMarks)
                 .Select(ScreenTranslation.WithoutEdgeIcons)
-                .Select(line => auto ? line with { Text = UiCommands.WithoutKeyGlyph(line.Text) } : line)])];
+                .Select(line => line with { Text = auto ? UiCommands.WithoutKeyGlyph(line.Text) : UiCommands.WithoutCommandGlyph(line.Text) })])];
         var paragraphs = ScreenTranslation.Paragraphs(lines);
         var place = new TextBox(region.Left, region.Top, region.Right, region.Bottom);
         var boxes = lines.Where(line => line.Box is not null).Select(line => line.Box!.Value).ToList();
@@ -1290,7 +1290,9 @@ public sealed partial class RegionWatcher
                                                   block.Style!.Background, block.Style.Foreground,
                                                   block.Look!.Upper, block.Look.Align, TextPainter.WordCount(joined),
                                                   kinds[n],
-                                                  joined.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(joined)));
+                                                  // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir.
+                                                  joined.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(joined))
+                                                      || UiCommands.Translate(joined) is not null);
                 }).ToList();
                 var paints = TextPainter.Paints(targets, measured)
                     .Select(paint => beside ? paint : CoveredInPlace(paint))

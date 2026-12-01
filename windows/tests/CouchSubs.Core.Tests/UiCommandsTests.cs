@@ -23,6 +23,7 @@ public class UiCommandsTests
             ("translateLabel", UiCommands.TranslateLabel),
             ("translateLabelLoosely", UiCommands.TranslateLabelLoosely),
             ("withoutKeyGlyph", text => UiCommands.WithoutKeyGlyph(text)),
+            ("withoutCommandGlyph", text => UiCommands.WithoutCommandGlyph(text)),
         };
         foreach (var (name, function) in checks)
         {

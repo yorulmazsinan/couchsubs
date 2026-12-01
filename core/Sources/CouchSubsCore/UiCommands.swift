@@ -156,6 +156,14 @@ enum UiCommands {
         return glyph ? head.joined(separator: " ") : label
     }
 
+    /// Kullanıcının kendi ek alanında `withoutKeyGlyph`: sondaki tuş simgesi harfi yalnız kalanı bilinen bir tuş çubuğu
+    /// komutuysa (`translate`) atılır (#1606: GTA 6 duş sahnesinde sol çubuk simgesi "L" okununca "MOVE HANDS L" sözlükte
+    /// bulunmuyor, tuş istemi sayılmayıp İngilizcenin üstü örtülüyordu). Windows ve Android aynı.
+    static func withoutCommandGlyph(_ label: String) -> String {
+        let stripped = withoutKeyGlyph(label)
+        return stripped != label && translate(stripped) != nil ? stripped : label
+    }
+
     /// Ardındaki tek harf kendisine ait olan sözcükler ("PRESS A", "PLAN B", "BUTTON X").
     private static let glyphOwners: Set<String> = [
         "PRESS", "HOLD", "TAP", "USE", "KEY", "BUTTON", "PLAN", "TYPE", "CLASS", "GRADE", "PART", "SIDE", "VITAMIN",

@@ -544,7 +544,7 @@ class RegionWatcher(
                 .filter { !screenText || !ScreenTextNoise.isGarbled(it) }
                 .map(ScreenTranslation::withoutEdgeMarks)
                 .map(ScreenTranslation::withoutEdgeIcons)
-                .map { if (auto) it.copy(text = UiCommands.withoutKeyGlyph(it.text)) else it }
+                .map { it.copy(text = if (auto) UiCommands.withoutKeyGlyph(it.text) else UiCommands.withoutCommandGlyph(it.text)) }
                 .filter { ScreenText.isWords(it.text) }
                 .filter { !stylish || !ScreenTranslation.isClock(it.text) }
                 .sortedBy { it.box?.top ?: 0.0 }
@@ -813,7 +813,8 @@ class RegionWatcher(
                     TextPainter.words((block.start until block.start + block.count).joinToString(" ") { candidate.paragraphs[it] }),
                     kinds[n],
                     (block.start until block.start + block.count).joinToString(" ") { candidate.paragraphs[it] }.let {
-                        it.contains(ButtonIcons.MARKER) || ButtonPrompts.isPrompt(IconText.plain(it))
+                        // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir: yanına yazılır.
+                        it.contains(ButtonIcons.MARKER) || ButtonPrompts.isPrompt(IconText.plain(it)) || UiCommands.translate(it) != null
                     })
             }
             val measured = whole ?: frame

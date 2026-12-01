@@ -117,6 +117,17 @@ public static class UiCommands
     }
 
     /// <summary>
+    /// Kullanıcının kendi ek alanında <see cref="WithoutKeyGlyph"/>: sondaki tuş simgesi harfi yalnız kalanı bilinen bir tuş
+    /// çubuğu komutuysa (<see cref="Translate"/>) atılır (#1606: GTA 6 duş sahnesinde sol çubuk simgesi "L" okununca
+    /// "MOVE HANDS L" sözlükte bulunmuyor, tuş istemi sayılmayıp İngilizcenin üstü örtülüyordu). Mac/iPhone ve Android aynı.
+    /// </summary>
+    public static string WithoutCommandGlyph(string label)
+    {
+        var stripped = WithoutKeyGlyph(label);
+        return stripped != label && Translate(stripped) is not null ? stripped : label;
+    }
+
+    /// <summary>
     /// Etiketin sonunda önündeki sözcüklerden ayrı duran tek harf (yazı tanımanın tuş simgesinden okuduğu harf, #1362:
     /// "RADIO CONTROLS f" → "RADYO KONTROLLERİ F", "RADIO MENU (I") atılır. Yalnız en az iki sözcüklü (iki harften uzun)
     /// etiketin sonunda ve şu durumlarda: harf parantezle okunmuş; BÜYÜK HARFLİ etiketin sonunda küçük harf; ya da BÜYÜK

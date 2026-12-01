@@ -1,5 +1,5 @@
 {
-  "about": "Arayüz sözlüğü (UiCommands). Mac UiCommandsTests.swift, Windows UiCommandsTests.cs ve Android UiCommandsTest.kt aynı dosyayı okur. 'translate': tuş çubuğu; yalnız BÜYÜK HARFLİ komutlar, sözlükteki biçimiyle ('Hedef belirle'), simgeler ('￼') yerinde. 'translateLabel': menü etiketi; komutlar ve etiketler, biçim Türkçe kurallarıyla korunur (i → İ, ı → I). 'translateLabelLoosely': etiket, yazı tanımanın kattığı en çok iki harflik kırıntıyla. null: sözlükte yok. 'isMapScreen': okunan paragraflar (satır başına bir paragraf) GTA 6 haritasının yazısı mı (#1385): haritanın tuş çubuğu komutu ya da iki bölüm başlığı.",
+  "about": "Arayüz sözlüğü (UiCommands). Mac UiCommandsTests.swift, Windows UiCommandsTests.cs ve Android UiCommandsTest.kt aynı dosyayı okur. 'translate': tuş çubuğu; yalnız BÜYÜK HARFLİ komutlar, sözlükteki biçimiyle ('Hedef belirle'), simgeler ('￼') yerinde. 'translateLabel': menü etiketi; komutlar ve etiketler, biçim Türkçe kurallarıyla korunur (i → İ, ı → I). 'translateLabelLoosely': etiket, yazı tanımanın kattığı en çok iki harflik kırıntıyla. null: sözlükte yok. 'withoutCommandGlyph': kendi ek alanda sondaki tuş simgesi harfi yalnız kalanı tuş çubuğu komutuysa atılır (#1606). 'isMapScreen': okunan paragraflar (satır başına bir paragraf) GTA 6 haritasının yazısı mı (#1385): haritanın tuş çubuğu komutu ya da iki bölüm başlığı.",
   "translate": [
     { "text": "SET DESTINATION ￼ EXIT ￼", "expected": "Hedef belirle ￼ Çık ￼" },
     { "text": "OPEN ￼", "expected": "Aç ￼" },
@@ -82,6 +82,15 @@
     { "text": "GRAND THEFT AUTO V", "expected": "GRAND THEFT AUTO V" },
     { "text": "Radio Controls F", "expected": "Radio Controls F" },
     { "text": "RUN", "expected": "RUN" }
+  ],
+  "withoutCommandGlyph": [
+    { "text": "MOVE HANDS L", "expected": "MOVE HANDS" },
+    { "text": "LEAVE AND DRESS O", "expected": "LEAVE AND DRESS" },
+    { "text": "ADD MARKER (X", "expected": "ADD MARKER" },
+    { "text": "RADIO CONTROLS f", "expected": "RADIO CONTROLS f" },
+    { "text": "GO TO THE BARN B", "expected": "GO TO THE BARN B" },
+    { "text": "Move hands L", "expected": "Move hands L" },
+    { "text": "SCRUB", "expected": "SCRUB" }
   ],
   "isMapScreen": [
     { "paragraphs": ["STORY", "Take Care Of Jason", "Behind on Payments", "OPTIONAL", "Search for Tree Effigies"], "expected": true },
