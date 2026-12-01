@@ -1349,7 +1349,7 @@ public sealed partial class RegionWatcher
     /// <paramref name="cards"/>: satırlardaki görev kartları (<see cref="CouchSubs.Core.MissionCard.Find"/>); kartın parçaları
     /// kendi bloklarıdır (başlık, alt başlık, açıklama, ayrıntı), kalan satırlar her zamanki gibi.
     /// </remarks>
-    private static List<ScreenTranslation.Group> AutoGroups(List<TextLine> lines, bool menuRows, bool menu = false,
+    internal static List<ScreenTranslation.Group> AutoGroups(List<TextLine> lines, bool menuRows, bool menu = false,
                                                             IReadOnlyList<CouchSubs.Core.MissionCard.Card>? cards = null)
     {
         // Gruplar önce birlikte kurulur. Bütün satırları kısa etiket olan grup (menü, tuş çubuğu) satır satır blok olur;
@@ -1370,7 +1370,10 @@ public sealed partial class RegionWatcher
             if (members.Count == 0) { result.Add(group); continue; }
             if (members.All(IsLabelLine))
             {
-                result.AddRange(members.Select(Single));
+                // Kısa satırlara sarılmış cümle tek paragraftır; öbür satırlar satır satır (WrappedRun).
+                var run = WrappedRun(members) ?? [];
+                result.AddRange(members.Where((_, i) => !run.Contains(i)).Select(Single));
+                if (run.Count > 0) result.AddRange(ScreenTranslation.GroupsFromLines([.. run.Select(i => members[i])], menuRows));
                 continue;
             }
             var body = members;
@@ -1381,7 +1384,9 @@ public sealed partial class RegionWatcher
             }
             // Arayüz yazısı perspektifsizdir: menü dışında satır yükseklikleri ±%15'ten çok farklı paragraf (eğik ya da
             // ölçekli dünya yazısı: poster, tabela) çevrilmez.
-            var heights = body.Select(line => line.Box!.Value.Bottom - line.Box!.Value.Top).ToList();
+            // Kısa satırlar (etiket kadar) sayılmaz: sarılmış cümlenin kısa son satırı ve kısa satırlara sarılmış cümle
+            // (WrappedSentence) yazı tanımada daha alçak okunabilir (Mac ve Android ile aynı).
+            var heights = body.Where(line => !IsLabelLine(line)).Select(line => line.Box!.Value.Bottom - line.Box!.Value.Top).ToList();
             if (!menu && heights.Count >= 2 && heights.Max() > heights.Min() * (1.15 / 0.85)) continue;
             result.AddRange(body.Count == members.Count ? [group] : ScreenTranslation.GroupsFromLines(body, menuRows));
         }
@@ -1421,6 +1426,54 @@ public sealed partial class RegionWatcher
         var rest = Enumerable.Range(0, lines.Count).Where(i => !taken.Contains(i)).Select(i => lines[i]).ToList();
         return [.. cards.SelectMany(card => CouchSubs.Core.MissionCard.Groups(card, lines))
             .Concat(ScreenTranslation.GroupsFromLines(rest, menuRows)).OrderBy(group => group.Box.Top)];
+    }
+
+    /// <summary><see cref="WrappedRun"/>: sarılmış kısa satırların birlikte en az bu kadar sözcüğü olur.</summary>
+    internal const int WrappedWords = 6;
+    /// <summary><see cref="WrappedRun"/>: dizinin iki satırı arasında en çok satır boyunun bu katı boşluk.</summary>
+    internal const double WrappedGap = 1.0;
+
+    /// <summary>
+    /// Kısa satırlara sarılmış cümle (#1555, #1385, Android beta.115, GTA 6 haritasının dar kartı): satırların hepsi kısa
+    /// etiket kadar (<see cref="ScreenTranslation.MenuLabelWords"/>) olsa da alt alta (yatayda örtüşen, satır aralığından
+    /// yakın) satırlar cümle bitmeden sürüyor, birlikte cümle gibi yazılmış (<see cref="CouchSubs.Core.MissionCard.SentenceCased"/>,
+    /// en az <see cref="WrappedWords"/> sözcük) ve en az bir satır, üstündeki bitmemiş cümlenin küçük harfle süren devamı.
+    /// Kartın başlığı o okumada okunmayınca kart tanınmıyor, açıklamanın her satırı menü satırı gibi ayrı blok oluyor, ayrı
+    /// ayrı çevrilip ("bir bulucu ücreti ödemek", "okyanus katında,") dört küçük kutuda çiziliyordu. Dizi cümle bitince,
+    /// BÜYÜK HARFLİ satırda ya da uzak satırda biter; başlık, yandaki sütun ("SOUVENIR") ve alttaki etiket ("STYLE") diziye
+    /// girmez, satır satır kalır. Menü sütunu ("Retry Checkpoint", "Restart Mission") ve tuş etiketleri ("ADD MARKER")
+    /// cümle değildir. Dizinin satırlarının sırası (<paramref name="lines"/> içinde); yoksa null. Mac/iPhone ve Android aynı;
+    /// ortak deneme dosyası core/Tests/CouchSubsCoreTests/Fixtures/wrapped-card.json.
+    /// </summary>
+    internal static List<int>? WrappedRun(IReadOnlyList<TextLine> lines)
+    {
+        bool Caps(int i) => lines[i].Text.Any(char.IsLetter) && !lines[i].Text.Any(char.IsLower);
+        static double Height(TextBox box) => box.Bottom - box.Top;
+        string Trimmed(int i) => lines[i].Text.Trim();
+        var sorted = Enumerable.Range(0, lines.Count).Where(i => lines[i].Box is not null).OrderBy(i => lines[i].Box!.Value.Top).ToList();
+        for (var position = 0; position < sorted.Count; position++)
+        {
+            if (Caps(sorted[position])) continue;
+            List<int> run = [sorted[position]];
+            foreach (var next in sorted.Skip(position + 1))
+            {
+                var above = lines[run[^1]].Box!.Value;
+                var below = lines[next].Box!.Value;
+                if (SubtitleStabilizer.EndsSentence(Trimmed(run[^1]))) break;
+                var tall = Math.Max(Height(above), Height(below));
+                if (below.Top - above.Bottom > tall * WrappedGap) break;
+                var overlap = Math.Min(below.Right, above.Right) - Math.Max(below.Left, above.Left);
+                if (overlap <= 0 || overlap < 0.5 * Math.Min(below.Right - below.Left, above.Right - above.Left)) continue;
+                if (below.Top < above.Bottom - 0.5 * Height(above) || Caps(next)
+                    || tall > Math.Min(Height(above), Height(below)) * 1.6) break;
+                run.Add(next);
+            }
+            if (run.Count < 2 || !CouchSubs.Core.MissionCard.SentenceCased(string.Join(" ", run.Select(Trimmed)), WrappedWords)) continue;
+            if (run.Zip(run.Skip(1)).Any(pair => lines[pair.Second].Text.FirstOrDefault(char.IsLetter) is var first && char.IsLower(first)
+                                               && !SubtitleStabilizer.EndsSentence(Trimmed(pair.First))))
+                return run;
+        }
+        return null;
     }
 
     private static bool IsLabelLine(TextLine line) =>

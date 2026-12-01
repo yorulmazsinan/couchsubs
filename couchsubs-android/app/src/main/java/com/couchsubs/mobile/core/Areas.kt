@@ -647,7 +647,10 @@ class RegionWatcher(
             for (group in ScreenTranslation.groupLines(rest)) {
                 val own = rest.filter { inside(it.box!!, group.box) }
                 if (own.all(::isLabel)) {
-                    groups += own.map(::single)
+                    // Kısa satırlara sarılmış cümle tek paragraftır; öbür satırlar satır satır ([wrappedRun]).
+                    val run = wrappedRun(own)
+                    groups += own.filter { line -> run?.none { it === line } ?: true }.map(::single)
+                    if (run != null) groups += ScreenTranslation.groupLines(run)
                     continue
                 }
                 val heights = own.filter { !isLabel(it) }.map { it.box!!.bottom - it.box!!.top }
@@ -658,6 +661,50 @@ class RegionWatcher(
             }
             return readingOrder(groups)
         }
+
+        /** [wrappedRun]: sarılmış kısa satırların birlikte en az bu kadar sözcüğü olur. */
+        const val WRAPPED_WORDS = 6
+
+        /**
+         * Kısa satırlara sarılmış cümle (#1555, #1385, Android beta.115, GTA 6 haritasının dar kartı): satırların hepsi kısa
+         * etiket kadar ([LABEL_WORDS]) olsa da alt alta (yatayda örtüşen, satır aralığından yakın) satırlar cümle bitmeden
+         * sürüyor, birlikte cümle gibi yazılmış ([MissionCard.sentenceCased], en az [WRAPPED_WORDS] sözcük) ve en az bir
+         * satır, üstündeki bitmemiş cümlenin küçük harfle süren devamı. Kartın başlığı o okumada okunmayınca kart
+         * tanınmıyor, açıklamanın her satırı menü satırı gibi ayrı blok oluyor, ayrı ayrı çevrilip ("bir bulucu ücreti
+         * ödemek", "okyanus katında,") dört küçük kutuda çiziliyordu. Dizi cümle bitince, BÜYÜK HARFLİ satırda ya da uzak
+         * satırda biter; başlık, yandaki sütun ("SOUVENIR") ve alttaki etiket ("STYLE") diziye girmez, satır satır kalır.
+         * Menü sütunu ("Retry Checkpoint", "Restart Mission") ve tuş etiketleri ("ADD MARKER") cümle değildir. Mac/iPhone
+         * ve Windows aynı; ortak deneme dosyası fixtures/wrapped-card.json.
+         */
+        internal fun wrappedRun(lines: List<TextLine>): List<TextLine>? {
+            fun caps(line: TextLine) = line.text.any { it.isLetter() } && line.text.none { it.isLowerCase() }
+            fun height(box: TextBox) = box.bottom - box.top
+            val sorted = lines.filter { it.box != null }.sortedBy { it.box!!.top }
+            for (start in sorted.indices) {
+                if (caps(sorted[start])) continue
+                val run = mutableListOf(sorted[start])
+                for (next in sorted.drop(start + 1)) {
+                    val above = run.last().box!!
+                    val below = next.box!!
+                    if (SubtitleStabilizer.endsSentence(run.last().text.trim())) break
+                    val tall = maxOf(height(above), height(below))
+                    if (below.top - above.bottom > tall * WRAPPED_GAP) break
+                    val overlap = minOf(below.right, above.right) - maxOf(below.left, above.left)
+                    if (overlap <= 0 || overlap < 0.5 * minOf(below.right - below.left, above.right - above.left)) continue
+                    if (below.top < above.bottom - 0.5 * height(above) || caps(next) || tall > minOf(height(above), height(below)) * 1.6) break
+                    run += next
+                }
+                if (run.size < 2) continue
+                if (!MissionCard.sentenceCased(run.joinToString(" ") { it.text.trim() }, WRAPPED_WORDS)) continue
+                if (run.zipWithNext().any { (upper, lower) ->
+                        lower.text.firstOrNull { it.isLetter() }?.isLowerCase() == true && !SubtitleStabilizer.endsSentence(upper.text.trim())
+                    }) return run
+            }
+            return null
+        }
+
+        /** [wrappedRun]: dizinin iki satırı arasında en çok satır boyunun bu katı boşluk. */
+        const val WRAPPED_GAP = 1.0
 
         /**
          * Grupların okuma sırası (#1372): tek satırlık gruplar dikeyde en az yarısı örtüşüyorsa aynı satırdadır, satır içi

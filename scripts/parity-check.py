@@ -49,6 +49,14 @@ _DROID_TESTS = "couchsubs-android/app/src/test/java/com/couchsubs/mobile/core/"
 # ve ortak deneme dosyasını okuyan testi olmalı. (platform, dosya, düzenli ifade) üçlüleri; biri eksikse denetim kırmızı.
 # Android'de "RECENTER 13" gibi yanlış okunmuş tuş simgesi kutuda kalıyordu: markFree yalnız Mac ve Windows'taydı (#860).
 CAPABILITIES = {
+    "Kısa satırlara sarılmış cümle (GTA 6 haritasının dar kartı, başlığı okunmamış) otomatik ekran yazısında satır satır bölünmez, tek paragraf çevrilir (wrappedRun, #1555; wrapped-card.json)": [
+        ("mac", _CORE + "RegionWatcher.swift", r"static func wrappedRun\(_ lines: \[TextLine\]\) -> \[Int\]\?"),
+        ("windows", _WIN + "RegionWatcher.cs", r"internal static List<int>\? WrappedRun\(IReadOnlyList<TextLine> lines\)"),
+        ("android", _DROID + "Areas.kt", r"internal fun wrappedRun\(lines: List<TextLine>\): List<TextLine>\?"),
+        ("mac", _CORE_TESTS + "WrappedCardTests.swift", r"func testWrappedCardLinesStayOneParagraph"),
+        ("windows", _WIN_TESTS + "WrappedCardTests.cs", r"void WrappedCardLinesStayOneParagraph"),
+        ("android", _DROID_TESTS + "WrappedCardTest.kt", r"fun wrappedCardLinesStayOneParagraph"),
+    ],
     "PS4 desteği: arama PS5 ve PS4'ü birlikte bulur, PS4'ün hedefi sistem yazılımından seçilir (ConsoleTarget), kayıt ve oturum konsolun türüyle yapılır, kayıtlı konsol yalnız kendi türüyle aranır": [
         ("mac", "remoteplay/Sources/RemotePlay/ConsoleKind.swift", r"public static func from\(kind: ConsoleKind, systemVersion: String\?\) -> Int"),
         ("windows", "windows/src/CouchSubs.RemotePlay/ConsoleKind.cs", r"public static int From\(ConsoleKind kind, string\? systemVersion\)"),

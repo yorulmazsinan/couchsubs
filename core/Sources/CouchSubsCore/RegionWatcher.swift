@@ -1351,7 +1351,10 @@ public final class RegionWatcher {
         for group in ScreenTranslation.groups(from: rest) {
             let own = rest.filter { inside($0.box!, group.box) }
             if own.allSatisfy(isLabel) {
-                groups += own.map(single)
+                // Kısa satırlara sarılmış cümle tek paragraftır; öbür satırlar satır satır (`wrappedRun`).
+                let run = wrappedRun(own) ?? []
+                groups += own.indices.filter { !run.contains($0) }.map { single(own[$0]) }
+                if !run.isEmpty { groups += ScreenTranslation.groups(from: run.map { own[$0] }) }
                 continue
             }
             // Arayüz yazısı perspektifsizdir: menü dışında satır yükseklikleri ±%15'ten çok farklı paragraf (eğik ya da ölçekli
@@ -1364,6 +1367,47 @@ public final class RegionWatcher {
             else { groups += ScreenTranslation.groups(from: Array(own.dropFirst(titles.count))) }
         }
         return readingOrder(groups)
+    }
+
+    /// `wrappedRun`: sarılmış kısa satırların birlikte en az bu kadar sözcüğü olur.
+    static let wrappedWords = 6
+    /// `wrappedRun`: dizinin iki satırı arasında en çok satır boyunun bu katı boşluk.
+    static let wrappedGap = 1.0
+
+    /// Kısa satırlara sarılmış cümle (#1555, #1385, Android beta.115, GTA 6 haritasının dar kartı): satırların hepsi kısa
+    /// etiket kadar (`labelWords`) olsa da alt alta (yatayda örtüşen, satır aralığından yakın) satırlar cümle bitmeden
+    /// sürüyor, birlikte cümle gibi yazılmış (`MissionCard.sentenceCased`, en az `wrappedWords` sözcük) ve en az bir satır,
+    /// üstündeki bitmemiş cümlenin küçük harfle süren devamı. Kartın başlığı o okumada okunmayınca kart tanınmıyor,
+    /// açıklamanın her satırı menü satırı gibi ayrı blok oluyor, ayrı ayrı çevrilip ("bir bulucu ücreti ödemek", "okyanus
+    /// katında,") dört küçük kutuda çiziliyordu. Dizi cümle bitince, BÜYÜK HARFLİ satırda ya da uzak satırda biter; başlık,
+    /// yandaki sütun ("SOUVENIR") ve alttaki etiket ("STYLE") diziye girmez, satır satır kalır. Menü sütunu ("Retry
+    /// Checkpoint", "Restart Mission") ve tuş etiketleri ("ADD MARKER") cümle değildir. Dizinin satırlarının sırası
+    /// (`lines` içinde); yoksa nil. Windows ve Android aynı; ortak deneme dosyası Fixtures/wrapped-card.json.
+    static func wrappedRun(_ lines: [TextLine]) -> [Int]? {
+        func caps(_ line: TextLine) -> Bool { line.text.contains(where: \.isLetter) && !line.text.contains(where: \.isLowercase) }
+        func height(_ box: TextBox) -> Double { box.bottom - box.top }
+        func trimmed(_ i: Int) -> String { lines[i].text.trimmingCharacters(in: .whitespaces) }
+        let sorted = lines.indices.filter { lines[$0].box != nil }.sorted { lines[$0].box!.top < lines[$1].box!.top }
+        for (position, start) in sorted.enumerated() where !caps(lines[start]) {
+            var run = [start]
+            for next in sorted.dropFirst(position + 1) {
+                let above = lines[run.last!].box!
+                let below = lines[next].box!
+                if SubtitleStabilizer.endsSentence(trimmed(run.last!)) { break }
+                let tall = max(height(above), height(below))
+                if below.top - above.bottom > tall * wrappedGap { break }
+                let overlap = min(below.right, above.right) - max(below.left, above.left)
+                if overlap <= 0 || overlap < 0.5 * min(below.right - below.left, above.right - above.left) { continue }
+                if below.top < above.bottom - 0.5 * height(above) || caps(lines[next])
+                    || tall > min(height(above), height(below)) * 1.6 { break }
+                run.append(next)
+            }
+            guard run.count >= 2, MissionCard.sentenceCased(run.map(trimmed).joined(separator: " "), words: wrappedWords) else { continue }
+            if zip(run, run.dropFirst()).contains(where: { upper, lower in
+                (lines[lower].text.first(where: \.isLetter)?.isLowercase ?? false) && !SubtitleStabilizer.endsSentence(trimmed(upper))
+            }) { return run }
+        }
+        return nil
     }
 
     /// Grupların okuma sırası (#1372): tek satırlık gruplar dikeyde en az yarısı örtüşüyorsa aynı satırdadır, satır içi
