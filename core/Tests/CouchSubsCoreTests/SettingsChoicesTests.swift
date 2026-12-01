@@ -107,15 +107,23 @@ final class SettingsChoicesTests: XCTestCase {
 
     private let groups = ["screenText", "gamePhone", "gamePacks", "pace", "nameColor"]
 
+    /// Sözlük alanlarının sırası her kodlamada değişebilir; karşılaştırma sıralı anahtarlarla yapılır (CI'de aynı boyda
+    /// ama farklı sırada iki kodlama testReadTable'ı düşürüyordu).
+    private func sortedJSON(_ settings: UserSettings) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(settings)
+    }
+
     func testReadTable() throws {
         for group in groups {
             for item in try cases(group, "read") {
                 let label = "\(group): \(item["name"] as! String)"
                 let settings = settings(item["fields"])
-                let before = try JSONEncoder().encode(settings)
+                let before = try sortedJSON(settings)
                 XCTAssertEqual(read(group, settings, inPlace: item["inPlaceAvailable"] as? Bool ?? false), item["choice"] as? String, label)
                 // Okumak (Özel dahil) hiçbir değeri değiştirmez.
-                XCTAssertEqual(try JSONEncoder().encode(settings), before, label)
+                XCTAssertEqual(try sortedJSON(settings), before, label)
             }
         }
     }

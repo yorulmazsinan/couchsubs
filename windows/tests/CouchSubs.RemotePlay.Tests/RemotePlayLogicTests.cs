@@ -541,6 +541,48 @@ public class RegistrationReasonTests
             Assert.False(Registration.ShouldRetry(failure, 1));
     }
 
+    /// PS5'in kayıt araması değişmedi (hep doğrudan); PS4 doğrudan aramaya yanıt vermezse bağlanmamış soketle, sonra yayınla
+    /// aranır (#1576: ilk gerçek PS4 doğrudan aramaya üç kez yanıt vermedi). IPv6 adreste yayın yok.
+    [Fact]
+    public void Ps4SearchFallsBackToOpenSocketAndBroadcast()
+    {
+        for (var attempt = 1; attempt <= 3; attempt++)
+            Assert.Equal(RegistSearch.Direct, Registration.SearchMode(ConsoleKind.PS5, attempt, "192.168.1.20"));
+        Assert.Equal(RegistSearch.Direct, Registration.SearchMode(ConsoleKind.PS4, 1, "192.168.100.11"));
+        Assert.Equal(RegistSearch.Open, Registration.SearchMode(ConsoleKind.PS4, 2, "192.168.100.11"));
+        Assert.Equal(RegistSearch.Broadcast, Registration.SearchMode(ConsoleKind.PS4, 3, "192.168.100.11"));
+        Assert.Equal(RegistSearch.Open, Registration.SearchMode(ConsoleKind.PS4, 3, "fe80::1"));
+
+        Assert.Equal("192.168.100.11", Registration.SearchHost("192.168.100.11", RegistSearch.Direct));
+        Assert.Equal("192.168.100.11", Registration.SearchHost("192.168.100.11", RegistSearch.Open));
+        Assert.Equal("255.255.255.255", Registration.SearchHost("192.168.100.11", RegistSearch.Broadcast));
+        Assert.Equal("PS4 kayıt araması ağa yayınla, 255.255.255.255 (deneme 3)",
+                     Registration.SearchNote(ConsoleKind.PS4, RegistSearch.Broadcast, 3));
+    }
+
+    /// Yedek yol konsola hiç ulaşmadan düşerse (yayın gönderilemedi) kullanıcı önceki "yanıt vermedi"yi görür; konsol yanıt
+    /// verip kodu reddettiyse o gösterilir.
+    [Fact]
+    public void FallbackSendErrorKeepsTheEarlierNoAnswer()
+    {
+        Assert.True(Registration.KeepPrevious(RegistrationFailure.NoAnswer, RegistrationFailure.NoFreePort, RegistSearch.Broadcast));
+        Assert.True(Registration.KeepPrevious(RegistrationFailure.NoAnswer, RegistrationFailure.Failed, RegistSearch.Broadcast));
+        Assert.True(Registration.KeepPrevious(RegistrationFailure.NoAnswer, RegistrationFailure.NoAnswer, RegistSearch.Broadcast));
+        Assert.False(Registration.KeepPrevious(RegistrationFailure.NoAnswer, RegistrationFailure.WrongCode, RegistSearch.Broadcast));
+        Assert.False(Registration.KeepPrevious(RegistrationFailure.NoAnswer, RegistrationFailure.WrongAccount, RegistSearch.Open));
+        Assert.False(Registration.KeepPrevious(RegistrationFailure.NoAnswer, RegistrationFailure.NoFreePort, RegistSearch.Direct));
+    }
+
+    /// Kurulumdaki arama satırı PS5'e özgü değil; PS4'te kayıt hedefi de yazılır (#1576 günlüğünde "PS5 araması: PS4-106" yazıyordu).
+    [Fact]
+    public void ConsoleSearchLineNamesKindAndTarget()
+    {
+        Assert.Equal("Konsol araması: bulunamadı", ConsoleSearchLog.Line([]));
+        Assert.Equal("Konsol araması: PS4-106 192.168.100.11 (PS4, hedef 1000), PS5-123 192.168.1.20 (dinlenmede)",
+                     ConsoleSearchLog.Line([new ConsoleInfo("192.168.100.11", "PS4-106", true, Target: ConsoleTarget.Ps4V10),
+                                            new ConsoleInfo("192.168.1.20", "PS5-123", false, Target: ConsoleTarget.Ps5V1)]));
+    }
+
     [Theory]
     [InlineData("12345678", 12345678u)]
     [InlineData("1234 5678", 12345678u)]

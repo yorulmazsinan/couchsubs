@@ -38,6 +38,22 @@ class PhoneGlowTest {
         }
     }
 
+    /**
+     * Uygulama değişince ekranın tonu kayıtlıdan çok sapar; iz kısmen tutuyorsa ışıklı ekran telefonu yine tutar (#1443,
+     * beta.113 Windows günlüğü).
+     */
+    @Test
+    fun litScreenWithPartialPrintHoldsThePhone() {
+        val items = vectors.getJSONArray("holdsWithPrint")
+        for (i in 0 until items.length()) {
+            val item = items.getJSONObject(i)
+            val name = item.getString("name")
+            val recorded = glow(item.getJSONArray("recorded"))
+            val current = glow(item.getJSONArray("current"))
+            assertEquals(name, item.getBoolean("holds"), PhoneGlow.holds(recorded, current, item.getDouble("similarity")))
+        }
+    }
+
     /** Işık kaydının yenilenmesi: ışıklı ölçülmeyen yenileme önceki ışıklı kaydı silmez (#1443, beta.111). */
     @Test
     fun glowRefreshKeepsTheLastLitRecord() {

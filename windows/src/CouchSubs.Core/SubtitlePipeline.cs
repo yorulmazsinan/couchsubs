@@ -365,7 +365,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// Mac/iPhone ve Android aynı.
     /// </summary>
     public Action? ListRead { get; init; }
-    /// <summary>Son gösterilen çevirinin nereden geldiği: "paket" ya da "motor" (günlük ve sayım için).</summary>
+    /// <summary>Son gösterilen çevirinin nereden geldiği: "paket", "motor" ya da "aslı" (ünlem, çevrilmedi; günlük ve sayım için).</summary>
     public string? LastOrigin { get; private set; }
     /// <summary>Bu hatta paketten gelen satır sayısı.</summary>
     public int PackHits { get; private set; }
@@ -602,6 +602,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         {
             (rows, cards) = NoticeCard.Split(rows, area, NoticeCard.Sampler(frame));
             LogCards(cards);
+            // Kartı henüz bulunamayan sağ kenar bloğu (kayan uzun mesaj, karanlık sahne) da altyazı değildir (#1443). "Tam
+            // ekran" alanda kenar bloğu zaten altyazıya girmez, kenar bildirimi olarak izlenir (ScreenNotices).
+            List<Reading> side = [];
+            if (!ScreenNotices.IsWholeScreen(area)) (rows, side) = NoticeCard.WithoutSide(rows, area);
+            if (side.Count > 0)
+                lock (gate)
+                    foreach (var block in side) LogSceneText(block.Text, NoticeCard.SideReason);
         }
         // Menünün geçmiş listesi (Reading.IsHistoryList; sabit satır süzgecinden önce: liste bir satır kayınca yalnız yeni
         // satır "sabit değil" kalıp altyazı seçiliyordu): hiçbir satırı altyazı olmaz, konuşan adlı satırı menü durumunu
@@ -1000,6 +1007,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if (NameRead(source, out var named)) return named;
         // Bozuk okuma beklemeye de alınmaz: önceki altyazı kalır, satır yeniden okunur.
         if (RejectsImplausible(source)) return null;
+        // Başına çöp ya da bozuk ad okunmuş aynı replik (bekletme kapalıyken de) yeni satır değildir (#1443).
+        if (lastSent is { } sent && sent.At > lastClearAt && now() - sent.At < RereadWithinMs && IsPrefixedReread(source, sent.Source))
+        {
+            lastSent = sent with { At = now() };
+            Write($"yeniden-okuma: {SubtitleLog.Excerpt(source)} az önce çevrilen satırın başına işaret ya da bozuk ad okunmuş hali, yeniden çevrilmedi");
+            return null;
+        }
         // Yeniden okuma denetimi gecikme eklemez; bekleme süreleri 0 olsa da çalışır.
         var enabled = PackLookup is not null || HoldWithoutPacks;
         if (PackOnly || !enabled) { LineLeft(); return Enqueue(source, box); }
@@ -1101,6 +1115,51 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         if (a.Length == 0 || b.Length == 0) return false;
         return a == b || (TextMatch.IsSimilar(a, b, 0.9) && !TextMatch.AddsMeaning(body, unnamed) && !TextMatch.AddsMeaning(unnamed, body));
     }
+
+    /// <summary>
+    /// <paramref name="source"/>, az önce çevrilen <paramref name="previous"/> cümlesinin başına bir iki parça çöp ya da
+    /// bozuk okunmuş konuşan adı eklenmiş hali mi (".1- Text from Raul…", "Kat fill: And we got…", "Jason- That sounds
+    /// nice.", "Strat-Iger: Ha! Never!" / "Stranger: Ha! Never!!"). GitHub #1443 (beta.113, GTA 6): GTA 6'nın konuşma
+    /// işareti ve renkli ad her karede başka okunuyor, aynı replik yeni satır sayılıp ikinci, üçüncü kez çevriliyor ve TV'de
+    /// yeniden çiziliyordu. Ek parça en çok iki sözcük ve iki nokta, tire, tırnak, madde imi ya da alt çizgiyle biter (ya
+    /// da hiç harf taşımaz); cümle en az iki sözcük. "Okay. Let's go." gibi başına gerçek cümle eklenen satır yenidir.
+    /// İkisi de geçerli konuşan adı taşıyorsa adlar birbirine benzemeli (aynı cümleyi söyleyen iki kişi ayrı satırdır).
+    /// Mac/iPhone (isPrefixedReread) ve Android (isPrefixedReread) aynı kuralı uygular.
+    /// </summary>
+    internal static bool IsPrefixedReread(string source, string previous)
+    {
+        var before = SpeakerPrefix.Parse(previous);
+        var body = before?.Body ?? previous;
+        if (TextMatch.Normalize(body).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 2) return false;
+        var tokens = source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        for (var count = 1; count <= 2 && count < tokens.Length; count++)
+        {
+            var extra = string.Join(' ', tokens[..count]);
+            if (extra.Length > PrefixedRereadChars || !SameSentence(string.Join(' ', tokens[count..]), body)) continue;
+            if (extra.Any(char.IsLetter) && !PrefixedRereadEnds.Contains(extra[^1])) continue;
+            if (before is not null && SpeakerPrefix.Parse(source) is { } after
+                && !TextMatch.IsSimilar(TextMatch.Normalize(after.Name), TextMatch.Normalize(before.Name), 0.6)) return false;
+            return true;
+        }
+        // Konuşan adıyla okunan tek satır, az önce adsız çevrilen iki satırlık altyazının bir satırı (Hogwarts Legacy,
+        // #1443 beta.114: "Yes. A powerful magic … that seems / to have been lost to time." ardından "Professor Fig: Yes. A
+        // powerful-magic … that seems"): ad sonradan okunmuş, satırın biri kaçmış; yeni replik değildir.
+        return IsNamedRowOf(source, before, body);
+    }
+
+    private static bool IsNamedRowOf(string source, SpeakerPrefix.Split? before, string body)
+    {
+        if (source.Contains('\n') || SpeakerPrefix.Parse(source) is not { } after) return false;
+        if (TextMatch.Normalize(after.Body).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 3) return false;
+        var rows = body.Split('\n').Select(row => row.Trim()).Where(row => row.Length > 0).ToList();
+        if (rows.Count < 2 || !rows.Any(row => SameSentence(after.Body, row))) return false;
+        return before is null || TextMatch.IsSimilar(TextMatch.Normalize(after.Name), TextMatch.Normalize(before.Name), 0.6);
+    }
+
+    /// <summary>Başa eklenen parçanın en çok uzunluğu (<see cref="IsPrefixedReread"/>).</summary>
+    private const int PrefixedRereadChars = 14;
+    /// <summary>Başa eklenen parçanın bitebileceği imler: ad ayracı ya da işaret çöpü (<see cref="IsPrefixedReread"/>).</summary>
+    private const string PrefixedRereadEnds = ":：-–—\"“”•_|/)";
 
     private static bool IsPackedFragment(string source, string previous)
     {
@@ -1298,6 +1357,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             Write(request, $"{SubtitleLog.Excerpt(source)} → zaten Türkçe, çevrilmedi");
             return null;
         }
+        // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
+        if (Interjection.IsOnly(source)) return ShowOriginal(request);
         if (FindPack(source) is { } packed) return ShowPacked(request, packed);
         var missed = PackMissed;
         if (PackOnly)
@@ -1432,6 +1493,41 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             speech?.Invoke(packed.Spoken);
         };
     }
+
+    /// <summary>
+    /// Yalnız ünlemden oluşan satır (<see cref="Interjection"/>): çeviri motoruna gitmeden, pakete bakılmadan aslı gösterilir
+    /// (konuşan adı ayara göre); motor "Hey!"i her seferinde başka çeviriyordu (#1576). Seslendirilmez. Mac/iPhone
+    /// (showOriginal) ve Android (showOriginal) aynı.
+    /// </summary>
+    private Action? ShowOriginal(Request request)
+    {
+        foreach (var old in waiting) Write(old, $"atıldı: sonraki satır ünlem, aslı gösterildi (#{request.Number})");
+        waiting.Clear();
+        var source = request.Source;
+        var shownText = Present(SpeakerPrefix.Parse(source)?.Body ?? source, request);
+        Remember(request.Number, source, shownText);
+        settled.Settle(source, request.Box, target: false, shown: true, now());
+        Write(request, $"{SubtitleLog.Excerpt(source)} → ünlem, aslı gösterildi");
+        lastShown = request.Number;
+        Send(shownText, source, 15000, request.Box, replaces: RevisesShown(source));
+        LastPair = (source, shownText);
+        LastBox = request.Box;
+        LastOrigin = OriginalOrigin;
+        var read = request.Read;
+        var metrics = LineMetrics.Measure(read.CapturedAt, read.OcrMs, null, now(), read.Confidence, LineOrigin.Pack);
+        LastMetrics = metrics;
+        MeasureStages(request, null, now());
+        var measured = MetricsReady;
+        var shown = PairShown;
+        return () =>
+        {
+            measured?.Invoke(metrics);
+            shown?.Invoke(source, shownText);
+        };
+    }
+
+    /// <summary><see cref="LastOrigin"/>: satır çevrilmeden aslıyla gösterildi (ünlem).</summary>
+    public const string OriginalOrigin = "aslı";
 
     /// <summary>Az önce kalkıp geri gelen satır: çevirmene gitmeden eski çevirisi yeniden gösterilir.</summary>
     private Action? Restore(string source, TextBox? box)

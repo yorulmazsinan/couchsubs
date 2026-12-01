@@ -169,7 +169,8 @@ final class PhoneModel: ObservableObject {
     private let historyQueue = DispatchQueue(label: "history.json", qos: .utility)
     @Published private(set) var translatorStatus: TranslatorStatus = .ready
     /// Yazı tanıma (Vision) takıldı (#679); takılan okuma bitince kendiliğinden düzelir. iPhone'da ayrı süreçte yedek
-    /// okuyucu açılamaz; takılıyken yeni okuma verilmez, ana ekranda not görünür. Takılma
+    /// okuyucu açılamaz; takılıyken yeni okuma verilmez, ana ekranda not görünür (asıl okuyucu kilitlenip okumalar aynı
+    /// süreçteki yedekte isabetli sürerken görünmez, #1503). Takılma
     /// `ReadQueue.defaultAbandonStallAfterMs`'i aşarsa ya da çeviri yeniden başlatılırsa takılan okuma bırakılır (`abandonStalledRead`).
     @Published private(set) var readingStuck = false
     @Published private(set) var onlineIssue: OnlineKeyState?
@@ -1194,9 +1195,20 @@ final class PhoneModel: ObservableObject {
 
     /// Açılışta: önceki oturum durdurulmadan bittiyse rapor satırı (bir kez; iz silinir).
     func takeUnexpectedEnd() -> String? {
-        let message = SessionHealth.unexpectedEnd(SessionHealth.loadMark(defaults))
+        let mark = SessionHealth.loadMark(defaults)
+        let message = SessionHealth.unexpectedEnd(mark)
         SessionHealth.saveMark(nil, defaults)
+        // Günlükteki son satır, bu açılışın satırları yazılmadan önce okunur.
+        let last = mark.flatMap { _ in
+            CrashSummaries.lastLogLine(in: [SubtitleLog.defaultFile, RemotePlayLog.defaultFile], before: Date())
+        }
         if let message { RemotePlayLog.write(message) }
+        // Dört platformda aynı satır (CrashSummaries.unexpectedEndLine): başlangıç, süre ve günlükteki son satır.
+        if let mark {
+            let line = CrashSummaries.unexpectedEndLine(started: mark.startedAt, lastAt: last?.at, lastLine: last?.line)
+            RemotePlayLog.write(line)
+            SubtitleLog.write(line)
+        }
         return message
     }
 
@@ -1614,22 +1626,27 @@ final class PhoneModel: ObservableObject {
         pipeline.onReadResult = { [weak self] error in
             // Takılıyken her kare beklemeden `stuck` alır; takılma uzarsa (`ReadQueue.defaultAbandonStallAfterMs`) okuma
             // kendiliğinden bırakılır, altyazı yeni kuyrukta sürer (Mac ile aynı).
-            let stuck = ReadQueue.shared.stalledMs != nil
+            let stuck = Self.readingLooksStuck
             if self?.readingStuck != stuck { self?.readingStuck = stuck }
         }
+        // Asıl okuyucu kilitlenince (iptal edilen Vision isteği de dönmedi) okumalar aynı süreçteki bağımsız yedekte sürer
+        // (#1503). Eskiden iPhone'da yedek yoktu: okumalar uygulama kapatılana dek `stuck` alıyor, çeviri duruyordu.
+        Self.installParkedRescuer()
         ReadQueue.shared.onEvent = { [weak self] event in
             switch event {
-            case .stalled(let stall, _): SubtitleLog.write("okuma takıldı: \(stall.logText); takılan okuma bekleniyor")
+            case .stalled(let stall, let rescued):
+                SubtitleLog.write("okuma takıldı: \(stall.logText); \(rescued ? "okumalar yedek okuyucuda (ayrı Vision oturumu, işlemci) sürüyor" : "takılan okuma bekleniyor")")
             case .recovered(let ms): SubtitleLog.write("okuma düzeldi: takılan okuma \(ms) ms sonra bitti")
-            case .rescueFailed: break
+            case .rescueFailed(let stall, let failures):
+                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek bırakıldı, okuma kilit çözülene ya da uygulama yeniden açılana dek duruyor" : "yedek, yeni oturumla yeniden açıldı")")
             case .abandonedFinished(let still):
                 SubtitleLog.write("bırakılan takılı okuma sonunda bitti (bitmeyen bırakılmış okuma: \(still))")
             case .abandoned(let ms, _, let cancelled):
                 SubtitleLog.write("takılan okuma bırakıldı, okuyucu yeniden kuruldu: okuma \(ms) ms'dir dönmüyordu\(cancelled ? " (istek iptal edildi)" : ""); okuma yeni okuyucuda hızlı düzeyde sürüyor")
             case .recoveredAfterRebuild(let reads):
                 SubtitleLog.write("okuma düzeldi (yeniden kurulumdan sonra): yeni okuyucu art arda \(reads) okumayı süresinde bitirdi")
-            case .parked(let still, _):
-                SubtitleLog.write("yeni okuyucu da tek okuma bitiremeden takıldı: yazı tanıma kilidi bırakılan okumada (bitmeyen: \(still)); yeniden kurma durdu, kilit serbest kalınca okuma sürecek")
+            case .parked(let still, let rescued):
+                SubtitleLog.write("yeni okuyucu da tek okuma bitiremeden takıldı: yazı tanıma kilidi bırakılan okumada (bitmeyen: \(still)); yeniden kurma durdu, \(rescued ? "okumalar yedek okuyucuda sürüyor; kilit serbest kalınca asıl okuyucuya dönülecek" : "kilit serbest kalınca okuma sürecek")")
             case .degraded(let stalls):
                 SubtitleLog.write("okuma \(stalls) kez takıldı; \(ReadQueue.shared.fastLevelHoldMs / 1000) sn hızlı düzeyde okunacak (Neural Engine yolu bırakıldı), sonra isabetli düzey yeniden denenecek")
             case .restored(let ms):
@@ -1638,7 +1655,7 @@ final class PhoneModel: ObservableObject {
                 SubtitleLog.write("altyazı arka plan okumasını bekledi (takılma sayılmadı): \(stall.logText); sıradaki \(dropped) arka plan okuması düşürüldü")
             }
             Task { @MainActor in
-                let stuck = ReadQueue.shared.stalledMs != nil
+                let stuck = Self.readingLooksStuck
                 if self?.readingStuck != stuck { self?.readingStuck = stuck }
             }
         }
@@ -1659,8 +1676,24 @@ final class PhoneModel: ObservableObject {
         configureGamePhone()
     }
 
-    /// iPhone'da bağımsız yedek okuyucu yok: takılan okuma bırakılır, sonraki okumalar yeni kuyrukta hızlı düzeyde verilir
-    /// (Android'de takılan tanıyıcı da bırakılıp yenisi kuruluyor).
+    /// Ana ekrandaki "yazı okuması takıldı" notu: asıl okuyucu takılı ve okumalar yedekte isabetli düzeyde sürmüyor.
+    nonisolated private static var readingLooksStuck: Bool {
+        let queue = ReadQueue.shared
+        return queue.stalledMs != nil && (!queue.isRescuing || queue.showsRescueNotice)
+    }
+
+    /// Kilitlenmede devreye giren yedek okuyucu bir kez kurulur (`ReadQueue.shared` süreç geneli).
+    private static func installParkedRescuer() {
+        let queue = ReadQueue.shared
+        guard queue.rescuer == nil else { return }
+        queue.rescuesOnlyWhenParked = true
+        queue.rescuer = IsolatedVisionRescuer { ms, fast in
+            SubtitleLog.write("yedek okuyucu okudu: \(ms) ms, \(fast ? "hızlı" : "isabetli") düzey; altyazı yedekten sürüyor")
+        }
+    }
+
+    /// Takılan okuma bırakılır, sonraki okumalar yeni kuyrukta hızlı düzeyde verilir (Android'de takılan tanıyıcı da
+    /// bırakılıp yenisi kuruluyor). Yeni okuyucu da takılırsa asıl okuyucu kilitli sayılır, okumalar yedekte sürer (#1503).
     private func abandonStalledRead(olderThanMs: Int) {
         // Günlük satırı `ReadQueue.Event.abandoned` ile yazılır.
         guard ReadQueue.shared.abandonStall(olderThanMs: olderThanMs) != nil else { return }
@@ -1724,6 +1757,15 @@ final class PhoneModel: ObservableObject {
         watcher.onAutoRejected = { [weak self] id in self?.screenTextDetector?.reject(id) }
         // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
         watcher.onAutoHud = { [weak self] id in self?.screenTextDetector?.markHud(id) }
+        // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576: GTA 6'dan Lies of P'ye geçilince GTA 6'nın
+        // alanları ve telefon araması sürüyordu). Windows ve Android aynı.
+        watcher.onTextRead = { [weak self] text in
+            guard GameSense.isConsoleHome(text) else { return }
+            Task { @MainActor in
+                guard let self, !self.demoMode else { return }
+                self.gameChoice.noteScreenText(text)
+            }
+        }
         return watcher
     }
 

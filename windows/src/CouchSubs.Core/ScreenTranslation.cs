@@ -430,7 +430,8 @@ public static class ScreenTranslation
             var paragraph = group.Paragraphs[i];
             var text = translations[i].Trim();
             text = text.Length == 0 ? IconText.Indexed(paragraph, slots.Count) : IconText.Restore(text, prepared[i].Names, slots.Count);
-            changed |= !TextMatch.IsSimilar(TextMatch.Normalize(IconText.Plain(paragraph)), TextMatch.Normalize(IconText.Plain(text)), 0.90);
+            // Türkçe harfler düzleştirilerek karşılaştırılır ("Bos alan" = "Boş alan", #1443).
+            changed |= !TurkishText.IsUnchanged(IconText.Plain(paragraph), IconText.Plain(text));
             texts.Add(text);
             slots.AddRange(group.Icons is { } all && i < all.Count ? all[i] : []);
         }
@@ -1192,6 +1193,16 @@ public static class ScreenTranslation
     /// </summary>
     internal static bool IsDistance(string text) =>
         System.Text.RegularExpressions.Regex.IsMatch(text, @"^\s*\d[\d.,]*\s?(ft|m|mi|km|yd|yds)\s*$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Harita işaretinin uzaklığı ya da rakamları okunamamış kalıntısı: <see cref="IsDistance"/> ya da tek başına birim
+    /// ("km", "m", "ft"; "m" bazen "rn" okunur). #1391 (beta.115): "MOVE TO VICE CITY km When ready…", "JOIN BILLY ON A JOB rn
+    /// Billy…". Yalnız satırın ucunda geniş boşlukla ayrı duran parça ve yan yana parça birleştirmesi için
+    /// (RegionWatcher.WithoutEdgeDistance, PieceOf). Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static bool IsMapDistance(string text) =>
+        IsDistance(text) || System.Text.RegularExpressions.Regex.IsMatch(text, @"^\s*(ft|m|mi|km|yd|yds|rn)\s*$",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static int WordCount(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;

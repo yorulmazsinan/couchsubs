@@ -108,3 +108,8 @@ büyük harf çöpü; 200 satırlık elle denetimde doğru satır silinme oranı
 harf çöpü; 200 satırlık elle denetimde doğru satır silinme bulunmadı, silinen her satırın parçaları temiz pakette ayrı
 satır olarak duruyor). Havuz kanıtı değişmedi. v10, eski `index.json` ve silinenler listesi R2'de `arsiv/2026-11-30/`
 altında.
+
+1 Aralık 2026: `gta-6` v12 yayınlandı (kullanıcı bildirimleri #1460, #1463, #1464): "Hey!" artık "Selam." değil
+"Hey!" (seslenme), "Got it." "Anladım." değil "Tamamdır." (eşyayı almak da olabilir), konuşmacı adı bozuk iki satır
+("Lucia! Hey!", "Jason Hey.") düzeltildi. Anahtarlar değişmedi; kanıt (`auto/evidence/gta-6.bin`) yeniden yüklendi.
+v11 ve eski `index.json` yerelde yedekte.

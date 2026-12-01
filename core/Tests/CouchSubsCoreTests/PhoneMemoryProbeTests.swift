@@ -16,7 +16,7 @@ final class PhoneMemoryProbeTests: XCTestCase {
     private static let frames = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../testdata/frames").standardizedFileURL
 
-    private static func source(_ name: String) throws -> CGImage {
+    static func source(_ name: String) throws -> CGImage {
         let url = frames.appendingPathComponent(name + ".jpg")
         guard let file = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(file, 0, nil) else { throw XCTSkip("gerçek kare yok: \(name)") }
@@ -42,6 +42,14 @@ final class PhoneMemoryProbeTests: XCTestCase {
         }
 
         func frame(from image: CGImage, dim: Double = 1) -> CGImage? {
+            guard let buffer = buffer(from: image, dim: dim) else { return nil }
+            var out: CGImage?
+            VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &out)
+            return out
+        }
+
+        /// Havuzdan BGRA arabellek, kaynak resim içine çizilmiş.
+        func buffer(from image: CGImage, dim: Double = 1) -> CVPixelBuffer? {
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
             guard let buffer else { return nil }
@@ -60,9 +68,7 @@ final class PhoneMemoryProbeTests: XCTestCase {
                 }
             }
             CVPixelBufferUnlockBaseAddress(buffer, [])
-            var out: CGImage?
-            VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &out)
-            return out
+            return buffer
         }
     }
 

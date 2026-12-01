@@ -523,13 +523,13 @@ struct PhoneLogs: Transferable {
 
     static func file() throws -> URL {
         let (header, logs) = parts()
-        return try LogShare.write(header: header, logs: logs,
+        return try LogShare.write(header: header, logs: logs, crashes: CrashDiagnostics.summaries(),
                                   to: FileManager.default.temporaryDirectory.appendingPathComponent("logs", isDirectory: true))
     }
 
-    /// Maskelenmiş birleşik metin ("Günlüğü gönder").
+    /// Maskelenmiş birleşik metin ("Günlüğü gönder"); sonunda "=== çökme özetleri ===" (CrashDiagnostics).
     static func text() -> String {
         let (header, logs) = parts()
-        return LogShare.combined(header: header, logs: logs)
+        return LogShare.combined(header: header, logs: logs, crashes: CrashDiagnostics.summaries())
     }
 }

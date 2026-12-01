@@ -73,9 +73,8 @@ public sealed class LiveServices : IAppServices
     public async Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync()
     {
         var found = await ConsoleDiscovery.DiscoverAsync();
-        // Eşleştirme olmazsa remoteplay.log'da PS5'in bulunup bulunmadığı da görünsün.
-        RemotePlayLog.Note("PS5 araması: " + (found.Count == 0 ? "bulunamadı"
-            : string.Join(", ", found.Select(c => $"{c.Name} {c.Host}{(c.IsAwake ? "" : " (dinlenmede)")}"))));
+        // Eşleştirme olmazsa remoteplay.log'da konsolun (PS5/PS4) bulunup bulunmadığı da görünsün.
+        RemotePlayLog.Note(ConsoleSearchLog.Line(found));
         return found;
     }
 
@@ -182,9 +181,11 @@ public sealed class LiveServices : IAppServices
             }, () => SamsungDiscovery.SearchAsync(), onMoved, log: new TvInstall.InstallLog(TvInstallLogPath).Write);
             // Önce geliştirici bağlantısı (sdb) denenir; uzaktan kumanda bağlantısıyla açma bazı TV'lerde sessizce çalışmıyordu.
             // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
-            var host = tv.Host;
-            return new Keeper(new TvKeeper(() => Task.FromResult<ITvControl>(new SamsungLauncher(restart => OpenSamsungAppAsync(host, restart),
-                    appConnected, samsungLocator.ConnectAsync)),
+            // sdb yeniden bulucunun o anki adresine gider: TV yeni adreste bulununca eskiden çeviri bitene kadar eski adrese
+            // gidiyordu (Samsung 55QN70F, 30 Kas; Tizen 9.0 8002'den açmayı yok saydığı için uygulama hiç açılmıyordu).
+            return new Keeper(new TvKeeper(() => Task.FromResult<ITvControl>(new SamsungLauncher(
+                    restart => OpenSamsungAppAsync(samsungLocator.Current.Host, restart),
+                    appConnected, samsungLocator.ConnectAsync, currentHost: () => samsungLocator.Current.Host)),
                 SamsungClient.AppId, parameters, appConnected, onOpenResult: onOpenResult));
         }
         var locator = new TvLocator(tv, async target =>
@@ -395,6 +396,24 @@ public sealed class LiveServices : IAppServices
 
     /// <summary>5555 ya da bu TV'nin hatırlanan kablosuz hata ayıklama portu yanıt veriyor (AdbWireless).</summary>
     public Task<bool> IsAndroidDebugOnAsync(string host) => AdbWireless.IsDebugOnAsync(host, DataDirectory("adb"));
+
+    /// <summary>Kablosuz hata ayıklamanın bağlantı portu mDNS ile (formda yalnız IP yazılınca, #1433).</summary>
+    public Task<int?> FindAndroidWirelessPortAsync(string host) => AdbDiscovery.FindConnectPortAsync(host);
+
+    /// <summary>Yalnız eşleme (bağlantı portu bilinmiyor; kod boşa gitmesin, #1433).</summary>
+    public async Task PairAndroidTvAsync(string host, int pairPort, string code)
+    {
+        var log = new TvInstall.InstallLog(TvInstallLogPath);
+        try
+        {
+            await Task.Run(() => AdbWireless.PairOnlyAsync(host, new AdbPairingCode(pairPort, code), DataDirectory("adb"), log.Write));
+        }
+        catch (AndroidInstallException error)
+        {
+            StartupGuard.Log("Android TV eşlemesi", error);
+            throw new DevModeException(DevModeError.PairingFailed, error.Message);
+        }
+    }
 
     public Task<IReadOnlyList<string>> ScanAndroidTvsAsync() => AndroidTvInstaller.ScanAsync();
 

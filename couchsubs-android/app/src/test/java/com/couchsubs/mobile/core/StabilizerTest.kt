@@ -338,6 +338,13 @@ class OcrNoiseTest {
         )) assertFalse(line, ButtonPrompts.isPrompt(line))
     }
 
+    /** Lies of P (#1576): ✕/○ simgesi "(8)", "X'", "x)" okunan tuş ipuçları altyazı gibi çevrilmez; konuşma kalır. */
+    @Test
+    fun glyphReadAsDigitIsAPrompt() {
+        for (line in listOf("(8) Investigate", "(8 Investigate", "X' Investigate", "i x) Investigate", "Back Next (A)", "0 Language Settings R Scroll", "0 Disagree Language Settings R Scroll", "(X) Rest")) assertTrue(line, ButtonPrompts.isPrompt(line))
+        for (line in listOf("1 can do that.", "0, we should leave now.", "I Understand", "A little help", "(8) Investigate this place, now.", "Geppetto: (8) Investigate", "together we advance (4)", "8 men came to the hotel", "X marks the spot on the map", "(Sighs) Okay", "- Hey there")) assertFalse(line, ButtonPrompts.isPrompt(line))
+    }
+
     /** GTA 6 (#404): etkileşim ve ekipman yazıları tek başına okununca altyazı sayılmaz; kısa konuşma kalır. */
     @Test
     fun actionLabelsAreNotSubtitles() {

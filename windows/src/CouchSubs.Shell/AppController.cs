@@ -1574,13 +1574,30 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// Android 11+ "Kablosuz hata ayıklama" ile kurulum (#1433): TV'de yazan IP adresi ve port, ilk kurulumda eşleme
     /// penceresinin adresi ve 6 haneli kod (daha önce eşlenen TV'de kod boş bırakılır). Formdaki değerler geçersizse kurulum
-    /// başlamaz, gösterilecek metnin anahtarı döner. Mac'teki installAndroidTVWireless ve telefonlardaki kurulum ekranıyla aynı.
+    /// başlamaz, gösterilecek metnin anahtarı döner. Adreste port yoksa ağda aranır; bulunamazsa kod varsa yalnız eşlenir ve
+    /// port istenir (AndroidWireless.ResolvePortAsync). Mac'teki installAndroidTVWireless ve telefonlardaki kurulum ekranıyla aynı.
     /// </summary>
     public async Task<string?> InstallAndroidTvWirelessAsync(string address, string pairAddress, string code)
     {
-        var (request, problem) = AndroidWireless.Parse(address, pairAddress, code);
-        if (request is null) return problem;
+        var (parsed, problem) = AndroidWireless.Parse(address, pairAddress, code);
+        if (parsed is null) return problem;
         if (tv is not { Brand: TvBrand.AndroidTv }) return null;
+        AndroidWireless? request;
+        try
+        {
+            (request, problem) = await AndroidWireless.ResolvePortAsync(parsed, async host =>
+            {
+                var found = await services.FindAndroidWirelessPortAsync(host);
+                services.WriteTvInstallLog($"TV kurulumu (Android TV): formda port yok; ağda (mDNS) {(found is { } port ? $"bulundu: {host}:{port}" : "bulunamadı")}");
+                return found;
+            }, pairing => services.PairAndroidTvAsync(pairing.Host, pairing.PairPort!.Value, pairing.Code!));
+        }
+        catch (Exception error)
+        {
+            services.WriteTvInstallLog($"TV kurulumu (Android TV): eşleme olmadı: {error.Message}");
+            return TvAppMessages.PairingFailedMessage;
+        }
+        if (request is null) return problem;
         services.WriteTvInstallLog($"TV kurulumu (Android TV): kablosuz hata ayıklama, {request.Host}:{request.Port}"
             + (request.Pairs ? $", eşleme portu {request.PairPort}" : ", eşleme kodu yok (daha önce eşlendi)"));
         // Süren bir denetim (3 sn'de bir yenileme) varsa bitmesi beklenir; istek bir sonraki denetimde kullanılır.
@@ -3879,7 +3896,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             var hit = services.GamePacks?.TakeDistinctiveHit();
             if (origin != LineOrigin.Pack) hit = IdentifyFromPacks(source);
             var recognised = gameSense.NoteLine(hit?.Id, hit?.Title);
-            if (recognised && gameSense.Current?.Name is { } recognisedName) SubtitleLog.Write(GameSense.RecognizedLog(recognisedName));
+            // Oyun tanındı, başka oyuna geçildi ya da bırakıldı (#1576): günlükte "oyun değişti: X → Y (neden)".
+            if (recognised && gameSense.ChangeLine is { } changeLine) SubtitleLog.Write(changeLine);
             var pack = origin == LineOrigin.Pack ? services.GamePacks?.SearchScope : null;
             post(() =>
             {
@@ -4119,6 +4137,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             regionWatcher.TranslatesUiCommands = settings.SourceLanguage == "en" && settings.TargetLanguage == "tr";
             regionWatcher.EnglishPhoneMessages = settings.SourceLanguage == "en";
             regionWatcher.Game = () => gameSense.Current?.Name;
+            // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576: GTA 6'dan Lies of P'ye geçilince GTA 6'nın
+            // alanları ve telefon araması sürüyordu). Mac, iPhone ve Android aynı.
+            regionWatcher.TextRead = text =>
+            {
+                if (demoMode || !gameSense.NoteScreenText(text)) return;
+                if (gameSense.ChangeLine is { } line) SubtitleLog.Write(line);
+                post(PublishGame);
+            };
             // Ayarlar'daki ekran yazısı türleri (telefon, görev, yardım/eylemler, menüler, diğer).
             regionWatcher.Allows = kind => Volatile.Read(ref settings).ScreenTextAllows(kind);
             // "GTA 6 Telefon Mesajları: Yanda Panel / Balonların Üstünde"; panelin yazısı altyazı boyutuyla (Mac ile aynı).

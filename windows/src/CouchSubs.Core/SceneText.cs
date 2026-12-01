@@ -60,6 +60,7 @@ public static class SceneText
         // Plaka ve tabela altyazının yerinde de atılır (GitHub #1052).
         if (IsSign(block)) return SignReason;
         if (IsNumber(block.Text)) return NumberReason;
+        if (IsCounter(block)) return CounterReason;
         // Plaka numarası ("HV85.", "BN25 32."; #1411) altyazının yerinde de atılır.
         if (IsPlateNumber(block.Text)) return PlateNumberReason;
         // Bu oturumda altyazının okunduğu yükseklik: yalnız eğik tabela ve tuş simgeli menü eylemi atılır.
@@ -152,6 +153,7 @@ public static class SceneText
     internal const string MenuItemReason = "menü/mağaza satırı (tuş simgeli eylem ya da rakamlı büyük harfli ad)";
     internal const string SignReason = "plaka/tabela (kısa büyük harfli satırlar)";
     internal const string NumberReason = "harfsiz sayı";
+    internal const string CounterReason = "harfsiz sayılı kısa gösterge";
     internal const string PlateNumberReason = "plaka numarası (harfli rakamlı kısa yazı)";
     internal const string TiltedReason = "eğik satır (tabela)";
 
@@ -214,6 +216,27 @@ public static class SceneText
 
     /// <summary>Plaka numarasının en çok parçası (<see cref="IsPlateNumber"/>).</summary>
     internal const int PlateTokens = 3;
+
+    /// <summary>
+    /// Harfsiz sayı satırı taşıyan kısa blok bir göstergedir (para, sayaç, nitelik çubuğu, telefonun arama ekranı): GTA 6'da
+    /// telefon ya da para göstergesi altyazının yerine düşünce kesik ad ve sayı birlikte okunup ("Tyr or. / $118*",
+    /// "Yasm / 00•.0€") çevriliyor, TV'de anlamsız satır çıkıyordu (#1443 beta.116; RDR2 "Stren / + 110%", "60 MPH / 40").
+    /// Harfli satırlar birlikte en çok <see cref="CounterWords"/> sözcükse ve ya konuşma izi taşımıyor ya da sayı satırında
+    /// rakam ve noktalamadan başka im ($, %, *, •) varsa atılır. Uzun cümle ("…his destiny, / • 55") ve kısa cevap
+    /// ("How many? / 19.") altyazı kalır. Mac/iPhone (SceneText.isCounter) ve Android (isCounter) aynı.
+    /// </summary>
+    internal static bool IsCounter(Reading block)
+    {
+        var numbers = block.Lines.Where(line => IsNumber(line.Text)).ToList();
+        if (block.Lines.Count < 2 || numbers.Count == 0 || numbers.Count == block.Lines.Count) return false;
+        var worded = block.Lines.Where(line => !IsNumber(line.Text)).Select(line => line.Text).ToList();
+        if (worded.Sum(WordCount) > CounterWords) return false;
+        var marked = numbers.Any(line => line.Text.Any(c => !char.IsDigit(c) && !char.IsWhiteSpace(c) && !".,:?!".Contains(c)));
+        return marked || !worded.Any(LooksSpoken);
+    }
+
+    /// <summary>Sayı satırının yanındaki harfli satırların en çok sözcüğü (<see cref="IsCounter"/>).</summary>
+    internal const int CounterWords = 2;
 
     internal static bool IsCentered(TextBox box) => Math.Abs((box.Left + box.Right) / 2 - 0.5) <= CenterTolerance;
 

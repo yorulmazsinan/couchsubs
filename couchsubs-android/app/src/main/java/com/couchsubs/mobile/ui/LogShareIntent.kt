@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
 import com.couchsubs.mobile.BuildConfig
+import com.couchsubs.mobile.account.ExitReport
+import com.couchsubs.mobile.core.CrashSummaries
 import com.couchsubs.mobile.core.LogShare
 import java.io.File
 
@@ -20,7 +22,8 @@ internal fun collectLogText(app: Context): String {
     val logcat = runCatching {
         val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "--pid=${android.os.Process.myPid()}")
             .redirectErrorStream(true).start()
-        process.inputStream.bufferedReader().use { it.readText() }.takeLast(LogShare.MAX_BYTES_PER_LOG)
+        // Kitaplık gürültüsü atılmadan kesilince günlük oturumun yalnız son birkaç dakikasını kapsıyordu (CS-QF3P3E).
+        LogShare.withoutLibraryNoise(process.inputStream.bufferedReader().use { it.readText() }).takeLast(LogShare.MAX_BYTES_PER_LOG)
     }.getOrNull()
     val header = "CouchSubs Android ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
         "${Build.MANUFACTURER} ${Build.MODEL}" +
@@ -34,7 +37,36 @@ internal fun collectLogText(app: Context): String {
             LogShare.tail(File(app.filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME))
         }.getOrNull(),
         "tvinstall.log" to runCatching { LogShare.tail(File(app.filesDir, "tvinstall.log")) }.getOrNull(),
-    ))
+    ), crashes = runCatching { collectCrashSummaries(app) }.getOrDefault(emptyList()))
+}
+
+/**
+ * "=== çökme özetleri ===" bölümünün kaynakları: Android 11+ ApplicationExitInfo (son 7 gün; yerel çökme, bellek
+ * yetmedi, ANR, Java çökmesi, sistemin öldürmesi; ANR'de iz metni) ve files/cokme'deki yakalanmamış Java hatası
+ * yığınları. Yığını yazılmış Java çökmesinin ApplicationExitInfo kaydı tekrarlanmaz.
+ */
+internal fun collectCrashSummaries(app: Context): List<com.couchsubs.mobile.core.CrashSummary> {
+    val own = CrashSummaries.load(com.couchsubs.mobile.Services.crashFolder(app))
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return own
+    val now = System.currentTimeMillis()
+    val exits = runCatching {
+        app.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16)
+    }.getOrDefault(emptyList())
+    val listed = exits.filter { info ->
+        now - info.timestamp <= CrashSummaries.MAX_AGE_MS && info.reason in ExitReport.SUMMARIZED &&
+            !(info.reason == ExitReport.REASON_CRASH && own.any { kotlin.math.abs(it.date.time - info.timestamp) < 60_000 })
+    }.map { info ->
+        val trace = if (info.reason == ExitReport.REASON_ANR) runCatching {
+            info.traceInputStream?.use { stream -> String(stream.readBytes().let { it.copyOf(minOf(it.size, 1 shl 20)) }, Charsets.UTF_8) }
+        }.getOrNull() else null
+        com.couchsubs.mobile.core.CrashSummary(
+            "cikis-${ExitReport.reasonName(info.reason)}-${info.pid}",
+            java.util.Date(info.timestamp),
+            CrashSummaries.exitSummary(ExitReport.reasonName(info.reason), info.timestamp, info.description, info.importance,
+                info.pss, info.rss, trace),
+        )
+    }
+    return own + listed
 }
 
 /**

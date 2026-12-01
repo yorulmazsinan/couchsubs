@@ -130,7 +130,7 @@ public final class GamePhoneTracker {
         if glows, found == nil, let current = shown, let glow {
             if Self.elapsed(since: lastSeen, now) < PhoneGlow.holdMs {
                 lastGlow = GamePhoneGeometry.glow(image, current)
-                glowHeld = lastGlow.map { PhoneGlow.holds(glow, $0) } ?? false
+                glowHeld = lastGlow.map { PhoneGlow.holds(glow, $0, print: lastSimilarity) } ?? false
             } else {
                 glowExpired = true
             }

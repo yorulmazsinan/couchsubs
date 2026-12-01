@@ -39,6 +39,9 @@ object ExitReport {
         REASON_EXCESSIVE_RESOURCE_USAGE,
     )
 
+    /** "Günlüğü gönder"in çökme bölümüne giren nedenler: raporlananlar ve Java çökmesi. */
+    val SUMMARIZED: Set<Int> = reported + REASON_CRASH
+
     /** [lastSeen]'den sonraki raporlanacak kapanışlar, eskiden yeniye. */
     fun reportable(records: List<ExitRecord>, lastSeen: Long): List<ExitRecord> =
         records.filter { it.timestamp > lastSeen && it.reason in reported }.sortedBy { it.timestamp }

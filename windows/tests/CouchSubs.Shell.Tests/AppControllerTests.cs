@@ -421,6 +421,22 @@ internal sealed class FakeServices : IAppServices
     }
     /// <summary>Android kurulumlarının kablosuz hata ayıklama istekleri (null: 5555 / hatırlanan port; #1433).</summary>
     public List<AndroidWireless?> AndroidWirelessRequests { get; } = [];
+    /// <summary>mDNS'in bulacağı bağlantı portu (null: bulunamaz); sıra sıra verilir, son değer kalır.</summary>
+    public Queue<int?> WirelessPorts { get; } = [];
+    public int? LastWirelessPort { get; set; }
+    public Task<int?> FindAndroidWirelessPortAsync(string host)
+    {
+        if (WirelessPorts.Count > 0) LastWirelessPort = WirelessPorts.Dequeue();
+        return Task.FromResult(LastWirelessPort);
+    }
+    /// <summary>Yalnız eşleme istekleri (host, eşleme portu, kod).</summary>
+    public List<(string Host, int PairPort, string Code)> AndroidPairings { get; } = [];
+    public bool PairingFails { get; set; }
+    public Task PairAndroidTvAsync(string host, int pairPort, string code)
+    {
+        AndroidPairings.Add((host, pairPort, code));
+        return PairingFails ? throw new DevModeException(DevModeError.PairingFailed) : Task.CompletedTask;
+    }
     public Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, string? launchParams, bool replaceForeign,
                                                AndroidWireless? wireless, Action<TvInstallEvent> onEvent)
     {

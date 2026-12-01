@@ -79,7 +79,7 @@ public partial class WelcomeStep : UserControl
             Requirements.Text = text["You will need: your home Xbox on the same network, a Microsoft account, and a TV or computer to show the subtitles. Remote play must be turned on on the Xbox."];
             return;
         }
-        Requirements.Text = text["You will need:"] + "\n• " + text["A PS5 on the same network as this computer"]
+        Requirements.Text = text["You will need:"] + "\n• " + text["A PS5 or PS4 on the same network as this computer"]
             + "\n• " + text["An LG TV with the CouchSubs TV app"] + "\n• " + text["A free second PlayStation Network account"];
     }
 }

@@ -195,6 +195,60 @@ class CoverInPlaceTest {
         assertFalse("${items.map { it.source }}", items.any { it.source.contains("ft") })
     }
 
+    /**
+     * #1391 (beta.115, Windows): yazı tanıma işaretin uzaklığını kartın satırıyla tek satır okuyordu ("1.00km Vicki wants…",
+     * "km When ready, pack up and"); satır haritaya uzanıyor, açıklamanın örtüsü kartın dışına taşıyordu. Aynı gerçek kart
+     * karesi; "4 ft" (ya da rakamsız "km", "rn") kartın satırına yazı tanımanın tek satırı olarak katılmış. Mac/iPhone ve
+     * Windows aynı.
+     */
+    @Test
+    fun distanceReadIntoTheCardLineIsCutOff() {
+        val shot = shots().single { it.id == "gta6-harita-kart" }
+        val (area, reading) = shot.areas[0]
+        val label = reading.lines.single { it.text == "4 ft" }.box!!
+        val row = reading.lines.single { it.text == "summer wear." }.box!!
+        val mid = (label.left + label.right) / 2
+        val split = row.left + 0.45 * (row.right - row.left)
+        for ((number, unit) in listOf("4" to "ft", null to "km", null to "rn")) {
+            val words = (if (number != null) listOf(TextWord(number, TextBox(label.left, row.top, mid - 0.01, row.bottom)),
+                TextWord(unit, TextBox(mid, row.top, label.right, row.bottom)))
+            else listOf(TextWord(unit, TextBox(label.left, row.top, label.right, row.bottom)))) +
+                listOf(TextWord("summer", TextBox(row.left, row.top, split, row.bottom)),
+                    TextWord("wear.", TextBox(split + 0.02, row.top, row.right, row.bottom)))
+            val merged = TextLine(words.joinToString(" ") { it.text }, TextBox(label.left, row.top, row.right, row.bottom), words = words,
+                confidence = 0.9f)
+            val lines = (reading.lines.filter { it.text != "4 ft" && it.text != "summer wear." } + merged).sortedBy { it.box!!.top }
+            // Okuma yolu (RegionWatcher: withoutEdgeDistance, sonra joinedPieces): açıklamanın satırı kendi kutusunda kalır.
+            val aspect = (area.region.right - area.region.left) * 16 / ((area.region.bottom - area.region.top) * 9)
+            val joined = RegionWatcher.joinedPieces(lines.map { RegionWatcher.withoutEdgeDistance(it, aspect) }, aspect)
+            val description = joined.single { it.text.contains("summer wear.") }
+            assertEquals("summer wear.", description.text)
+            assertTrue("${description.box}", description.box!!.left >= 0.12)
+            val items = drawnByArea(Shot(shot.id, shot.image, shot.clear, listOf(area to Reading(lines))), false).single()
+            assertFalse("${items.map { it.source }}", items.any { it.source.split(" ").contains(unit) })
+            for (item in items) {
+                val cover = item.paint?.cover ?: continue
+                assertTrue("$cover", cover.left >= area.region.left + 0.12 * (area.region.right - area.region.left))
+            }
+        }
+    }
+
+    @Test
+    fun edgeDistanceIsCutOnlyWhenItStandsApart() {
+        fun w(text: String, left: Double, right: Double) = TextWord(text, TextBox(left, 0.5, right, 0.55))
+        fun l(vararg words: TextWord) = TextLine(words.joinToString(" ") { it.text },
+            words.drop(1).fold(words[0].box) { a, b -> a.union(b.box) }, words = words.toList(), confidence = 0.9f)
+        val cut = RegionWatcher.withoutEdgeDistance(l(w("1.00km", 0.1, 0.16), w("Vicki", 0.3, 0.36), w("wants", 0.37, 0.43)), 16.0 / 9)
+        assertEquals("Vicki wants", cut.text)
+        assertEquals(0.3, cut.box!!.left, 1e-6)
+        assertEquals("Kolt use", RegionWatcher.withoutEdgeDistance(
+            l(w("Kolt", 0.3, 0.35), w("use", 0.36, 0.4), w("1.29", 0.6, 0.64), w("km", 0.645, 0.67)), 16.0 / 9).text)
+        val near = l(w("5", 0.3, 0.31), w("m", 0.315, 0.33), w("away", 0.335, 0.38))
+        assertTrue(near === RegionWatcher.withoutEdgeDistance(near, 16.0 / 9))
+        val unit = l(w("km", 0.28, 0.3), w("left", 0.305, 0.35))
+        assertTrue(unit === RegionWatcher.withoutEdgeDistance(unit, 16.0 / 9))
+    }
+
     @Test
     fun readWithUiTextCoversItsLabelsToo() {
         assertEquals(listOf(null, null), RegionWatcher.inPlaceKinds(listOf(ScreenTextKind.MISSION, ScreenTextKind.OTHER), false))

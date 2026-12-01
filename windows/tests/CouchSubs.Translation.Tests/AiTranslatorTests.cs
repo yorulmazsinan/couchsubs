@@ -899,6 +899,47 @@ public class AiTranslatorTests
         Assert.Equal(4, fake.Requests.Count);
     }
 
+    /// <summary>
+    /// #1551: Claude "Sağ ol" yerine "Saƒü ol" döndürdü (UTF-8 baytları Mac Roman okunmuş). Baytlar geri çevrilir,
+    /// yeniden istek gitmez; gerçek Türkçe yanıta dokunulmaz (Mac/iPhone testBrokenEncodingReplyIsRepaired ile aynı).
+    /// </summary>
+    [Fact]
+    public async Task BrokenEncodingReplyIsRepaired()
+    {
+        var fake = new FakeAi((request, _) => Wrap(request, "[\"Sa\u0192\u00fc ol. G\u221a\u2202rd\u221a\u00ban m\u221a\u00ba?\"]"));
+        var translator = new AiTranslator(AiProvider.Claude, Secret, null, new FakeLocal(), new HttpClient(fake), budget: new RequestBudget(1000));
+        Assert.Equal("Sağ ol. Gördün mü?", await translator.TranslateAsync("Thanks, you see that?"));
+        Assert.Equal("Sağ ol. Gördün mü?", await translator.TranslateAsync("Thanks, you see that?"));
+        Assert.Single(fake.Requests);
+
+        var turkish = new FakeAi((request, _) => Wrap(request, "[\"Ağaç, şöyle; İyi öğle! Çünkü Iğdır ıslak, hâlâ…\"]"));
+        var clean = new AiTranslator(AiProvider.Claude, Secret, null, new FakeLocal(), new HttpClient(turkish), budget: new RequestBudget(1000));
+        Assert.Equal("Ağaç, şöyle; İyi öğle! Çünkü Iğdır ıslak, hâlâ…", await clean.TranslateAsync("Tree."));
+        Assert.Single(turkish.Requests);
+    }
+
+    /// <summary>
+    /// Onarılamayan yanıt bağlamsız bir kez yeniden istenir; o da bozuksa cümle ücretsiz motorla çevrilir ve önbelleğe
+    /// yazılmaz (#1551; Mac/iPhone testUnrepairableEncodingIsAskedAgainThenFallsBack ile aynı).
+    /// </summary>
+    [Fact]
+    public async Task UnrepairableEncodingIsAskedAgainThenFallsBack()
+    {
+        var replies = new Queue<string>(["[\"Merhaba.\"]", "[\"Sa\ufffd ol.\"]", "[\"Sağ ol.\"]"]);
+        var fake = new FakeAi((request, _) => Wrap(request, replies.Count > 0 ? replies.Dequeue() : "[\"Sa\ufffd ol.\"]"));
+        var translator = new AiTranslator(AiProvider.Claude, Secret, null, new FakeLocal(), new HttpClient(fake), budget: new RequestBudget(1000));
+        await translator.TranslateAsync("Hello.");
+        Assert.Equal("Sağ ol.", await translator.TranslateAsync("Thanks."));
+        Assert.Equal(3, fake.Requests.Count);
+        Assert.Contains("Previous subtitles", UserText(fake.Requests[1].Request, fake.Requests[1].Body));
+        Assert.DoesNotContain("Previous subtitles", UserText(fake.Requests[2].Request, fake.Requests[2].Body));
+
+        Assert.Equal("yerel: Bye.", await translator.TranslateAsync("Bye."));
+        Assert.Equal(5, fake.Requests.Count);
+        await translator.TranslateAsync("Bye.");
+        Assert.Equal(7, fake.Requests.Count);
+    }
+
     private sealed class BlankLocal : ITextTranslator
     {
         public Task<string> TranslateAsync(string text, CancellationToken cancellationToken = default) => Task.FromResult("");

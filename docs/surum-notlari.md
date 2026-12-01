@@ -6,9 +6,19 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Araçta ve at üstünde altyazı** (#1528): Arka plan kayarken yerinde duran altyazı kayan tabela ya da eğik yazı sayılıp atılmıyor.
-- **Konuşma işareti ve tekrar** (#1529): GTA 6'da satır başındaki konuşma işareti ("II") yazı sayılmıyor; aynı replik adlı ve adsız okunuşlar arasında gidip gelip tekrar tekrar gösterilmiyor.
-- **GTA 6 harita kartı** (#1524): Görev kartı ve Hikâye listesi hazır alanın kenarından kesik okununca yarım çevrilmiyor.
+- **PS4 desteği** (#1579): Kurulumda PS5 ve PS4 birlikte aranıyor; PS4 (sistem yazılımı 7.0 ve sonrası) eşleştirilip çeviri yapılabiliyor. Düz PS4'te görüntü 720p, PS4 Pro'da 1080p.
+- **GTA 6 sağ alt mesaj kartı** (#1575): Kart bulunamadığı anlarda kesik parçaları altyazı sanılıp gelip kaçmıyor; aynı kart iki kutu olarak çizilmiyor.
+- **Oyun değişince tanıma** (#1581): Ana ekrana dönüp başka oyuna geçince önceki oyun (ör. GTA 6) tanınmış kalmıyor; GTA 6'ya özgü alanlar başka oyunda çalışmıyor.
+- **Gereksiz karakterler** (#1573, #1580): Telefon/para göstergesi altyazı sanılmıyor; satır başındaki simge harf olarak okunmuyor; tuş simgesi rakam okunan ipuçları (ör. "(8) Investigate") çevrilmiyor.
+- **Türkçe menüler** (#1574): PS5 dili Türkçeyken ana ekrandaki Türkçe menüler yeniden çevrilip yanına yazılmıyor; anlamsız kısa kırıntılar çizilmiyor.
+
+**beta.116'da gelenler:** aynı konuşmanın tekrar çevrilmemesi, GTA 6 harita kartı, Android 11+ TV eşleştirme.
+
+**beta.115'te gelenler:** GTA 6 telefonu karanlıkta ve uygulama değiştirince, "I'll" okuması, bozuk Türkçe karakter onarımı.
+
+**beta.114'te gelenler:** Android 11+ TV'lere eşleştirme koduyla kurulum, Samsung TV yeni adres, Günlüğü gönder'de çökme özetleri, Windows'ta tek kopya.
+
+**beta.113'te gelenler:** Araçta ve at üstünde altyazı, GTA 6 konuşma işareti ve tekrar, GTA 6 harita kartı.
 
 **beta.112'de gelenler:** Günlüğü gönder, karanlık sahnede telefon balonları, Mac'te altyazı kesilmesi, Windows'ta beyaz kenar.
 

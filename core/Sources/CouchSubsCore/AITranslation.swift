@@ -785,11 +785,16 @@ public final class AITranslationCore: @unchecked Sendable {
         let game = self.game?()?.trimmingCharacters(in: .whitespacesAndNewlines)
         // Bağlam, bu satırdan önce gösterilenlerdir; satırın kendisi bağlama girmez.
         let context = contextBeforeShowing(text, game: game)
-        if let cached = cache.value(for: self.cacheKey(text, game: game)) { return remember(cached, for: text, game: game) }
+        // Önbellekte eski sürümden kalmış bozuk kodlamalı çeviri de onarılarak gösterilir (#1551).
+        if let cached = cache.value(for: self.cacheKey(text, game: game)) {
+            return remember(MojibakeRepair.repair(cached), for: text, game: game)
+        }
         let pieces = SubtitleSegmenter.split(text)
         names.learn(from: pieces)
         // Önbellekte duran cümleler yeniden gönderilmez.
-        var translations: [String?] = pieces.map { $0.translate ? cache.value(for: self.cacheKey($0.text, game: game)) : nil }
+        var translations: [String?] = pieces.map {
+            $0.translate ? cache.value(for: self.cacheKey($0.text, game: game)).map(MojibakeRepair.repair) : nil
+        }
         let missing = pieces.indices.filter { pieces[$0].translate && translations[$0] == nil }
         let sources = missing.map { SubtitleSegmenter.normalizeCase(pieces[$0].text, names: names.all) }
         // Hizmetin beklemesi yalnız eksik çeviriler içindir; önbellekteki parçalar yerel motor istemez. Hata sonrası
@@ -820,7 +825,8 @@ public final class AITranslationCore: @unchecked Sendable {
         let translated: [String]
         do {
             let present = SpeakerNames.occurring(names.protected, in: sources.joined(separator: "\n"), exact: true)
-            translated = sources.isEmpty ? [] : try await request(sources, context: context, game: game, names: present)
+            translated = sources.isEmpty ? [] : try await repairedEncoding(
+                try await request(sources, context: context, game: game, names: present), sources: sources, game: game, names: present)
             if !sources.isEmpty { setFailure(nil) }
         } catch is CancellationError {
             throw CancellationError()
@@ -905,12 +911,12 @@ public final class AITranslationCore: @unchecked Sendable {
     /// Önbellekteki çevirisi (`translateAll` ile aynı anahtar: oynanan oyunla); istek göndermez.
     public func cached(_ text: String) -> String? {
         let game = self.game?()?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return cache.value(for: cacheKey(text, game: game))
+        return cache.value(for: cacheKey(text, game: game)).map(MojibakeRepair.repair)
     }
 
     public func translateAll(_ texts: [String], fallback: (String) async throws -> String) async throws -> [String] {
         let game = self.game?()?.trimmingCharacters(in: .whitespacesAndNewlines)
-        var results: [String?] = texts.map { cache.value(for: self.cacheKey($0, game: game)) }
+        var results: [String?] = texts.map { cache.value(for: self.cacheKey($0, game: game)).map(MojibakeRepair.repair) }
         let missing = texts.indices.filter { results[$0] == nil }
         var failed = Date() < lock.withLock({ pausedUntil })
         for chunk in stride(from: 0, to: missing.count, by: Self.screenBatch).map({ Array(missing[$0..<min($0 + Self.screenBatch, missing.count)]) })
@@ -927,7 +933,14 @@ public final class AITranslationCore: @unchecked Sendable {
                 }
                 setFailure(nil)
                 let limits = AIRequest.screenLimits(sentences)
-                for (offset, (index, translation)) in zip(chunk, translated).enumerated() {
+                for (offset, (index, reply)) in zip(chunk, translated).enumerated() {
+                    // Bozuk kodlama onarılır; onarılamıyorsa parça önbelleğe yazılmaz, ücretsiz motorla çevrilir (#1551).
+                    let translation = MojibakeRepair.repair(reply)
+                    if translation != reply { SubtitleLog.write("çeviri: \(provider.rawValue) bozuk kodlamalı yanıt onarıldı") }
+                    if MojibakeRepair.isBroken(translation) {
+                        SubtitleLog.write("çeviri: \(provider.rawValue) bozuk kodlamalı yanıt onarılamadı, ücretsiz motora düştü")
+                        continue
+                    }
                     if let issue = AIRequest.screenIssue(source: texts[index], translation: translation, limit: limits[offset]) {
                         drops.note("translateAll", issue, texts[index])
                     }
@@ -1002,6 +1015,39 @@ public final class AITranslationCore: @unchecked Sendable {
             if let index = recent.lastIndex(where: { $0.source == text }) { recent[index].translation = translation }
         }
         return translation
+    }
+
+    /// Bozuk kodlamalı yanıt (#1551: "Saƒü ol"): önce baytlar geri çevrilir; yine bozuksa cümle bağlamsız bir kez
+    /// yeniden istenir (bağlamdaki bozuk satır modeli aynı yazıma çekmesin); o da bozuksa boş sayılır ve hat cümleyi
+    /// ücretsiz motorla çevirir (boş yanıt kuralı). Yeniden istekteki hata satırı düşürmez, yalnız ücretsiz motora gider.
+    private func repairedEncoding(_ translated: [String], sources: [String], game: String?, names: [String]) async throws -> [String] {
+        var result = translated
+        for index in result.indices {
+            let fixed = MojibakeRepair.repair(result[index])
+            if fixed != result[index] {
+                SubtitleLog.write("çeviri: \(provider.rawValue) bozuk kodlamalı yanıt onarıldı")
+                result[index] = fixed
+            }
+            guard MojibakeRepair.isBroken(result[index]), index < sources.count else { continue }
+            var again: String?
+            do {
+                again = try await request([sources[index]], context: [], game: game, names: names).first.map(MojibakeRepair.repair)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as URLError where error.code == .cancelled && Task.isCancelled {
+                throw CancellationError()
+            } catch {
+                again = nil
+            }
+            if let again, !MojibakeRepair.isBroken(again), !again.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                SubtitleLog.write("çeviri: \(provider.rawValue) bozuk kodlamalı yanıt yeniden istendi, düzgün geldi")
+                result[index] = again
+            } else {
+                SubtitleLog.write("çeviri: \(provider.rawValue) bozuk kodlamalı yanıt yeniden istendi, yine bozuk; ücretsiz motora düştü")
+                result[index] = ""
+            }
+        }
+        return result
     }
 
     private func setFailure(_ value: AIFailure?) {

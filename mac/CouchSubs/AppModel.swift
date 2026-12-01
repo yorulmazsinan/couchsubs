@@ -138,6 +138,11 @@ protocol AppServices: AnyObject {
     /// da bu TV'nin hatırlanan kablosuz hata ayıklama portu (Windows'taki IAppServices ile aynı).
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String
+    /// Kablosuz hata ayıklamanın bağlantı portu ağda (mDNS, `_adb-tls-connect._tcp`; CouchSubsCore AdbDiscovery) aranır;
+    /// bulunamazsa nil (#1433: formda yalnız IP yazılınca). Windows'taki IAppServices ile aynı.
+    func findAndroidWirelessPort(host: String) async -> Int?
+    /// Yalnız eşleme (bağlantı portu bilinmiyor; kod boşa gitmesin). Kod yanlışsa `DevModeFailure(.pairingFailed)`.
+    func pairAndroidTV(host: String, pairPort: Int, code: String) async throws
 }
 
 extension AppServices {
@@ -160,6 +165,12 @@ extension AppServices {
     func installAndroidApp(host: String, app: BundledTVApp, open: Bool, replaceForeign: Bool, wireless: AndroidWireless?,
                            onEvent: @escaping @Sendable (TVInstallEvent) -> Void) async throws -> String {
         try await installAndroidApp(host: host, app: app, open: open, replaceForeign: replaceForeign, onEvent: onEvent)
+    }
+
+    func findAndroidWirelessPort(host: String) async -> Int? { nil }
+
+    func pairAndroidTV(host: String, pairPort: Int, code: String) async throws {
+        throw DevModeFailure(.pairingFailed, detail: "eşleme bu platformda yok")
     }
 }
 
@@ -262,8 +273,7 @@ final class DemoStream: StreamControlling {
 final class LiveServices: AppServices {
     func discoverConsoles() async -> [ConsoleInfo] {
         let found = await Console.discover()
-        let names = found.map { "\($0.name) \($0.host)\($0.isAwake ? "" : " (dinlenmede)")" }
-        RemotePlayLog.write("PS5 araması: \(names.isEmpty ? "bulunamadı" : names.joined(separator: ", "))")
+        RemotePlayLog.write(ConsoleSearchLog.line(found))
         return found
     }
 
@@ -362,10 +372,12 @@ final class LiveServices: AppServices {
             }, search: { await SamsungDiscovery.search() }, onMoved: onMoved, log: { TVInstallLog.write($0) })
             // Önce geliştirici bağlantısı (sdb) denenir: uzaktan kumanda bağlantısıyla açma Tizen 9.0'da (2025 Neo QLED,
             // OLED) sessizce çalışmıyor, arka plana düşen TV uygulaması geri gelmiyordu (Windows'ta #412).
-            let host = tv.host
             // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
-            return TVKeeper(connect: { SamsungLauncher(openWithSdb: { await Self.openSamsungApp(host: host, restart: $0) },
+            // sdb yeniden bulucunun o anki adresine gider: TV yeni adreste bulununca eskiden çeviri bitene kadar eski adrese
+            // gidiyordu (Samsung 55QN70F, 30 Kas; Tizen 9.0 8002'den açmayı yok saydığı için uygulama hiç açılmıyordu).
+            return TVKeeper(connect: { SamsungLauncher(openWithSdb: { await Self.openSamsungApp(host: locator.current.host, restart: $0) },
                                                        appConnected: appConnected,
+                                                       currentHost: { locator.current.host },
                                                        connectRemote: { try await locator.connect() }) },
                             appId: AppIdentity.samsungAppId, params: params, appConnected: appConnected, onOpenResult: onOpenResult)
         case .lg:
@@ -541,6 +553,18 @@ final class LiveServices: AppServices {
             try await TVHelper.run(arguments, environment: environment, onEvent: onEvent)
         }
         return result.version ?? app.version
+    }
+
+    func findAndroidWirelessPort(host: String) async -> Int? {
+        await AdbDiscovery.findConnectPort(host: host)
+    }
+
+    /// Yalnız eşleme yardımcıdadır (`android-pair`; AdbPairing, Windows'la aynı kod). Kod ortam değişkeniyle gider.
+    func pairAndroidTV(host: String, pairPort: Int, code: String) async throws {
+        _ = try await TVHelper.run(["android-pair", "--host", host, "--pair-port", String(pairPort),
+                                    "--key-dir", TVHelper.dataDirectory.appendingPathComponent("adb").path,
+                                    "--log", TVInstallLog.file.path],
+                                   environment: ["COUCHSUBS_ADB_PAIR_CODE": code])
     }
 
     static func isPortOpen(host: String, port: UInt16) async -> Bool {
@@ -1156,10 +1180,20 @@ final class AppModel: ObservableObject {
         let testing = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         // PS5 bağlantı günlüğü (~/Library/Logs/CouchSubs/remoteplay.log); eşleştirme olmazsa kullanıcı bunu gönderir.
         if !testing {
+            // Önceki çalışma olağan biçimde kapanmadıysa (çökme, zorla kapatma) son satırıyla günlüğe yazılır (Windows'taki
+            // oturum işaretinin karşılığı; dört platformda aynı satır, CrashSummaries.unexpectedEndLine).
+            let unexpectedEnd = CrashSummaries.RunMarker.begin(logs: [SubtitleLog.defaultFile, RemotePlayLog.defaultFile])
+            NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+                CrashSummaries.RunMarker.end()
+            }
             RemotePlayLog.enable()
             RemotePlayLog.write("CouchSubs \(AppIdentity.version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
             // Altyazı günlüğü (aynı klasörde altyazi.log): okunan satırlar ve akıbetleri, görüntü duraklamaları.
             SubtitleLog.enable()
+            if let unexpectedEnd {
+                RemotePlayLog.write(unexpectedEnd)
+                SubtitleLog.write(unexpectedEnd)
+            }
             let stalls = VideoStallTracker()
             RemotePlayLog.observe { line in
                 if let note = stalls.note(line) { SubtitleLog.write(note) }
@@ -2110,11 +2144,34 @@ final class AppModel: ObservableObject {
 
     /// Android 11+ "Kablosuz hata ayıklama" ile kurulum (#1433): TV'de yazan IP adresi ve port, ilk kurulumda eşleme
     /// penceresinin adresi ve 6 haneli kod (daha önce eşlenen TV'de kod boş bırakılır). Formdaki değerler geçersizse kurulum
-    /// başlamaz, gösterilecek metin döner. Windows'taki InstallAndroidTvWirelessAsync ve telefonlardaki kurulum ekranıyla aynı.
+    /// başlamaz, gösterilecek metin döner. Adreste port yoksa ağda aranır; bulunamazsa kod varsa yalnız eşlenir ve port
+    /// istenir (AdbDiscovery.resolvePort). Windows'taki InstallAndroidTvWirelessAsync ve telefonlardaki kurulum ekranıyla aynı.
     func installAndroidTVWireless(address: String, pairAddress: String, code: String) async -> String? {
         let parsed = AndroidWireless.parse(address: address, pairAddress: pairAddress, code: code)
-        guard let request = parsed.request else { return parsed.problem }
+        guard let form = parsed.request else { return parsed.problem }
         guard tv?.brand == .androidTV else { return nil }
+        let services = services
+        let resolution: AdbDiscovery.PortResolution
+        do {
+            resolution = try await AdbDiscovery.resolvePort(port: form.port, pairs: form.pairs, discover: {
+                let found = await services.findAndroidWirelessPort(host: form.host)
+                TVInstallLog.write("TV kurulumu (Android TV): formda port yok; ağda (mDNS) " + (found.map { "bulundu: \(form.host):\($0)" } ?? "bulunamadı"))
+                return found
+            }, pair: {
+                try await services.pairAndroidTV(host: form.host, pairPort: form.pairPort ?? 0, code: form.code ?? "")
+            })
+        } catch {
+            TVInstallLog.write("TV kurulumu (Android TV): eşleme olmadı: \(error)")
+            return String(localized: AndroidWireless.pairingFailed)
+        }
+        let request: AndroidWireless
+        switch resolution {
+        case .needPort: return String(localized: AndroidWireless.needPort)
+        case .pairedNeedPort: return String(localized: AndroidWireless.pairedNeedPort)
+        case .port(let port, let pairs):
+            request = pairs ? AndroidWireless(host: form.host, port: port, pairPort: form.pairPort, code: form.code)
+                : AndroidWireless(host: form.host, port: port)
+        }
         let note = request.pairs ? "eşleme portu \(request.pairPort ?? 0)" : "eşleme kodu yok (daha önce eşlendi)"
         TVInstallLog.write("TV kurulumu (Android TV): kablosuz hata ayıklama, \(request.host):\(request.port), \(note)")
         // Süren bir denetim (3 sn'de bir yenileme) varsa bitmesi beklenir; istek bir sonraki denetimde kullanılır.
@@ -3517,6 +3574,15 @@ final class AppModel: ObservableObject {
         watcher.onAutoRejected = { [weak self] id in self?.screenTextDetector?.reject(id) }
         // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
         watcher.onAutoHud = { [weak self] id in self?.screenTextDetector?.markHud(id) }
+        // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576: GTA 6'dan Lies of P'ye geçilince GTA 6'nın
+        // alanları ve telefon araması sürüyordu). Windows ve Android aynı.
+        watcher.onTextRead = { [weak self] text in
+            guard GameSense.isConsoleHome(text) else { return }
+            Task { @MainActor in
+                guard let self, !self.demoMode else { return }
+                self.gameChoice.noteScreenText(text)
+            }
+        }
         return watcher
     }
 

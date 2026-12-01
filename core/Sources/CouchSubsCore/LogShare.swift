@@ -22,6 +22,9 @@ public enum LogShare {
         "passphrase", "api[ _-]?key", "apikey", "client[ _-]?secret", "secret",
     ]
 
+    /// Kullanıcı klasörünün öneki: isteğe bağlı sürücü harfi, ayırıcı \, \\, / ya da \/, "Users" ya da "home".
+    static let userFolder = #"((?:\b[A-Z]:)?(?:\\{1,2}|\\?/)(?:Users|home)(?:\\{1,2}|\\?/))"#
+
     private static let rules: [(NSRegularExpression, String)] = {
         func rule(_ pattern: String, _ template: String) -> (NSRegularExpression, String) {
             (try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive]), template)
@@ -30,6 +33,10 @@ public enum LogShare {
         return [
             // E-posta adresi.
             rule(#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, "***@***"),
+            // Kullanıcı klasöründeki ad: C:\Users\ad\…, /Users/ad/…, /home/ad/… (JSON'daki \/Users\/ad\/ de). Önce
+            // ardından ayırıcı gelen (boşluklu da olabilen) ad, sonra yolun sonundaki ad.
+            rule(userFolder + #"[^\\/\r\n"'<>|:*?]{1,64}(?=\\|/)"#, "$1***"),
+            rule(userFolder + #"[^\\/\s"'<>|:*?]+"#, "$1***"),
             // Bearer / XBL3.0 / DeepL yetki başlığı.
             rule(#"\b(Bearer|XBL3\.0|DeepL-Auth-Key)\s+[^\s"',]+"#, "$1 ***"),
             // Authorization satırının tüm değeri (şema ve jeton; "XBL3.0 x=…;…" gibi boşluklu biçimler de).
@@ -57,7 +64,9 @@ public enum LogShare {
 
     /// Paylaşılacak metin: başlık (uygulama, sürüm, cihaz) ve her günlük kendi başlığıyla, maskelenmiş. Olmayan ya da boş
     /// dosya "(yok)" diye yazılır. `.1` yedeği varsa önce o gelir (zaman sırası).
-    public static func combined(header: String, logs: [(name: String, file: URL)]) -> String {
+    /// `crashes` verilirse sona "=== çökme özetleri ===" bölümü eklenir (CrashSummaries.section; son 7 gün, en yeni 5).
+    public static func combined(header: String, logs: [(name: String, file: URL)], crashes: [CrashSummary]? = nil,
+                                now: Date = Date()) -> String {
         var parts = [header]
         for (name, file) in logs {
             let backup = file.appendingPathExtension("1")
@@ -65,14 +74,16 @@ public enum LogShare {
             parts.append("===== \(name) =====")
             parts.append(text.isEmpty ? "(yok)" : redact(text))
         }
+        if let crashes { parts.append(CrashSummaries.section(crashes, now: now)) }
         return parts.joined(separator: "\n\n") + "\n"
     }
 
     /// `combined` metnini `folder` içine yazar ve dosyanın adresini döner (paylaşım sayfasına verilir).
-    public static func write(header: String, logs: [(name: String, file: URL)], to folder: URL) throws -> URL {
+    public static func write(header: String, logs: [(name: String, file: URL)], crashes: [CrashSummary]? = nil,
+                             to folder: URL) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let target = folder.appendingPathComponent(fileName)
-        try Data(combined(header: header, logs: logs).utf8).write(to: target, options: .atomic)
+        try Data(combined(header: header, logs: logs, crashes: crashes).utf8).write(to: target, options: .atomic)
         return target
     }
 

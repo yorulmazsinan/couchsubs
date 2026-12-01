@@ -410,7 +410,8 @@ class TranslationService : Service() {
         Thread({ runCatching {
             com.couchsubs.mobile.tv.TvSessionLauncher.launch(settings, subtitlePort, key,
                 adbKeyFile = java.io.File(noBackupFilesDir, "adb/adbkey"), connected = connected,
-                log = { Log.i(TAG, it) }, onOpenResult = report, openWithSdb = openWithSdb, installLog = tvInstallLog::write, active = active)
+                log = { Log.i(TAG, it) }, onOpenResult = report, openWithSdb = openWithSdb, installLog = tvInstallLog::write,
+                relocate = relocate, active = active)
             // LG: PS tuşu TV'yi PS5'in girişine geçirince uygulama geri getirilir (Windows/Mac/iPhone bekçisiyle aynı).
             // Açık ve bağlı uygulamaya açma komutu gitmez (#1055; Mac, iPhone ve Windows ile aynı).
             com.couchsubs.mobile.tv.TvSessionLauncher.keepLgOpen(settings, subtitlePort, key, consolePort = { server?.consolePort },
@@ -767,6 +768,7 @@ class TranslationService : Service() {
         }
         acquireLocks()
         settings.lastHealth = null
+        settings.translatingSince = System.currentTimeMillis()
         settings.translating = true
         Backend.breadcrumb("çeviri: başlıyor (${settings.target.name}, ${settings.engine.name}, paketler ${settings.packsEnabled})")
         // Oturum başı ayar özeti: telefon okuyucusunun açık mı kapalı mı olduğu günlükte görünsün (#1202).
@@ -777,6 +779,8 @@ class TranslationService : Service() {
         com.couchsubs.mobile.translation.SentenceTranslator.fallbackLog = Backend::breadcrumb
         // Hizmetin sınır/kota/red yanıtının özeti kalıcı ceviri.log'a da gider; logcat tamponu bunu tutmuyordu (#1461).
         com.couchsubs.mobile.translation.TranslationLog.file = File(filesDir, com.couchsubs.mobile.translation.TranslationLog.FILE_NAME)
+        // Süreç ölürse sonraki açılıştaki "önceki oturum beklenmedik bitti" satırının son satırı en az bu olur.
+        com.couchsubs.mobile.translation.TranslationLog.write("oturum başladı")
         com.couchsubs.mobile.translation.SentenceTranslator.responseLog = { line ->
             Backend.breadcrumb(line)
             com.couchsubs.mobile.translation.TranslationLog.write(line)
@@ -990,8 +994,9 @@ class TranslationService : Service() {
             onTiming = { Log.i(TAG, it) }
             onPairShown = { pair ->
                 LiveState.shown(pair, pair.packId?.let { packTitles?.get(it) ?: it })
-                // Türkçe dublaj (iPhone ve masaüstüyle aynı): yeni altyazının cümleleri telefonun Türkçe sesiyle okunur.
-                if (settings.dubbingEnabled) Services.dubber.apply {
+                // Türkçe dublaj (iPhone ve masaüstüyle aynı): yeni altyazının cümleleri telefonun Türkçe sesiyle okunur. Aslıyla
+                // gösterilen ünlem ("Hey!", #1576) seslendirilmez (iPhone ve masaüstünde de konuşma gitmez).
+                if (settings.dubbingEnabled && pair.origin != com.couchsubs.mobile.core.SubtitlePipeline.ORIGINAL) Services.dubber.apply {
                     server = this@TranslationService.server
                     onCastChanged = { json -> settings.dubbingCast = json }
                 }.speak(com.couchsubs.mobile.core.SpokenLine.of(pair.source, pair.translation), settings.dubbingCast, settings.dubbingOutput)
@@ -1054,6 +1059,8 @@ class TranslationService : Service() {
             }
             // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
             onAutoHud = { id -> detector.markHud(id) }
+            // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576; Windows, Mac ve iPhone aynı).
+            onTextRead = { text -> if (!demo) PlayedGame.noteScreenText(text) }
             packLookup = { text ->
                 if (packTitles != null && settings.packsEnabled) {
                     library.setDisabled(settings.disabledPacks)

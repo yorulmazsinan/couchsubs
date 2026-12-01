@@ -500,6 +500,30 @@ final class TVKeeperTests: XCTestCase {
         XCTAssertFalse(SamsungLauncher.sdbLaunched(""))
     }
 
+    /// TV yeni adres aldı (Samsung 55QN70F, 30 Kas): sdb eski adreste açamadı, uzaktan kumanda yolu TV'yi yeni adreste buldu.
+    /// Tizen 9.0 8002'den açmayı yok saydığı için önce sdb yeni adreste bir kez daha denenir. Adres değişmediyse sdb yeniden
+    /// denenmez, açma 8002'den gider (Windows SamsungLauncherTests ile aynı).
+    func testSamsungLauncherRetriesDeveloperConnectionAtMovedAddress() async throws {
+        let remote = FakeControl(foreground: [])
+        var host = "192.168.1.20"
+        var sdbHosts: [String] = []
+        let moved = SamsungLauncher(openWithSdb: { _ in
+            sdbHosts.append(host)
+            return host == "192.168.1.20" ? .failed : .launched
+        }, log: { _ in }, currentHost: { host }, connectRemote: { host = "192.168.1.35"; return remote })
+        try await moved.launch(appId: "x", params: [:])
+        XCTAssertEqual(sdbHosts, ["192.168.1.20", "192.168.1.35"])
+        XCTAssertEqual(remote.launches.count, 0)
+        XCTAssertEqual(remote.closes, 1)
+
+        sdbHosts = []
+        let still = SamsungLauncher(openWithSdb: { _ in sdbHosts.append(host); return .failed }, log: { _ in },
+                                    currentHost: { host }, connectRemote: { remote })
+        try await still.launch(appId: "x", params: [:])
+        XCTAssertEqual(sdbHosts, ["192.168.1.35"])
+        XCTAssertEqual(remote.launches.count, 1)
+    }
+
     /// #1248: `was_execute` "resumed" dedi (uygulama çalışıyor, yalnız öne geldi). Başarısızlık sayılıp 8002 yoluna
     /// düşülmez (TV "AS400" diyordu); "launched"dan ayrılır.
     func testSamsungSdbReplyTellsResumedFromLaunched() {

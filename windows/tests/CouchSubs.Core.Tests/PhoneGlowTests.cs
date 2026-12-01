@@ -38,6 +38,23 @@ public class PhoneGlowTests
         }
     }
 
+    /// <summary>
+    /// Uygulama değişince ekranın tonu kayıtlıdan çok sapar; iz kısmen tutuyorsa ışıklı ekran telefonu yine tutar (#1443,
+    /// beta.113 Windows günlüğü).
+    /// </summary>
+    [Fact]
+    public void LitScreenWithPartialPrintHoldsThePhone()
+    {
+        foreach (var item in Vectors().GetProperty("holdsWithPrint").EnumerateArray())
+        {
+            var name = item.GetProperty("name").GetString();
+            var recorded = Glow(item.GetProperty("recorded"));
+            var current = Glow(item.GetProperty("current"));
+            var similarity = item.GetProperty("similarity").GetDouble();
+            Assert.True(PhoneGlow.Holds(recorded, current, similarity) == item.GetProperty("holds").GetBoolean(), name);
+        }
+    }
+
     /// <summary>Işık kaydının yenilenmesi: ışıklı ölçülmeyen yenileme önceki ışıklı kaydı silmez (#1443, beta.111).</summary>
     [Fact]
     public void GlowRefreshKeepsTheLastLitRecord()

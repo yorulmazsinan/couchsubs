@@ -163,7 +163,7 @@ class GamePhoneTracker internal constructor(
             if (elapsed(lastSeen, now) < PhoneGlow.HOLD_MS) {
                 val measured = GamePhoneGeometry.glow(image, open)
                 lastGlow = measured
-                glowHeld = measured != null && PhoneGlow.holds(recorded, measured)
+                glowHeld = measured != null && PhoneGlow.holds(recorded, measured, lastSimilarity)
             } else {
                 glowExpired = true
             }

@@ -328,6 +328,8 @@ public sealed partial class RegionWatcher
     public Action<string>? Hud { get; set; }
     /// <summary>Her okumanın süresi (ms; ölçüm için).</summary>
     public Action<long>? ReadMeasured { get; set; }
+    /// <summary>Alanda okunan yazı (boş değilse; süzülmeden): konsolun ana ekranı görülünce tanınan oyun bırakılır (<see cref="GameSense.NoteScreenText"/>, #1576).</summary>
+    public Action<string>? TextRead { get; set; }
     public int Passes => Volatile.Read(ref passes);
     public int Reads => Volatile.Read(ref reads);
     public bool IsBusy => Volatile.Read(ref busy) == 1;
@@ -1054,6 +1056,7 @@ public sealed partial class RegionWatcher
         Interlocked.Increment(ref reads);
         ReadMeasured?.Invoke(now() - clock);
         Timing.Add(StageRead, System.Diagnostics.Stopwatch.GetElapsedTime(readBegun));
+        if (TextRead is { } textRead && reading.Lines.Count > 0) textRead(reading.Text);
         state.Signature = signature;
         state.LastReadCrop = crop;
         state.LastFullCheck = now();
@@ -1182,7 +1185,8 @@ public sealed partial class RegionWatcher
             ? PackageText.Filter(unpacked, new TextBox(region.Left, region.Top, region.Right, region.Bottom), PackageText.Sampler(frame)).Kept
             : unpacked).Lines;
         // Otomatik alanda aynı satırın yan yana okunan parçaları (simgeden, renkli addan bölünen cümle) tek satırdır.
-        var lines = (auto && !phone ? JoinedPieces(cleaned, aspect) : cleaned)
+        // Kartın yanındaki harita işaretinin uzaklığı yazı tanımada kartın satırına katılmışsa ayrılır (#1391 beta.115).
+        var lines = (auto && !phone ? JoinedPieces([.. cleaned.Select(line => WithoutEdgeDistance(line, aspect))], aspect) : cleaned)
             // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365).
             .Select(line => screenText ? ScreenTranslation.WithoutBadge(line) : line)
             .SelectMany(line => phone ? [line] : ScreenTranslation.MenuPieces(line, aspect, frame))
@@ -1559,6 +1563,36 @@ public sealed partial class RegionWatcher
         return (region.Left > 0.001 && box.Left <= margin) || (region.Right < 0.999 && box.Right >= 1 - margin);
     }
 
+    /// <summary><see cref="WithoutEdgeDistance"/>: uzaklık ile satırın kalanı arasındaki en dar boşluk (satır yüksekliğine oranla).</summary>
+    internal const double DistanceGap = 0.3;
+
+    /// <summary>
+    /// Satırın başında ya da sonunda, kalanından en az <see cref="DistanceGap"/> satır boyu boşlukla ayrı duran harita uzaklığı
+    /// (<see cref="ScreenTranslation.IsMapDistance"/>; bir iki sözcük: "1.00km", "402 m", "km") satırdan çıkarılır; kutu kalan
+    /// sözcüklerin kutusudur. #1391 (beta.115, Windows): kartın solundaki işaretin uzaklığı açıklamanın satırıyla aynı hizada
+    /// durunca yazı tanıma ikisini tek satır okuyordu ("km When ready, pack up and"); satır kartın sınırından haritaya uzanıyor,
+    /// açıklama kart sayılmıyor, örtüsü kartın 38×7'lik yerine 64×10 çiziliyordu (günlük "örtü 64.4×10.1"), Türkçesi kartın
+    /// solunda gri kutuda haritanın üstüne taşıyordu. Sözcük kutusu yoksa satıra dokunulmaz. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static TextLine WithoutEdgeDistance(TextLine line, double aspect)
+    {
+        if (line.Box is not { } box || line.Words is not { Count: >= 2 } words) return line;
+        var height = box.Bottom - box.Top;
+        if (height <= 0) return line;
+        bool Apart(TextWord left, TextWord right) => (right.Box.Left - left.Box.Right) * aspect >= DistanceGap * height;
+        bool Distance(int from, int to) =>
+            ScreenTranslation.IsMapDistance(IconText.Plain(string.Join(' ', words.Skip(from).Take(to - from).Select(w => w.Text))));
+        int start = 0, end = words.Count;
+        for (var k = 1; k <= 2 && k < words.Count; k++)
+            if (Distance(0, k) && Apart(words[k - 1], words[k])) { start = k; break; }
+        for (var k = 1; k <= 2 && end - k > start; k++)
+            if (Distance(end - k, end) && Apart(words[end - k - 1], words[end - k])) { end -= k; break; }
+        if (start == 0 && end == words.Count) return line;
+        var kept = words.Skip(start).Take(end - start).ToList();
+        var span = kept.Select(word => word.Box).Aggregate((a, b) => a.Union(b));
+        return line with { Text = string.Join(' ', kept.Select(word => word.Text)), Box = span, Words = kept };
+    }
+
     /// <summary><see cref="JoinedPieces"/>: parçalar arası boşluk (satır yüksekliğine oranla); satır içi simge sığar.</summary>
     internal const double PieceGap = 2.5;
 
@@ -1630,7 +1664,7 @@ public sealed partial class RegionWatcher
         // Haritadaki uzaklık ("1.13 km", "4 ft") kartın solundaki işaretin yazısıdır, kartın satırıyla aynı hizada dursa da
         // ona katılmaz (#1391 beta.109: açıklamanın satırına katılıp çeviriye "1,13 km kulübü" diye giriyor, örtüsü kartın
         // dışına, işaretin üstüne taşıyor, açıklama bölünüyordu). Mac/iPhone ve Android aynı.
-        if (ScreenTranslation.IsDistance(IconText.Plain(text)) || ScreenTranslation.IsDistance(IconText.Plain(row.Text))) return false;
+        if (ScreenTranslation.IsMapDistance(IconText.Plain(text)) || ScreenTranslation.IsMapDistance(IconText.Plain(row.Text))) return false;
         // Tuş çubuğu ("◯ Back  ✕ Select"): her parça kendi başına bir istemse ayrı kalır, ayrı küçük etiket olarak çizilir.
         if (ButtonPrompts.IsBarPiece(text) && ButtonPrompts.IsBarPiece(row.Text)) return false;
         var gap = (next.Left - box.Right) * aspect;
@@ -2357,8 +2391,8 @@ public sealed partial class RegionWatcher
             slots.AddRange(candidate.Icons is { } all && i < all.Count ? all[i] : []);
         }
         // Çevirisi aslıyla aynı (ad, sayı, zaten hedef dilde): kutu gösterilmez.
-        var similar = candidate.Paragraphs.Select((source, i) =>
-                TextMatch.IsSimilar(TextMatch.Normalize(IconText.Plain(source)), TextMatch.Normalize(IconText.Plain(text[i])), 0.90))
+        // Türkçe harfler iki yanda düzleştirilerek karşılaştırılır: yazı tanımanın "Bos alan"ı motorun "Boş alan"ıyla aynıdır (#1443).
+        var similar = candidate.Paragraphs.Select((source, i) => TurkishText.IsUnchanged(IconText.Plain(source), IconText.Plain(text[i])))
             .ToList();
         var keepUnchanged = area.PanelLifetime.HasValue && PhonePanel().Enabled;
         // Sohbet panelinde yalnız aslıyla aynı mesajlar ("ok", kişinin adı) olsa da panel görünür.
@@ -2489,9 +2523,11 @@ public sealed partial class RegionWatcher
             ?? (labelsFirst && TranslatesUiCommands ? UiCommands.TranslateLabel(IconText.Plain(paragraph)) : null)
             ?? PackLookup?.Invoke(IconText.Plain(paragraph))?.Text ?? (TranslatesUiCommands ? UiCommands.Translate(paragraph) : null))];
         var readyCount = result.Count(text => text is not null);
-        // Zaten Türkçe olan parça çevrilmez: aslı kalır, tümü öyleyse kutu gösterilmez.
+        // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
+        // tümü öyleyse kutu gösterilmez. Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund") da motora gitmez.
         for (var i = 0; i < result.Length; i++)
-            if (result[i] is null && SkipsTurkish && TurkishText.IsSure(paragraphs[i])) result[i] = paragraphs[i];
+            if (result[i] is null && ((SkipsTurkish && TurkishText.LooksTurkish(paragraphs[i])) || StrayWord.IsStray(paragraphs[i])))
+                result[i] = paragraphs[i];
         // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (gösterilmez), sonraki okuma yeniden denenir (#1293).
         for (var i = 0; i < result.Length; i++)
             if (result[i] is null && Implausible(IconText.Plain(paragraphs[i]))) result[i] = paragraphs[i];
@@ -2613,10 +2649,14 @@ public sealed partial class RegionWatcher
             if (ScreenTranslation.KeepsNames(core)) { part.Translation = core; continue; }
             // Arayüz sözlüğü (sabit karşılıklar) oturum terim sözlüğünden ve paketten önce (Mac ile aynı).
             var known = TranslatesUiCommands ? UiCommands.TranslateLabelLoosely(core) : null;
+            // Zaten Türkçe parça (harfleri düzleşmiş PS5 menüsü de: "EN COK SATANLAR", #1443) terim sözlüğüne ve pakete
+            // bakılmadan aslıyla kalır.
+            if (known is null && SkipsTurkish && TurkishText.LooksTurkish(core)) known = core;
             if (known is null) lock (terms) terms.TryGetValue(core, out known);
-            known ??= PackLookup?.Invoke(IconText.Plain(core))?.Text
-                      ?? (SkipsTurkish && TurkishText.IsSure(core) ? core : null);
+            known ??= PackLookup?.Invoke(IconText.Plain(core))?.Text;
             if (known is not null) part.Translation = known;
+            // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
+            else if (StrayWord.IsStray(core)) part.Translation = part.Core;
             // Yazı tanımanın bozuk okuması (sözlükte ve pakette yok, harflerinin çoğu tuhaf): çevrilmez, aslı kalır.
             else if (ScreenTextNoise.IsGarbled(core)) part.Translation = part.Core;
             // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (#1293).

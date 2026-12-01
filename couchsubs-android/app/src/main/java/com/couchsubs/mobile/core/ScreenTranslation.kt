@@ -402,8 +402,8 @@ object ScreenTranslation {
             val translation = translations.getOrElse(i) { "" }.trim()
             val text = if (translation.isEmpty()) IconText.indexed(paragraph, slots.size)
             else IconText.restore(translation, prepared[i].names, slots.size)
-            changed = changed ||
-                !TextMatch.isSimilar(TextMatch.normalize(IconText.plain(paragraph)), TextMatch.normalize(IconText.plain(text)), 0.90)
+            // Türkçe harfler düzleştirilerek karşılaştırılır ("Bos alan" = "Boş alan", #1443).
+            changed = changed || !TurkishText.isUnchanged(IconText.plain(paragraph), IconText.plain(text))
             texts.add(text)
             group.icons?.getOrNull(i)?.let { slots.addAll(it) }
         }

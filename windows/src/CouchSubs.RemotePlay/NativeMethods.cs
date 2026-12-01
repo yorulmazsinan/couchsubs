@@ -59,9 +59,36 @@ internal static unsafe partial class NativeMethods
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial int cs_discover_id(nint* targets, int targetCount, int timeoutMs, nint callback, nint user);
 
+    /// <param name="kinds">CS_KIND_PS5 (1) | CS_KIND_PS4 (2).</param>
+    /// <param name="callback">void (*)(const char *host, const char *name, int awake, const char *running_app_titleid,
+    /// const char *running_app_name, const char *host_id, int kind, const char *system_version, void *user)</param>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int cs_discover_kind(nint* targets, int targetCount, int timeoutMs, int kinds, nint callback, nint user);
+
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial int cs_wake(string host, ulong credential);
+
+    /// <param name="ps5">0: PS4 uyandırılır.</param>
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int cs_wake_kind(string host, ulong credential, int ps5);
+
+    /// <param name="target">libchiaki hedefi (<see cref="ConsoleTarget"/>).</param>
+    /// <param name="log">void (*)(int level, const char *message, void *user)</param>
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int cs_register_target(string host, byte* accountId, uint pin, int target, RegisteredConsoleNative* output,
+                                                   uint* reason, nint log, nint user);
+
+    /// <param name="broadcast">1: kayıt araması bağlanmamış soketten gider, yanıt hangi adresten gelirse alınır
+    /// (<see cref="RegistSearch"/>).</param>
+    /// <param name="log">void (*)(int level, const char *message, void *user)</param>
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial int cs_register_search(string host, byte* accountId, uint pin, int target, int broadcast,
+                                                   RegisteredConsoleNative* output, uint* reason, nint log, nint user);
 
     /// <param name="log">void (*)(int level, const char *message, void *user)</param>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
@@ -76,6 +103,12 @@ internal static unsafe partial class NativeMethods
     /// <param name="videoHeight">1080 ya da 720 (bağlantı sık koparsa daha az bant genişliği).</param>
     internal static partial nint cs_session_start_ex(string host, byte* registKey, byte* morning, byte* accountId, int maxFps,
                                                      int videoHeight, nint frame, nint eventCallback, nint log, nint user);
+
+    /// <summary>cs_session_start_ex ile aynı; <paramref name="ps5"/> 0 ise PS4'e bağlanılır.</summary>
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial nint cs_session_start_console(string host, byte* registKey, byte* morning, byte* accountId, int maxFps,
+                                                          int videoHeight, int ps5, nint frame, nint eventCallback, nint log, nint user);
 
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

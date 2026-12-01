@@ -80,6 +80,19 @@ enum PhoneGlow {
     static func holds(_ recorded: Glow, _ current: Glow) -> Bool {
         lit(recorded) && lit(current) && abs(current.screen - recorded.screen) <= screenShare * recorded.screen
     }
+
+    /// Ekran ışığı tutmasa da izin bu kadar benzerliği (`PhonePrint.similarity`) ışıklı ekranla birlikte telefonu tutar.
+    static let partialPrint = 0.6
+
+    /// Açık telefonun izi kısmen tutuyorsa (`partialPrint`) ekranın ışığı kayıtlıdan çok sapsa da telefon yerinde sayılır:
+    /// #1443 (beta.113 Windows günlüğü, karanlık sahne): oyuncu telefonda uygulama değiştirince ekranın tonu değişiyor (kayıt
+    /// ışıklı, son yerde "ekran 128/255, çevresi 20/255" ve "ekran 90/255, çevresi 11/255"), ışık kayıtlıdan %40'tan çok
+    /// sapıyor, iz de %77 ve %73 benzerlikle 0,8 eşiğinin altında kalıyordu; telefon ~1 sn'de kapanıyor, balonlar siliniyordu.
+    /// Telefon indirilince son yerdeki izin benzerliği günlükte %0–42 (dokuz kapanış): iz kısmen tutmaz, telefon her zamanki
+    /// sürede kapanır. Windows (PhoneGlow.cs) ve Android (PhoneGlow.kt) aynı.
+    static func holds(_ recorded: Glow, _ current: Glow, print similarity: Double) -> Bool {
+        holds(recorded, current) || (lit(recorded) && lit(current) && similarity >= partialPrint)
+    }
 }
 
 /// Altyazı hattının kendi telefon takibinde ekran ışığıyla tutma (`PhoneGlow`; izleyiciyle aynı eşikler ve süre). #1443

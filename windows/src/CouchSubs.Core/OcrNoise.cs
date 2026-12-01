@@ -36,6 +36,14 @@ public static partial class OcrNoise
                 continue;
             }
             var (lead, core, trail) = Split(token);
+            // Konuşmanın başında kesmeyle okunan "'II" "I'll"dır (IsMisreadIll).
+            if (trail.Length == 0 && IsMisreadIll(lead, core) && index + 1 < tokens.Length
+                && char.IsLower(tokens[index + 1].FirstOrDefault(char.IsLetter))
+                && (kept.Count == 0 || ":.?!…".Contains(kept[^1][^1])))
+            {
+                kept.Add(lead[..^1] + "I'll");
+                continue;
+            }
             // Tek başına "l" ya da "|" çoğu zaman yanlış okunmuş "I"dır ("l don't know", "|'ll go"); ardından küçük
             // harfle başlayan sözcük yoksa ve token ?/! ile bitmiyorsa altyazı kutusunun kenarı olabilir.
             if (MisreadI(core) is { } pronoun)
@@ -78,6 +86,15 @@ public static partial class OcrNoise
     private const string MarkPunctuation = ".,;:'’`";
     /// <summary>Madde ve daire imleri.</summary>
     private const string Bullets = "•·●○◦▪■□►▶◆◇";
+    /// <summary>
+    /// İşaretin okunuşuna yapışan tire, alt çizgi ve çift tırnak (".1-", "1_•", "lil.--", "Ill..\""; #1443 beta.113).
+    /// </summary>
+    private const string MarkJunk = "-_\"“”–—";
+    /// <summary>
+    /// Simgenin okunuşu olan tek küçük harf ("e Please text me...", "j Your c", "b Bucke"; #1443 beta.116). Tek başına
+    /// sözcük olan harfler ("a", "o", "y", "u") ve "I"nın okunuşları ("i", "l") yok.
+    /// </summary>
+    private const string GlyphLetters = "bcdefghjkmnpqrstvwxz";
 
     /// <summary>
     /// Satır başındaki konuşma işaretinin yazıya dönmüş hali atılır: GTA 6 konuşan kişinin altyazısının soluna çubuk ya da
@@ -116,11 +133,16 @@ public static partial class OcrNoise
     {
         if (token.All(c => Bullets.Contains(c))) return false;
         if (token is "0" or "O") return true;
-        var strokes = new string(token.Where(c => !MarkPunctuation.Contains(c)).ToArray());
+        if (token.Length == 1 && GlyphLetters.Contains(token[0])) return false;
+        var strokes = new string(token.Where(c => !MarkPunctuation.Contains(c) && !Bullets.Contains(c) && !MarkJunk.Contains(c)).ToArray());
         if (strokes.Length is 0 or > 3 || !strokes.All(c => Strokes.Contains(c))) return null;
-        // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir.
-        if (strokes == "I" && token[0] == 'I') return null;
-        return strokes.All(c => c is '1');
+        // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir. Tırnakla başlayan "I" (alıntı) ve tireyle
+        // kekeleyen "I-I" zamirdir.
+        if (strokes == "I" && (token[0] is 'I' or '"' or '“')) return null;
+        if (token[0] == 'I' && token.Any(c => c is '-' or '–' or '—')) return null;
+        // Tire, alt çizgi, tırnak ya da madde imi yapışmış "1" sayı değil işarettir (".1-", "1_•"): cümle sonu aranmaz.
+        var junk = token.Any(c => Bullets.Contains(c) || MarkJunk.Contains(c));
+        return !junk && strokes.All(c => c is '1');
     }
 
     [GeneratedRegex(@"^\d+(?:m|km|ft|yd)?[.?!:;]?$")]
@@ -268,6 +290,16 @@ public static partial class OcrNoise
         // Tek iç büyük harf ("McDonald", "iPhone") olağan; daha fazlası OCR karışıklığıdır.
         return letters.Skip(1).Count(char.IsUpper) == 1 && letters.Count(char.IsLower) >= 2;
     }
+
+    /// <summary>
+    /// Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+    /// sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
+    /// başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
+    /// yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
+    /// <see cref="WithoutLeadingMark"/>) dokunulmaz. Mac/iPhone (OcrNoise.isMisreadIll) ve Android aynı.
+    /// </summary>
+    private static bool IsMisreadIll(string lead, string core) =>
+        lead.Length > 0 && lead[^1] is '\'' or '’' && core.Length == 2 && core.All(c => c is 'I' or 'l' or '|');
 
     /// <summary>"l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (null: böyle bir okuma değil).</summary>
     private static string? MisreadI(string core)

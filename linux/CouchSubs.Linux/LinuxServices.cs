@@ -252,6 +252,24 @@ public sealed class LinuxServices : IAppServices
     /// <summary>5555 ya da bu TV'nin hatırlanan kablosuz hata ayıklama portu yanıt veriyor (AdbWireless).</summary>
     public Task<bool> IsAndroidDebugOnAsync(string host) => AdbWireless.IsDebugOnAsync(host, AppPaths.Folder("adb"));
 
+    /// <summary>Kablosuz hata ayıklamanın bağlantı portu mDNS ile (formda yalnız IP yazılınca, #1433; Windows ile aynı).</summary>
+    public Task<int?> FindAndroidWirelessPortAsync(string host) => AdbDiscovery.FindConnectPortAsync(host);
+
+    /// <summary>Yalnız eşleme (bağlantı portu bilinmiyor; kod boşa gitmesin, #1433).</summary>
+    public async Task PairAndroidTvAsync(string host, int pairPort, string code)
+    {
+        try
+        {
+            await Task.Run(() => AdbWireless.PairOnlyAsync(host, new AdbPairingCode(pairPort, code), AppPaths.Folder("adb"),
+                message => Log.Write("tv", message)));
+        }
+        catch (AndroidInstallException error)
+        {
+            Log.Write("tv", $"Android TV eşlemesi: {error.Message}");
+            throw new DevModeException(DevModeError.PairingFailed, error.Message);
+        }
+    }
+
     public Task<IReadOnlyList<string>> ScanAndroidTvsAsync() => AndroidTvInstaller.ScanAsync();
 
     public Task<string> InstallAndroidAppAsync(string host, BundledTvApp app, bool openIfInstalled, Action<TvInstallEvent> onEvent) =>

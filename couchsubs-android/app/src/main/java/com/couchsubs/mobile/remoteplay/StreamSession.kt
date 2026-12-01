@@ -712,7 +712,7 @@ class StreamSession(
     private fun waitForWake(current: Int, deadline: Long) {
         queue.schedule({
             if (!isCurrent(current)) return@schedule
-            val atHost = ConsoleDiscovery.discover(console.host, 2000)
+            val atHost = ConsoleDiscovery.discover(console.host, 2000, listOf(console.kind))
             when {
                 atHost.any { it.isAwake } -> {
                     step = com.couchsubs.mobile.core.ConnectStep.OPENING
@@ -759,7 +759,7 @@ class StreamSession(
         // Bağlantı sık koptuysa 720p (yerel taraf yüksekliğe göre 720p ön ayarını seçer).
         val low = quality.lowered && height > 720
         val ptr = NativeBridge.sessionStart(c.host, c.registKey, c.morning, accountId, if (low) 1280 else width,
-            if (low) 720 else height, frames,
+            if (low) 720 else height, c.kind == ConsoleKind.PS5, frames,
             swapDecoder, listener, outcome)
         if (ptr == 0L) {
             Log.w(TAG, "PS5 oturumu başlatılamadı (${c.host}): ${outcome.errors}")

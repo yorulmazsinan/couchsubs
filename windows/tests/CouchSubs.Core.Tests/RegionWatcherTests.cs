@@ -1137,6 +1137,51 @@ public partial class RegionWatcherTests
         Assert.All(server.Sent, sent => Assert.Equal("", sent.Text));
     }
 
+    /// <summary>
+    /// PS5'in Türkçe menüsü Türkçe harfleri düzleşmiş okunur ("Yeni ayllk oyunlarl kesfedin"): zaten Türkçedir, motora
+    /// gitmez, yanına çizilmez (#1443).
+    /// </summary>
+    [Fact]
+    public async Task FoldedTurkishMenuIsNotTranslated()
+    {
+        var reader = new Reader { Lines = [Line("Yeni ayllk oyunlarl kesfedin")] };
+        var translator = new Translator();
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server);
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(10), [Quest]);
+        Assert.Empty(translator.Calls);
+        Assert.All(server.Sent, sent => Assert.Equal("", sent.Text));
+    }
+
+    /// <summary>Motor düzleşmiş Türkçeyi Türkçe harflerle döndürse de ("Bos alan" → "Boş alan") çeviri aslıyla aynıdır (#1443).</summary>
+    [Fact]
+    public async Task TranslationThatOnlyRestoresTurkishLettersIsNotShown()
+    {
+        var reader = new Reader { Lines = [Line("Bos alan")] };
+        var translator = new Translator { Map = _ => "Boş alan" };
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server) { SkipsTurkish = false };
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(10), [Quest]);
+        Assert.All(server.Sent, sent => Assert.Equal("", sent.Text));
+    }
+
+    /// <summary>Tek başına okunmuş anlamsız kırıntı ("gund") motora gitmez, çizilmez; kısa İngilizce etiket çevrilir (#1443).</summary>
+    [Fact]
+    public async Task StrayCrumbIsNotTranslatedButShortWordIs()
+    {
+        var reader = new Reader { Lines = [Line("gund")] };
+        var translator = new Translator();
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server);
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(10), [Quest]);
+        Assert.Empty(translator.Calls);
+        Assert.All(server.Sent, sent => Assert.Equal("", sent.Text));
+
+        reader.Lines = [Line("Ammo")];
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(60), [Quest]);
+        Assert.Equal(["Ammo"], translator.Calls);
+    }
+
     [Fact]
     public async Task EnglishTextWithTurkishNameIsTranslated()
     {

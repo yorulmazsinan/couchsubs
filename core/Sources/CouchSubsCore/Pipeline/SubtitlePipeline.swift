@@ -300,7 +300,7 @@ public final class SubtitlePipeline {
     /// Altyazı alanındaki blok sahne yazısı sayılıp atıldı (`SceneText.reason`); telefon çevirisi kapalıyken telefon
     /// listesi için ipucu (`GamePhoneHint`). Kararları değiştirmez.
     public var onSceneTextDropped: ((String) -> Void)?
-    /// Son gösterilen çevirinin nereden geldiği: "paket" ya da "motor" (günlük ve sayım için).
+    /// Son gösterilen çevirinin nereden geldiği: "paket", "motor" ya da "aslı" (ünlem, çevrilmedi; günlük ve sayım için).
     public private(set) var lastOrigin: String?
     /// Bu hatta paketten gelen satır sayısı.
     public private(set) var packHits = 0
@@ -500,6 +500,13 @@ public final class SubtitlePipeline {
         if findsNoticeCards {
             (joined, cards) = NoticeCard.split(joined, in: place, card: NoticeCard.sampler(frame))
             logCards(cards)
+            // Kartı henüz bulunamayan sağ kenar bloğu (kayan uzun mesaj, karanlık sahne) da altyazı değildir (#1443). "Tam
+            // ekran" alanda kenar bloğu zaten altyazıya girmez, kenar bildirimi olarak izlenir (`ScreenNotices`).
+            if !ScreenNotices.isWholeScreen(place) {
+                let side: [Reading]
+                (joined, side) = NoticeCard.withoutSide(joined, in: place)
+                for block in side { logSceneText(block.text, NoticeCard.sideReason) }
+            }
         }
         // Görev sayılmış satır (kendi kutusunda gösteriliyor) tek başına kalsa ya da ıskadan sonra dönse de altyazı olmaz
         // (`MissionLine.claim`); görev satırı olarak görülmüş sayılır.
@@ -813,6 +820,13 @@ public final class SubtitlePipeline {
         if nameRead(source) { return }
         // Bozuk okuma beklemeye de alınmaz: önceki altyazı kalır, satır yeniden okunur.
         if rejectsImplausible(source) { return }
+        // Başına çöp ya da bozuk ad okunmuş aynı replik (bekletme kapalıyken de) yeni satır değildir (#1443).
+        if let sent = lastSent, sent.at > lastClearAt, now() - sent.at < Self.rereadWithinMs,
+           Self.isPrefixedReread(source, of: sent.source) {
+            lastSent = (sent.source, sent.score, now())
+            log("yeniden-okuma: \(SubtitleLog.excerpt(source)) az önce çevrilen satırın başına işaret ya da bozuk ad okunmuş hali, yeniden çevrilmedi")
+            return
+        }
         if packOnly || !holdReadings { lineLeft(); return enqueue(source, box: box) }
         let packed = findPack(source) != nil
         let time = now()
@@ -899,6 +913,51 @@ public final class SubtitlePipeline {
             && !TextMatch.addsMeaning(unnamed, to: body))
     }
 
+    /// `source`, az önce çevrilen `previous` cümlesinin başına bir iki parça çöp ya da bozuk okunmuş konuşan adı eklenmiş
+    /// hali mi (".1- Text from Raul…", "Kat fill: And we got…", "Jason- That sounds nice.", "Strat-Iger: Ha! Never!" /
+    /// "Stranger: Ha! Never!!"). GitHub #1443 (beta.113, GTA 6): konuşma işareti ve renkli ad her karede başka okunuyor,
+    /// aynı replik yeni satır sayılıp ikinci, üçüncü kez çevriliyor ve TV'de yeniden çiziliyordu. Ek parça en çok iki sözcük
+    /// ve iki nokta, tire, tırnak, madde imi ya da alt çizgiyle biter (ya da hiç harf taşımaz); cümle en az iki sözcük.
+    /// "Okay. Let's go." gibi başına gerçek cümle eklenen satır yenidir. İkisi de geçerli konuşan adı taşıyorsa adlar
+    /// birbirine benzemeli (aynı cümleyi söyleyen iki kişi ayrı satırdır). Windows (IsPrefixedReread) ve Android aynı.
+    static func isPrefixedReread(_ source: String, of previous: String) -> Bool {
+        let before = SpeakerPrefix.split(previous)
+        let body = before?.body ?? previous
+        guard TextMatch.normalize(body).split(separator: " ").count >= 2 else { return false }
+        let tokens = source.split(whereSeparator: \.isWhitespace).map(String.init)
+        var count = 1
+        while count <= 2 && count < tokens.count {
+            defer { count += 1 }
+            let extra = tokens[..<count].joined(separator: " ")
+            guard extra.count <= prefixedRereadChars,
+                  sameSentence(tokens[count...].joined(separator: " "), body) else { continue }
+            if extra.contains(where: \.isLetter), let end = extra.last, !prefixedRereadEnds.contains(end) { continue }
+            if let before, let after = SpeakerPrefix.split(source),
+               !TextMatch.isSimilar(TextMatch.normalize(after.name), TextMatch.normalize(before.name), threshold: 0.6) {
+                return false
+            }
+            return true
+        }
+        // Konuşan adıyla okunan tek satır, az önce adsız çevrilen iki satırlık altyazının bir satırı (Hogwarts Legacy,
+        // #1443 beta.114: "Yes. A powerful magic … that seems / to have been lost to time." ardından "Professor Fig: Yes. A
+        // powerful-magic … that seems"): ad sonradan okunmuş, satırın biri kaçmış; yeni replik değildir.
+        return isNamedRow(source, of: before, body: body)
+    }
+
+    private static func isNamedRow(_ source: String, of before: SpeakerPrefix.Split?, body: String) -> Bool {
+        guard !source.contains("\n"), let after = SpeakerPrefix.split(source),
+              TextMatch.normalize(after.body).split(separator: " ").count >= 3 else { return false }
+        let rows = body.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard rows.count >= 2, rows.contains(where: { sameSentence(after.body, $0) }) else { return false }
+        guard let before else { return true }
+        return TextMatch.isSimilar(TextMatch.normalize(after.name), TextMatch.normalize(before.name), threshold: 0.6)
+    }
+
+    /// Başa eklenen parçanın en çok uzunluğu (`isPrefixedReread`).
+    private static let prefixedRereadChars = 14
+    /// Başa eklenen parçanın bitebileceği imler: ad ayracı ya da işaret çöpü (`isPrefixedReread`).
+    private static let prefixedRereadEnds: Set<Character> = [":", "：", "-", "–", "—", "\"", "“", "”", "•", "_", "|", "/", ")"]
+
     // Paket eşleşmesi tek başına eksik parçayı yeni replik yapmaz. Tam kısa cümleler korunur.
     private func isPackedFragment(_ source: String, of previous: String) -> Bool {
         if Rereads.looksComplete(source) { return false }
@@ -966,6 +1025,11 @@ public final class SubtitlePipeline {
             remember(request.number, source, nil)
             settled.settle(source, box: box, target: true, shown: false, loose: true, at: now())
             log(request, "\(SubtitleLog.excerpt(source)) → zaten Türkçe, çevrilmedi")
+            return
+        }
+        // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
+        if Interjection.isOnly(source) {
+            showOriginal(request)
             return
         }
         if let packed = packMatch(request) {
@@ -1075,6 +1139,31 @@ public final class SubtitlePipeline {
         onPair?(source, translated)
         onSpeech?(packed.spoken)
     }
+
+    /// Yalnız ünlemden oluşan satır (`Interjection`): çeviri motoruna gitmeden, pakete bakılmadan aslı gösterilir (konuşan adı
+    /// ayara göre); motor "Hey!"i her seferinde başka çeviriyordu (#1576). Seslendirilmez. Windows (ShowOriginal) ve Android
+    /// (showOriginal) aynı.
+    private func showOriginal(_ request: Request) {
+        for old in waiting { log(old, "atıldı: sonraki satır ünlem, aslı gösterildi (#\(request.number))") }
+        waiting.removeAll()
+        let source = request.source
+        let shown = present(SpeakerPrefix.split(source)?.body ?? source, request)
+        remember(request.number, source, shown)
+        settled.settle(source, box: request.box, target: false, shown: true, at: now())
+        let metrics = measure(request, translation: nil, origin: .pack)
+        log(request, "\(SubtitleLog.excerpt(source)) → ünlem, aslı gösterildi")
+        lastShown = request.number
+        send(shown, source: source, durationMs: 15000, box: request.box, replaces: revisesShown(source))
+        lastPair = (source, shown)
+        lastBox = request.box
+        lastOrigin = Self.originalOrigin
+        lastMetrics = metrics
+        onMetrics?(metrics)
+        onPair?(source, shown)
+    }
+
+    /// `lastOrigin`: satır çevrilmeden aslıyla gösterildi (ünlem).
+    public static let originalOrigin = "aslı"
 
     /// Az önce kalkıp geri gelen satır: çevirmene gitmeden eski çevirisi yeniden gösterilir.
     private func restore(_ source: String, box: TextBox?) {

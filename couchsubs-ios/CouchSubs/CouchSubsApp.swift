@@ -74,7 +74,12 @@ struct CouchSubsApp: App {
             // Uzun oturum tanısı: önceki oturum durdurulmadan bittiyse (bellek, çökme) raporlanır.
             CrashNotes.enabled = firebase
             model.onDiagnostic = { CrashNotes.log($0) }
-            if let ended = model.takeUnexpectedEnd() { CrashNotes.record(ended) }
+            if let ended = model.takeUnexpectedEnd() {
+                CrashNotes.record(ended)
+                CrashDiagnostics.recordUnexpectedEnd(ended)
+            }
+            // Çökme özetleri (MetricKit; "Günlüğü gönder"in çökme bölümü).
+            CrashDiagnostics.shared.start()
         }
         // Çevrilen son satırlar ("Geçmiş"); testlerde dosyaya dokunulmaz.
         if !testing { model.loadHistory() }

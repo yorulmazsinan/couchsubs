@@ -71,6 +71,29 @@ public class SubtitleBlockTests
         Assert.Same(reading, reading.SubtitleBlock(Area));
     }
 
+    /// <summary>Lies of P (#1576): ✕/○ simgesi "(8)", "X'", "x)" okunan tuş ipuçları altyazı gibi çevrilmez; konuşma kalır.</summary>
+    [Theory]
+    [InlineData("(8) Investigate", true)]
+    [InlineData("(8 Investigate", true)]
+    [InlineData("X' Investigate", true)]
+    [InlineData("i x) Investigate", true)]
+    [InlineData("Back Next (A)", true)]
+    [InlineData("0 Language Settings R Scroll", true)]
+    [InlineData("0 Disagree Language Settings R Scroll", true)]
+    [InlineData("(X) Rest", true)]
+    [InlineData("1 can do that.", false)]
+    [InlineData("0, we should leave now.", false)]
+    [InlineData("I Understand", false)]
+    [InlineData("A little help", false)]
+    [InlineData("(8) Investigate this place, now.", false)]
+    [InlineData("Geppetto: (8) Investigate", false)]
+    [InlineData("together we advance (4)", false)]
+    [InlineData("8 men came to the hotel", false)]
+    [InlineData("X marks the spot on the map", false)]
+    [InlineData("(Sighs) Okay", false)]
+    [InlineData("- Hey there", false)]
+    public void GlyphReadAsDigitIsAPrompt(string line, bool prompt) => Assert.Equal(prompt, ButtonPrompts.IsPrompt(line));
+
     [Theory]
     [InlineData("PHOTO MODE L1 + R1", true)]
     [InlineData("PHOTO MODE [L1] + [R3]", true)]

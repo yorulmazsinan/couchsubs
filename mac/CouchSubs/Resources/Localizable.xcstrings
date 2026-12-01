@@ -13894,82 +13894,98 @@
         }
       }
     },
-    "TV's IP address and port (e.g. 192.168.1.20:41235)": {
+    "“IP address & Port” on the TV's Wireless debugging screen (e.g. 192.168.1.13:41234)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TV's IP address and port (e.g. 192.168.1.20:41235)"
+            "value": "“IP address & Port” on the TV's Wireless debugging screen (e.g. 192.168.1.13:41234)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "TV'nin IP adresi ve portu (ör. 192.168.1.20:41235)"
+            "value": "TV'nin Kablosuz hata ayıklama ekranındaki “IP adresi ve bağlantı noktası” (ör. 192.168.1.13:41234)"
           }
         }
       }
     },
-    "IP address and port in the pairing window": {
+    "“IP address & Port” in the “Pair device with pairing code” window (e.g. 192.168.1.13:37099)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "IP address and port in the pairing window"
+            "value": "“IP address & Port” in the “Pair device with pairing code” window (e.g. 192.168.1.13:37099)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eşleme penceresindeki IP adresi ve port"
+            "value": "“Cihazı eşleme koduyla eşle” penceresindeki “IP adresi ve bağlantı noktası” (ör. 192.168.1.13:37099)"
           }
         }
       }
     },
-    "Pairing code (6 digits; leave empty if already paired)": {
+    "“Wi-Fi pairing code” (6 digits; leave empty if already paired)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pairing code (6 digits; leave empty if already paired)"
+            "value": "“Wi-Fi pairing code” (6 digits; leave empty if already paired)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eşleme kodu (6 hane; daha önce eşlendiyse boş bırakın)"
+            "value": "“Kablosuz eşleme kodu” (6 hane; daha önce eşlendiyse boş bırakın)"
           }
         }
       }
     },
-    "With wireless debugging, type the TV's port too: the “IP address & Port” at the top of the TV's Wireless debugging screen (e.g. 192.168.1.20:41235).": {
+    "Port missing. On the TV, open Settings › Developer options › Wireless debugging and type the “IP address & Port” line at the top of that screen (e.g. 192.168.1.13:41234). The IP address & Port in the “Pair device with pairing code” window is a different one.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With wireless debugging, type the TV's port too: the “IP address & Port” at the top of the TV's Wireless debugging screen (e.g. 192.168.1.20:41235)."
+            "value": "Port missing. On the TV, open Settings › Developer options › Wireless debugging and type the “IP address & Port” line at the top of that screen (e.g. 192.168.1.13:41234). The IP address & Port in the “Pair device with pairing code” window is a different one."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kablosuz hata ayıklamada TV'nin portunu da yazın: TV'de Kablosuz hata ayıklama ekranının üstündeki “IP adresi ve bağlantı noktası” (ör. 192.168.1.20:41235)."
+            "value": "Bağlantı noktası eksik. TV'de Ayarlar › Geliştirici seçenekleri › Kablosuz hata ayıklama ekranının üstündeki “IP adresi ve bağlantı noktası” satırını (ör. 192.168.1.13:41234) yazın. “Cihazı eşleme koduyla eşle” penceresindeki IP adresi ve bağlantı noktası farklıdır."
           }
         }
       }
     },
-    "Next to the pairing code, type the IP address and port from the pairing window too (e.g. 192.168.1.20:37099).": {
+    "Paired; the code isn't needed again. The port is missing, though: on the TV, open Settings › Developer options › Wireless debugging, type the “IP address & Port” line at the top of that screen (e.g. 192.168.1.13:41234) and try again with the code empty.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next to the pairing code, type the IP address and port from the pairing window too (e.g. 192.168.1.20:37099)."
+            "value": "Paired; the code isn't needed again. The port is missing, though: on the TV, open Settings › Developer options › Wireless debugging, type the “IP address & Port” line at the top of that screen (e.g. 192.168.1.13:41234) and try again with the code empty."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eşleme kodunun yanında eşleme penceresindeki IP adresi ve portu da yazın (ör. 192.168.1.20:37099)."
+            "value": "Eşleşme tamam; kod bir daha gerekmez. Ama bağlantı noktası eksik: TV'de Ayarlar › Geliştirici seçenekleri › Kablosuz hata ayıklama ekranının üstündeki “IP adresi ve bağlantı noktası” satırını (ör. 192.168.1.13:41234) yazıp kodu boş bırakarak yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Next to the code, type the “IP address & Port” from the “Pair device with pairing code” window too (e.g. 192.168.1.13:37099).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next to the code, type the “IP address & Port” from the “Pair device with pairing code” window too (e.g. 192.168.1.13:37099)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodun yanında “Cihazı eşleme koduyla eşle” penceresindeki “IP adresi ve bağlantı noktası”nı da yazın (ör. 192.168.1.13:37099)."
           }
         }
       }
@@ -14038,34 +14054,34 @@
         }
       }
     },
-    "2. Turn on Developer options › Wireless debugging and open it. Type the “IP address & Port” at the top as the TV's address.": {
+    "2. Open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address & Port” at the top of that screen as the TV's address. If you type only the IP address, CouchSubs looks up the port itself.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. Turn on Developer options › Wireless debugging and open it. Type the “IP address & Port” at the top as the TV's address."
+            "value": "2. Open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address & Port” at the top of that screen as the TV's address. If you type only the IP address, CouchSubs looks up the port itself."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın, içine girin. Üstteki “IP adresi ve bağlantı noktası”nı TV'nin adresine yazın."
+            "value": "2. Ayarlar › Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın, içine girin. Ekranın üstündeki “IP adresi ve bağlantı noktası”nı TV'nin adresine yazın. Yalnız IP adresini yazarsanız CouchSubs portu kendisi arar."
           }
         }
       }
     },
-    "3. The first time, press “Pair device with pairing code”; type the IP address and port from that window together with the 6-digit code, and press Install and open while the window is still open.": {
+    "3. The first time, press “Pair device with pairing code”; type the “IP address & Port” and the “Wi-Fi pairing code” from that window (its port is different from the one above), and press Install and open while the window is still open.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "3. The first time, press “Pair device with pairing code”; type the IP address and port from that window together with the 6-digit code, and press Install and open while the window is still open."
+            "value": "3. The first time, press “Pair device with pairing code”; type the “IP address & Port” and the “Wi-Fi pairing code” from that window (its port is different from the one above), and press Install and open while the window is still open."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "3. İlk kurulumda “Cihazı eşleme kodu ile eşle”ye basın; açılan penceredeki IP adresi ve portu, 6 haneli kodla birlikte buraya yazın ve pencere açıkken Kur ve aç'a basın."
+            "value": "3. İlk kurulumda “Cihazı eşleme koduyla eşle”ye basın; açılan penceredeki “IP adresi ve bağlantı noktası”nı ve “Kablosuz eşleme kodu”nu yazın (bu port yukarıdakinden farklıdır) ve pencere açıkken Kur ve aç'a basın."
           }
         }
       }
@@ -14113,7 +14129,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "TV bu telefonu tanımıyor. Kablosuz hata ayıklamada önce eşleyin: TV'de “Cihazı eşleme kodu ile eşle”ye basın, penceredeki adresi ve kodu yazıp tekrar deneyin."
+            "value": "TV bu telefonu tanımıyor. Kablosuz hata ayıklamada önce eşleyin: TV'de “Cihazı eşleme koduyla eşle”ye basın, penceredeki adresi ve kodu yazıp tekrar deneyin."
           }
         }
       }
@@ -16341,11 +16357,41 @@
     "Installing the app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Installing the app"}}, "tr": {"stringUnit": {"state": "translated", "value": "Uygulama kuruluyor"}}}},
     "Connect with a pairing code (Android 11 and later)" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Connect with a pairing code (Android 11 and later)"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleştirme kodu ile bağlan (Android 11 ve sonrası)"}}}},
     "Newer Android TV and Google TV models keep the USB/network debugging port closed and use Wireless debugging instead." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Newer Android TV and Google TV models keep the USB/network debugging port closed and use Wireless debugging instead."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Yeni Android TV ve Google TV'lerde USB/ağ hata ayıklama portu kapalıdır; bu TV'ler Kablosuz hata ayıklama kullanır."}}}},
-    "1. On the TV, turn on Developer options › Wireless debugging and open it. Type the “IP address & Port” at the top below." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "1. On the TV, turn on Developer options › Wireless debugging and open it. Type the “IP address & Port” at the top below."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "1. TV'de Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın ve içine girin. Üstteki “IP adresi ve bağlantı noktası”nı aşağıya yazın."}}}},
-    "2. The first time, press “Pair device with pairing code” on the TV. Type the IP address and port from that window and the 6-digit code, then press Pair and install while the window is still open." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "2. The first time, press “Pair device with pairing code” on the TV. Type the IP address and port from that window and the 6-digit code, then press Pair and install while the window is still open."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "2. İlk kurulumda TV'de “Cihazı eşleme kodu ile eşle”ye basın. Açılan penceredeki IP adresini ve portu 6 haneli kodla birlikte yazın; pencere açıkken Eşleştir ve kur'a basın."}}}},
+    "1. On the TV, open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address & Port” at the top of that screen below. If you type only the IP address, CouchSubs looks up the port itself.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. On the TV, open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address & Port” at the top of that screen below. If you type only the IP address, CouchSubs looks up the port itself."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. TV'de Ayarlar › Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın ve içine girin. Ekranın üstündeki “IP adresi ve bağlantı noktası”nı aşağıya yazın. Yalnız IP adresini yazarsanız CouchSubs portu kendisi arar."
+          }
+        }
+      }
+    },
+    "2. The first time, press “Pair device with pairing code” on the TV. Type the “IP address & Port” and the “Wi-Fi pairing code” from that window (its port is different from the one above), then press Pair and install while the window is still open.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. The first time, press “Pair device with pairing code” on the TV. Type the “IP address & Port” and the “Wi-Fi pairing code” from that window (its port is different from the one above), then press Pair and install while the window is still open."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. İlk kurulumda TV'de “Cihazı eşleme koduyla eşle”ye basın. Açılan penceredeki “IP adresi ve bağlantı noktası”nı ve “Kablosuz eşleme kodu”nu yazın (bu port yukarıdakinden farklıdır); pencere açıkken Eşleştir ve kur'a basın."
+          }
+        }
+      }
+    },
     "Pair and install" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Pair and install"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleştir ve kur"}}}},
     "The pairing code has 6 digits. Type the code shown in the TV's pairing window." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "The pairing code has 6 digits. Type the code shown in the TV's pairing window."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleme kodu 6 hanelidir. TV'nin eşleme penceresinde görünen kodu yazın."}}}},
-    "The TV does not know this computer. With wireless debugging, pair first: press “Pair device with pairing code” on the TV, type the address and the code from that window and try again." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "The TV does not know this computer. With wireless debugging, pair first: press “Pair device with pairing code” on the TV, type the address and the code from that window and try again."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "TV bu bilgisayarı tanımıyor. Kablosuz hata ayıklamada önce eşleyin: TV'de “Cihazı eşleme kodu ile eşle”ye basın, penceredeki adresi ve kodu yazıp yeniden deneyin."}}}},
+    "The TV does not know this computer. With wireless debugging, pair first: press “Pair device with pairing code” on the TV, type the address and the code from that window and try again." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "The TV does not know this computer. With wireless debugging, pair first: press “Pair device with pairing code” on the TV, type the address and the code from that window and try again."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "TV bu bilgisayarı tanımıyor. Kablosuz hata ayıklamada önce eşleyin: TV'de “Cihazı eşleme koduyla eşle”ye basın, penceredeki adresi ve kodu yazıp yeniden deneyin."}}}},
     "If the TV runs Android 11 or later (for example a Google TV), its USB/network debugging port (5555) may be closed: turn on Developer options › Wireless debugging on the TV and use Connect with a pairing code below." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "If the TV runs Android 11 or later (for example a Google TV), its USB/network debugging port (5555) may be closed: turn on Developer options › Wireless debugging on the TV and use Connect with a pairing code below."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "TV Android 11 ya da sonrasıysa (ör. Google TV) USB/ağ hata ayıklama portu (5555) kapalı olabilir: TV'de Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın ve aşağıdaki Eşleştirme kodu ile bağlan bölümünü kullanın."}}}},
     "The TV Doesn't Know This Computer" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "The TV Doesn't Know This Computer"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "TV Bu Bilgisayarı Tanımıyor"}}}},
     "Pairing Didn't Work" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Pairing Didn't Work"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleme Olmadı"}}}},
@@ -16463,7 +16509,14 @@
     "The Remote Play app isn't installed on this Mac. Download it in Settings › Devices › Picture Source.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The Remote Play app isn't installed on this Mac. Download it in Settings › Devices › Picture Source."}}, "tr": {"stringUnit": {"state": "translated", "value": "Remote Play uygulaması bu Mac'te kurulu değil. Ayarlar › Cihazlar › Görüntü Kaynağı'ndan indirin."}}}},
     "Your Microsoft sign-in expired. Sign in again in Settings › Devices › Console.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your Microsoft sign-in expired. Sign in again in Settings › Devices › Console."}}, "tr": {"stringUnit": {"state": "translated", "value": "Microsoft girişinin süresi doldu. Ayarlar › Cihazlar › Konsol'dan yeniden giriş yapın."}}}},
     "No shortcut is set for this. You can set one in Settings › Reading › Keyboard Shortcuts.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No shortcut is set for this. You can set one in Settings › Reading › Keyboard Shortcuts."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bunun için kısayol atanmamış. Ayarlar › Okuma › Klavye Kısayolları'ndan atayabilirsiniz."}}}},
-    "The wait times and reading settings go back to their defaults; everything else stays as it is.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The wait times and reading settings go back to their defaults; everything else stays as it is."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bekleme süreleri ve okuma ayarları varsayılana döner; öteki ayarlar olduğu gibi kalır."}}}}
+    "The wait times and reading settings go back to their defaults; everything else stays as it is.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The wait times and reading settings go back to their defaults; everything else stays as it is."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bekleme süreleri ve okuma ayarları varsayılana döner; öteki ayarlar olduğu gibi kalır."}}}},
+    "Searching for the PS5 / PS4" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Searching for the PS5 / PS4"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "PS5 / PS4 Aranıyor"}}}},
+    "Console Found" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Console Found"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Konsol Bulundu"}}}},
+    "Looking for the PS5 / PS4…" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Looking for the PS5 / PS4…"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "PS5 / PS4 aranıyor…"}}}},
+    "No PS5 / PS4 found" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "No PS5 / PS4 found"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "PS5 / PS4 bulunamadı"}}}},
+    "A PS5 or PS4 on the same Wi-Fi network as this Mac" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "A PS5 or PS4 on the same Wi-Fi network as this Mac"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Bu Mac ile aynı Wi-Fi ağında bir PS5 ya da PS4"}}}},
+    "A PS5 or PS4 on the same network as this computer" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "A PS5 or PS4 on the same network as this computer"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Bu bilgisayarla aynı ağda bir PS5 ya da PS4"}}}},
+    "On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "On a PS4: Settings › Remote Play Connection Settings › Add Device, with the second account."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "PS4'te: ikinci hesapla Ayarlar › Uzaktan Oynatma Bağlantısı Ayarları › Cihaz Ekle."}}}}
   },
   "version": "1.0"
 }
