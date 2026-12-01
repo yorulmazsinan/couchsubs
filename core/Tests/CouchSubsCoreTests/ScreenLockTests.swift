@@ -600,6 +600,25 @@ extension ScreenLockTests {
         XCTAssertEqual(lock.unlocks, 0)
     }
 
+    /// #1443 (beta.116, günlük 10:36:06 ve kullanıcının TV fotoğrafı): GTA 6'nın sağ alttaki mesaj kartını hem bildirim alanı
+    /// hem otomatik ekran yazısı okudu; ikisi de kartın soluna ikiz kutu çizdi, kutular üst üste bindi. Bildirim alanı
+    /// öncelikli yoldur: onunla çakışan ekran yazısı çizilmez, bildirim kalkınca geri gelir.
+    func testNoticeCardHidesTheScreenTextReadingOfTheSameCard() {
+        let lock = ScreenLock()
+        let card = TextBox(left: 0.79, top: 0.81, right: 0.98, bottom: 0.97)
+        let notice = ScreenTranslation.Item(source: "Yago Jason we did it bro!!!! I think the guardias r FINALLY bringin me in!",
+                                            translation: "Yago Jason, başardık dostum!!!!", box: card, lineHeight: 0.03)
+        let body = ScreenLock.Block(key: "e did it bro", box: TextBox(left: 0.8, top: 0.85, right: 0.97, bottom: 0.93))
+        XCTAssertTrue(ScreenLock.blocks("auto-notice-1"))
+        XCTAssertTrue(lock.block(id: "auto-notice-1", payload: Self.payload([notice])).isEmpty)
+        // Otomatik ekran yazısı aynı kartın gövdesini okudu: çizilmez.
+        XCTAssertTrue(lock.offer(id: "auto-7", payload: Self.payload([Self.item("e did it bro", body)])).isEmpty)
+        XCTAssertNil(lock.displayed["auto-7"])
+        // Bildirim kalktı: ekran yazısının kutusu çizilir.
+        XCTAssertEqual(lock.block(id: "auto-notice-1", payload: nil).map(\.id), ["auto-7"])
+        XCTAssertNotNil(lock.displayed["auto-7"])
+    }
+
     func testDetectorDroppingAnAreaForAMomentDoesNotUnlock() {
         let lock = ScreenLock()
         let list = Self.screen()

@@ -170,6 +170,31 @@ public enum NoticeCard {
         })
     }
 
+    /// Bloğun sol kenarı (karede) en az bu kadar sağdaysa blok kartın yerindedir: GTA 6'nın altyazısı ortalıdır, sol kenarı
+    /// karenin ortasını geçmez; kartlar 0,68–0,81'den başlar.
+    public static let sideLeft = 0.6
+
+    /// Kart bulunamayan sağ kenar bloğunun günlükteki nedeni.
+    public static let sideReason = "sağ kenardaki bildirim kartının yeri, kart henüz bulunamadı"
+
+    /// GTA 6'da (kart araması açıkken) kartı bulunamayan sağ kenar blokları (`sideLeft`) altyazı değildir. #1443 (beta.116,
+    /// günlük 09:28:35 ve 11:03:20): uzun mesaj kartın içinde kayarken (ya da karanlık sahnede) kart 6–10 sn bulunamadı;
+    /// alanın kestiği parçalar ("Hey, hope y, / of", "off the stuff / Felipe, he se", "Felipe, he s / trash Brian'")
+    /// altyazı diye art arda çevrilip birer saniye gösterildi ("telefon mesajları gelip kaçıyor, okunmuyor"). Kart bulununca
+    /// kart kendi yerinde çevrilir; o zamana dek parçalar altyazıya girmez. Kalan satırlar okumadaki sırasıyla; atılan
+    /// bloklar alana oranlı (Windows ve Android aynı).
+    public static func withoutSide(_ reading: Reading, in area: TextBox) -> (kept: Reading, side: [Reading]) {
+        guard !reading.lines.isEmpty, reading.lines.allSatisfy({ $0.box != nil }) else { return (reading, []) }
+        let side = Reading.blocks(reading.lines, in: area).filter { block in
+            let box = block.map { reading.lines[$0].box!.placed(in: area) }.reduce(nil as TextBox?) { $0?.union($1) ?? $1 }
+            return (box?.left ?? 0) >= sideLeft
+        }
+        guard !side.isEmpty else { return (reading, []) }
+        let taken = Set(side.joined())
+        let kept = Reading(lines: reading.lines.indices.filter { !taken.contains($0) }.map { reading.lines[$0] })
+        return (kept, side.map { block in Reading(lines: block.sorted().map { reading.lines[$0] }) })
+    }
+
     /// Kutu kartın içinde mi (yazı tanımanın kutu payıyla).
     static func contains(_ card: TextBox, _ box: TextBox) -> Bool {
         let pad = 0.005

@@ -602,6 +602,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         {
             (rows, cards) = NoticeCard.Split(rows, area, NoticeCard.Sampler(frame));
             LogCards(cards);
+            // Kartı henüz bulunamayan sağ kenar bloğu (kayan uzun mesaj, karanlık sahne) da altyazı değildir (#1443). "Tam
+            // ekran" alanda kenar bloğu zaten altyazıya girmez, kenar bildirimi olarak izlenir (ScreenNotices).
+            List<Reading> side = [];
+            if (!ScreenNotices.IsWholeScreen(area)) (rows, side) = NoticeCard.WithoutSide(rows, area);
+            if (side.Count > 0)
+                lock (gate)
+                    foreach (var block in side) LogSceneText(block.Text, NoticeCard.SideReason);
         }
         // Menünün geçmiş listesi (Reading.IsHistoryList; sabit satır süzgecinden önce: liste bir satır kayınca yalnız yeni
         // satır "sabit değil" kalıp altyazı seçiliyordu): hiçbir satırı altyazı olmaz, konuşan adlı satırı menü durumunu

@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -504,6 +505,28 @@ class ScreenLockTest {
         // Kilide giren bloklar da birleşir: aynı yerdeki hazır alan bloğu sayılmaz.
         val merged = lock.merge(listOf(GameAreaPresets.PHONE_ID to listOf(ScreenLock.Block("recenter c3", shifted.box)), "auto-9" to listOf(line)))
         assertEquals(listOf(line), merged)
+    }
+
+    /**
+     * #1443 (beta.116, günlük 10:36:06 ve kullanıcının TV fotoğrafı): GTA 6'nın sağ alttaki mesaj kartını hem bildirim alanı
+     * hem otomatik ekran yazısı okudu; ikisi de kartın soluna ikiz kutu çizdi, kutular üst üste bindi. Bildirim alanı
+     * öncelikli yoldur: onunla çakışan ekran yazısı çizilmez, bildirim kalkınca geri gelir.
+     */
+    @Test
+    fun noticeCardHidesTheScreenTextReadingOfTheSameCard() {
+        val lock = ScreenLock()
+        val card = TextBox(0.79, 0.81, 0.98, 0.97)
+        val notice = ScreenTranslation.Item("Yago Jason we did it bro!!!! I think the guardias r FINALLY bringin me in!",
+            "Yago Jason, başardık dostum!!!!", card, 0.03)
+        val body = ScreenLock.Block("e did it bro", TextBox(0.8, 0.85, 0.97, 0.93))
+        assertTrue(ScreenLock.blocks("auto-notice-1"))
+        assertTrue(lock.block("auto-notice-1", payload(listOf(notice))).isEmpty())
+        // Otomatik ekran yazısı aynı kartın gövdesini okudu: çizilmez.
+        assertTrue(lock.offer("auto-7", payload(listOf(item("e did it bro", body)))).isEmpty())
+        assertNull(lock.displayed("auto-7"))
+        // Bildirim kalktı: ekran yazısının kutusu çizilir.
+        assertEquals(listOf("auto-7"), lock.block("auto-notice-1", null).map { it.id })
+        assertNotNull(lock.displayed("auto-7"))
     }
 
     @Test

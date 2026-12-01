@@ -530,6 +530,13 @@ class SubtitlePipeline(
             rows = split.kept
             cards = split.cards
             logCards(cards)
+            // Kartı henüz bulunamayan sağ kenar bloğu (kayan uzun mesaj, karanlık sahne) da altyazı değildir (#1443). "Tam
+            // ekran" alanda kenar bloğu zaten altyazıya girmez, kenar bildirimi olarak izlenir ([ScreenNotices]).
+            if (!ScreenNotices.isWholeScreen(area)) {
+                val side = NoticeCard.withoutSide(rows, area)
+                rows = side.kept
+                if (side.side.isNotEmpty()) synchronized(lock) { for (block in side.side) logSceneText(block.text, NoticeCard.SIDE_REASON) }
+            }
         }
         // Menünün geçmiş listesi ([Reading.isHistoryList]; sabit satır süzgecinden önce: liste bir satır kayınca yalnız yeni
         // satır "sabit değil" kalıp altyazı seçiliyordu): hiçbir satırı altyazı olmaz, konuşan adlı satırı menü durumunu

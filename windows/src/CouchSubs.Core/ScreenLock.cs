@@ -40,17 +40,22 @@ internal sealed class ScreenLock
     /// <summary>Hazır alanlar kilide girer ve yollar arası çakışma çözülür (#1391). false yalnız denemelerde (beta.108).</summary>
     internal bool Routes { get; set; } = true;
 
-    /// <summary>Yolun önceliği (küçük olan kalır): görev kutusu, otomatik ekran yazısı, hazır alan, diğer.</summary>
+    /// <summary>Yolun önceliği (küçük olan kalır): görev kutusu ve kenar bildirimi, otomatik ekran yazısı, hazır alan, diğer.</summary>
     internal static int Rank(string id)
     {
-        if (id == MissionLine.AreaId) return 0;
+        if (id == MissionLine.AreaId || ScreenNotices.IsNotice(id)) return 0;
         if (ScreenTextAreas.IsAuto(id)) return 1;
         if (GameAreaPresets.IsPreset(id)) return 2;
         return 3;
     }
 
-    /// <summary>Kilidin dışında kalıp yine de üstüne çizilmeyecek yol (görev kutusu).</summary>
-    internal static bool Blocks(string id) => id == MissionLine.AreaId;
+    /// <summary>
+    /// Kilidin dışında kalıp yine de üstüne çizilmeyecek yol: görev kutusu ve kenar bildirimi. #1443 (beta.116, günlük
+    /// 10:36:06): GTA 6'nın sağ alttaki mesaj kartını hem bildirim alanı hem otomatik ekran yazısı okuyordu; ikisi de kartın
+    /// yanına ikiz kutu çiziyor, kutular üst üste biniyordu ("mesaj alanları karışıyor, karakterler birbirine giriyor").
+    /// Artık bildirimin kutusuyla çakışan ekran yazısı çizilmez (Mac/iPhone ve Android aynı).
+    /// </summary>
+    internal static bool Blocks(string id) => id == MissionLine.AreaId || ScreenNotices.IsNotice(id);
 
     /// <summary>Başka yolun kutusuyla (küçüğünün alanına oranla) en az bu kadar örtüşen kutu çakışır.</summary>
     internal const double RouteOverlap = 0.1;

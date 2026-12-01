@@ -39,16 +39,19 @@ final class ScreenLock {
     /// Hazır alanlar kilide girer ve yollar arası çakışma çözülür (#1391). false yalnız denemelerde (beta.108 davranışı).
     var routes = true
 
-    /// Yolun önceliği (küçük olan kalır): görev kutusu, otomatik ekran yazısı, hazır alan, diğer.
+    /// Yolun önceliği (küçük olan kalır): görev kutusu ve kenar bildirimi, otomatik ekran yazısı, hazır alan, diğer.
     static func rank(_ id: String) -> Int {
-        if id == MissionLine.areaId { return 0 }
+        if id == MissionLine.areaId || ScreenNotices.isNotice(id: id) { return 0 }
         if id.hasPrefix("auto-") { return 1 }
         if GameAreaPresets.isPreset(id) { return 2 }
         return 3
     }
 
-    /// Kilidin dışında kalıp yine de üstüne çizilmeyecek yol (görev kutusu).
-    static func blocks(_ id: String) -> Bool { id == MissionLine.areaId }
+    /// Kilidin dışında kalıp yine de üstüne çizilmeyecek yol: görev kutusu ve kenar bildirimi. #1443 (beta.116, günlük
+    /// 10:36:06): GTA 6'nın sağ alttaki mesaj kartını hem bildirim alanı hem otomatik ekran yazısı okuyordu; ikisi de kartın
+    /// yanına ikiz kutu çiziyor, kutular üst üste biniyordu ("mesaj alanları karışıyor, karakterler birbirine giriyor").
+    /// Artık bildirimin kutusuyla çakışan ekran yazısı çizilmez (Windows ve Android aynı).
+    static func blocks(_ id: String) -> Bool { id == MissionLine.areaId || ScreenNotices.isNotice(id: id) }
 
     /// Başka yolun kutusuyla (küçüğünün alanına oranla) en az bu kadar örtüşen kutu çakışır.
     static let routeOverlap = 0.1

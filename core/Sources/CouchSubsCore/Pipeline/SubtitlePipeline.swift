@@ -500,6 +500,13 @@ public final class SubtitlePipeline {
         if findsNoticeCards {
             (joined, cards) = NoticeCard.split(joined, in: place, card: NoticeCard.sampler(frame))
             logCards(cards)
+            // Kartı henüz bulunamayan sağ kenar bloğu (kayan uzun mesaj, karanlık sahne) da altyazı değildir (#1443). "Tam
+            // ekran" alanda kenar bloğu zaten altyazıya girmez, kenar bildirimi olarak izlenir (`ScreenNotices`).
+            if !ScreenNotices.isWholeScreen(place) {
+                let side: [Reading]
+                (joined, side) = NoticeCard.withoutSide(joined, in: place)
+                for block in side { logSceneText(block.text, NoticeCard.sideReason) }
+            }
         }
         // Görev sayılmış satır (kendi kutusunda gösteriliyor) tek başına kalsa ya da ıskadan sonra dönse de altyazı olmaz
         // (`MissionLine.claim`); görev satırı olarak görülmüş sayılır.

@@ -543,16 +543,21 @@ class ScreenLock {
         fun covers(id: String): Boolean =
             (id.startsWith("auto-") || GameAreaPresets.isPreset(id)) && id != MissionLine.AREA_ID && !ScreenNotices.isNotice(id)
 
-        /** Yolun önceliği (küçük olan kalır): görev kutusu, otomatik ekran yazısı, hazır alan, diğer. */
+        /** Yolun önceliği (küçük olan kalır): görev kutusu ve kenar bildirimi, otomatik ekran yazısı, hazır alan, diğer. */
         fun rank(id: String): Int = when {
-            id == MissionLine.AREA_ID -> 0
+            id == MissionLine.AREA_ID || ScreenNotices.isNotice(id) -> 0
             id.startsWith("auto-") -> 1
             GameAreaPresets.isPreset(id) -> 2
             else -> 3
         }
 
-        /** Kilidin dışında kalıp yine de üstüne çizilmeyecek yol (görev kutusu). */
-        fun blocks(id: String): Boolean = id == MissionLine.AREA_ID
+        /**
+         * Kilidin dışında kalıp yine de üstüne çizilmeyecek yol: görev kutusu ve kenar bildirimi. #1443 (beta.116, günlük
+         * 10:36:06): GTA 6'nın sağ alttaki mesaj kartını hem bildirim alanı hem otomatik ekran yazısı okuyordu; ikisi de kartın
+         * yanına ikiz kutu çiziyor, kutular üst üste biniyordu ("mesaj alanları karışıyor, karakterler birbirine giriyor").
+         * Artık bildirimin kutusuyla çakışan ekran yazısı çizilmez (Windows ve Mac/iPhone aynı).
+         */
+        fun blocks(id: String): Boolean = id == MissionLine.AREA_ID || ScreenNotices.isNotice(id)
 
         /** Öğenin TV'de kapladığı yerler: özgün yazının kutusu, örtüsü, yanına yazılan ya da ikiz kutusu. */
         fun footprint(item: ScreenTranslation.Item): List<TextBox> =

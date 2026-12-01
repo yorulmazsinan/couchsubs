@@ -578,6 +578,29 @@ public class ScreenLockTests(ITestOutputHelper output)
         Assert.Equal(0, lockOn.Unlocks);
     }
 
+    /// <summary>
+    /// #1443 (beta.116, günlük 10:36:06 ve kullanıcının TV fotoğrafı): GTA 6'nın sağ alttaki mesaj kartını hem bildirim alanı
+    /// hem otomatik ekran yazısı okudu; ikisi de kartın soluna ikiz kutu çizdi, kutular üst üste bindi. Bildirim alanı
+    /// öncelikli yoldur: onunla çakışan ekran yazısı çizilmez, bildirim kalkınca geri gelir.
+    /// </summary>
+    [Fact]
+    public void NoticeCardHidesTheScreenTextReadingOfTheSameCard()
+    {
+        var lockOn = new ScreenLock();
+        var card = new TextBox(0.79, 0.81, 0.98, 0.97);
+        var notice = new ScreenTranslation.Item("Yago Jason we did it bro!!!! I think the guardias r FINALLY bringin me in!",
+            "Yago Jason, başardık dostum!!!!", card, 0.03);
+        var body = new ScreenLock.Block("e did it bro", new TextBox(0.8, 0.85, 0.97, 0.93));
+        Assert.True(ScreenLock.Blocks("auto-notice-1"));
+        Assert.Empty(lockOn.Blocker("auto-notice-1", PayloadOf([notice])));
+        // Otomatik ekran yazısı aynı kartın gövdesini okudu: çizilmez.
+        Assert.Empty(lockOn.Offer("auto-7", PayloadOf([Item("e did it bro", body)])));
+        Assert.Null(lockOn.Displayed("auto-7"));
+        // Bildirim kalktı: ekran yazısının kutusu çizilir.
+        Assert.Equal(["auto-7"], lockOn.Blocker("auto-notice-1", null).Select(s => s.Id));
+        Assert.NotNull(lockOn.Displayed("auto-7"));
+    }
+
     [Fact]
     public void DetectorDroppingAnAreaForAMomentDoesNotUnlock()
     {
