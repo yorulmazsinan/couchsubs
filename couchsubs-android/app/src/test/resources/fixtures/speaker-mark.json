@@ -36,7 +36,12 @@
     { "in": "Ill..\" What the hell got into that damned thing?", "out": "What the hell got into that damned thing?" },
     { "in": "•I Uh, yeah, for sure, man, will do.", "out": "Uh, yeah, for sure, man, will do." },
     { "in": "I-I Can't do this.", "out": "I-I Can't do this." },
-    { "in": "\"I Love you.\"", "out": "\"I Love you.\"" }
+    { "in": "\"I Love you.\"", "out": "\"I Love you.\"" },
+    { "in": "e Please text me...", "out": "Please text me..." },
+    { "in": "j Your car is ready.", "out": "Your car is ready." },
+    { "in": "a Ferrari is waiting.", "out": "a Ferrari is waiting." },
+    { "in": "y It you tind a", "out": "y It you tind a" },
+    { "in": "b LLDIVERS", "out": "b LLDIVERS" }
   ],
   "joined": [
     { "in": "II Let's go.", "out": "Let's go." },

@@ -78,6 +78,11 @@ object OcrNoise {
     private const val BULLETS = "•·●○◦▪■□►▶◆◇"
     /** İşaretin okunuşuna yapışan tire, alt çizgi ve çift tırnak (".1-", "1_•", "lil.--", "Ill..\""; #1443 beta.113). */
     private const val MARK_JUNK = "-_\"“”–—"
+    /**
+     * Simgenin okunuşu olan tek küçük harf ("e Please text me...", "j Your c", "b Bucke"; #1443 beta.116). Tek başına
+     * sözcük olan harfler ("a", "o", "y", "u") ve "I"nın okunuşları ("i", "l") yok.
+     */
+    private const val GLYPH_LETTERS = "bcdefghjkmnpqrstvwxz"
 
     /**
      * Satır başındaki konuşma işaretinin yazıya dönmüş hali atılır: GTA 6 konuşan kişinin altyazısının soluna çubuk ya da
@@ -114,6 +119,7 @@ object OcrNoise {
     private fun leadingMark(token: String): Boolean? {
         if (token.all { it in BULLETS }) return false
         if (token == "0" || token == "O") return true
+        if (token.length == 1 && token[0] in GLYPH_LETTERS) return false
         val strokes = token.filter { it !in MARK_PUNCTUATION && it !in BULLETS && it !in MARK_JUNK }
         if (strokes.isEmpty() || strokes.length > 3 || !strokes.all { it in STROKES }) return null
         // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir. Tırnakla başlayan "I" (alıntı) ve tireyle

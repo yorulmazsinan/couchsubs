@@ -82,6 +82,9 @@ public enum OcrNoise {
     private static let bullets: Set<Character> = ["•", "·", "●", "○", "◦", "▪", "■", "□", "►", "▶", "◆", "◇"]
     /// İşaretin okunuşuna yapışan tire, alt çizgi ve çift tırnak (".1-", "1_•", "lil.--", "Ill..\""; #1443 beta.113).
     private static let markJunk: Set<Character> = ["-", "_", "\"", "“", "”", "–", "—"]
+    /// Simgenin okunuşu olan tek küçük harf ("e Please text me...", "j Your c", "b Bucke"; #1443 beta.116). Tek başına
+    /// sözcük olan harfler ("a", "o", "y", "u") ve "I"nın okunuşları ("i", "l") yok.
+    private static let glyphLetters: Set<Character> = Set("bcdefghjkmnpqrstvwxz")
 
     /// Satır başındaki konuşma işaretinin yazıya dönmüş hali atılır: GTA 6 konuşan kişinin altyazısının soluna çubuk ya da
     /// daire simgesi koyuyor, yazı tanıma onu "II", "ill .1", ";I..", "I'll", "0", "•" okuyordu ("II Let's go."). Bu hali
@@ -117,6 +120,7 @@ public enum OcrNoise {
     private static func leadingMark(_ token: String) -> Bool? {
         if token.allSatisfy({ bullets.contains($0) }) { return false }
         if token == "0" || token == "O" { return true }
+        if token.count == 1, glyphLetters.contains(token.first!) { return false }
         let marks = token.filter { !markPunctuation.contains($0) && !bullets.contains($0) && !markJunk.contains($0) }
         guard !marks.isEmpty, marks.count <= 3, marks.allSatisfy({ strokes.contains($0) }) else { return nil }
         // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir. Tırnakla başlayan "I" (alıntı) ve tireyle

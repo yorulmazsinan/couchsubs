@@ -55,6 +55,7 @@ object SceneText {
         // Plaka ve tabela altyazının yerinde de atılır (GitHub #1052).
         if (isSign(block)) return SIGN_REASON
         if (isNumber(block.text)) return NUMBER_REASON
+        if (isCounter(block)) return COUNTER_REASON
         // Plaka numarası ("HV85.", "BN25 32."; #1411) altyazının yerinde de atılır.
         if (isPlateNumber(block.text)) return PLATE_NUMBER_REASON
         // Bu oturumda altyazının okunduğu yükseklik: yalnız eğik tabela ve tuş simgeli menü eylemi atılır.
@@ -147,6 +148,7 @@ object SceneText {
     internal const val MENU_ITEM_REASON = "menü/mağaza satırı (tuş simgeli eylem ya da rakamlı büyük harfli ad)"
     internal const val SIGN_REASON = "plaka/tabela (kısa büyük harfli satırlar)"
     internal const val NUMBER_REASON = "harfsiz sayı"
+    internal const val COUNTER_REASON = "harfsiz sayılı kısa gösterge"
     internal const val PLATE_NUMBER_REASON = "plaka numarası (harfli rakamlı kısa yazı)"
     internal const val TILTED_REASON = "eğik satır (tabela)"
 
@@ -207,6 +209,26 @@ object SceneText {
 
     /** Plaka numarasının en çok parçası ([isPlateNumber]). */
     internal const val PLATE_TOKENS = 3
+
+    /**
+     * Harfsiz sayı satırı taşıyan kısa blok bir göstergedir (para, sayaç, nitelik çubuğu, telefonun arama ekranı): GTA 6'da
+     * telefon ya da para göstergesi altyazının yerine düşünce kesik ad ve sayı birlikte okunup ("Tyr or. / $118*",
+     * "Yasm / 00•.0€") çevriliyor, TV'de anlamsız satır çıkıyordu (#1443 beta.116; RDR2 "Stren / + 110%", "60 MPH / 40").
+     * Harfli satırlar birlikte en çok [COUNTER_WORDS] sözcükse ve ya konuşma izi taşımıyor ya da sayı satırında rakam ve
+     * noktalamadan başka im ($, %, *, •) varsa atılır. Uzun cümle ("…his destiny, / • 55") ve kısa cevap ("How many? / 19.")
+     * altyazı kalır. Mac/iPhone (SceneText.isCounter) ve Windows (IsCounter) aynı.
+     */
+    internal fun isCounter(block: Reading): Boolean {
+        val numbers = block.lines.filter { isNumber(it.text) }
+        if (block.lines.size < 2 || numbers.isEmpty() || numbers.size == block.lines.size) return false
+        val worded = block.lines.filter { !isNumber(it.text) }.map { it.text }
+        if (worded.sumOf { wordCount(it) } > COUNTER_WORDS) return false
+        val marked = numbers.any { line -> line.text.any { !it.isDigit() && !it.isWhitespace() && it !in ".,:?!" } }
+        return marked || worded.none { looksSpoken(it) }
+    }
+
+    /** Sayı satırının yanındaki harfli satırların en çok sözcüğü ([isCounter]). */
+    internal const val COUNTER_WORDS = 2
 
     internal fun isCentered(box: TextBox) = abs((box.left + box.right) / 2 - 0.5) <= CENTER_TOLERANCE
 

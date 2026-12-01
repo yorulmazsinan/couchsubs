@@ -341,6 +341,16 @@ CAPABILITIES = {
     ],
     # beta.113 (#1443, Windows, GTA 6): konuşma işareti (".1-", "1_•") ve renkli ad ("Kat fill:", "Strat-Iger:", "Karin):")
     # her karede başka okunuyor, aynı replik ikinci, üçüncü kez çevrilip TV'de yeniden çiziliyor, ")" TV'ye çıkıyordu.
+    # beta.116 (#1443, Windows, GTA 6): telefon/para göstergesi altyazının yerinde kesik adla okunuyor ("Tyr or. / $118*"),
+    # satır başında simgenin okunuşu tek küçük harf kalıyordu ("e Please text me...").
+    "Harfsiz sayılı kısa gösterge altyazı değildir; satır başındaki tek küçük harf simgedir (#1443; scene-text.json, speaker-mark.json)": [
+        ("mac", _CORE + "SceneText.swift", r"static func isCounter\("),
+        ("windows", _WIN + "SceneText.cs", r"internal static bool IsCounter\("),
+        ("android", _DROID + "SceneText.kt", r"internal fun isCounter\("),
+        ("mac", _CORE + "OcrNoise.swift", r"glyphLetters: Set<Character> = Set\(\"bcdefghjkmnpqrstvwxz\"\)"),
+        ("windows", _WIN + "OcrNoise.cs", r"GlyphLetters = \"bcdefghjkmnpqrstvwxz\""),
+        ("android", _DROID + "OcrNoise.kt", r"GLYPH_LETTERS = \"bcdefghjkmnpqrstvwxz\""),
+    ],
     "Başına çöp ya da bozuk ad okunmuş aynı replik yeniden çevrilmez; \"):\" ad ayracıdır (#1443; speaker-mark.json prefixedReread, speaker)": [
         ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"static func isPrefixedReread\("),
         ("windows", _WIN + "SubtitlePipeline.cs", r"internal static bool IsPrefixedReread\("),

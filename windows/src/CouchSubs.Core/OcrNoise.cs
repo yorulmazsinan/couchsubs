@@ -90,6 +90,11 @@ public static partial class OcrNoise
     /// İşaretin okunuşuna yapışan tire, alt çizgi ve çift tırnak (".1-", "1_•", "lil.--", "Ill..\""; #1443 beta.113).
     /// </summary>
     private const string MarkJunk = "-_\"“”–—";
+    /// <summary>
+    /// Simgenin okunuşu olan tek küçük harf ("e Please text me...", "j Your c", "b Bucke"; #1443 beta.116). Tek başına
+    /// sözcük olan harfler ("a", "o", "y", "u") ve "I"nın okunuşları ("i", "l") yok.
+    /// </summary>
+    private const string GlyphLetters = "bcdefghjkmnpqrstvwxz";
 
     /// <summary>
     /// Satır başındaki konuşma işaretinin yazıya dönmüş hali atılır: GTA 6 konuşan kişinin altyazısının soluna çubuk ya da
@@ -128,6 +133,7 @@ public static partial class OcrNoise
     {
         if (token.All(c => Bullets.Contains(c))) return false;
         if (token is "0" or "O") return true;
+        if (token.Length == 1 && GlyphLetters.Contains(token[0])) return false;
         var strokes = new string(token.Where(c => !MarkPunctuation.Contains(c) && !Bullets.Contains(c) && !MarkJunk.Contains(c)).ToArray());
         if (strokes.Length is 0 or > 3 || !strokes.All(c => Strokes.Contains(c))) return null;
         // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir. Tırnakla başlayan "I" (alıntı) ve tireyle
