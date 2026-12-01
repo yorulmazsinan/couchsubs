@@ -6,9 +6,13 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Aynı konuşma tekrar tekrar çevrilmiyor** (#1559): Konuşma simgesi ya da bozuk okunan konuşmacı adı yüzünden aynı replik ikinci kez çevrilmiyor; Hogwarts Legacy'de iki satırlık altyazı da bir kez çevriliyor. Satır başında ")" gibi kalıntılar çıkmıyor.
-- **GTA 6 harita kartı** (#1564): Harita işaretinin uzaklığı kartın satırına katılmıyor; aynı kart iki kez, biri kartın dışına taşarak çizilmiyor.
-- **Android 11+ TV eşleştirme** (#1560): TV adresine bağlantı noktası yazılmazsa uygulama ağda kendisi buluyor; bulamazsa nerede yazdığını gösteriyor, eşleşme kodu boşa gitmiyor.
+- **PS4 desteği** (#1579): Kurulumda PS5 ve PS4 birlikte aranıyor; PS4 (sistem yazılımı 7.0 ve sonrası) eşleştirilip çeviri yapılabiliyor. Düz PS4'te görüntü 720p, PS4 Pro'da 1080p.
+- **GTA 6 sağ alt mesaj kartı** (#1575): Kart bulunamadığı anlarda kesik parçaları altyazı sanılıp gelip kaçmıyor; aynı kart iki kutu olarak çizilmiyor.
+- **Oyun değişince tanıma** (#1581): Ana ekrana dönüp başka oyuna geçince önceki oyun (ör. GTA 6) tanınmış kalmıyor; GTA 6'ya özgü alanlar başka oyunda çalışmıyor.
+- **Gereksiz karakterler** (#1573, #1580): Telefon/para göstergesi altyazı sanılmıyor; satır başındaki simge harf olarak okunmuyor; tuş simgesi rakam okunan ipuçları (ör. "(8) Investigate") çevrilmiyor.
+- **Türkçe menüler** (#1574): PS5 dili Türkçeyken ana ekrandaki Türkçe menüler yeniden çevrilip yanına yazılmıyor; anlamsız kısa kırıntılar çizilmiyor.
+
+**beta.116'da gelenler:** aynı konuşmanın tekrar çevrilmemesi, GTA 6 harita kartı, Android 11+ TV eşleştirme.
 
 **beta.115'te gelenler:** GTA 6 telefonu karanlıkta ve uygulama değiştirince, "I'll" okuması, bozuk Türkçe karakter onarımı.
 
