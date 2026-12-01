@@ -754,7 +754,47 @@ public static class ButtonPrompts
         if (Verbs.Contains(first) && tokens.Count is >= 2 and <= 10 &&
             (Buttons.Contains(tokens[1]) || Lookalikes.Contains(tokens[1])))
             return true;
-        return IsIconPrompt(tokens, line);
+        return IsIconPrompt(tokens, line) || IsGlyphPrompt(line);
+    }
+
+    private static readonly char[] GlyphTrim = ['(', ')', '[', ']', '{', '}', '<', '>', '「', '」', '\'', '’', '‘', '`', '.', ',', ';'];
+
+    /// <summary>
+    /// Tuş simgesinin yazı tanımada kalan tek karakterlik okunuşu: ayraçlı tek karakter ("(8)", "(8", "x)", "(A)"),
+    /// ✕/○ benzeri ("X'", "8", "0", "o") ya da çubuk/yön tuşu harfi ("R Scroll", "L"). Artikel "A", "I" ve öteki tek
+    /// rakamlar ("1 can do that": I okunuşu) kalıntı sayılmaz (Mac: ButtonPrompts.isGlyphRemnant).
+    /// </summary>
+    internal static bool IsGlyphRemnant(string token)
+    {
+        var bracketed = token.IndexOfAny(Brackets) >= 0;
+        var core = token.Trim(GlyphTrim);
+        if (core.Length == 0) return bracketed;
+        if (core.Length != 1) return false;
+        var c = core[0];
+        return bracketed || "08xXoORL".Contains(c) || (c == 'i' && token.Length == 1);
+    }
+
+    /// <summary>
+    /// Lies of P (#1576): "✕ Investigate" ipucundaki tuş "(8) Investigate", "X' Investigate", "i x) Investigate" diye
+    /// okunuyor, satır altyazı gibi çevriliyor, TV'de tuşun yerinde rakam görünüyordu. Başında en çok iki ya da sonunda
+    /// bir ayraçlı (<see cref="IsGlyphRemnant"/>) kalıntı, ardından büyük harfle başlayan, fiille başlamayan en çok üç
+    /// sözcük (ya da hepsi büyük harfle başlayan en çok altı sözcük: "0 Disagree Language Settings R Scroll") olan, cümle
+    /// sonu noktalaması, konuşmacı adı ve tırnak taşımayan satır tuş ipucudur: çevrilmez, üstü örtülmez (Mac:
+    /// ButtonPrompts.isGlyphPrompt, Android: isGlyphPrompt).
+    /// </summary>
+    internal static bool IsGlyphPrompt(string line)
+    {
+        if (line.Any(c => "!?\"“”:".Contains(c)) || SubtitleStabilizer.EndsSentence(line)) return false;
+        var raw = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (raw.Length < 2) return false;
+        var lead = 0;
+        while (lead < Math.Min(2, raw.Length - 1) && IsGlyphRemnant(raw[lead])) lead++;
+        var trail = lead == 0 && raw[^1].IndexOfAny(['(', ')', '[', ']']) >= 0 && IsGlyphRemnant(raw[^1]) ? 1 : 0;
+        if (lead + trail == 0) return false;
+        var words = raw[lead..(raw.Length - trail)].Where(token => token.Any(char.IsLetter)).ToList();
+        if (words.Count == 0 || !raw[lead].Any(char.IsLetter) || !char.IsUpper(words[0][0]) || Verbs.Contains(words[0]))
+            return false;
+        return words.Count <= 3 || (words.Count <= 6 && words.All(word => char.IsUpper(word[0])));
     }
 
     private static readonly HashSet<string> Connectors = new(StringComparer.OrdinalIgnoreCase) { "and", "or" };

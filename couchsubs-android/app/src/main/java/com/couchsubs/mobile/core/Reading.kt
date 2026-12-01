@@ -662,7 +662,43 @@ object ButtonPrompts {
         if (first == "A" && tokens.size in 2..4 && !SubtitleStabilizer.endsSentence(line) &&
             tokens.drop(1).all { it[0].isUpperCase() } && line.any { it.isLowerCase() }) return true
         if (first.lowercase() in verbs && tokens.size in 2..10 && (isButton(tokens[1]) || tokens[1] in lookalikes)) return true
-        return isIconPrompt(tokens, line)
+        return isIconPrompt(tokens, line) || isGlyphPrompt(line)
+    }
+
+    /**
+     * Tuş simgesinin yazı tanımada kalan tek karakterlik okunuşu: ayraçlı tek karakter ("(8)", "(8", "x)", "(A)"), ✕/○
+     * benzeri ("X'", "8", "0", "o") ya da çubuk/yön tuşu harfi ("R Scroll", "L"). Artikel "A", "I" ve öteki tek rakamlar
+     * ("1 can do that": I okunuşu) kalıntı sayılmaz (Mac: ButtonPrompts.isGlyphRemnant).
+     */
+    internal fun isGlyphRemnant(token: String): Boolean {
+        val bracketed = token.any { it in BRACKETS }
+        val core = token.trim { it in BRACKETS || it in "'’‘`.,;" }
+        if (core.isEmpty()) return bracketed
+        if (core.length != 1) return false
+        val c = core[0]
+        return bracketed || c in "08xXoORL" || (c == 'i' && token.length == 1)
+    }
+
+    /**
+     * Lies of P (#1576): "✕ Investigate" ipucundaki tuş "(8) Investigate", "X' Investigate", "i x) Investigate" diye
+     * okunuyor, satır altyazı gibi çevriliyor, TV'de tuşun yerinde rakam görünüyordu. Başında en çok iki ya da sonunda
+     * bir ayraçlı ([isGlyphRemnant]) kalıntı, ardından büyük harfle başlayan, fiille başlamayan en çok üç sözcük (ya da
+     * hepsi büyük harfle başlayan en çok altı sözcük: "0 Disagree Language Settings R Scroll") olan, cümle sonu
+     * noktalaması, konuşmacı adı ve tırnak taşımayan satır tuş ipucudur: çevrilmez, üstü örtülmez (Mac:
+     * ButtonPrompts.isGlyphPrompt, Windows: IsGlyphPrompt).
+     */
+    internal fun isGlyphPrompt(line: String): Boolean {
+        if (line.any { it in "!?\"“”:" } || SubtitleStabilizer.endsSentence(line)) return false
+        val raw = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (raw.size < 2) return false
+        var lead = 0
+        while (lead < minOf(2, raw.size - 1) && isGlyphRemnant(raw[lead])) lead++
+        val trail = if (lead == 0 && raw.last().any { it in "()[]" } && isGlyphRemnant(raw.last())) 1 else 0
+        if (lead + trail == 0) return false
+        val words = raw.subList(lead, raw.size - trail).filter { t -> t.any { it.isLetter() } }
+        if (words.isEmpty() || raw[lead].none { it.isLetter() } || !words[0][0].isUpperCase() || words[0].lowercase() in verbs)
+            return false
+        return words.size <= 3 || (words.size <= 6 && words.all { it[0].isUpperCase() })
     }
 
     private val connectors = setOf("and", "or")

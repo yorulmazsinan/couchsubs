@@ -60,6 +60,16 @@ final class SubtitleBlockTests: XCTestCase {
         XCTAssertEqual(reading.subtitleBlock(in: area), reading)
     }
 
+    /// Lies of P (#1576): ✕/○ simgesi "(8)", "X'", "x)" okunan tuş ipuçları altyazı gibi çevrilmez; konuşma kalır.
+    func testGlyphReadAsDigitIsAPrompt() {
+        for line in ["(8) Investigate", "(8 Investigate", "X' Investigate", "i x) Investigate", "Back Next (A)", "0 Language Settings R Scroll", "0 Disagree Language Settings R Scroll", "(X) Rest"] {
+            XCTAssertTrue(ButtonPrompts.isPrompt(line), line)
+        }
+        for line in ["1 can do that.", "0, we should leave now.", "I Understand", "A little help", "(8) Investigate this place, now.", "Geppetto: (8) Investigate", "together we advance (4)", "8 men came to the hotel", "X marks the spot on the map", "(Sighs) Okay", "- Hey there"] {
+            XCTAssertFalse(ButtonPrompts.isPrompt(line), line)
+        }
+    }
+
     func testButtonAtTheEndIsAPrompt() {
         XCTAssertTrue(ButtonPrompts.isPrompt("PHOTO MODE L1 + R1"))
         XCTAssertTrue(ButtonPrompts.isPrompt("PHOTO MODE [L1] + [R3]"))

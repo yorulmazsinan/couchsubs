@@ -696,7 +696,38 @@ public enum ButtonPrompts {
            isButton(tokens[1]) || lookalikes.contains(tokens[1]) {
             return true
         }
-        return isIconPrompt(tokens, line: line)
+        return isIconPrompt(tokens, line: line) || isGlyphPrompt(line)
+    }
+
+    /// Tuş simgesinin yazı tanımada kalan tek karakterlik okunuşu: ayraçlı tek karakter ("(8)", "(8", "x)", "(A)"),
+    /// ✕/○ benzeri ("X'", "8", "0", "o") ya da çubuk/yön tuşu harfi ("R Scroll", "L"). Artikel "A", "I" ve öteki tek
+    /// rakamlar ("1 can do that": I okunuşu) kalıntı sayılmaz.
+    static func isGlyphRemnant(_ token: String) -> Bool {
+        let bracketed = token.contains(where: { "()[]{}<>「」".contains($0) })
+        let core = token.trimmingCharacters(in: CharacterSet(charactersIn: "()[]{}<>「」'’‘`.,;"))
+        if core.isEmpty { return bracketed }
+        guard core.count == 1, let c = core.first else { return false }
+        return bracketed || "08xXoORL".contains(c) || (c == "i" && token.count == 1)
+    }
+
+    /// Lies of P (#1576): "✕ Investigate" ipucundaki tuş "(8) Investigate", "X' Investigate", "i x) Investigate" diye
+    /// okunuyor, satır altyazı gibi çevriliyor, TV'de tuşun yerinde rakam görünüyordu. Başında en çok iki ya da sonunda
+    /// bir ayraçlı (`isGlyphRemnant`) kalıntı, ardından büyük harfle başlayan, fiille başlamayan en çok üç sözcük (ya da
+    /// hepsi büyük harfle başlayan en çok altı sözcük: "0 Disagree Language Settings R Scroll") olan, cümle sonu
+    /// noktalaması, konuşmacı adı ve tırnak taşımayan satır tuş ipucudur: çevrilmez, üstü örtülmez (Windows:
+    /// ButtonPrompts.IsGlyphPrompt, Android: isGlyphPrompt).
+    static func isGlyphPrompt(_ line: String) -> Bool {
+        if line.contains(where: { "!?\"“”:".contains($0) }) || SubtitleStabilizer.endsSentence(line) { return false }
+        let raw = line.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard raw.count >= 2 else { return false }
+        var lead = 0
+        while lead < min(2, raw.count - 1), isGlyphRemnant(raw[lead]) { lead += 1 }
+        let trail = lead == 0 && raw.last!.contains(where: { "()[]".contains($0) }) && isGlyphRemnant(raw.last!) ? 1 : 0
+        guard lead + trail > 0 else { return false }
+        let words = raw[lead..<(raw.count - trail)].filter { $0.contains(where: \.isLetter) }
+        guard let first = words.first, raw[lead].contains(where: \.isLetter), first.first?.isUppercase == true,
+              !verbs.contains(first.lowercased()) else { return false }
+        return words.count <= 3 || (words.count <= 6 && words.allSatisfy { $0.first?.isUppercase == true })
     }
 
     private static let connectors: Set<String> = ["and", "or"]
