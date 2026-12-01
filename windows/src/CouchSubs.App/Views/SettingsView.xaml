@@ -22,6 +22,9 @@
             <ColumnDefinition Width="{t:Sp l}" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
+        <!-- Kısa pencerede (1366 × 768 %125, ~580 yükseklik) menü kartı reklam şeridinin altında kalmasın: kart kendi içinde
+             dikey kayar, çubukların arkasından geçer (#1576). Sığdığında kaydırma çubuğu görünmez. -->
+        <ScrollViewer x:Name="NavScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
         <Border Padding="{DynamicResource shell.inset}" VerticalAlignment="Top">
         <Grid x:Name="NavCard" Width="{DynamicResource size.settingsNav}" VerticalAlignment="Top" Margin="{t:Sp '0,l'}">
             <Border Background="{DynamicResource surfaceBrush}" CornerRadius="{DynamicResource radius.card}" />
@@ -46,6 +49,7 @@
             </Border>
         </Grid>
         </Border>
+        </ScrollViewer>
         <TabControl x:Name="Sections" Grid.Column="2" Style="{StaticResource SettingsPageTabs}" SelectionChanged="OnSection">
             <!-- ───── 1 · Çeviri ───── -->
             <TabItem x:Name="TranslationPage">

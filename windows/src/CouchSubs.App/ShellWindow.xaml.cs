@@ -450,6 +450,44 @@ public partial class ShellWindow : Window
         LogSendPopup.IsOpen = true;
     }
 
+    private void OnTopBarSize(object sender, SizeChangedEventArgs e) => FitTopBar();
+
+    /// <summary>
+    /// Üst çubuk üç sütundur (1fr auto 1fr): ortadaki sekmeler hep ortada, yanlara kalan genişliğin yarısı düşer. Pencere dar
+    /// olunca (küçük ekran, %125-150 ölçek, Türkçe "Günlüğü Kopyala"/"Günlüğü Gönder") sağdaki haplar yarıya sığmaz ve
+    /// sekmelerin üstüne biner (#1576). Önce hapların yazıları gizlenir (simge kalır), yine sığmazsa soldaki ad gizlenir.
+    /// Karar her seferinde tam yazılı genişlikten verilir; pencere genişleyince yazılar geri gelir.
+    /// </summary>
+    internal void FitTopBar()
+    {
+        var width = TopBar.ActualWidth;
+        if (width <= 0) return;
+        var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        Tabs.Measure(infinite);
+        // Sekmelerle yan öğeler arasında en az s (12) boşluk kalsın.
+        var side = (width - Tabs.DesiredSize.Width) / 2 - Sp.V("s");
+        double Needed(UIElement element)
+        {
+            element.Measure(infinite);
+            return element.DesiredSize.Width;
+        }
+        SetTopBarCompact(labels: false, brand: false);
+        if (Needed(RightBar) <= side && Needed(Brand) <= side) return;
+        SetTopBarCompact(labels: true, brand: false);
+        if (Needed(RightBar) <= side && Needed(Brand) <= side) return;
+        SetTopBarCompact(labels: true, brand: true);
+    }
+
+    /// <summary>Üst çubuk dar mı (testler): hap yazıları gizli, ad gizli.</summary>
+    internal (bool Labels, bool Brand) TopBarCompact =>
+        (LogCopyText.Visibility != Visibility.Visible, BrandName.Visibility != Visibility.Visible);
+
+    private void SetTopBarCompact(bool labels, bool brand)
+    {
+        LogCopyText.Visibility = LogSendText.Visibility = labels ? Visibility.Collapsed : Visibility.Visible;
+        BrandName.Visibility = brand ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>
     /// En küçük boy 1200 × 760 (tasarım). Ekranın çalışma alanı bundan küçükse (1366 × 768 dizüstü) pencere ekrana
     /// sığacak kadar küçülebilir; yoksa pencerenin altı görev çubuğunun arkasında kalırdı.
