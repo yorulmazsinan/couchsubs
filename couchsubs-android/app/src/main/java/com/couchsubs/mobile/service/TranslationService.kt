@@ -80,6 +80,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class TranslationService : Service() {
     companion object {
         private const val TAG = "CouchSubsService"
+        /** PS5'e ulaşılamıyor notunun TV'de kalma süresi (Mac, iPhone, Windows ile aynı). */
+        private const val UNREACHABLE_NOTE_MS = 8000
         private val WHOLE_FRAME = CropRegion(0.0, 1.0, 0.0, 1.0)
         /** Değişmeyen bölgenin son okuması kaç kare yeniden kullanılır (Mac/iPhone/Windows ReadScheduler ile aynı). */
         private const val DEFAULT_MAX_REUSE = 20
@@ -1223,6 +1225,7 @@ class TranslationService : Service() {
             })
             FramePreview.offer(frame, now)
         }
+        var wasUnreachable = false
         val onState: (SessionState) -> Unit = { state ->
             val wasStreaming = streaming
             streaming = state == SessionState.Streaming
@@ -1241,6 +1244,10 @@ class TranslationService : Service() {
                 pipeline?.reset()
                 server?.clear()
             }
+            // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; iPhone, Mac, Windows ile aynı).
+            val unreachable = (state as? SessionState.Disconnected)?.kind == DisconnectKind.UNREACHABLE
+            if (unreachable && !wasUnreachable) server?.sendSubtitle(getString(R.string.phase_unreachable), UNREACHABLE_NOTE_MS)
+            wasUnreachable = unreachable
             val now = System.currentTimeMillis()
             val gaveUp = synchronized(reconnectOffer) {
                 reconnectOffer.update(state == SessionState.Streaming, now)
@@ -1871,6 +1878,8 @@ class TranslationService : Service() {
             // PS5 yeniden bağlanmadan sonra da kapattı: durulur (eskiden sınırsız deneniyor, oyun bölünüyordu; GitHub #353).
             DisconnectKind.CONSOLE_CLOSED_REPEATEDLY -> getString(R.string.phase_console_closed_repeatedly)
             DisconnectKind.RECONNECT_GAVE_UP -> getString(R.string.phase_reconnect_gave_up)
+            // Hızlı denemeler tutmadı; PS5 ağa dönene kadar seyrek denenir (GitHub #1590, #1592; eskiden ~1 dk sonra durulurdu).
+            DisconnectKind.UNREACHABLE -> getString(R.string.phase_unreachable)
             DisconnectKind.CONSOLE_ASLEEP -> getString(R.string.phase_asleep)
             DisconnectKind.LOGIN_PASSCODE -> getString(R.string.phase_passcode)
             DisconnectKind.LOGIN_PASSCODE_INCORRECT -> getString(R.string.phase_passcode_incorrect)

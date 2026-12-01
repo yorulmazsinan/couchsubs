@@ -3863,6 +3863,7 @@ final class AppModel: ObservableObject {
     var showsUsageNotice: Bool { usage.isConfigured && !settings.usageNoticeSeen }
 
     private func sessionStateChanged(_ state: SessionState) {
+        let wasUnreachable = sessionState == .disconnected(.unreachable)
         // Altyazı günlüğünde durumun türü ve kopmanın nedeni (adres ve ayrıntı remoteplay.log'da). Neden eskiden
         // yazılmıyordu; yalnız altyazi.log gönderen kullanıcının kopmaları teşhis edilemiyordu (GitHub #456).
         if state != sessionState {
@@ -3898,7 +3899,14 @@ final class AppModel: ObservableObject {
             server.clear()
             dubber?.stop()
         }
+        // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Windows, iPhone, Android ile aynı).
+        if state == .disconnected(.unreachable), !wasUnreachable {
+            server.sendSubtitle(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."), durationMs: Self.unreachableNoteMs)
+        }
     }
+
+    /// PS5'e ulaşılamıyor notunun TV'de kalma süresi.
+    static let unreachableNoteMs = 8000
 
     /// Okuma sırasının olayları günlüğe yazılır; takılınca okumalar yedek okuyucuya (uygulamanın `--ocr-helper` ile
     /// açılan ikinci süreci) geçer. Süreç boyunca bir kez kurulur.
@@ -4089,6 +4097,8 @@ final class AppModel: ObservableObject {
         // PS5 yeniden bağlanmadan sonra da kapattı: durulur (eskiden sınırsız deneniyor, oyun bölünüyordu; GitHub #353).
         case .consoleClosedRepeatedly: return String(localized: "The PS5 ended Remote Play. While playing, choose your own main account on the PS5; don't play with the second account CouchSubs uses.")
         case .reconnectGaveUp: return String(localized: "The connection to the PS5 kept dropping, so reconnecting stopped. Make sure the PS5 is on and on the same network, then press Reconnect.")
+        // Hızlı denemeler tutmadı; PS5 ağa dönene kadar seyrek denenir (GitHub #1590, #1592; eskiden ~1 dk sonra durulurdu).
+        case .unreachable: return String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")
         case .consoleRemotePlayCrashed: return String(localized: "Remote Play on the PS5 has crashed. Turn the PS5 off completely (not rest mode) and back on, then connect again.")
         case .other(let detail) where !detail.isEmpty: return String(format: String(localized: "Reconnecting… (%@)"), detail)
         case .other, .stopped: return String(localized: "Reconnecting…")

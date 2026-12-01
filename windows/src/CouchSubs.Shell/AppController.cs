@@ -3241,6 +3241,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             // PS5 yeniden bağlanmadan sonra da kapattı: durulur (eskiden sınırsız deneniyor, oyun bölünüyordu; GitHub #353).
             DisconnectKind.ConsoleClosedRepeatedly => text["The PS5 ended Remote Play. While playing, choose your own main account on the PS5; don't play with the second account CouchSubs uses."],
             DisconnectKind.ReconnectGaveUp => text["The connection to the PS5 kept dropping, so reconnecting stopped. Make sure the PS5 is on and on the same network, then press Reconnect."],
+            // Hızlı denemeler tutmadı; PS5 ağa dönene kadar seyrek denenir (GitHub #1590, #1592; eskiden ~1 dk sonra durulurdu).
+            DisconnectKind.Unreachable => text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."],
             DisconnectKind.ConsoleRemotePlayCrashed => text["Remote Play on the PS5 has crashed. Turn the PS5 off completely (not rest mode) and back on, then connect again."],
             DisconnectKind.Other when !string.IsNullOrEmpty(detail) => text.Format("Reconnecting… (%@)", detail),
             _ => text["Reconnecting…"],
@@ -4564,6 +4566,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (sessionIsConsole && !IsXbox && state.Reason?.Kind is DisconnectKind.InUse or DisconnectKind.ConsoleClosed or DisconnectKind.ConsoleClosedRepeatedly
             && state.Reason?.Kind != SessionState.Reason?.Kind)
             NoteRunningRemotePlay(state.Reason!.Kind.ToString());
+        var wasUnreachable = SessionState.Reason?.Kind == DisconnectKind.Unreachable;
         SessionState = state;
         reconnectOffer.Update(live: state.Phase == SessionPhase.Streaming, Clock());
         UpdateReconnectOffer();
@@ -4586,7 +4589,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             server.Clear();
             dubber?.Stop();
         }
+        // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Mac, iPhone, Android ile aynı).
+        if (state.Reason?.Kind == DisconnectKind.Unreachable && !wasUnreachable)
+            server.SendSubtitle(text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."], UnreachableNoteMs);
     }
+
+    /// <summary>PS5'e ulaşılamıyor notunun TV'de kalma süresi.</summary>
+    internal const int UnreachableNoteMs = 8000;
 
     /// <summary>
     /// Kare iş parçacığında çağrılır. async void olduğu için buradan hiçbir hata kaçmamalı: kaçan hata eşzamanlama

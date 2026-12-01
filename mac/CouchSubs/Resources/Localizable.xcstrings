@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5'e ulaşılamıyor. PS5 ağa dönünce kendiliğinden bağlanacak."}}}},
     "Send Log": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Send Log"}}, "tr": {"stringUnit": {"state": "translated", "value": "Günlüğü Gönder"}}}},
     "Send log": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Send log"}}, "tr": {"stringUnit": {"state": "translated", "value": "Günlüğü gönder"}}}},
     "Send the log?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Send the log?"}}, "tr": {"stringUnit": {"state": "translated", "value": "Günlük gönderilsin mi?"}}}},

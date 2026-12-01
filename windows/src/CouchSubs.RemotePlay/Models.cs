@@ -97,9 +97,13 @@ public enum DisconnectKind
     /// <summary>PS5 yeniden bağlanmadan sonra da akışı kapattı; yeniden bağlanma durduruldu (GitHub #353). Kullanıcı PS5'te
     /// CouchSubs'ın ikinci hesabıyla oynuyordur; eskiden sınırsız denenip PS5'te durmadan bildirim çıkıyordu.</summary>
     ConsoleClosedRepeatedly,
-    /// <summary>Ağ kopmasından sonra art arda <see cref="ReconnectLimit.MaxNetworkRetries"/> deneme tutmadı; yeniden
-    /// bağlanma durduruldu.</summary>
+    /// <summary>Ağ kopmasından sonra PS5 <see cref="ReconnectLimit.NetworkGiveUpAfter"/> boyunca dönmedi (ya da bağlan-kop
+    /// döngüsü sürdü); yeniden bağlanma durduruldu.</summary>
     ReconnectGaveUp,
+    /// <summary>Hızlı ağ denemeleri tutmadı; PS5 ağa dönene kadar seyrek denenir (en çok
+    /// <see cref="ReconnectLimit.NetworkGiveUpAfter"/>). Ana ekran ve TV "PS5'e ulaşılamıyor, ağa dönünce kendiliğinden
+    /// bağlanacak" der (GitHub #1590, #1592).</summary>
+    Unreachable,
 }
 
 /// <summary>PS5 oturum giriş şifresi (4 hane). PS5 ikinci hesapta şifre isterse Ayarlar'da kayıtlı şifre gönderilir.</summary>

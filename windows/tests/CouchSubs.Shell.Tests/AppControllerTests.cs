@@ -2302,6 +2302,11 @@ public class AppControllerRunTests
             AppController.StatusText(SessionState.Disconnected(DisconnectKind.ConsoleClosedRepeatedly), true, text));
         Assert.Equal("PS5 bağlantısı art arda koptu, yeniden bağlanma durduruldu. PS5'in açık ve aynı ağda olduğundan emin olun, sonra Yeniden bağlan'a basın.",
             AppController.StatusText(SessionState.Disconnected(DisconnectKind.ReconnectGaveUp), true, Localizer.ForLanguage("tr")));
+        // GitHub #1590, #1592: hızlı denemeler tutmayınca PS5 ağa dönene kadar beklenir; sakin bir not.
+        Assert.Equal("PS5'e ulaşılamıyor. PS5 ağa dönünce kendiliğinden bağlanacak.",
+            AppController.StatusText(SessionState.Disconnected(DisconnectKind.Unreachable), true, Localizer.ForLanguage("tr")));
+        Assert.Equal("Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.",
+            AppController.StatusText(SessionState.Disconnected(DisconnectKind.Unreachable), true, text));
         // GitHub #519: İngilizce "Remote Play on Console has crashed" yerine yerelleştirilmiş yönlendirme.
         Assert.Equal("Remote Play on the PS5 has crashed. Turn the PS5 off completely (not rest mode) and back on, then connect again.",
             AppController.StatusText(SessionState.Disconnected(DisconnectKind.ConsoleRemotePlayCrashed), true, text));

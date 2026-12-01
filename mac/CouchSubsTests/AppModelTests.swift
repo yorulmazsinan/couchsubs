@@ -1243,6 +1243,9 @@ final class AppModelRunTests: XCTestCase {
                        String(localized: "The PS5 ended Remote Play. While playing, choose your own main account on the PS5; don't play with the second account CouchSubs uses."))
         XCTAssertEqual(AppModel.statusText(.disconnected(.reconnectGaveUp), running: true),
                        String(localized: "The connection to the PS5 kept dropping, so reconnecting stopped. Make sure the PS5 is on and on the same network, then press Reconnect."))
+        // GitHub #1590, #1592: hızlı denemeler tutmayınca PS5 ağa dönene kadar beklenir; sakin bir not.
+        XCTAssertEqual(AppModel.statusText(.disconnected(.unreachable), running: true),
+                       String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."))
     }
 
     /// GitHub #519: İngilizce "Remote Play on Console has crashed" yerine yerelleştirilmiş yönlendirme.
