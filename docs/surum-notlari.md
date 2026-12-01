@@ -6,11 +6,10 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **PS4 desteği** (#1579): Kurulumda PS5 ve PS4 birlikte aranıyor; PS4 (sistem yazılımı 7.0 ve sonrası) eşleştirilip çeviri yapılabiliyor. Düz PS4'te görüntü 720p, PS4 Pro'da 1080p.
-- **GTA 6 sağ alt mesaj kartı** (#1575): Kart bulunamadığı anlarda kesik parçaları altyazı sanılıp gelip kaçmıyor; aynı kart iki kutu olarak çizilmiyor.
-- **Oyun değişince tanıma** (#1581): Ana ekrana dönüp başka oyuna geçince önceki oyun (ör. GTA 6) tanınmış kalmıyor; GTA 6'ya özgü alanlar başka oyunda çalışmıyor.
-- **Gereksiz karakterler** (#1573, #1580): Telefon/para göstergesi altyazı sanılmıyor; satır başındaki simge harf olarak okunmuyor; tuş simgesi rakam okunan ipuçları (ör. "(8) Investigate") çevrilmiyor.
-- **Türkçe menüler** (#1574): PS5 dili Türkçeyken ana ekrandaki Türkçe menüler yeniden çevrilip yanına yazılmıyor; anlamsız kısa kırıntılar çizilmiyor.
+- **PS4 eşleştirme** (#1585): PS4 kayıt isteğine yanıt gelmezse uygulama iki farklı yoldan daha deniyor (bağlanmamış soket ve ağa yayın); Remote Play kitaplığındaki yayınlı arama hatası giderildi.
+- **Ünlemler çevrilmiyor** (#1583): Yalnızca "Hey!", "Oh.", "Uh..." gibi ünlemlerden oluşan satırlar çevrilmeden aslıyla gösteriliyor; ünlemle başlayan anlamlı cümleler çevrilmeye devam ediyor.
+
+**beta.117'de gelenler:** PS4 desteği, GTA 6 mesaj kartı, oyun değişince tanıma, gereksiz karakter ve tuş simgeleri, Türkçe menüler.
 
 **beta.116'da gelenler:** aynı konuşmanın tekrar çevrilmemesi, GTA 6 harita kartı, Android 11+ TV eşleştirme.
 
