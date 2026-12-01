@@ -365,7 +365,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// Mac/iPhone ve Android aynı.
     /// </summary>
     public Action? ListRead { get; init; }
-    /// <summary>Son gösterilen çevirinin nereden geldiği: "paket" ya da "motor" (günlük ve sayım için).</summary>
+    /// <summary>Son gösterilen çevirinin nereden geldiği: "paket", "motor" ya da "aslı" (ünlem, çevrilmedi; günlük ve sayım için).</summary>
     public string? LastOrigin { get; private set; }
     /// <summary>Bu hatta paketten gelen satır sayısı.</summary>
     public int PackHits { get; private set; }
@@ -1357,6 +1357,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             Write(request, $"{SubtitleLog.Excerpt(source)} → zaten Türkçe, çevrilmedi");
             return null;
         }
+        // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
+        if (Interjection.IsOnly(source)) return ShowOriginal(request);
         if (FindPack(source) is { } packed) return ShowPacked(request, packed);
         var missed = PackMissed;
         if (PackOnly)
@@ -1491,6 +1493,41 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             speech?.Invoke(packed.Spoken);
         };
     }
+
+    /// <summary>
+    /// Yalnız ünlemden oluşan satır (<see cref="Interjection"/>): çeviri motoruna gitmeden, pakete bakılmadan aslı gösterilir
+    /// (konuşan adı ayara göre); motor "Hey!"i her seferinde başka çeviriyordu (#1576). Seslendirilmez. Mac/iPhone
+    /// (showOriginal) ve Android (showOriginal) aynı.
+    /// </summary>
+    private Action? ShowOriginal(Request request)
+    {
+        foreach (var old in waiting) Write(old, $"atıldı: sonraki satır ünlem, aslı gösterildi (#{request.Number})");
+        waiting.Clear();
+        var source = request.Source;
+        var shownText = Present(SpeakerPrefix.Parse(source)?.Body ?? source, request);
+        Remember(request.Number, source, shownText);
+        settled.Settle(source, request.Box, target: false, shown: true, now());
+        Write(request, $"{SubtitleLog.Excerpt(source)} → ünlem, aslı gösterildi");
+        lastShown = request.Number;
+        Send(shownText, source, 15000, request.Box, replaces: RevisesShown(source));
+        LastPair = (source, shownText);
+        LastBox = request.Box;
+        LastOrigin = OriginalOrigin;
+        var read = request.Read;
+        var metrics = LineMetrics.Measure(read.CapturedAt, read.OcrMs, null, now(), read.Confidence, LineOrigin.Pack);
+        LastMetrics = metrics;
+        MeasureStages(request, null, now());
+        var measured = MetricsReady;
+        var shown = PairShown;
+        return () =>
+        {
+            measured?.Invoke(metrics);
+            shown?.Invoke(source, shownText);
+        };
+    }
+
+    /// <summary><see cref="LastOrigin"/>: satır çevrilmeden aslıyla gösterildi (ünlem).</summary>
+    public const string OriginalOrigin = "aslı";
 
     /// <summary>Az önce kalkıp geri gelen satır: çevirmene gitmeden eski çevirisi yeniden gösterilir.</summary>
     private Action? Restore(string source, TextBox? box)

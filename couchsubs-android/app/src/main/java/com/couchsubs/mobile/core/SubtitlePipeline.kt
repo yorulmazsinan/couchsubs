@@ -28,9 +28,9 @@ fun interface TextTranslator {
 }
 
 /**
- * Gösterilen bir çeviri: nereden geldiği ("paket" ya da "motor") ve paketse hangi oyunun paketi. Ölçümler (iPhone'daki
- * LineMetrics ile aynı): yazı tanımanın süresi, çevirinin süresi (paketse yok) ve karenin geldiği andan TV'ye gönderildiği
- * ana kadar geçen süre; bilinmeyen değer null.
+ * Gösterilen bir çeviri: nereden geldiği ("paket", "motor" ya da ünlemde [SubtitlePipeline.ORIGINAL]) ve paketse hangi
+ * oyunun paketi. Ölçümler (iPhone'daki LineMetrics ile aynı): yazı tanımanın süresi, çevirinin süresi (paketse yok) ve
+ * karenin geldiği andan TV'ye gönderildiği ana kadar geçen süre; bilinmeyen değer null.
  */
 data class ShownPair(
     val source: String,
@@ -56,6 +56,8 @@ class SubtitlePipeline(
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "CouchSubs translate").apply { isDaemon = true } },
 ) {
     companion object {
+        /** [ShownPair.origin]: satır çevrilmeden aslıyla gösterildi (ünlem, [Interjection]). */
+        const val ORIGINAL = "aslı"
         /**
          * Aramanın sonucundan sonra süzgecin kullanacağı telefon ve yeni ıska sayısı: bulunduysa o (sayaç sıfırlanır);
          * açık telefon ([shown]) bulunamadıysa [GamePhoneTracker.MISS_GRACE] arama boyunca son yeri kalır, sonra null.
@@ -1019,6 +1021,8 @@ class SubtitlePipeline(
             settled.settle(source, box, target = true, shown = false, time = now(), loose = true)
             return null
         }
+        // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
+        if (Interjection.isOnly(source)) return showOriginal(request)
         packMatch(request)?.let { return showPacked(request, it) }
         val missed = onPackMissed
         if (packOnly()) {
@@ -1094,6 +1098,27 @@ class SubtitlePipeline(
         val total = totalMs(request)
         measureStages(request, null, null)
         return { shown?.invoke(ShownPair(source, translated, "paket", packed.packId, request.ocrMs, null, total)) }
+    }
+
+    /**
+     * Yalnız ünlemden oluşan satır ([Interjection]): çeviri motoruna gitmeden, pakete bakılmadan aslı gösterilir (konuşan adı
+     * ayara göre); motor "Hey!"i her seferinde başka çeviriyordu (#1576). Seslendirilmez (köken [ORIGINAL]). Mac/iPhone ve
+     * Windows (showOriginal / ShowOriginal) aynı.
+     */
+    private fun showOriginal(request: Request): (() -> Unit)? {
+        waiting.clear()
+        val source = request.source
+        val shownText = present(SpeakerPrefix.split(source)?.body ?: source, request)
+        remember(request.number, source, shownText)
+        settled.settle(source, request.box, target = false, shown = true, time = now())
+        onLog?.invoke("#${request.number} \"${excerpt(source)}\" → ünlem, aslı gösterildi")
+        lastShown = request.number
+        send(shownText, source, 15000, request.box, revisesShown(source))
+        lastShownSource = source
+        val shown = onPairShown
+        val total = totalMs(request)
+        measureStages(request, null, null)
+        return { shown?.invoke(ShownPair(source, shownText, ORIGINAL, null, request.ocrMs, null, total)) }
     }
 
     private fun restore(source: String, box: TextBox?): (() -> Unit)? {

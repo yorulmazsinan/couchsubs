@@ -300,7 +300,7 @@ public final class SubtitlePipeline {
     /// Altyazı alanındaki blok sahne yazısı sayılıp atıldı (`SceneText.reason`); telefon çevirisi kapalıyken telefon
     /// listesi için ipucu (`GamePhoneHint`). Kararları değiştirmez.
     public var onSceneTextDropped: ((String) -> Void)?
-    /// Son gösterilen çevirinin nereden geldiği: "paket" ya da "motor" (günlük ve sayım için).
+    /// Son gösterilen çevirinin nereden geldiği: "paket", "motor" ya da "aslı" (ünlem, çevrilmedi; günlük ve sayım için).
     public private(set) var lastOrigin: String?
     /// Bu hatta paketten gelen satır sayısı.
     public private(set) var packHits = 0
@@ -1027,6 +1027,11 @@ public final class SubtitlePipeline {
             log(request, "\(SubtitleLog.excerpt(source)) → zaten Türkçe, çevrilmedi")
             return
         }
+        // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
+        if Interjection.isOnly(source) {
+            showOriginal(request)
+            return
+        }
         if let packed = packMatch(request) {
             showPacked(request, packed)
             return
@@ -1134,6 +1139,31 @@ public final class SubtitlePipeline {
         onPair?(source, translated)
         onSpeech?(packed.spoken)
     }
+
+    /// Yalnız ünlemden oluşan satır (`Interjection`): çeviri motoruna gitmeden, pakete bakılmadan aslı gösterilir (konuşan adı
+    /// ayara göre); motor "Hey!"i her seferinde başka çeviriyordu (#1576). Seslendirilmez. Windows (ShowOriginal) ve Android
+    /// (showOriginal) aynı.
+    private func showOriginal(_ request: Request) {
+        for old in waiting { log(old, "atıldı: sonraki satır ünlem, aslı gösterildi (#\(request.number))") }
+        waiting.removeAll()
+        let source = request.source
+        let shown = present(SpeakerPrefix.split(source)?.body ?? source, request)
+        remember(request.number, source, shown)
+        settled.settle(source, box: request.box, target: false, shown: true, at: now())
+        let metrics = measure(request, translation: nil, origin: .pack)
+        log(request, "\(SubtitleLog.excerpt(source)) → ünlem, aslı gösterildi")
+        lastShown = request.number
+        send(shown, source: source, durationMs: 15000, box: request.box, replaces: revisesShown(source))
+        lastPair = (source, shown)
+        lastBox = request.box
+        lastOrigin = Self.originalOrigin
+        lastMetrics = metrics
+        onMetrics?(metrics)
+        onPair?(source, shown)
+    }
+
+    /// `lastOrigin`: satır çevrilmeden aslıyla gösterildi (ünlem).
+    public static let originalOrigin = "aslı"
 
     /// Az önce kalkıp geri gelen satır: çevirmene gitmeden eski çevirisi yeniden gösterilir.
     private func restore(_ source: String, box: TextBox?) {
