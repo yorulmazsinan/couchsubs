@@ -430,7 +430,8 @@ public static class ScreenTranslation
             var paragraph = group.Paragraphs[i];
             var text = translations[i].Trim();
             text = text.Length == 0 ? IconText.Indexed(paragraph, slots.Count) : IconText.Restore(text, prepared[i].Names, slots.Count);
-            changed |= !TextMatch.IsSimilar(TextMatch.Normalize(IconText.Plain(paragraph)), TextMatch.Normalize(IconText.Plain(text)), 0.90);
+            // Türkçe harfler düzleştirilerek karşılaştırılır ("Bos alan" = "Boş alan", #1443).
+            changed |= !TurkishText.IsUnchanged(IconText.Plain(paragraph), IconText.Plain(text));
             texts.Add(text);
             slots.AddRange(group.Icons is { } all && i < all.Count ? all[i] : []);
         }

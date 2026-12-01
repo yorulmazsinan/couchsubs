@@ -389,8 +389,8 @@ public enum ScreenTranslation {
             let translated = (index < translations.count ? translations[index] : "").trimmingCharacters(in: .whitespacesAndNewlines)
             let text = translated.isEmpty ? IconText.indexed(paragraph, offset: slots.count)
                 : IconText.restore(translated, names: index < prepared.count ? prepared[index].names : [], offset: slots.count)
-            changed = changed || !TextMatch.isSimilar(TextMatch.normalize(IconText.plain(paragraph)),
-                                                      TextMatch.normalize(IconText.plain(text)), threshold: 0.90)
+            // Türkçe harfler düzleştirilerek karşılaştırılır ("Bos alan" = "Boş alan", #1443).
+            changed = changed || !TurkishText.isUnchanged(IconText.plain(paragraph), IconText.plain(text))
             texts.append(text)
             if let all = group.icons, index < all.count { slots += all[index] }
         }

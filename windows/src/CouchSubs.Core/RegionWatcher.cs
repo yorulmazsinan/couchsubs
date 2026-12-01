@@ -2388,8 +2388,8 @@ public sealed partial class RegionWatcher
             slots.AddRange(candidate.Icons is { } all && i < all.Count ? all[i] : []);
         }
         // Çevirisi aslıyla aynı (ad, sayı, zaten hedef dilde): kutu gösterilmez.
-        var similar = candidate.Paragraphs.Select((source, i) =>
-                TextMatch.IsSimilar(TextMatch.Normalize(IconText.Plain(source)), TextMatch.Normalize(IconText.Plain(text[i])), 0.90))
+        // Türkçe harfler iki yanda düzleştirilerek karşılaştırılır: yazı tanımanın "Bos alan"ı motorun "Boş alan"ıyla aynıdır (#1443).
+        var similar = candidate.Paragraphs.Select((source, i) => TurkishText.IsUnchanged(IconText.Plain(source), IconText.Plain(text[i])))
             .ToList();
         var keepUnchanged = area.PanelLifetime.HasValue && PhonePanel().Enabled;
         // Sohbet panelinde yalnız aslıyla aynı mesajlar ("ok", kişinin adı) olsa da panel görünür.
@@ -2520,9 +2520,11 @@ public sealed partial class RegionWatcher
             ?? (labelsFirst && TranslatesUiCommands ? UiCommands.TranslateLabel(IconText.Plain(paragraph)) : null)
             ?? PackLookup?.Invoke(IconText.Plain(paragraph))?.Text ?? (TranslatesUiCommands ? UiCommands.Translate(paragraph) : null))];
         var readyCount = result.Count(text => text is not null);
-        // Zaten Türkçe olan parça çevrilmez: aslı kalır, tümü öyleyse kutu gösterilmez.
+        // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
+        // tümü öyleyse kutu gösterilmez. Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund") da motora gitmez.
         for (var i = 0; i < result.Length; i++)
-            if (result[i] is null && SkipsTurkish && TurkishText.IsSure(paragraphs[i])) result[i] = paragraphs[i];
+            if (result[i] is null && ((SkipsTurkish && TurkishText.LooksTurkish(paragraphs[i])) || StrayWord.IsStray(paragraphs[i])))
+                result[i] = paragraphs[i];
         // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (gösterilmez), sonraki okuma yeniden denenir (#1293).
         for (var i = 0; i < result.Length; i++)
             if (result[i] is null && Implausible(IconText.Plain(paragraphs[i]))) result[i] = paragraphs[i];
@@ -2644,10 +2646,14 @@ public sealed partial class RegionWatcher
             if (ScreenTranslation.KeepsNames(core)) { part.Translation = core; continue; }
             // Arayüz sözlüğü (sabit karşılıklar) oturum terim sözlüğünden ve paketten önce (Mac ile aynı).
             var known = TranslatesUiCommands ? UiCommands.TranslateLabelLoosely(core) : null;
+            // Zaten Türkçe parça (harfleri düzleşmiş PS5 menüsü de: "EN COK SATANLAR", #1443) terim sözlüğüne ve pakete
+            // bakılmadan aslıyla kalır.
+            if (known is null && SkipsTurkish && TurkishText.LooksTurkish(core)) known = core;
             if (known is null) lock (terms) terms.TryGetValue(core, out known);
-            known ??= PackLookup?.Invoke(IconText.Plain(core))?.Text
-                      ?? (SkipsTurkish && TurkishText.IsSure(core) ? core : null);
+            known ??= PackLookup?.Invoke(IconText.Plain(core))?.Text;
             if (known is not null) part.Translation = known;
+            // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
+            else if (StrayWord.IsStray(core)) part.Translation = part.Core;
             // Yazı tanımanın bozuk okuması (sözlükte ve pakette yok, harflerinin çoğu tuhaf): çevrilmez, aslı kalır.
             else if (ScreenTextNoise.IsGarbled(core)) part.Translation = part.Core;
             // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (#1293).

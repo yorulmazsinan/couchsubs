@@ -2352,9 +2352,8 @@ class RegionWatcher(
             candidate.icons?.getOrNull(i)?.let { slots.addAll(it) }
         }
         // Çevirisi aslıyla aynı (ad, sayı, zaten hedef dilde): kutu gösterilmez.
-        val similar = candidate.paragraphs.zip(text).map { (a, b) ->
-            TextMatch.isSimilar(TextMatch.normalize(IconText.plain(a)), TextMatch.normalize(IconText.plain(b)), 0.90)
-        }
+        // Türkçe harfler iki yanda düzleştirilerek karşılaştırılır: yazı tanımanın "Bos alan"ı motorun "Boş alan"ıyla aynıdır (#1443).
+        val similar = candidate.paragraphs.zip(text).map { (a, b) -> TurkishText.isUnchanged(IconText.plain(a), IconText.plain(b)) }
         if (similar.all { it }) {
             drops.note("RegionWatcher", "${area.name}: çevirisi aslıyla aynı, gösterilmedi", IconText.plain(candidate.paragraphs.joinToString(" ")), onLog)
             // Kutu hiç gösterilmediyse boşaltma olayı gönderilmez.
@@ -2459,13 +2458,15 @@ class RegionWatcher(
     private fun translateNow(paragraphs: List<String>, engine: TextTranslator, started: Int): List<String> {
         // Simgeler paket aramasında yok sayılır, çeviride uydurma adlarla korunur (IconText).
         val prepared = paragraphs.map { IconText.protect(it) }
-        // Zaten Türkçe olan parça çevrilmez: aslı kalır, tümü öyleyse kutu gösterilmez.
+        // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
+        // tümü öyleyse kutu gösterilmez. Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund") da motora gitmez.
         return paragraphs.mapIndexed { i, paragraph ->
             if (started != session) throw CancellationException()
             // Yalnız özel adlardan oluşan yazı ("JASON & LUCIA") çevrilmez (#859).
             if (ScreenTranslation.keepsNames(paragraph)) paragraph
             else packLookup?.invoke(IconText.plain(paragraph))?.text
-                ?: if (skipsTurkish && TurkishText.isSure(paragraph)) paragraph
+                ?: if (skipsTurkish && TurkishText.looksTurkish(paragraph)) paragraph
+                else if (StrayWord.isStray(paragraph)) paragraph
                 // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (gösterilmez), sonraki okuma yeniden denenir (#1293).
                 else if (implausible(IconText.plain(paragraph))) paragraph
                 else engine.translate(prepared[i].text)
@@ -2521,9 +2522,14 @@ class RegionWatcher(
                     // Sözlük çevirisindeki simge imleri yeniden adlara döner (çevirinin simge yerleri korunur).
                     var k = 0
                     buildString { for (c in ui) if (c == ButtonIcons.MARKER && k < piece.names.size) append(piece.names[k++]) else append(c) }
-                } ?: synchronized(sessionTerms) { sessionTerms[piece.text] }
+                }
+                    // Zaten Türkçe parça (harfleri düzleşmiş PS5 menüsü de: "EN COK SATANLAR", #1443) terim sözlüğüne ve
+                    // pakete bakılmadan aslıyla kalır.
+                    ?: (if (skipsTurkish && TurkishText.looksTurkish(plain)) piece.text else null)
+                    ?: synchronized(sessionTerms) { sessionTerms[piece.text] }
                     ?: packLookup?.invoke(plain)?.text
-                    ?: if (skipsTurkish && TurkishText.isSure(plain)) piece.text
+                    // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
+                    ?: if (StrayWord.isStray(plain)) piece.text
                     // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (#1293).
                     else if (implausible(plain)) piece.text
                     else null

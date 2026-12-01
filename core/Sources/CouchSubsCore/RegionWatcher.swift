@@ -1762,9 +1762,8 @@ public final class RegionWatcher {
             if let all = candidate.icons, index < all.count { slots += all[index] }
         }
         // Çevirisi aslıyla aynı (ad, sayı, zaten hedef dilde): kutu gösterilmez.
-        let similar = zip(candidate.paragraphs, text).map {
-            TextMatch.isSimilar(TextMatch.normalize(IconText.plain($0)), TextMatch.normalize(IconText.plain($1)), threshold: 0.90)
-        }
+        // Türkçe harfler iki yanda düzleştirilerek karşılaştırılır: yazı tanımanın "Bos alan"ı motorun "Boş alan"ıyla aynıdır (#1443).
+        let similar = zip(candidate.paragraphs, text).map { TurkishText.isUnchanged(IconText.plain($0), IconText.plain($1)) }
         if similar.allSatisfy({ $0 }) {
             drops.note("RegionWatcher", "\(area.name): çevirisi aslıyla aynı, gösterilmedi",
                        IconText.plain(candidate.paragraphs.joined(separator: " ")), log: onLog)
@@ -1994,8 +1993,10 @@ public final class RegionWatcher {
                 : packLookup?(IconText.plain(paragraph))?.text ?? (translatesUiCommands ? UiCommands.translate(paragraph) : nil)
         }
         let readyCount = result.compactMap { $0 }.count
-        // Zaten Türkçe olan parça çevrilmez: aslı kalır, tümü öyleyse kutu gösterilmez.
-        for index in result.indices where result[index] == nil && skipsTurkish && TurkishText.isSure(paragraphs[index]) {
+        // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
+        // tümü öyleyse kutu gösterilmez. Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund") da motora gitmez.
+        for index in result.indices where result[index] == nil
+            && ((skipsTurkish && TurkishText.looksTurkish(paragraphs[index])) || StrayWord.isStray(paragraphs[index])) {
             result[index] = paragraphs[index]
         }
         // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (gösterilmez), sonraki okuma yeniden denenir (#1293).
@@ -2123,9 +2124,15 @@ public final class RegionWatcher {
             // Yalnız özel adlardan oluşan sekme ("JASON & LUCIA") çevrilmez (#859).
             if ScreenTranslation.keepsNames(core) {
                 known[core] = core
-            } else if let found = (translatesUiCommands ? UiCommands.translateLabelLoosely(core) : nil) ?? terms[core]
-                ?? packLookup?(IconText.plain(core))?.text ?? (skipsTurkish && TurkishText.isSure(core) ? core : nil) {
+            } else if let found = (translatesUiCommands ? UiCommands.translateLabelLoosely(core) : nil)
+                // Zaten Türkçe parça (harfleri düzleşmiş PS5 menüsü de: "EN COK SATANLAR", #1443) terim sözlüğüne ve pakete
+                // bakılmadan aslıyla kalır.
+                ?? (skipsTurkish && TurkishText.looksTurkish(core) ? core : nil) ?? terms[core]
+                ?? packLookup?(IconText.plain(core))?.text {
                 known[core] = found
+            } else if StrayWord.isStray(core) {
+                // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
+                known[core] = core
             } else if implausible(IconText.plain(core)) {
                 // Yazı tanımanın bozduğu parça motora gitmez; aslı kalır (#1293).
                 known[core] = core
