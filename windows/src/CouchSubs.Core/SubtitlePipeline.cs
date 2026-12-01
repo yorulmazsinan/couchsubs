@@ -92,6 +92,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private Reading lastOcrReading = Reading.Empty;
     /// <summary>Konuşma değişirken sabit duran görev/HUD satırları (GTA 6).</summary>
     private readonly StickyRows stickyRows = new();
+    /// <summary>Tuş ipucu sayılmış yazılar; simgesiz okunuşları da çevrilmez (#1576). Hat sıfırlanınca unutulmaz.</summary>
+    private readonly LearnedPrompts learnedPrompts = new();
+    /// <summary>Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin).</summary>
+    private string loggedLearnedPrompt = "";
     /// <summary>Kamerayla kayan yazı (plaka, tabela) altyazı alanına girse de altyazı sayılmaz (SceneMotion).</summary>
     private readonly SceneMotion sceneMotion = new();
     /// <summary>Az önce sahne yazısı sayılıp atılan satırın başka okunuşu altyazı olmaz (SceneTextMemory, #1411).</summary>
@@ -591,7 +595,13 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 Write($"kendi altyazısı: {SubtitleLog.Excerpt(ownText)} karede okundu, yok sayıldı (görüntü kaynağı "
                       + "CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)");
         }
-        var cleaned = seen.WithoutButtonPrompts().WithoutOcrNoise();
+        var cleaned = learnedPrompts.Filter(seen).WithoutOcrNoise();
+        foreach (var prompt in learnedPrompts.Removed)
+        {
+            if (prompt == loggedLearnedPrompt) continue;
+            loggedLearnedPrompt = prompt;
+            Write($"tuş ipucu: {SubtitleLog.Excerpt(prompt)} daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor");
+        }
         // GTA ekran yazısı (silah adı, plaka, tabela, menü) altyazı değildir; konuşmaya yapışsa da çevrilmez.
         if (DropsScreenText?.Invoke() == true) cleaned = cleaned.WithoutScreenText();
         var rows = cleaned.JoiningRows().WithoutLeadingMarks();

@@ -82,6 +82,15 @@ public class GlossaryTests
         Assert.NotEqual(Glossary.Parse("""{ "keep": ["Soul"] }""").Fingerprint, Glossary.Parse("""{ "keepExact": ["Soul"] }""").Fingerprint);
     }
 
+    // RDR2 (#1406, Samsung TV + DeepL): ad cümleye karışınca "Dutch" "Hollandaca" diye çevriliyordu; baş harfi büyük ad korunur.
+    [Fact]
+    public void RedDeadNamesAreKeptOnlyAsWritten()
+    {
+        Assert.Equal(["Dutch"], Glossary.BuiltIn.Find("Dutch You sound suspicious.").Select(m => m.English));
+        Assert.Equal(["Hosea", "Arthur"], Glossary.BuiltIn.Find("Hosea, Arthur is back.").Select(m => m.English));
+        Assert.Empty(Glossary.BuiltIn.Find("The bill is in dutch."));
+    }
+
     [Fact]
     public void LaterGlossaryWinsAndFingerprintFollowsContent()
     {

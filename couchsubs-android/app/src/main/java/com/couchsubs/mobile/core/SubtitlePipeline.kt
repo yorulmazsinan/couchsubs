@@ -199,6 +199,10 @@ class SubtitlePipeline(
     private val stabilizer = SubtitleStabilizer(clock = now)
     /** Konuşma değişirken sabit duran görev/HUD satırları (GTA 6). */
     private val stickyRows = StickyRows()
+    /** Tuş ipucu sayılmış yazılar; simgesiz okunuşları da çevrilmez (#1576). Hat sıfırlanınca unutulmaz. */
+    private val learnedPrompts = LearnedPrompts()
+    /** Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin). */
+    private var loggedLearnedPrompt = ""
     /** Kamerayla kayan yazı (plaka, tabela) altyazı alanına girse de altyazı sayılmaz ([SceneMotion]). */
     private val sceneMotion = SceneMotion()
     /** Az önce sahne yazısı sayılıp atılan satırın başka okunuşu altyazı olmaz ([SceneTextMemory], #1411). */
@@ -523,7 +527,12 @@ class SubtitlePipeline(
             if (fresh) onLog?.invoke("kendi altyazısı: \"$excerpt\" karede okundu, " +
                 "yok sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var rows = seen.withoutButtonPrompts().withoutOcrNoise().joiningRows().withoutLeadingMarks()
+        var rows = learnedPrompts.filter(seen).withoutOcrNoise().joiningRows().withoutLeadingMarks()
+        for (prompt in learnedPrompts.removed) {
+            if (prompt == loggedLearnedPrompt) continue
+            loggedLearnedPrompt = prompt
+            onLog?.invoke("tuş ipucu: \"${excerpt(prompt)}\" daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor")
+        }
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce
         // ayrılır: altyazı alanı kartı kesse de kartın tamamı kendi yerinde çevrilir ([NoticeCard]).
         var cards: List<Pair<Reading, TextBox>> = emptyList()

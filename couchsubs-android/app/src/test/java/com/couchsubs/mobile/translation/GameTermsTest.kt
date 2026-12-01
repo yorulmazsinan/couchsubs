@@ -56,6 +56,14 @@ class GameTermsTest {
         }
     }
 
+    /** RDR2 (#1406): ad cümleye karışınca "Dutch" "Hollandaca" diye çevriliyordu; baş harfi büyük ad korunur. */
+    @Test
+    fun redDeadNamesAreKeptOnlyAsWritten() {
+        assertEquals(listOf("Dutch"), builtIn.find("Dutch You sound suspicious.").map { it.english })
+        assertEquals(listOf("Hosea", "Arthur"), builtIn.find("Hosea, Arthur is back.").map { it.english })
+        assertEquals(emptyList<String>(), builtIn.find("The bill is in dutch.").map { it.english })
+    }
+
     @Test
     fun ordinarySentencesAreUnchanged() {
         for (english in listOf("I smell smoke.", "Turn on your flashlight.", "Where is the grenade launcher?", "I'm covering you.")) {
@@ -92,6 +100,6 @@ class GameTermsTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "g978a414e"
+        const val EXPECTED_FINGERPRINT = "g596d6ac2"
     }
 }

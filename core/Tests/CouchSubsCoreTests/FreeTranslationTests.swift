@@ -575,6 +575,6 @@ final class GameTermsTests: XCTestCase {
 
     /// Windows ve Android'le aynı iz: üç platformun önbellek anahtarları aynı kalır.
     func testFingerprintMatchesTheOtherPlatforms() {
-        XCTAssertEqual(Glossary.builtIn.fingerprint, "g978a414e")
+        XCTAssertEqual(Glossary.builtIn.fingerprint, "g596d6ac2")
     }
 }

@@ -720,6 +720,9 @@ object ButtonPrompts {
      * benzeri ("X'", "8", "0", "o") ya da çubuk/yön tuşu harfi ("R Scroll", "L"). Artikel "A", "I" ve öteki tek rakamlar
      * ("1 can do that": I okunuşu) kalıntı sayılmaz (Mac: ButtonPrompts.isGlyphRemnant).
      */
+    /** Sözcük kumanda düğmesinin adı ya da simgesi mi ("R2", "✕", "(L1)"). */
+    internal fun isButtonName(token: String) = isButton(token.trim { it in BRACKETS })
+
     internal fun isGlyphRemnant(token: String): Boolean {
         val bracketed = token.any { it in BRACKETS }
         val core = token.trim { it in BRACKETS || it in "'’‘`.,;" }

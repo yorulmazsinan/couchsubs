@@ -94,6 +94,17 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "InterjectionTests.cs", r"Task PackTranslationDoesNotOverrideInterjection"),
         ("android", _DROID_TESTS + "InterjectionTest.kt", r"fun packTranslationDoesNotOverrideInterjection"),
     ],
+    "Tuş ipucu sayılmış yazının simgesiz okunuşu da altyazı gibi çevrilmez (LearnedPrompts, Lies of P #1576; learned-prompts.json)": [
+        ("mac", _CORE + "LearnedPrompts.swift", r"public mutating func filter\(_ reading: Reading\) -> Reading"),
+        ("windows", _WIN + "LearnedPrompts.cs", r"public Reading Filter\(Reading reading\)"),
+        ("android", _DROID + "LearnedPrompts.kt", r"fun filter\(reading: Reading\): Reading"),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"learnedPrompts\.filter\(seen\)"),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"learnedPrompts\.Filter\(seen\)"),
+        ("android", _DROID + "SubtitlePipeline.kt", r"learnedPrompts\.filter\(seen\)"),
+        ("mac", _CORE_TESTS + "LearnedPromptsTests.swift", r"learned-prompts\.json"),
+        ("windows", _WIN_TESTS + "LearnedPromptsTests.cs", r"learned-prompts\.json"),
+        ("android", _DROID_TESTS + "LearnedPromptsTest.kt", r"learned-prompts\.json"),
+    ],
     "PS5'in harfleri düzleşmiş Türkçe menüsü ek alanda çevrilmez, çeviri Türkçe harfler düzleştirilerek aslıyla karşılaştırılır, tek başına okunmuş 1-4 harflik kırıntı çizilmez (TurkishText.isFolded/isUnchanged, StrayWord, #1443; turkish-menu.json)": [
         ("mac", _CORE + "TurkishText.swift", r"public static func isUnchanged\(_ source: String, _ translation: String\) -> Bool"),
         ("windows", _WIN + "TurkishText.cs", r"public static bool IsUnchanged\(string source, string translation\)"),

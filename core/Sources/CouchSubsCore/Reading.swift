@@ -745,6 +745,11 @@ public enum ButtonPrompts {
         return words > 0 && (strong > 0 || weak >= 2)
     }
 
+    /// Sözcük kumanda düğmesinin adı ya da simgesi mi ("R2", "✕", "(L1)").
+    static func isButtonName(_ token: String) -> Bool {
+        buttons.contains(token.trimmingCharacters(in: brackets).uppercased())
+    }
+
     /// Tuş simgesinin yazı tanımada kalan tek karakterlik okunuşu: ayraçlı tek karakter ("(8)", "(8", "x)", "(A)"),
     /// ✕/○ benzeri ("X'", "8", "0", "o") ya da çubuk/yön tuşu harfi ("R Scroll", "L"). Artikel "A", "I" ve öteki tek
     /// rakamlar ("1 can do that": I okunuşu) kalıntı sayılmaz.

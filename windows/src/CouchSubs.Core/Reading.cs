@@ -817,6 +817,9 @@ public static class ButtonPrompts
     /// ✕/○ benzeri ("X'", "8", "0", "o") ya da çubuk/yön tuşu harfi ("R Scroll", "L"). Artikel "A", "I" ve öteki tek
     /// rakamlar ("1 can do that": I okunuşu) kalıntı sayılmaz (Mac: ButtonPrompts.isGlyphRemnant).
     /// </summary>
+    /// <summary>Sözcük kumanda düğmesinin adı ya da simgesi mi ("R2", "✕", "(L1)").</summary>
+    internal static bool IsButtonName(string token) => Buttons.Contains(token.Trim(Brackets));
+
     internal static bool IsGlyphRemnant(string token)
     {
         var bracketed = token.IndexOfAny(Brackets) >= 0;
