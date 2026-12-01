@@ -574,6 +574,9 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
             return
         }
         let text = String(decoding: buffer.data, as: UTF8.self)
+        if name == "message", let notice = XboxChannels.serverNotice(text) {
+            answer(notice)
+        }
         guard name == "message", XboxChannels.isHandshakeAck(text) else {
             // Xbox'ın kapatma bildirimi gibi iletiler (ör. TransactionStart) burada görünür.
             log("kanal \(name): \(text.prefix(300))")
@@ -585,6 +588,27 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
         send("input", XboxChannels.clientMetadataPacket(timestampMs: sessionMs()), binary: true)
         XboxChannels.configurationMessages().forEach { send("message", Data($0.utf8), binary: false) }
         startAcks()
+    }
+
+    /// Xbox'ın oturum sonu bildirimi: işlem yanıtlanır; boşta uyarısında kumandadan küçük bir dokunuş gönderilir ki
+    /// Xbox oturumu `KickForBeingIdle` ile kapatmasın (oyuncu Xbox'a bağlı kumandayla oynar, yayına girdi gitmez).
+    private func answer(_ notice: XboxChannels.ServerNotice) {
+        log(XboxChannels.noticeLine(notice))
+        if !notice.id.isEmpty { send("message", Data(XboxChannels.transactionComplete(id: notice.id).utf8), binary: false) }
+        guard notice.isIdleWarning else { return }
+        sendGamepad(leftThumbX: XboxChannels.idlePulseLeftThumbX)
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(XboxChannels.idleRecenterMs)) { [weak self] in
+            self?.sendGamepad(leftThumbX: 0)
+        }
+    }
+
+    private func sendGamepad(leftThumbX: Int16) {
+        // Kare onaylarıyla aynı sıra numarası: Xbox input kanalındaki paketleri sıra numarasıyla izler.
+        let sequence = locked { () -> UInt32 in
+            ackSequence &+= 1
+            return ackSequence
+        }
+        send("input", XboxChannels.gamepadPacket(sequence: sequence, timestampMs: sessionMs(), leftThumbX: leftThumbX), binary: true)
     }
 
     private func sessionMs(_ at: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double {
