@@ -1271,6 +1271,12 @@ public final class SubtitlePipeline {
                 return
             }
             let onScreen = request.number == lineOnScreen
+            // Ekranda daha eski bir satır geri gelip eski çevirisiyle gösterildi: bu geç sonuç onun üstüne yazmaz. Kayıt
+            // (GTA 6): tam satır (#329) geri gelmişken yarım okumasının (#330) çevirisi gelip yerine geçiyordu.
+            if !onScreen, let current = lineOnScreen, current < request.number {
+                log(request, "\(result), atıldı: önceki satır (#\(current)) geri geldi, ekranda")
+                return
+            }
             // Satır ekrandan çoktan kalktıysa çevirisi sonraki sahnenin üstüne düşmesin.
             if !onScreen, let left = request.leftAt, isLate(request, at: now()) {
                 log(request, "\(result), geç: satır \(now() - left) ms önce kalktı, gösterilmedi")

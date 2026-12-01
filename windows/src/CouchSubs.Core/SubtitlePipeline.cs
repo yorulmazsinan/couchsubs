@@ -1720,6 +1720,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 return;
             }
             var onScreen = request.Number == lineOnScreen;
+            // Ekranda daha eski bir satır geri gelip eski çevirisiyle gösterildi: bu geç sonuç onun üstüne yazmaz.
+            if (!onScreen && lineOnScreen is { } current && current < request.Number)
+            {
+                Write(request, $"{result}, atıldı: önceki satır (#{current}) geri geldi, ekranda");
+                return;
+            }
             // Satır ekrandan çoktan kalktıysa çevirisi sonraki sahnenin üstüne düşmesin.
             if (!onScreen && request.LeftAt is { } left && IsLate(request, now()))
             {
