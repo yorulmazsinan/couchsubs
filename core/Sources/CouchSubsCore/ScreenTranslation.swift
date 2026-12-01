@@ -721,9 +721,18 @@ public enum ScreenTranslation {
             return (1...most).contains(words.count) && words.allSatisfy { word in
                 word.filter(\.isLetter).count >= 2 && word.allSatisfy { $0.isLetter || "'’-.".contains($0) }
                     && word.first?.isUppercase == true && !SpeakerNames.notNames.contains(word.lowercased())
+                    && !menuWords.contains(word.lowercased())
             }
         }
     }
+
+    /// "&" ile bağlanan menü başlığı sözcükleri ad değildir ("SUBTITLES & CAPTIONS", "Audio & Video"): başlık çevrilir.
+    /// Kayıt (GTA 6 Ayarlar): başlık ad çifti sayılıp İngilizce kalıyordu (Windows ve Android aynı).
+    static let menuWords: Set<String> = [
+        "subtitles", "captions", "audio", "video", "sound", "music", "controls", "controller", "settings", "options",
+        "graphics", "display", "camera", "gameplay", "accessibility", "language", "weapons", "items", "gear", "map",
+        "missions", "stats", "skills", "inventory", "help", "tips", "brightness", "contrast", "privacy", "terms",
+    ]
 
     /// "&" okunmamış karakter adı çifti ("JASON LUCIA", #1372): yazı tanıma sekme şeridindeki "&"yi çoğu karede okumuyor,
     /// ad çifti özel ad sayılmayıp motora gidiyordu. Tam iki sözcük, ikisi de bilinen karakter adı (`characterNames`);

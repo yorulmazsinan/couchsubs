@@ -846,9 +846,21 @@ public static class ScreenTranslation
             var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             return words.Length >= 1 && words.Length <= most && words.All(word =>
                 word.Count(char.IsLetter) >= 2 && word.All(c => char.IsLetter(c) || "'’-.".Contains(c))
-                && char.IsUpper(word[0]) && !SpeakerNameGuard.NotNames.Contains(word.ToLowerInvariant()));
+                && char.IsUpper(word[0]) && !SpeakerNameGuard.NotNames.Contains(word.ToLowerInvariant())
+                && !MenuWords.Contains(word.ToLowerInvariant()));
         });
     }
+
+    /// <summary>
+    /// "&amp;" ile bağlanan menü başlığı sözcükleri ad değildir ("SUBTITLES &amp; CAPTIONS", "Audio &amp; Video"): başlık
+    /// çevrilir (Mac ve Android aynı).
+    /// </summary>
+    internal static readonly HashSet<string> MenuWords =
+    [
+        "subtitles", "captions", "audio", "video", "sound", "music", "controls", "controller", "settings", "options",
+        "graphics", "display", "camera", "gameplay", "accessibility", "language", "weapons", "items", "gear", "map",
+        "missions", "stats", "skills", "inventory", "help", "tips", "brightness", "contrast", "privacy", "terms",
+    ];
 
     /// <summary>
     /// "&amp;" okunmamış karakter adı çifti ("JASON LUCIA", #1372): yazı tanıma sekme şeridindeki "&amp;"yi çoğu karede

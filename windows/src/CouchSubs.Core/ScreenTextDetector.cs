@@ -962,13 +962,40 @@ public static partial class ScreenTextNoise
         foreach (var word in plain.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             var count = word.Count(char.IsLetter);
-            var inner = word.Length > 1 ? word[1..] : "";
-            var mixed = inner.Any(char.IsUpper) && inner.Any(char.IsLower);
+            var mixed = word.Split('-').Any(IsMixedCase);
             var single = count == 1 && word.Length > 1 && word.Any(char.IsPunctuation);
             if (mixed || single || ConsonantsAndSymbol().IsMatch(word)) odd += count;
         }
         return odd > 0.3 * letters;
     }
+
+    /// <summary>
+    /// İlk harften sonra büyük ve küçük harf karışık ("MelFaming"): yazı tanımanın uydurduğu sözcük. Tireli sözcüğün her
+    /// parçasına ayrı bakılır ("In-World"), "Mc"/"Mac" ile başlayan ad olağandır ("McKittrick", "MacDonald"). Mac
+    /// (ScreenTextNoise.isMixedCase) ve Android (ScreenTextNoise.isMixedCase) ile aynı.
+    /// </summary>
+    internal static bool IsMixedCase(string part)
+    {
+        var tail = part.Length > 1 ? part[1..] : "";
+        if (!tail.Any(char.IsUpper) || !tail.Any(char.IsLower)) return false;
+        return !McName().IsMatch(part);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^Ma?c\p{Lu}\p{Ll}+(['’]s)?\p{P}*$")]
+    private static partial System.Text.RegularExpressions.Regex McName();
+
+    /// <summary>
+    /// Ayar değerinin sonundaki sayaç ("On 3 / 3", "Off 1 / 4": seçeneğin sırası) atılmış hali; sayacın önünde en az iki
+    /// harf yoksa ("1 / 4") metin olduğu gibi. Sayaç yüzünden "On" ve "Off" saat sayılıyor, ayar değerleri çevrilmiyordu.
+    /// </summary>
+    internal static string WithoutCounter(string text)
+    {
+        var match = Counter().Match(text);
+        return match.Success && text[..match.Index].Count(char.IsLetter) >= 2 ? text[..match.Index] : text;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+\d+\s*/\s*\d+\s*$")]
+    private static partial System.Text.RegularExpressions.Regex Counter();
 
     /// <summary>Satır yayın katmanının yazısı mı (alan adı "GEN.TR", logo "REPUBLIC OF GAMERS", "• Canlı").</summary>
     public static bool IsOverlay(string line)
@@ -995,7 +1022,7 @@ public static partial class ScreenTextNoise
     /// </param>
     public static bool IsNoise(string text, bool menu = false)
     {
-        var plain = IconText.Plain(text);
+        var plain = WithoutCounter(IconText.Plain(text));
         var letters = plain.Count(char.IsLetter);
         var digits = plain.Count(char.IsDigit);
         if (letters == 0 || digits * 2 > letters) return true;

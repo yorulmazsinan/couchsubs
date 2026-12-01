@@ -953,6 +953,20 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "OcrMisreadTests.cs", r"PipelineTranslatesTheCorrectedLine"),
         ("android", _DROID_TESTS + "OcrMisreadTest.kt", r"fun pipelineTranslatesTheCorrectedLine"),
     ],
+    "Ekran yazısında ayar değerinin sayacı (\"On 3 / 3\") saat sayılmaz, tireli sözcük ve Mc/Mac adı bozuk okuma sayılmaz, \"&\" ile bağlı menü başlığı ad sayılmaz": [
+        ("mac", _CORE + "ScreenTextDetector.swift", r"static func withoutCounter\(_ text: String\) -> String"),
+        ("windows", _WIN + "ScreenTextDetector.cs", r"internal static string WithoutCounter\(string text\)"),
+        ("android", _DROID + "ScreenTextDetector.kt", r"internal fun withoutCounter\(text: String\): String"),
+        ("mac", _CORE + "ScreenTextDetector.swift", r"static func isMixedCase\(_ part: String\) -> Bool"),
+        ("windows", _WIN + "ScreenTextDetector.cs", r"internal static bool IsMixedCase\(string part\)"),
+        ("android", _DROID + "ScreenTextDetector.kt", r"internal fun isMixedCase\(part: String\): Boolean"),
+        ("mac", _CORE + "ScreenTranslation.swift", r"static let menuWords: Set<String>"),
+        ("windows", _WIN + "ScreenTranslation.cs", r"internal static readonly HashSet<string> MenuWords"),
+        ("android", _DROID + "ScreenTranslation.kt", r"internal val menuWords = setOf\("),
+        ("mac", _CORE_TESTS + "GarbledReadTests.swift", r"func testGarbledReadings"),
+        ("windows", _WIN_TESTS + "GarbledReadTests.cs", r"void GarbledReadings"),
+        ("android", _DROID_TESTS + "GarbledReadTest.kt", r"fun garbledReadings"),
+    ],
 }
 
 

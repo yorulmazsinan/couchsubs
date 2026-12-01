@@ -901,13 +901,37 @@ object ScreenTextNoise {
         if (letters <= 0) return false
         val odd = words.filter { word ->
             val body = word.trim { it in ".,:;!?()[]'’\"/" }
-            val tail = body.drop(1).filter { it.isLetter() }
-            val mixedCase = tail.any { it.isUpperCase() } && tail.any { it.isLowerCase() }
+            val mixedCase = body.split('-').any { isMixedCase(it) }
             val mixedSymbols = body.any { it.isLetter() } && body.any { !it.isLetter() && !it.isDigit() && it !in "-'’&" }
             mixedCase || mixedSymbols
         }.sumOf { word -> word.count { it.isLetter() } }
         return odd > 0.3 * letters
     }
+
+    /**
+     * İlk harften sonra büyük ve küçük harf karışık ("MelFaming"): yazı tanımanın uydurduğu sözcük. Tireli sözcüğün her
+     * parçasına ayrı bakılır ("In-World"), "Mc"/"Mac" ile başlayan ad olağandır ("McKittrick", "MacDonald"). Mac
+     * (ScreenTextNoise.isMixedCase) ve Windows (ScreenTextNoise.IsMixedCase) ile aynı.
+     */
+    internal fun isMixedCase(part: String): Boolean {
+        val tail = part.drop(1).filter { it.isLetter() }
+        if (tail.none { it.isUpperCase() } || tail.none { it.isLowerCase() }) return false
+        return !mcName.matches(part)
+    }
+
+    private val mcName = Regex("^Ma?c\\p{Lu}\\p{Ll}+(['’]s)?$")
+
+    /**
+     * Ayar değerinin sonundaki sayaç ("On 3 / 3", "Off 1 / 4": seçeneğin sırası) atılmış hali; sayacın önünde en az iki harf
+     * yoksa ("1 / 4") metin olduğu gibi. Sayaç yüzünden "On" ve "Off" saat sayılıyor, ayar değerleri çevrilmiyordu.
+     */
+    internal fun withoutCounter(text: String): String {
+        val match = counter.find(text) ?: return text
+        val head = text.substring(0, match.range.first)
+        return if (head.count { it.isLetter() } >= 2) head else text
+    }
+
+    private val counter = Regex("\\s+\\d+\\s*/\\s*\\d+\\s*$")
 
     fun isUnsure(line: TextLine): Boolean {
         val confidence = line.confidence ?: return false
@@ -920,7 +944,7 @@ object ScreenTextNoise {
      * ("40", "0", "x3", "100%") her durumda gürültüdür.
      */
     fun isNoise(text: String, menu: Boolean = false): Boolean {
-        val plain = text.filter { it != ButtonIcons.MARKER }
+        val plain = withoutCounter(text.filter { it != ButtonIcons.MARKER })
         val letters = plain.count { it.isLetter() }
         if (menu) return letters == 0 || (letters <= 1 && plain.any { it.isDigit() })
         if (letters < 8) return true
