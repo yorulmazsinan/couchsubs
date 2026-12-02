@@ -7,14 +7,8 @@ import XCTest
 /// ya da yanlış türde tek bir değer yalnız o alanı varsayılana döndürür; çözülemeyen kayıt silinmez, yana alınır.
 final class SettingsRecoveryTests: XCTestCase {
     private var defaults: UserDefaults!
-    private let suite = "SettingsRecoveryTests"
 
-    override func setUp() {
-        defaults = UserDefaults(suiteName: suite)
-        defaults.removePersistentDomain(forName: suite)
-    }
-
-    override func tearDown() { defaults.removePersistentDomain(forName: suite) }
+    override func setUp() { defaults = TestDefaults.make("couchsubs-settings-recovery") }
 
     private func custom() -> UserSettings {
         var settings = UserSettings()
