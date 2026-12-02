@@ -640,7 +640,8 @@ struct SubtitleScreen: View {
                         .font(Mobile.TypeScale.caption)
                         .foregroundStyle(Mobile.Palette.text)
                         .padding(Mobile.Space.titleToBody)
-                        .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 6))
+                        // "Köşeli" seçiliyse kutu düz dikdörtgen (TV ile aynı, #1613).
+                        .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: model.settings.style.corner(6)))
                         .frame(maxWidth: max(120, proxy.size.width * (box.right - box.left)), alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .position(x: proxy.size.width * (box.left + box.right) / 2, y: proxy.size.height * box.top + 24)
@@ -687,7 +688,7 @@ struct SubtitleScreen: View {
                         .frame(width: width, alignment: frameAlignment)
                         .frame(minHeight: backdrop ? height : 0)
                         .background((Self.screenColor(item.style?.background) ?? .black).opacity(item.look == nil && item.style == nil ? 0.85 : 1),
-                                    in: RoundedRectangle(cornerRadius: 4))
+                                    in: RoundedRectangle(cornerRadius: model.settings.style.corner(4)))
                         .fixedSize(horizontal: false, vertical: true)
                         .position(x: proxy.size.width * box.left + width / 2,
                                   y: proxy.size.height * (box.top + box.bottom) / 2)

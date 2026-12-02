@@ -361,6 +361,15 @@ body.band #subtitle-text, body.band #subtitle-prev-text, body.band #subtitle-pre
 /* Bantta örtü de ekranın iki kenarına uzanır; köşeleri yuvarlak kalınca ekran kenarında köşelerden oyun görünüyordu. */
 body.band #subtitle-cover { border-radius: 0; }
 
+/* "Köşe: Köşeli" (app.js applyStyle, style.corners; #1613): altyazı kutusu, örtü ve bizim çizdiğimiz ekran yazısı/ek alan
+   kutuları GTA 6'nın kendi altyazı zemini gibi düz, sivri köşeli dikdörtgen. Oyunun kendi şeklini taklit eden çizimler
+   değişmez: GTA 6 telefonunun balonları ve paneli (.phone, .bubble, .phone-panel) ve oyundan ölçülen köşe (satır içi
+   border-radius, placeTwin) olduğu gibi kalır. */
+body.square #subtitle-text, body.square #subtitle-prev-text, body.square #subtitle-prev2-text,
+body.square #subtitle-cover,
+body.square #screen .item:not(.bubble), body.square #regions .region-blocks .item:not(.phone),
+body.square #regions .region { border-radius: 0; }
+
 /* Panel ve bekleme ekranı: design/tokens.json'un koyu tema renkleri (docs/TASARIM.md). Köşeler belirteç ölçeğinin
    TV'deki iki katıdır: büyük kutular 32 (card), küçük notlar ve düğmeler 24 (control). En küçük arayüz yazısı 24 px.
    Köşedeki kutular TV'nin güvenli alanında durur (1080p'de üstte 54, yanlarda 96 piksel; Android TV'nin 27/48 dp'si):

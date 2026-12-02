@@ -1031,7 +1031,7 @@ struct SubtitlePreviewBox: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, DS.space("s"))
             .padding(.vertical, DS.space("unitHint"))
-            .background(plate, in: RoundedRectangle(cornerRadius: DS.radius("small"), style: .continuous))
+            .background(plate, in: RoundedRectangle(cornerRadius: style.corner(DS.radius("small")), style: .continuous))
             .shadow(color: .black.opacity(bare ? 0.85 : 0.3), radius: bare ? 1.5 : 8, y: bare ? 1 : 5)
     }
 
@@ -1063,6 +1063,7 @@ private struct LookCard: View {
             sizeSection
             backgroundSection
             darknessSection
+            cornersSection
             textSection
             DSSwitchRow(title: "Bold Text", subtitle: "Thicker letters are easier to read from afar.", isOn: $model.settings.style.bold)
             DSUnit(hint: "Shows a sample line wherever the subtitles go.") {
@@ -1133,6 +1134,17 @@ private struct LookCard: View {
         return DSUnit(title: "Background Darkness", hint: note ?? "How much of the game shows through the box.") {
             DSTabs(selection: level, items: [(Int?.some(45), "Low"), (Int?.some(75), "Medium"), (Int?.some(100), "Full")])
                 .disabled(style.background == 0)
+        }
+    }
+
+    /// Köşe (#1613): Yuvarlak (varsayılan) ya da Köşeli; TV, telefon, bilgisayar penceresi ve OBS aynı kutuyu çizer.
+    private var cornersSection: some View {
+        let corners = Binding<SubtitleCorners>(get: { model.settings.style.corners }, set: { value in
+            update { $0.corners = value }
+            model.sendTestSubtitle()
+        })
+        return DSUnit(title: "Corners", hint: "Square: sharp corners, like the game's own subtitle background.") {
+            DSTabs(selection: corners, items: [(SubtitleCorners.round, "Rounded"), (.square, "Square")])
         }
     }
 

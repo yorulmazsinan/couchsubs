@@ -23,6 +23,10 @@ final class ScreenshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let main = try await mainModel()
+        // COUCHSUBS_SCREENSHOT_CORNERS=square: Görünüm önizlemesi "Köşeli" köşelerle (önce/sonra karşılaştırması, #1613).
+        if let corners = ProcessInfo.processInfo.environment["COUCHSUBS_SCREENSHOT_CORNERS"].flatMap(SubtitleCorners.init(rawValue:)) {
+            main.settings.style.corners = corners
+        }
         let setup = AppModel(services: FakeServices(), store: MemoryStore(), defaults: .isolated())
         setup.accountId = Data(repeating: 1, count: 8)
         setup.step = .console

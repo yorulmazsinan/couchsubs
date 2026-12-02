@@ -67,6 +67,7 @@ import com.couchsubs.mobile.core.NameColorMode
 import com.couchsubs.mobile.core.OverlayCover
 import com.couchsubs.mobile.core.SpeakerColors
 import com.couchsubs.mobile.core.SubtitleBackgroundShape
+import com.couchsubs.mobile.core.SubtitleCorners
 import com.couchsubs.mobile.core.SubtitlePalette
 import com.couchsubs.mobile.core.SubtitlePipeline
 import com.couchsubs.mobile.core.SubtitlePlacement
@@ -381,6 +382,15 @@ private fun LookTiles() {
                 test()
             }
         }
+        // Köşe (#1613): Yuvarlak ya da oyunun kendi altyazı zemini gibi Köşeli; önizleme, telefon, TV ve OBS aynı köşeyi çizer.
+        SettingUnit(stringResource(R.string.settings_corners), stringResource(R.string.settings_corners_note)) {
+            val corners = SubtitleCorners.entries
+            Segmented(listOf(stringResource(R.string.settings_corners_round), stringResource(R.string.settings_corners_square)),
+                corners.indexOf(style.corners)) { index ->
+                look.change { this.corners = corners[index] }
+                test()
+            }
+        }
         val textSelected = SubtitlePalette.textHex(style)
         val textSwatch = SubtitlePalette.texts.firstOrNull { it.hex == textSelected }
         SettingUnit(stringResource(R.string.set_text_color),
@@ -570,7 +580,7 @@ private fun SubtitlePreview(lines: Int, version: Int = 0) {
                 fontWeight = if (style.bold) FontWeight.Bold else FontWeight.SemiBold,
                 shadow = if (style.background == 0) Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 3f) else null),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.background(background, RoundedCornerShape(4.dp)).padding(horizontal = Tokens.Space.inline, vertical = Tokens.Space.hair))
+                modifier = Modifier.background(background, RoundedCornerShape(style.corners.pick(4.dp, 0.dp))).padding(horizontal = Tokens.Space.inline, vertical = Tokens.Space.hair))
         }
     }
     }

@@ -113,6 +113,9 @@ class PhoneSubtitleActivity : ComponentActivity() {
         val speakerColors = settings.speakerColors
         val wholeLine = settings.nameColorMode == com.couchsubs.mobile.core.NameColorMode.LINE
         val setApart = settings.setTextApart
+        // Altyazı Görünümü › Köşe (#1613): "Ekranı çevir" ve ek alan kutularımız da köşeli çizilir. Oyundan ölçülen köşeyi
+        // taklit eden çizimler (ikiz panel, GTA 6 telefon balonları ve paneli) oyunun kendi şeklinde kalır.
+        val corners = settings.corners
         setContent {
             // Siyah zeminli ekran: Görünüm Açık seçilse de koyu renkler.
             CouchSubsTheme(forceDark = true) {
@@ -218,7 +221,7 @@ class PhoneSubtitleActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .offset(x = maxWidth * box.left.toFloat(), y = maxHeight * ((box.top + box.bottom) / 2).toFloat() - (size * 0.8f).dp)
                                     .width(width)
-                                    .background(Color.Black.copy(alpha = 0.85f), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                                    .background(Color.Black.copy(alpha = 0.85f), androidx.compose.foundation.shape.RoundedCornerShape(corners.pick(4.dp, 0.dp)))
                                     .padding(4.dp))
                         }
                     }
@@ -259,7 +262,7 @@ class PhoneSubtitleActivity : ComponentActivity() {
                                     .offset(x = maxWidth * box.left.toFloat(), y = maxHeight * box.top.toFloat())
                                     .widthIn(min = 120.dp, max = maxOf(120.dp, maxWidth * (box.right - box.left).toFloat()))
                                     .then(if (setApart) Modifier else Modifier.background(Color.Black.copy(alpha = 0.8f),
-                                        androidx.compose.foundation.shape.RoundedCornerShape(6.dp)))
+                                        androidx.compose.foundation.shape.RoundedCornerShape(corners.pick(6.dp, 0.dp))))
                                     .padding(6.dp))
                         }
                     }

@@ -565,6 +565,14 @@ class AppSettings(context: Context) : AreaStore {
         get() = enumOr(prefs.getString("tvBackgroundShape", null), com.couchsubs.mobile.core.SubtitleBackgroundShape.FIT)
         set(value) = prefs.edit().putString("tvBackgroundShape", value.name).apply()
 
+    /**
+     * Altyazı kutusunun köşesi (Ayarlar › Altyazı › Görünüm › Köşe, #1613). Eski kayıtta anahtar yoktur ve tanınmayan değer
+     * de yuvarlak sayılır: güncellemeden sonra görünüm değişmez.
+     */
+    var corners: com.couchsubs.mobile.core.SubtitleCorners
+        get() = com.couchsubs.mobile.core.SubtitleCorners.stored(prefs.getString("corners", null))
+        set(value) = prefs.edit().putString("corners", value.name).apply()
+
     /** Hızlı konuşmada önceki satırları üstte tut: varsayılan açık (Windows, Mac ve iPhone ile aynı). */
     var stackPrevious: Boolean
         get() = prefs.getBoolean("stackPrevious", true)
@@ -603,7 +611,7 @@ class AppSettings(context: Context) : AreaStore {
      */
     val style: SubtitleStyle
         get() = SubtitleStyle(fontSize = fontSize, placement = tvPlacement,
-            bottomPercent = tvBottomPercent, background = tvBackground, backgroundShape = tvBackgroundShape, bold = bold, textColor = textColor,
+            bottomPercent = tvBottomPercent, background = tvBackground, backgroundShape = tvBackgroundShape, corners = corners, bold = bold, textColor = textColor,
             stackPrevious = stackPrevious, displayMode = tvDisplayMode, backgroundColor = backgroundColor, textHex = textHex,
             nameColorMode = nameColorMode, nameHex = nameHex, characterColors = characterColors, nameOnly = nameOnly, hdmiInput = hdmiInput)
 
@@ -814,7 +822,7 @@ class AppSettings(context: Context) : AreaStore {
 
         /** Görünüm ayarlarının kayıt adları: biri değişince TV'ye yeni görünüm gider. */
         val STYLE_KEYS = setOf("subtitleScale", "fontSize", "textColor", "textHex", "tvFontSize", "tvBackground", "backgroundColor",
-            "tvBackgroundShape", "bold", "stackPrevious", "tvDisplayMode", "tvPlacement", "tvBottomPercent", "nameColorMode", "nameHex",
+            "tvBackgroundShape", "corners", "bold", "stackPrevious", "tvDisplayMode", "tvPlacement", "tvBottomPercent", "nameColorMode", "nameHex",
             "characterColors", "nameOnly", "hdmiInput", "speakerColors")
 
         /** Oyunun dili seçenekleri (Mac/iPhone LanguageCard ile aynı sıra). */

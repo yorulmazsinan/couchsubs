@@ -341,7 +341,7 @@ public sealed partial class SubtitleOverlayWindow : Window
             Rect? subtitles = visible && linesPanel.Children.Count > 0 && linesPanel.ActualHeight > 0
                 ? new Rect(linesPanel.PointToScreen(new Point(0, 0)), linesPanel.PointToScreen(new Point(linesPanel.ActualWidth, linesPanel.ActualHeight)))
                 : null;
-            gameLayer.Show(drawn.Phone, drawn.InPlace, subtitles);
+            gameLayer.Show(drawn.Phone, drawn.InPlace, subtitles, controller.Settings.Style.Corners == SubtitleCorners.Square);
         }
         // Arada öne gelen tam ekran/üstte duran pencere altyazıyı örtmüş olabilir; odak alınmadan yeniden üste konur.
         if (visible) topmost.RaiseThrottled();
@@ -404,7 +404,8 @@ public sealed partial class SubtitleOverlayWindow : Window
         return new Border
         {
             Background = new SolidColorBrush(SpeakerText.Rgb(style.BackgroundRgb, (byte)Math.Round(alpha * 255))),
-            CornerRadius = new CornerRadius(band ? 0 : 10 * scale),
+            // Köşeli kutu seçiliyse (#1613) sivri köşeli dikdörtgen.
+            CornerRadius = new CornerRadius(band ? 0 : style.Corner(10 * scale)),
             Padding = padding,
             Margin = new Thickness(band ? -24 * scale : 0, 14 * scale, band ? -24 * scale : 0, 0),
             HorizontalAlignment = band ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
@@ -421,14 +422,14 @@ public sealed partial class SubtitleOverlayWindow : Window
         var size = Math.Max(12, OverlayPlacement.FontSize(style.FontSize) * scale * 0.55);
         // Otomatik bulunan ekran yazısı: çeviri özgün yazının stilinde.
         var apart = controller.Settings.SetTextApart;
-        if (apart && StyledRegionBox.Make(blocks, size, scale) is { } styled) return styled;
+        if (apart && StyledRegionBox.Make(blocks, size, scale, style.Corners == SubtitleCorners.Square) is { } styled) return styled;
         // Ayrık gösterim: stili bilinmeyen ek alan kutusu altyazı kutusuna benzemesin, zeminsiz ve koyu gölgeli.
         if (apart && StyledRegionBox.Plain(text, size, scale, area) is { } plain) return plain;
         var middle = area is { } box ? (box.Left + box.Right) / 2 : 0.5;
         return new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0xD9, 0, 0, 0)),
-            CornerRadius = new CornerRadius(8 * scale),
+            CornerRadius = new CornerRadius(style.Corner(8 * scale)),
             Padding = new Thickness(14 * scale, 6 * scale, 14 * scale, 6 * scale),
             Margin = new Thickness(0, 0, 0, 10 * scale),
             HorizontalAlignment = middle < 0.4 ? HorizontalAlignment.Left : middle > 0.6 ? HorizontalAlignment.Right : HorizontalAlignment.Center,

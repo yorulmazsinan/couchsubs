@@ -472,7 +472,8 @@ struct SubtitleOverlayView: View {
         let shadowRadius: CGFloat = 2 * scale
         let vertical: CGFloat = (current ? 10 : 6) * scale
         let horizontal: CGFloat = (current ? 26 : 20) * scale
-        let corner: CGFloat = band ? 0 : 10 * scale
+        // "Köşeli" (Ayarlar › Altyazı › Görünüm › Köşe) kutuyu düz dikdörtgen çizer (TV ile aynı, #1613).
+        let corner: CGFloat = band ? 0 : style.corner(10 * scale)
         let shown: Double = line.fading ? 0 : opacity
         let colored = model.settings.speakerColors && !line.paragraphs
         let text = Self.subtitleText(wrapped.text, colored: colored, base: Self.textColor(style), book: model.speakerBook,
@@ -511,7 +512,7 @@ struct SubtitleOverlayView: View {
                     StyledScreenText.label(items[index], size: size)
                         .padding(.vertical, 4 * scale)
                         .padding(.horizontal, 10 * scale)
-                        .background(StyledScreenText.background(items[index]), in: RoundedRectangle(cornerRadius: 4 * scale))
+                        .background(StyledScreenText.background(items[index]), in: RoundedRectangle(cornerRadius: style.corner(4 * scale)))
                 }
             }
             .frame(maxWidth: .infinity, alignment: alignment)
@@ -533,7 +534,7 @@ struct SubtitleOverlayView: View {
             .padding(.horizontal, 14 * scale)
             // "Ekran yazılarını altyazıdan ayır": stili bilinmeyen ek alan kutusu altyazı kutusuna benzemesin; zeminsiz,
             // beyaz ve koyu gölgeli (Windows ile aynı).
-            .background(Color.black.opacity(model.settings.setTextApart ? 0 : 0.85), in: RoundedRectangle(cornerRadius: 8 * scale))
+            .background(Color.black.opacity(model.settings.setTextApart ? 0 : 0.85), in: RoundedRectangle(cornerRadius: style.corner(8 * scale)))
             .shadow(color: .black.opacity(model.settings.setTextApart ? 1 : 0), radius: 3 * scale)
             .frame(maxWidth: .infinity, alignment: alignment)
             .contentShape(Rectangle())

@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.131';
+  var APP_VERSION = '0.9.132';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -3353,6 +3353,9 @@
     // "Ekran yazılarını altyazıdan ayır" (alanı göndermeyen eski bilgisayarda açık).
     setApart = style.setApart !== false;
     setBodyClass('band', bandShape);
+    // Köşe (TV uygulaması 0.9.132, #1613): "Köşeli"de altyazı kutusu, örtü ve bizim çizdiğimiz ekran yazısı kutuları düz
+    // dikdörtgen (style.css body.square). Alanı göndermeyen eski bilgisayarda yuvarlak kalır.
+    setBodyClass('square', style.corners === 'square');
     if (typeof style.background === 'number') {
       var alpha = Math.max(0, Math.min(100, style.background)) / 100;
       // Zemin saydamsa yazıya sert kontur eklenir (style.css, body.thin-bg).

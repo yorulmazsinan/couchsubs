@@ -717,7 +717,7 @@ struct PhoneSubtitlePreview: View {
                         .background((SubtitlePalette.color(style.backgroundColor) ?? .black)
                                         .opacity(OverlayCover.boxOpacity(background: style.background, covering: style.placement == .cover,
                                                                          current: index == lines.count - 1)),
-                                    in: RoundedRectangle(cornerRadius: DS.radius("small")))
+                                    in: RoundedRectangle(cornerRadius: style.corner(DS.radius("small"))))
                         .shadow(color: style.background == 0 ? .black.opacity(0.85) : .clear, radius: 1.5, y: 1)
                 }
             }
@@ -782,6 +782,7 @@ private struct SubtitleLookTiles: View {
             .onChange(of: size) { value in update { $0.fontSize = SubtitlePalette.fontSize(Int(value.rounded())) } }
             backgroundSection
             darknessSection
+            cornersSection
             textSection
             SettingSwitch(title: "Bold Text", subtitle: "Thicker letters are easier to read from afar.", isOn: $model.settings.style.bold)
         }
@@ -840,6 +841,17 @@ private struct SubtitleLookTiles: View {
             DSTabs(selection: level, items: [(Int?.some(45), "Low"), (Int?.some(75), "Medium"), (Int?.some(100), "Full")])
                 .disabled(style.background == 0)
                 .opacity(style.background == 0 ? 0.5 : 1)
+        }
+    }
+
+    /// Köşe (#1613): Yuvarlak (varsayılan) ya da Köşeli; TV, telefon, bilgisayar penceresi ve OBS aynı kutuyu çizer (Mac ile aynı).
+    private var cornersSection: some View {
+        let corners = Binding<SubtitleCorners>(get: { model.settings.style.corners }, set: { value in
+            update { $0.corners = value }
+            model.sendTestSubtitle()
+        })
+        return SettingUnit(title: "Corners", hint: "Square: sharp corners, like the game's own subtitle background.") {
+            DSTabs(selection: corners, items: [(SubtitleCorners.round, "Rounded"), (.square, "Square")])
         }
     }
 

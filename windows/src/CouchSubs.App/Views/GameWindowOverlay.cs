@@ -148,7 +148,8 @@ internal sealed partial class GameWindowOverlay : Window
 
     /// <summary>Çizilecek öğeler: telefon (sohbet paneli ya da balonlar) ve kendi yerinde çizilen ekran yazıları.</summary>
     /// <param name="subtitles">Altyazı satırlarının ekrandaki yeri (WPF birimi); ekran yazısı kutusu onunla çakışmaz.</param>
-    public void Show(IReadOnlyList<ScreenTranslation.Item>? phone, IReadOnlyList<ScreenTranslation.Item> inPlace, Rect? subtitles)
+    /// <param name="square">"Köşe: Köşeli" (#1613): ekran yazısı kutularının bizim yuvarlak köşesi kalkar.</param>
+    public void Show(IReadOnlyList<ScreenTranslation.Item>? phone, IReadOnlyList<ScreenTranslation.Item> inPlace, Rect? subtitles, bool square = false)
     {
         hasItems = phone is { Count: > 0 } || inPlace.Count > 0;
         phoneLayer.Show(phone);
@@ -159,7 +160,7 @@ internal sealed partial class GameWindowOverlay : Window
             var bottomRight = PointFromScreen(new Point(s.Right, s.Bottom));
             avoiding = new Rect(topLeft, bottomRight);
         }
-        screenTextLayer.Show(inPlace, avoiding);
+        screenTextLayer.Show(inPlace, avoiding, square);
         Present();
     }
 

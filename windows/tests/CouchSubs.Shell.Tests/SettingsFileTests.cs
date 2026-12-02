@@ -117,6 +117,32 @@ public sealed class SettingsFileTests : IDisposable
         Assert.Empty(Directory.GetFiles(folder, "settings.bozuk-*.json"));
     }
 
+    /// <summary>
+    /// Köşe seçimi (#1613): eski dosyada alan yoksa yuvarlak; köşeli kaydedilip geri okunur; tanınmayan değer yalnız köşeyi
+    /// yuvarlağa döndürür, öbür görünüm ayarları kalır.
+    /// </summary>
+    [Fact]
+    public void CornersMigrateSaveAndSurviveUnknownValue()
+    {
+        var json = JsonNode.Parse(JsonSerializer.Serialize(Custom() with { Style = new SubtitleStyle(FontSize: 58) }))!.AsObject();
+        json["Style"]!.AsObject().Remove("Corners");
+        File.WriteAllText(Path, json.ToJsonString());
+        Assert.Equal(SubtitleCorners.Round, Store().Load().Style.Corners);
+
+        Store().Save(Custom() with { Style = new SubtitleStyle(FontSize: 58, Corners: SubtitleCorners.Square) });
+        Assert.Contains("\"Corners\":\"Square\"", File.ReadAllText(Path));
+        Assert.Equal(SubtitleCorners.Square, Store().Load().Style.Corners);
+
+        json = JsonNode.Parse(File.ReadAllText(Path))!.AsObject();
+        json["Style"]!["Corners"] = "Oval";
+        File.WriteAllText(Path, json.ToJsonString());
+        var loaded = Store().Load();
+        Assert.Equal(SubtitleCorners.Round, loaded.Style.Corners);
+        Assert.Equal(58, loaded.Style.FontSize);
+        Assert.Equal("de", loaded.TargetLanguage);
+        Assert.Empty(Directory.GetFiles(folder, "settings.bozuk-*.json"));
+    }
+
     [Fact]
     public void WrongTypeAndNullValuesOnlyResetThoseFields()
     {

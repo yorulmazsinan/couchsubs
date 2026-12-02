@@ -386,6 +386,10 @@
     <string name="settings_background_area">Background area</string>
     <string name="settings_background_fit">Fit the text</string>
     <string name="settings_background_band">Full-width band</string>
+    <string name="settings_corners">Corners</string>
+    <string name="settings_corners_round">Rounded</string>
+    <string name="settings_corners_square">Square</string>
+    <string name="settings_corners_note">Square: sharp corners, like the game\'s own subtitle background.</string>
     <string name="settings_background_note">A full-width band also covers the sides of the English subtitle.</string>
     <string name="settings_placement">Subtitle position on TV</string>
     <string name="settings_placement_cover">Cover</string>

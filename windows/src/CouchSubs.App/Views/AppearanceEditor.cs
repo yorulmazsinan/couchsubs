@@ -50,6 +50,8 @@ public sealed class AppearanceEditor : Grid
     private readonly WrapPanel textSwatches = new();
     private readonly StackPanel nameArea = new();
     private readonly RadioButton[] darknessButtons = new RadioButton[3];
+    /// <summary>Köşe: Yuvarlak / Köşeli (#1613; Mac LookCard, iPhone ve Android ile aynı).</summary>
+    private readonly RadioButton[] cornerButtons = new RadioButton[2];
     /// <summary>"Örtsün"de en yeni satırın hep tam koyu kaldığını söyleyen not (Mac/iPhone/Android aynı).</summary>
     private readonly TextBlock darknessNote = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private SubtitlePlacement shownPlacement;
@@ -154,6 +156,14 @@ public sealed class AppearanceEditor : Grid
             SaveBackground();
             Preview();
         }), Hints("How much of the game shows through the box.", darknessNote)));
+        // Köşe (#1613): Köşeli, GTA 6'nın kendi altyazı zemini gibi sivri köşeli dikdörtgen; TV, altyazı pencereleri, OBS ve
+        // yerinde çevrilen kartlar aynı kuralla çizer (telefon balonları oyunun balonunu taklit ettiği için değişmez).
+        right.Children.Add(Unit("Corners", Segments(["Rounded", "Square"], cornerButtons, index =>
+        {
+            Save(style => style with { Corners = index == 1 ? SubtitleCorners.Square : SubtitleCorners.Round });
+            Preview();
+            controller.SendTestSubtitle();
+        }), Hint("Square: sharp corners, like the game's own subtitle background.", new Thickness(0))));
 
         for (var i = 0; i < TextColors.Length; i++)
         {
@@ -231,6 +241,7 @@ public sealed class AppearanceEditor : Grid
         ((ColorSwatch)backgroundSwatches.Children[background]).IsChecked = true;
         var dark = Array.IndexOf(Darkness, Darkness.MinBy(value => Math.Abs(value - Math.Max(style.Background, 1))));
         darknessButtons[dark].IsChecked = true;
+        cornerButtons[style.Corners == SubtitleCorners.Square ? 1 : 0].IsChecked = true;
         text = Math.Max(0, Array.FindIndex(TextColors, item => Hex(item.Value) == style.TextRgb));
         if (style.TextHex is null && style.TextColor == SubtitleTextColor.Yellow) text = 2;
         ((ColorSwatch)textSwatches.Children[text]).IsChecked = true;
@@ -351,6 +362,7 @@ public sealed class AppearanceEditor : Grid
         // Önizleme (Mac ile aynı): kaydırıcıdaki boyun yarısı.
         var bg = Backgrounds[background].Value;
         var placement = shownPlacement = controller.Settings.Style.Placement;
+        var square = cornerButtons[1].IsChecked == true;
         darknessNote.Visibility = OverlayPlacement.DarknessFixedByCover(placement, bg is null ? 0 : darknessPercent) ? Visibility.Visible : Visibility.Collapsed;
         var fg = TextColors[text].Value;
         backgroundName.Text = l.Format("Selected: %@.", l[Backgrounds[background].Name]);
@@ -368,7 +380,7 @@ public sealed class AppearanceEditor : Grid
             previewLines.Children.Add(new Border
             {
                 Effect = bg is null ? null : new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 5, Direction = 270, Opacity = 0.3, Color = Colors.Black },
-                Child = line, Padding = Sp.T("s", "titleBody", "s", "titleBody"), CornerRadius = new CornerRadius(10), Margin = Sp.T("0", "titleBody", "0", "0"), HorizontalAlignment = HorizontalAlignment.Center,
+                Child = line, Padding = Sp.T("s", "titleBody", "s", "titleBody"), CornerRadius = new CornerRadius(square ? 0 : 10), Margin = Sp.T("0", "titleBody", "0", "0"), HorizontalAlignment = HorizontalAlignment.Center,
                 // Zemin TV'deki gibi (OverlayPlacement.BoxOpacity; Mac SubtitlePreviewBox aynı): "Örtsün"de en alttaki (en yeni)
                 // satır her koyulukta tam opak, önceki satırlar koyuluğun %83'ü. Eskiden hepsi koyulukla çiziliyordu.
                 Background = bg is { } color
