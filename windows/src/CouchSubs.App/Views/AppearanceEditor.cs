@@ -79,7 +79,15 @@ public sealed class AppearanceEditor : Grid
         // Perde önizlemesi: sıcak sahne + projeksiyon ışığı, 20 köşe; sol üstte cam "Canlı Önizleme" hapı; altyazı ayarların
         // renk, zemin ve boyuyla (TV'de nasılsa öyle).
         var preview = new SpacedStack();
-        preview.Children.Add(new AspectBox { Child = PerdeStage(previewLines, l["Live Preview"]) });
+        // Basık sahne, en çok settingsPreview genişliğinde (Mac SubtitlePreviewBox): tek sütunda tam genişlik 16:9 önizleme
+        // ekranın büyük kısmını kaplıyor, ayarlar görünmüyordu (#1617).
+        preview.Children.Add(new AspectBox
+        {
+            Ratio = Palette.Size["settingsPreview"] / Palette.Size["settingsPreviewHeight"],
+            MaxWidth = Palette.Size["settingsPreview"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = PerdeStage(previewLines, l["Live Preview"]),
+        });
         lowContrast.Text = l["The text color is too close to the background; it may be hard to read on the TV."];
         preview.Children.Add(lowContrast);
         preview.Children.Add(Hint("Applies the same on the TV, phone and computer screen.", new Thickness(0)));

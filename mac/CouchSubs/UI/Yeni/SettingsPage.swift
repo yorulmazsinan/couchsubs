@@ -675,7 +675,9 @@ private struct ReadingSettings: View {
                     DSTabs(selection: Binding(get: { model.settings.areaPreset }, set: { model.settings.selectAreaPreset($0) }),
                            items: AreaPreset.allCases.map { ($0, $0.newTitle) })
                 }
+                // Tek sütunda tam genişlikte değil: oyun karesi oranında, en çok settingsPreview genişliğinde (#1617).
                 LiveRegionPreview(settings: $model.settings, preview: model.framePreview)
+                    .frame(maxWidth: DS.size("settingsPreview"))
                 if model.settings.areaPreset == .custom { CustomAreaSliders(settings: $model.settings) }
                 Text("Drag the frame to move it, or grab an edge or corner to resize it. The subtitle frame should cover where the game shows its subtitles.").dsMuted()
                 if model.settings.areaPreset == .full {
@@ -988,10 +990,12 @@ struct SubtitlePreviewBox: View {
             }
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color.white.opacity(0.06)))
-            // Kart genişliğini doldur, 16:9 kal. Oran hiçbir zaman nil olmamalı: nil oran Perde sahnesinin
-            // ideal boyutundan (≈ birkaç pt genişlik) hesaplanıyor ve kutu ince dikey bir şeride dönüşüyordu.
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .frame(maxWidth: .infinity)
+            // Basık sahne (settingsPreview × settingsPreviewHeight): tek sütunda tam genişlik 16:9 önizleme ekranın
+            // büyük kısmını kaplıyor, ayarlar görünmüyordu (#1617). Oran hiçbir zaman nil olmamalı: nil oran Perde
+            // sahnesinin ideal boyutundan (≈ birkaç pt genişlik) hesaplanıyor ve kutu ince dikey bir şeride dönüşüyordu.
+            .aspectRatio(DS.size("settingsPreview") / DS.size("settingsPreviewHeight"), contentMode: .fit)
+            .frame(maxWidth: DS.size("settingsPreview"))
+            .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .animation(DS.animation(.medium, reduced: !model.settings.transitionAnimations), value: style)
     }

@@ -347,7 +347,14 @@
                                 </Border>
                             </c:Unit>
                             <StackPanel>
-                                <c:RegionPicker x:Name="Region" RegionChanged="OnRegion" />
+                                <!-- Tek sütunda tam genişlikte değil: en çok settingsPreview genişliğinde, solda (Mac ile aynı; #1617). -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MaxWidth="{DynamicResource size.settingsPreview}" />
+                                        <ColumnDefinition Width="0" />
+                                    </Grid.ColumnDefinitions>
+                                    <c:RegionPicker x:Name="Region" RegionChanged="OnRegion" />
+                                </Grid>
                                 <Button x:Name="RefreshButton" Click="OnRefresh" Style="{StaticResource CompactButton}" HorizontalAlignment="Left" Margin="{t:Sp '0,s,0,0'}" />
                                 <TextBlock x:Name="AreaHint" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}" />
                             </StackPanel>
