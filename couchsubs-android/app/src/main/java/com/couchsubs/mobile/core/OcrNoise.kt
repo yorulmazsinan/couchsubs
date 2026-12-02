@@ -90,7 +90,7 @@ object OcrNoise {
      * ayrı çevriliyor, TV'de cümlenin başında "II" görünüyor, aynı replik iki kez çevrilip işaretli ve işaretsiz okunuşu
      * birbirinin yerine geçiyordu (GitHub #1443). Yalnız satırın başındaki en çok üç parça ve ardından büyük harfle başlayan
      * cümle (en az bir küçük harfli sözcüğüyle; "II Fast Furious" gibi başlık kalır) varsa atılır. Satır ortasındaki "II"
-     * ("Mafia II") ve tek başına "I" dokunulmaz; "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
+     * ("Mafia II") dokunulmaz; tek başına "I" ancak renkli adın okunuşuysa atılır ([nameMark], #1576); "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
      * işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular ([Reading.withoutLeadingMarks]).
      * Mac/iPhone (OcrNoise.withoutLeadingMark) ve Windows (OcrNoise.WithoutLeadingMark) aynı kuralı uygular.
      */
@@ -99,7 +99,7 @@ object OcrNoise {
         var marks = if (tokens.size >= 3 && tokens[0] == "I" && tokens[1] == "I") 2 else 0
         var digit = false
         while (marks < 3 && marks < tokens.size - 1) {
-            val kind = leadingMark(tokens[marks]) ?: break
+            val kind = leadingMark(tokens[marks]) ?: nameMark(tokens, marks) ?: break
             digit = digit || kind
             marks++
         }
@@ -125,10 +125,49 @@ object OcrNoise {
         // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir. Tırnakla başlayan "I" (alıntı) ve tireyle
         // kekeleyen "I-I" zamirdir.
         if (strokes == "I" && (token[0] == 'I' || token[0] == '"' || token[0] == '“')) return null
-        if (token[0] == 'I' && token.any { it == '-' || it == '–' || it == '—' }) return null
+        if (isStutter(token)) return null
         // Tire, alt çizgi, tırnak ya da madde imi yapışmış "1" sayı değil işarettir (".1-", "1_•"): cümle sonu aranmaz.
         val junk = token.any { it in BULLETS || it in MARK_JUNK }
         return !junk && strokes.all { it == '1' }
+    }
+
+    /** Tireyle kekeleyen zamir ("I-I", "I-I-I,"); "II-I" kekeleme değil işarettir (#1576). */
+    private fun isStutter(token: String): Boolean {
+        val core = token.trimEnd('.', ',', ';', ':', '!', '?')
+        if (core.length < 3 || core.length % 2 == 0) return false
+        return core.withIndex().all { (i, c) -> if (i % 2 == 0) c == 'I' else c == '-' || c == '–' || c == '—' }
+    }
+
+    /**
+     * Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
+     * "f.") ya da başka bir işaretten sonra gelen tire ("I - We can...").
+     */
+    private fun isLooseMark(token: String, afterMark: Boolean): Boolean {
+        if (token == "(" || token == "[") return true
+        if (afterMark && token.isNotEmpty() && token.all { it == '-' || it == '–' || it == '—' }) return true
+        if (token.length < 2 || token[0] !in GLYPH_LETTERS) return false
+        return token.drop(1).all { it in ".,;:" }
+    }
+
+    /**
+     * Renkli konuşan adının "I", "I.", "I:", "I.-", "I," okunuşu (#1576 beta.120, GTA 6: "I. How you know...", "I: Yeah,
+     * all the way...", "I - They gotta be tracking it!", "I Them sneakers sold out..."). Ardından (başka işaretler atlanarak)
+     * büyük harfle başlayan ve zamir "I" olmayan sözcük gelirse işarettir; "I," ancak hemen ardından işaret gelirse ("I,
+     * Ili. You see..."; "I, for one" ve "I, Jason" kalır). Kekeleyen "I-I" ve "I - I don't know." dokunulmaz.
+     * Mac/iPhone (OcrNoise.nameMark) ve Windows (OcrNoise.NameMark) aynı kuralı uygular.
+     */
+    private fun nameMark(tokens: List<String>, index: Int): Boolean? {
+        val token = tokens[index]
+        if (isLooseMark(token, index > 0)) return false
+        if (token[0] != 'I' || !token.drop(1).all { it in ".,;:-–—" }) return null
+        var next = index + 1
+        while (next < tokens.size && (leadingMark(tokens[next]) != null || isLooseMark(tokens[next], true))) next++
+        if (next >= tokens.size) return null
+        if (token == "I," && next == index + 1) return null
+        val word = tokens[next]
+        if (word == "I" || listOf("I'", "I’", "I-", "I–", "I—").any { word.startsWith(it) }) return null
+        val letter = word.trimStart('"', '\'', '“', '‘').firstOrNull() ?: return null
+        return if (letter.isLetter() && letter.isUpperCase()) false else null
     }
 
     /** Bir okumanın ne kadar sözcük gibi göründüğü; aynı karenin iki okumasından iyisini seçmek için. */

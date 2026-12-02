@@ -102,7 +102,7 @@ public static partial class OcrNoise
     /// ayrı çevriliyor, TV'de cümlenin başında "II" görünüyor, aynı replik iki kez çevrilip işaretli ve işaretsiz okunuşu
     /// birbirinin yerine geçiyordu (GitHub #1443). Yalnız satırın başındaki en çok üç parça ve ardından büyük harfle başlayan
     /// cümle (en az bir küçük harfli sözcüğüyle; "II Fast Furious" gibi başlık kalır) varsa atılır. Satır ortasındaki "II"
-    /// ("Mafia II") ve tek başına "I" dokunulmaz; "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
+    /// ("Mafia II") dokunulmaz; tek başına "I" ancak renkli adın okunuşuysa atılır (<see cref="NameMark"/>, #1576); "0"/"O"/"1" ancak cümle noktalamayla bitiyorsa işarettir. Ayrı okunan
     /// işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular (Reading.WithoutLeadingMarks).
     /// Mac/iPhone (OcrNoise.withoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
     /// </summary>
@@ -111,7 +111,7 @@ public static partial class OcrNoise
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var marks = tokens.Length >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0;
         var digit = false;
-        while (marks < 3 && marks < tokens.Length - 1 && LeadingMark(tokens[marks]) is { } kind)
+        while (marks < 3 && marks < tokens.Length - 1 && (LeadingMark(tokens[marks]) ?? NameMark(tokens, marks)) is { } kind)
         {
             digit |= kind;
             marks++;
@@ -139,10 +139,54 @@ public static partial class OcrNoise
         // Tek başına "I" zamirdir; önünde noktalama varsa (";I..") işarettir. Tırnakla başlayan "I" (alıntı) ve tireyle
         // kekeleyen "I-I" zamirdir.
         if (strokes == "I" && (token[0] is 'I' or '"' or '“')) return null;
-        if (token[0] == 'I' && token.Any(c => c is '-' or '–' or '—')) return null;
+        if (IsStutter(token)) return null;
         // Tire, alt çizgi, tırnak ya da madde imi yapışmış "1" sayı değil işarettir (".1-", "1_•"): cümle sonu aranmaz.
         var junk = token.Any(c => Bullets.Contains(c) || MarkJunk.Contains(c));
         return !junk && strokes.All(c => c is '1');
+    }
+
+    /// <summary>Tireyle kekeleyen zamir ("I-I", "I-I-I,"); "II-I" kekeleme değil işarettir (#1576).</summary>
+    private static bool IsStutter(string token)
+    {
+        var core = token.TrimEnd('.', ',', ';', ':', '!', '?');
+        if (core.Length < 3 || core.Length % 2 == 0) return false;
+        for (var i = 0; i < core.Length; i++)
+            if (i % 2 == 0 ? core[i] != 'I' : core[i] is not ('-' or '–' or '—')) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
+    /// "f.") ya da başka bir işaretten sonra gelen tire ("I - We can...").
+    /// </summary>
+    private static bool IsLooseMark(string token, bool afterMark)
+    {
+        if (token is "(" or "[") return true;
+        if (afterMark && token.Length > 0 && token.All(c => c is '-' or '–' or '—')) return true;
+        if (token.Length < 2 || !GlyphLetters.Contains(token[0])) return false;
+        return token.Skip(1).All(c => ".,;:".Contains(c));
+    }
+
+    /// <summary>
+    /// Renkli konuşan adının "I", "I.", "I:", "I.-", "I," okunuşu (#1576 beta.120, GTA 6: "I. How you know...", "I: Yeah,
+    /// all the way...", "I - They gotta be tracking it!", "I Them sneakers sold out..."). Ardından (başka işaretler atlanarak)
+    /// büyük harfle başlayan ve zamir "I" olmayan sözcük gelirse işarettir; "I," ancak hemen ardından işaret gelirse ("I,
+    /// Ili. You see..."; "I, for one" ve "I, Jason" kalır). Kekeleyen "I-I" ve "I - I don't know." dokunulmaz.
+    /// Mac/iPhone (OcrNoise.nameMark) ve Android (OcrNoise.nameMark) aynı kuralı uygular.
+    /// </summary>
+    private static bool? NameMark(string[] tokens, int index)
+    {
+        var token = tokens[index];
+        if (IsLooseMark(token, index > 0)) return false;
+        if (token[0] != 'I' || !token.Skip(1).All(c => ".,;:-–—".Contains(c))) return null;
+        var next = index + 1;
+        while (next < tokens.Length && (LeadingMark(tokens[next]) is not null || IsLooseMark(tokens[next], true))) next++;
+        if (next >= tokens.Length) return null;
+        if (token == "I," && next == index + 1) return null;
+        var word = tokens[next];
+        if (word == "I" || new[] { "I'", "I’", "I-", "I–", "I—" }.Any(word.StartsWith)) return null;
+        var letter = word.TrimStart('"', '\'', '“', '‘').FirstOrDefault();
+        return char.IsLetter(letter) && char.IsUpper(letter) ? false : null;
     }
 
     [GeneratedRegex(@"^\d+(?:m|km|ft|yd)?[.?!:;]?$")]

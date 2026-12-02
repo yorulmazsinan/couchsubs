@@ -432,6 +432,16 @@ CAPABILITIES = {
         ("windows", _WIN + "OcrNoise.cs", r"GlyphLetters = \"bcdefghjkmnpqrstvwxz\""),
         ("android", _DROID + "OcrNoise.kt", r"GLYPH_LETTERS = \"bcdefghjkmnpqrstvwxz\""),
     ],
+    # beta.120 (#1576, Windows, GTA 6): renkli konuşan adı "I", "I.", "I:", "I -", "I, Ili.", "I h:" okunuyor, satır TV'ye
+    # başında bu işaretle gidiyordu ("I. How you know what I was thinking?").
+    "Renkli adın \"I.\"/\"I:\"/\"I -\" okunuşu satır başında işarettir (#1576; speaker-mark.json clean)": [
+        ("mac", _CORE + "OcrNoise.swift", r"static func nameMark\("),
+        ("windows", _WIN + "OcrNoise.cs", r"static bool\? NameMark\("),
+        ("android", _DROID + "OcrNoise.kt", r"fun nameMark\("),
+        ("mac", _CORE + "OcrNoise.swift", r"leadingMark\(tokens\[marks\]\) \?\? nameMark\(tokens, at: marks\)"),
+        ("windows", _WIN + "OcrNoise.cs", r"LeadingMark\(tokens\[marks\]\) \?\? NameMark\(tokens, marks\)"),
+        ("android", _DROID + "OcrNoise.kt", r"leadingMark\(tokens\[marks\]\) \?: nameMark\(tokens, marks\)"),
+    ],
     "Başına çöp ya da bozuk ad okunmuş aynı replik yeniden çevrilmez; \"):\" ad ayracıdır (#1443; speaker-mark.json prefixedReread, speaker)": [
         ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"static func isPrefixedReread\("),
         ("windows", _WIN + "SubtitlePipeline.cs", r"internal static bool IsPrefixedReread\("),
