@@ -6,16 +6,13 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Ayarlar sadeleşti** (#1542): Ayarlar beş bölümde: Çeviri, Altyazı, Okuma, Cihazlar, Uygulama (Gelişmiş, Uygulama'nın içinden). Hiçbir ayar kaldırılmadı; her seçimin altında ne yaptığı yazıyor.
-- **DeepSeek çeviri motoru** (#1588): Çeviri › Diğer altında; anahtar seçilen motorla doğrulanıyor.
-- **Lies of P ve tuş çubukları** (#1587): Ortasında tuş simgesi olan tuş çubukları çevrilmiyor; kenardan kesik HUD yazıları altyazı sanılıp ekranda asılı kalmıyor.
-- **PS5 ağdan düşünce kendiliğinden yeniden bağlanma** (#1595): PS5 Wi-Fi'dan düşerse uygulama 15 dakika boyunca ağı yormadan yeniden deniyor; PS5 dönünce çeviri kendiliğinden sürüyor.
-- **GTA 6 harita kartı** (#1591): Kartın açıklaması kartın sol kenarına hizalı, tek boyutta çiziliyor.
-- **Xbox 'boşta' kopması** (#1599): Kendi kumandanızla oynarken Xbox yayını 15-70 dakikada bir 'boşta' diye kapatmıyor; uygulama Xbox'ın uyarısını yanıtlıyor.
-- **Ara sahnede kısa satırlar** (#1596): Ekran yazıları bir an menü sanılınca bekletilen konuşma satırları TV'de atlanmıyor.
-- **Bozuk okunan satırlar ve tuş ipuçları** (#1601): Türkçe harflerle bozuk okunan İngilizce satırlar çevrilmiyor; simgesi okunmayan tuş ipuçları da tanınıyor; RDR2 karakter adları çevrilmiyor (ücretsiz motor ve DeepL).
-- **GTA 6 dar harita kartı** (#1603): Kısa satırlara sarılmış açıklama tek paragraf olarak çevriliyor.
-- **TV açılışta bağlanma** (#1604, TV uygulaması 0.9.130): TV açılırken ilk deneme yanıtsız kalırsa bilgisayarın/telefonun adresi yeniden soruluyor.
+- **Kendi ek alanında harita ve tuş çevirisi** (#1609): Kendi tanımladığınız alanda GTA 6 haritası tanınıyor, haritanın ortasında büyük kutu çizilmiyor; tuş eylemleri ("Scrub" → "Ovala", "Leave" → "Çık") sözlükten çevriliyor ve yanına yazılıyor.
+- **Harita açılırken dev kutular** (#1614): GTA 6 haritası geç tanınınca tuş çubuğu ve liste satırları haritanın üstünde büyük kutularda kalmıyor.
+- **Dar alanda telefon mesajları** (#1618): Saydam pencerede telefon sohbeti alana sığmayınca en çok mesajı gösteren düzen seçiliyor; görünüm gidip gelmiyor.
+- **Okuma düzeltmeleri** (#1615, katkı: frkntmbs): Geri gelen satırın yerine geç çeviri düşmüyor; satır içinde Kiril/Yunan harf okununca düzeltiliyor; iki kez okunan konuşan adı teke iniyor; GTA 6 Ayarlar menüsündeki sayaçlı değerler ve başlıklar çevriliyor.
+- **Windows'ta ayarlar sıfırlanmıyor** (#1602): Ayar dosyası güvenli kaydediliyor; bozuk ya da kilitli dosyada yedekten yükleniyor, tanınmayan tek değer yalnız kendisi sıfırlanıyor.
+
+**beta.119'da gelenler:** yeni ayarlar, DeepSeek, PS5 kendiliğinden yeniden bağlanma, Xbox boşta kopması, tuş çubukları, bozuk okunan satırlar, GTA 6 harita kartı, TV açılışta bağlanma.
 
 **beta.118'de gelenler:** PS4 eşleştirme düzeltmesi, ünlem satırlarının çevrilmemesi.
 
