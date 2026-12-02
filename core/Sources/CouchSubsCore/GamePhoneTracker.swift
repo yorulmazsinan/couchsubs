@@ -771,7 +771,7 @@ public enum GamePhoneGeometry {
             if darkProbe.step > probe.step { (probe.step, probe.gain) = (darkProbe.step, gain) }
             if darkProbe.side > probe.side { (probe.side, probe.candidate) = (darkProbe.side, darkProbe.candidate) }
         }
-        if let lit = (whole ?? Grid(image, columns: 0..<400, height: 225)).flatMap(screenPicture) {
+        if level < screenLevel, let lit = (whole ?? Grid(image, columns: 0..<400, height: 225)).flatMap(screenPicture) {
             var found = Probe(step: .found)
             found.level = level
             found.screen = true
@@ -783,6 +783,9 @@ public enum GamePhoneGeometry {
     /// Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130,
     /// aydınlıkta 200'ün üstünde.
     static let screenThresholds = [64, 96, 128, 176]
+    /// Ekranıyla yalnız karanlık ya da loş sahnede aranır: üst şeridin ortanca tonu (`darkLevel` gibi) bundan az. Aydınlık
+    /// sahnede kasa zeminden ayrılır, sıkı arama telefonu bulur (#1616, #1621 gece ve araba karelerinde 14–72).
+    static let screenLevel = 100
     /// Satırdaki aydınlık parçalar arasında bu kadar (ızgara noktası) koyu boşluk ekranın içi sayılır (yazı, simge, avatar).
     static let screenGap = 14
     /// Ekran satırının eni (ızgara noktası; 400 genişlikte).
@@ -803,12 +806,33 @@ public enum GamePhoneGeometry {
         return screenPicture(grid).map(view.outside)
     }
 
+    /// Izgaranın 400×225 kazançsız tonları (`Grid.raw` / 1024), satır satır.
     private static func screenPicture(_ grid: Grid) -> Pose? {
-        var raw = [Int](repeating: 0, count: 400 * 225)
-        for y in 0..<225 {
-            for x in 0..<400 { raw[y * 400 + x] = grid.raw(x, y) }
+        var tones = [UInt8](repeating: 0, count: 400 * 225)
+        let pixels = grid.pixels
+        if grid.left == 0, pixels.width == 800, pixels.height == 450 {
+            // `Grid.raw` ile aynı toplam, doğrudan baytlardan (her noktada fonksiyon çağrısı yok).
+            pixels.bytes.withUnsafeBufferPointer { bytes in
+                tones.withUnsafeMutableBufferPointer { out in
+                    let stride = 800 * 4
+                    for y in 0..<225 {
+                        for x in 0..<400 {
+                            let p = (2 * y * 800 + 2 * x) * 4
+                            let a = 77 * Int(bytes[p]) + 150 * Int(bytes[p + 1]) + 29 * Int(bytes[p + 2])
+                            let b = 77 * Int(bytes[p + 4]) + 150 * Int(bytes[p + 5]) + 29 * Int(bytes[p + 6])
+                            let c = 77 * Int(bytes[p + stride]) + 150 * Int(bytes[p + stride + 1]) + 29 * Int(bytes[p + stride + 2])
+                            let d = 77 * Int(bytes[p + stride + 4]) + 150 * Int(bytes[p + stride + 5]) + 29 * Int(bytes[p + stride + 6])
+                            out[y * 400 + x] = UInt8((a + b + c + d) >> 10)
+                        }
+                    }
+                }
+            }
+        } else {
+            for y in 0..<225 {
+                for x in 0..<400 { tones[y * 400 + x] = UInt8(grid.raw(x, y) >> 10) }
+            }
         }
-        return screenPicture(raw: raw)
+        return screenPicture(tones: tones)
     }
 
     /// Ekranıyla telefon: sıkı arama (hoparlör yarığı, ön kamera, alt çentik) bulamazsa aydınlık ekranın kendisi aranır.
@@ -819,34 +843,39 @@ public enum GamePhoneGeometry {
     /// olan aydınlık bir parça; bu parçalar yukarıdan aşağı düz kenarlarla (eğik tutulmuş telefonda da) telefon ekranı
     /// boyunda ve oranında sürer, üstünde koyu kasa, içinde yazı vardır. Ekrandan hoparlör yarığının ve alt çentiğin yeri
     /// çıkarılır; boy ve eğiklik kuralları sıkı aramayla aynı. `raw`: görüntünün 400×225 ızgarasının kazançsız ham
-    /// tonları (`Grid.raw`), satır satır. Windows ve Android ile birebir aynı.
-    static func screenPicture(raw: [Int]) -> Pose? {
-        var best: (pose: Pose, rows: Int)?
-        for bright in screenThresholds {
-            guard let found = screenPass(raw, bright: bright), found.rows > (best?.rows ?? 0) else { continue }
-            best = found
+    /// tonları / 1024 (`Grid.raw`), satır satır. Windows ve Android ile birebir aynı.
+    static func screenPicture(tones: [UInt8]) -> Pose? {
+        tones.withUnsafeBufferPointer { buffer in
+            var best: (pose: Pose, rows: Int)?
+            for bright in screenThresholds {
+                guard let found = screenPass(buffer, bright: bright), found.rows > (best?.rows ?? 0) else { continue }
+                best = found
+            }
+            return best?.pose
         }
-        return best?.pose
     }
 
-    private static func screenPass(_ raw: [Int], bright: Int) -> (pose: Pose, rows: Int)? {
-        func tone(_ x: Int, _ y: Int) -> Int { raw[min(224, max(0, y)) * 400 + min(399, max(0, x))] >> 10 }
+    private static func screenPass(_ tones: UnsafeBufferPointer<UInt8>, bright: Int) -> (pose: Pose, rows: Int)? {
+        func tone(_ x: Int, _ y: Int) -> Int { Int(tones[min(224, max(0, y)) * 400 + min(399, max(0, x))]) }
         let dark = bright / 2
         func darkSide(_ y: Int, _ from: Int, _ to: Int) -> Bool {
             var count = 0
             for x in from...to where tone(x, y) <= dark { count += 1 }
             return 2 * count >= to - from + 1
         }
-        // Her satırda iki yanı kasada biten aydınlık parçalar.
-        var runs = [[(l: Int, r: Int)]](repeating: [], count: 225)
-        for y in 8..<217 {
+        // Her satırda iki yanı kasada biten aydınlık parçalar (satırın parçaları `first[y]..<first[y + 1]`).
+        var lefts: [Int] = [], rights: [Int] = [], first = [Int](repeating: 0, count: 226)
+        for y in 0..<225 {
+            first[y] = lefts.count
+            guard y >= 8, y < 217 else { continue }
+            let row = y * 400
             var x = 6
             while x < 394 {
-                guard tone(x, y) >= bright else { x += 1; continue }
+                guard Int(tones[row + x]) >= bright else { x += 1; continue }
                 let l = x
                 var r = x, gap = 0, k = x + 1
                 while k < 394 {
-                    if tone(k, y) >= bright {
+                    if Int(tones[row + k]) >= bright {
                         r = k
                         gap = 0
                     } else {
@@ -857,20 +886,26 @@ public enum GamePhoneGeometry {
                 }
                 x = r + 1
                 guard screenWidths.contains(r - l + 1), darkSide(y, l - 5, l - 2), darkSide(y, r + 2, r + 5) else { continue }
-                runs[y].append((l, r))
+                lefts.append(l)
+                rights.append(r)
             }
         }
+        first[225] = lefts.count
         // En uzun zincir: satırdan satıra kenarları en çok 3 nokta (atlanan satır başına 1 daha) oynayan parçalar; arada en çok
-        // 6 satır eksik olabilir (koyu resim, kalın yazı).
+        // 6 satır eksik olabilir (koyu resim, kalın yazı). Bir zincire giren parçadan başlayan zincir onun kuyruğudur, yeniden
+        // kurulmaz.
+        var used = [Bool](repeating: false, count: lefts.count)
         var chain: [(y: Int, l: Int, r: Int)] = []
         for start in 8..<217 {
-            for run in runs[start] {
-                var rows = [(y: start, l: run.l, r: run.r)]
+            for index in first[start]..<first[start + 1] where !used[index] {
+                var rows = [(y: start, l: lefts[index], r: rights[index])]
                 var y = start + 1
                 while y < 217, y - rows[rows.count - 1].y <= 7 {
                     let last = rows[rows.count - 1], reach = 3 + (y - last.y - 1)
-                    if let next = runs[y].first(where: { abs($0.l - last.l) <= reach && abs($0.r - last.r) <= reach }) {
-                        rows.append((y, next.l, next.r))
+                    for next in first[y]..<first[y + 1] where abs(lefts[next] - last.l) <= reach && abs(rights[next] - last.r) <= reach {
+                        rows.append((y, lefts[next], rights[next]))
+                        used[next] = true
+                        break
                     }
                     y += 1
                 }

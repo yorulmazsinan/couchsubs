@@ -601,7 +601,7 @@ internal static class GamePhoneGeometry
             if (equal.Side > probe.Side) probe = probe with { Side = equal.Side, Candidate = equal.Candidate };
         }
         // Sıkı arama bulamazsa telefonun aydınlık ekranı (ScreenPicture; #1616, #1621).
-        if (ScreenPicture(grid.RawGrid()) is { } lit)
+        if (level < ScreenLevel && ScreenPicture(grid.RawGrid()) is { } lit)
         {
             pose = lit;
             probe = new Probe(Step.Found, -1, null, level, 256, true);
@@ -616,6 +616,8 @@ internal static class GamePhoneGeometry
 
     /// <summary>Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130, aydınlıkta 200'ün üstünde.</summary>
     internal static readonly int[] ScreenThresholds = [64, 96, 128, 176];
+    /// <summary>Ekranıyla yalnız karanlık ya da loş sahnede aranır: üst şeridin ortanca tonu (<see cref="DarkLevel"/> gibi) bundan az. Aydınlık sahnede kasa zeminden ayrılır, sıkı arama telefonu bulur (#1616, #1621 gece ve araba karelerinde 14–72).</summary>
+    internal const int ScreenLevel = 100;
     /// <summary>Satırdaki aydınlık parçalar arasında bu kadar (ızgara noktası) koyu boşluk ekranın içi sayılır (yazı, simge, avatar).</summary>
     internal const int ScreenGap = 14;
     /// <summary>Ekran satırının eni (ızgara noktası; 400 genişlikte).</summary>
@@ -698,12 +700,15 @@ internal static class GamePhoneGeometry
             }
         }
         // En uzun zincir: satırdan satıra kenarları en çok 3 nokta (atlanan satır başına 1 daha) oynayan parçalar; arada en çok
-        // 6 satır eksik olabilir (koyu resim, kalın yazı).
+        // 6 satır eksik olabilir (koyu resim, kalın yazı). Bir zincire giren parçadan başlayan zincir onun kuyruğudur, yeniden
+        // kurulmaz.
+        var used = new HashSet<(int, int)>();
         var chain = new List<(int Y, int L, int R)>();
         for (var start = 8; start < 217; start++)
         {
             foreach (var run in runs[start])
             {
+                if (used.Contains((start, run.L))) continue;
                 var rows = new List<(int Y, int L, int R)> { (start, run.L, run.R) };
                 for (var y = start + 1; y < 217 && y - rows[^1].Y <= 7; y++)
                 {
@@ -713,6 +718,7 @@ internal static class GamePhoneGeometry
                     {
                         if (Math.Abs(next.L - last.L) > reach || Math.Abs(next.R - last.R) > reach) continue;
                         rows.Add((y, next.L, next.R));
+                        used.Add((y, next.L));
                         break;
                     }
                 }

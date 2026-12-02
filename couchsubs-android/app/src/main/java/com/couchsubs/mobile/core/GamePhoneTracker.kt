@@ -691,7 +691,7 @@ object GamePhoneGeometry {
             if (dark.probe.side > probe.side) probe = probe.copy(side = dark.probe.side, candidate = dark.probe.candidate)
         }
         // Sıkı arama bulamazsa telefonun aydınlık ekranı ([screenPicture]; #1616, #1621).
-        screenPicture(rawGrid(whole))?.let { return Search(it, Probe(Step.FOUND, level = level, screen = true)) }
+        if (level < SCREEN_LEVEL) screenPicture(rawGrid(whole))?.let { return Search(it, Probe(Step.FOUND, level = level, screen = true)) }
         if (near == null) return Search(null, probe)
         val confirmed = confirmPicture(whole, near) ?: gains.firstNotNullOfOrNull { confirmPicture(whole.withGain(it), near) }
             ?: if (dim) confirmPicture(whole.equalized(), near) else null
@@ -700,6 +700,8 @@ object GamePhoneGeometry {
 
     /** Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130, aydınlıkta 200'ün üstünde. */
     val SCREEN_THRESHOLDS = intArrayOf(64, 96, 128, 176)
+    /** Ekranıyla yalnız karanlık ya da loş sahnede aranır: üst şeridin ortanca tonu ([DARK_LEVEL] gibi) bundan az. Aydınlık sahnede kasa zeminden ayrılır, sıkı arama telefonu bulur (#1616, #1621 gece ve araba karelerinde 14–72). */
+    const val SCREEN_LEVEL = 100
     /** Satırdaki aydınlık parçalar arasında bu kadar (ızgara noktası) koyu boşluk ekranın içi sayılır (yazı, simge, avatar). */
     const val SCREEN_GAP = 14
     /** Ekran satırının eni (ızgara noktası; 400 genişlikte). */
@@ -786,17 +788,22 @@ object GamePhoneGeometry {
             }
         }
         // En uzun zincir: satırdan satıra kenarları en çok 3 nokta (atlanan satır başına 1 daha) oynayan parçalar; arada en çok
-        // 6 satır eksik olabilir (koyu resim, kalın yazı).
+        // 6 satır eksik olabilir (koyu resim, kalın yazı). Bir zincire giren parçadan başlayan zincir onun kuyruğudur, yeniden
+        // kurulmaz.
+        val used = HashSet<Long>()
         var chain: List<ScreenRow> = emptyList()
         for (start in 8 until 217) {
             for (run in runs[start]) {
+                if (start.toLong() * 1000 + run[0] in used) continue
                 val rows = arrayListOf(ScreenRow(start, run[0], run[1]))
                 var y = start + 1
                 while (y < 217 && y - rows.last().y <= 7) {
                     val last = rows.last()
                     val reach = 3 + (y - last.y - 1)
-                    runs[y].firstOrNull { abs(it[0] - last.l) <= reach && abs(it[1] - last.r) <= reach }
-                        ?.let { rows.add(ScreenRow(y, it[0], it[1])) }
+                    runs[y].firstOrNull { abs(it[0] - last.l) <= reach && abs(it[1] - last.r) <= reach }?.let {
+                        rows.add(ScreenRow(y, it[0], it[1]))
+                        used.add(y.toLong() * 1000 + it[0])
+                    }
                     y++
                 }
                 if (rows.size > chain.size) chain = rows
