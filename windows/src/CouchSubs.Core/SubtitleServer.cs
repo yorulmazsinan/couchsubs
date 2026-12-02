@@ -946,8 +946,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     internal static SortedDictionary<string, object> RowJson(ScreenPhoneCard.ListRow row)
     {
         var json = new SortedDictionary<string, object> { ["name"] = row.Name, ["preview"] = row.Preview };
-        if (row.Avatar is { } avatar) json["avatar"] = avatar;
-        if (row.Badge is { } badge) json["badge"] = badge;
+        // Yalnız eksiksiz PNG (#1654): boş, kesik ya da bozuk resim TV'de bozuk resim simgesi olarak görünüyordu.
+        if (row.Avatar is { } avatar && ButtonIcons.IsPngDataUri(avatar)) json["avatar"] = avatar;
+        if (row.Badge is { } badge && ButtonIcons.IsPngDataUri(badge)) json["badge"] = badge;
         if (row.Selected is { } selected && IsRgb(selected)) json["selected"] = selected;
         if (row.Widget) json["widget"] = true;
         return json;

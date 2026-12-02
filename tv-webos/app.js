@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.132';
+  var APP_VERSION = '0.9.133';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -1770,8 +1770,30 @@
   // satır yüksekliğine oranla (ScreenPhoneCard.avatarLines 2,2, avatarGap 0,5, rowPadding 0,45); Mac, Windows, iPhone ve
   // Android (PhoneListCard, PhoneBlocksCanvas, PhonePanel) aynı kartı çizer. Eski TV kartı tanımaz, `text`'i (ad ve
   // önizleme iki satır) yerinde çizer.
+  //
+  // Resim yalnız düzgün bir PNG data: adresiyse çizilir (TV uygulaması 0.9.133, #1654): ön ekten sonra boş olmayan, PNG
+  // imzasıyla (iVBORw0KGgo) başlayan, yalnız base64 harfli, uzunluğu 4'ün katı ve en küçük PNG'den (imza, IHDR, IDAT,
+  // IEND: 88 harf) kısa olmayan gövde. Kesik, boş ya da bozuk resim TV'de tarayıcının bozuk resim simgesi olarak
+  // görünüyordu; yine de yüklenemeyen resim (onerror) gizlenir. Gönderen taraf (Windows, Mac, iPhone, Android) aynı
+  // denetimle geçersiz resmi hiç göndermez (ButtonIcons.isPngDataUri).
+  var LIST_IMAGE_PREFIX = 'data:image/png;base64,';
+  var LIST_IMAGE_MIN = 88;
+
   function listImage(src) {
-    return typeof src === 'string' && src.indexOf('data:image/png;base64,') === 0 && src.length < 200000 ? src : '';
+    if (typeof src !== 'string' || src.length >= 200000 || src.indexOf(LIST_IMAGE_PREFIX) !== 0) return '';
+    var body = src.slice(LIST_IMAGE_PREFIX.length);
+    return body.length >= LIST_IMAGE_MIN && body.length % 4 === 0 && body.indexOf('iVBORw0KGgo') === 0 &&
+      /^[A-Za-z0-9+\/]+={0,2}$/.test(body) ? src : '';
+  }
+
+  // Yüklenemeyen resim gizlenir: tarayıcının bozuk resim simgesi asla görünmez. Avatarın yeri korunur (yazı kaymaz),
+  // rozet tamamen kalkar.
+  function hideBrokenImage(image, keepPlace) {
+    image.alt = '';
+    image.onerror = function () {
+      if (keepPlace) image.style.visibility = 'hidden';
+      else image.style.display = 'none';
+    };
   }
 
   function listCardKey(card) {
@@ -1791,6 +1813,7 @@
     if (avatar) {
       var face = document.createElement('img');
       face.className = 'panel-avatar';
+      hideBrokenImage(face, true);
       face.src = avatar;
       el.appendChild(face);
     } else el.className += ' bare';
@@ -1798,6 +1821,7 @@
     if (badge) {
       var mark = document.createElement('img');
       mark.className = 'panel-badge';
+      hideBrokenImage(mark, false);
       mark.src = badge;
       el.appendChild(mark);
       el.className += ' badged';

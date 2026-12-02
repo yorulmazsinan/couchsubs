@@ -468,7 +468,9 @@ public static class TextPainter
                 pixels[p + 2] = (byte)Math.Clamp(c.R, 0, 255);
                 pixels[p + 3] = 255;
             }
-        return "data:image/png;base64," + Convert.ToBase64String(ButtonIcons.Png(new Frame(pixels, ow, oh, ow * 4)));
+        // Eksik ya da bozuk PNG gönderilmez: TV'de bozuk resim simgesi olarak görünür (#1654).
+        var png = ButtonIcons.Png(new Frame(pixels, ow, oh, ow * 4));
+        return ButtonIcons.IsPng(png) ? ButtonIcons.PngDataPrefix + Convert.ToBase64String(png) : null;
     }
 
     /// <summary>Kare üzerinden kişi resmi (BGRA noktalar).</summary>

@@ -439,8 +439,10 @@ public enum TextPainter {
                 pixels[p + 2] = UInt8(max(0, min(255, c.b)))
             }
         }
-        return "data:image/png;base64," + ButtonIcons.png(pixels, stride: ow * 4, x: 0, y: 0, width: ow, height: oh)
-            .base64EncodedString()
+        // Eksik ya da bozuk PNG gönderilmez: TV'de bozuk resim simgesi olarak görünür (#1654).
+        let png = ButtonIcons.png(pixels, stride: ow * 4, x: 0, y: 0, width: ow, height: oh)
+        guard ButtonIcons.isPNG([UInt8](png)) else { return nil }
+        return ButtonIcons.pngDataPrefix + png.base64EncodedString()
     }
 
     /// Kare (CGImage) üzerinden kişi resmi.

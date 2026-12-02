@@ -684,8 +684,9 @@ public final class SubtitleServer: @unchecked Sendable {
 
     static func json(_ row: ScreenPhoneCard.ListRow) -> [String: Any] {
         var result: [String: Any] = ["name": row.name, "preview": row.preview]
-        if let avatar = row.avatar { result["avatar"] = avatar }
-        if let badge = row.badge { result["badge"] = badge }
+        // Yalnız eksiksiz PNG (#1654): boş, kesik ya da bozuk resim TV'de bozuk resim simgesi olarak görünüyordu.
+        if let avatar = row.avatar, ButtonIcons.isPngDataURI(avatar) { result["avatar"] = avatar }
+        if let badge = row.badge, ButtonIcons.isPngDataURI(badge) { result["badge"] = badge }
         if let selected = row.selected, isRGB(selected) { result["selected"] = selected }
         if row.widget { result["widget"] = true }
         return result

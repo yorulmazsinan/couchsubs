@@ -367,7 +367,9 @@ object TextPainter {
             rgb[p + 1] = (c shr 8).toByte()
             rgb[p + 2] = c.toByte()
         }
-        return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(ButtonIcons.pngRgb(rgb, ow, oh))
+        // Eksik ya da bozuk PNG gönderilmez: TV'de bozuk resim simgesi olarak görünür (#1654).
+        val png = ButtonIcons.pngRgb(rgb, ow, oh).takeIf(ButtonIcons::isPng) ?: return null
+        return ButtonIcons.PNG_DATA_PREFIX + java.util.Base64.getEncoder().encodeToString(png)
     }
 
     /**
