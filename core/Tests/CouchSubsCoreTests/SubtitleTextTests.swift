@@ -81,6 +81,13 @@ final class SubtitleSegmenterTests: XCTestCase {
         XCTAssertEqual(pieces("Man, y'all hoes trippin, bruh. Like,\nwhat the fuck y'all doin?"),
                        ["+Man, y'all hoes trippin, bruh.", "= ", "+Like, what the fuck y'all doin?"])
         XCTAssertEqual(pieces("Ask Mr.\nSmith."), ["+Ask Mr. Smith."])
+        // Sözü kesilen konuşmanın altındaki cevap kendi satırında; tireyle bölünmüş sözcük birleşir (#1576 beta.121).
+        XCTAssertEqual(pieces("Mia: Yeah, maybe we can-\nDon't fucking move!"),
+                       ["=Mia: ", "+Yeah, maybe we can-", "=\n", "+Don't fucking move!"])
+        XCTAssertEqual(pieces("Lucia: Why'd you go back to the fuckin' house?-\nBecause,"),
+                       ["=Lucia: ", "+Why'd you go back to the fuckin' house?-", "=\n", "+Because,"])
+        XCTAssertEqual(pieces("Shayna: Ugh, let's talk in the car before I get rein-fucking-\ncarcerated."),
+                       ["=Shayna: ", "+Ugh, let's talk in the car before I get rein-fucking- carcerated."])
     }
 
     func testSpeakerLabelsAreNotTranslated() {

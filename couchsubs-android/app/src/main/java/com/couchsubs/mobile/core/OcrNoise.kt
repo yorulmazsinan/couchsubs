@@ -330,14 +330,15 @@ object OcrNoise {
     }
 
     /**
-     * Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+     * Kesmeyle başlayan iki ya da üç dik çizgi ("'II", "'ll", "'Il", "’lI", "'III"; #1576 beta.121):
+     * yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
      * sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
      * başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
      * yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
      * [withoutLeadingMark]) dokunulmaz. Mac/iPhone (OcrNoise.isMisreadIll) ve Windows (OcrNoise.IsMisreadIll) aynı.
      */
     private fun isMisreadIll(lead: String, core: String): Boolean =
-        lead.isNotEmpty() && (lead.last() == '\'' || lead.last() == '’') && core.length == 2 &&
+        lead.isNotEmpty() && (lead.last() == '\'' || lead.last() == '’') && core.length in 2..3 &&
             core.all { it == 'I' || it == 'l' || it == '|' }
 
     /** "l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (null: böyle bir okuma değil). */

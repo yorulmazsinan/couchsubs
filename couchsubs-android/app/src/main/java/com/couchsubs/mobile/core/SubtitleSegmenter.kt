@@ -86,7 +86,11 @@ object SubtitleSegmenter {
     internal fun startsReply(line: String, block: String): Boolean {
         if (block.isEmpty()) return false
         val end = block.trim().trimEnd('"', '\'', '”', '’', ')', ']')
-        if (end.isEmpty() || end.last() !in ".!?…" || endsWithAbbreviation(end)) return false
+        // Sözü kesilen konuşma ("Mia: Yeah, maybe we can-" / "Don't fucking move!", "…house?-" / "Because,"; #1576 beta.121):
+        // tireyle biten satırın altında büyük harfle başlayan satır da cevaptır. Küçük harfle süren bölünmüş sözcük
+        // ("rein-fucking-" / "carcerated.") birleşir.
+        val interrupted = end.length >= 2 && end.last() in "-–—" && !end[end.length - 2].isWhitespace()
+        if (end.isEmpty() || (!interrupted && end.last() !in ".!?…") || endsWithAbbreviation(end)) return false
         val start = line.trimStart('"', '\'', '“', '‘', '¿', '¡')
         return start.isNotEmpty() && start[0].isUpperCase()
     }

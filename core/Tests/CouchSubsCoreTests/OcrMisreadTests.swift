@@ -17,6 +17,7 @@ final class OcrMisreadTests: XCTestCase {
         let latin: [Pair]
         let repeatedName: [Pair]
         let pipeline: [Line]
+        let letters: [Pair]
     }
 
     private func vectors() throws -> Vectors {
@@ -26,6 +27,11 @@ final class OcrMisreadTests: XCTestCase {
 
     func testStrayLookalikeLettersBecomeLatin() throws {
         for vector in try vectors().latin { XCTAssertEqual(LatinLookalikes.fold(vector.in), vector.out, vector.in) }
+    }
+
+    /// Yazı tanımanın harf hataları (#1576 beta.121): sondaki ünlemin kesme okunuşu, "VV", "-r HE", bölünmüş "Y o".
+    func testLetterMisreadsAreRepaired() throws {
+        for vector in try vectors().letters { XCTAssertEqual(OcrLetters.repair(vector.in), vector.out, vector.in) }
     }
 
     func testRepeatedSpeakerNameIsCollapsed() throws {

@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.RegularExpressions;
+
+namespace CouchSubs.Core;
+
+/// <summary>
+/// Yazı tanımanın harf düzeyindeki okuma hataları; çevirmen bunları olduğu gibi taşıyor, çeviride anlamsız karakter
+/// olarak görünüyordu (#1576, beta.121 Windows günlükleri: GTA 6 ve Mortal Shell II):
+/// - Cümle sonundaki ünlem kesme okunur ("Fuck you'", "Watch your hands'", "Stop honking' You giving me…"): sözcüğe
+///   yapışık son kesme, satır sonunda ya da ardından büyük harfle yeni cümle gelirken "!" olur; "!'", "?'", ".'" kesmesi
+///   atılır. Söyleyiş kesmesi ("somethin'", "gon'", "ol'") ve satırda açılmış alıntı tırnağı varsa dokunulmaz; satırın
+///   ilk sözcüğüne yapışıp ardından cümle süren kesme konuşan adının iki noktasıdır ("Jason' We're…" → "Jason: We're…").
+/// - Büyük harfli yazıda sözcük başındaki "W" "VV" okunur ("OVA VVERE GONE"): "W" olur (İngilizcede "vv" ile başlayan
+///   sözcük yok).
+/// - Büyük harfli yazıda "T" "-r " okunur ("UNTIL -r HE UNDERMETHER ARRIVED", "YET -r HAT WAS"): ardındaki büyük harfli
+///   sözcüğe "T" olarak yapışır.
+/// - Renkli konuşan adının yanındaki "Yo", "Yup", "Y'know" bölünür ("Y o! Put that…", "Y up, he says…", "Y 'know"): satır
+///   başında birleşir.
+/// Mac/iPhone (OcrLetters.swift) ve Android (OcrLetters.kt) aynı kuralları uygular; ortak deneme ocr-misreads.json "letters".
+/// </summary>
+public static partial class OcrLetters
+{
+    [GeneratedRegex(@"(?<![\p{L}'’])([Vv])[Vv](?=\p{L})")]
+    private static partial Regex DoubleV();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])[-–]r (?=\p{Lu}{2,}(?!\p{Ll}))")]
+    private static partial Regex DashedT();
+
+    [GeneratedRegex(@"^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))")]
+    private static partial Regex SplitYo();
+
+    /// <summary>Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").</summary>
+    [GeneratedRegex(@"(?<=[\p{L}.!?])['’](?=$|\s+[""“]?\p{Lu})")]
+    private static partial Regex ClosingMark();
+
+    /// <summary>Kesmeyle açılan alıntı ("'Real good.", "'my truck is big"); söyleyiş kesmeleri ("'em", "'cause") sayılmaz.</summary>
+    [GeneratedRegex(@"(?:^|\s)['‘’](\p{L}+)")]
+    private static partial Regex OpeningQuote();
+
+    /// <summary>Söyleyişte sözcüğün sonundaki harfin yerine konan kesme ("gon'", "ol'", "wit'", "an'").</summary>
+    private static readonly HashSet<string> DroppedEndings =
+        ["gon", "ol", "wit", "an", "o", "n", "fo", "lil", "tha", "th", "ya", "y", "mo"];
+
+    private static readonly HashSet<string> Elisions =
+    [
+        "em", "cause", "cuz", "bout", "til", "till", "sup", "round", "kay", "n", "nother", "tis", "twas", "fore", "ere", "ey", "ay",
+    ];
+
+    /// <summary>Satırın harf hataları düzeltilmiş hali.</summary>
+    public static string Repair(string line)
+    {
+        var text = line;
+        if (text.Contains('V') || text.Contains('v')) text = DoubleV().Replace(text, m => m.Groups[1].Value == "V" ? "W" : "w");
+        if (text.Contains("-r ") || text.Contains("–r ")) text = DashedT().Replace(text, "T");
+        if (text.StartsWith("Y ", StringComparison.Ordinal)) text = SplitYo().Replace(text, "Y");
+        if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
+        return text;
+    }
+
+    private static string Exclamations(string line)
+    {
+        // Satırda alıntı tırnağı açılmışsa sondaki kesme onu kapatıyor olabilir.
+        foreach (Match match in OpeningQuote().Matches(line))
+            if (!Elisions.Contains(match.Groups[1].Value.ToLowerInvariant())) return line;
+        return ClosingMark().Replace(line, match =>
+        {
+            var last = line[match.Index - 1];
+            if (last is '.' or '!' or '?') return "";
+            var start = match.Index;
+            while (start > 0 && char.IsLetter(line[start - 1])) start--;
+            var word = line[start..match.Index].ToLowerInvariant();
+            // Kısaltmadan sonra yapışan kesme ("can't'") atılır; satırın ilk sözcüğünden sonraki kesme konuşan adının iki
+            // noktasıdır ("Jason' We're selling…" → "Jason: We're…").
+            if (start > 0 && line[start - 1] is '\'' or '’') return "";
+            if (word.EndsWith("in", StringComparison.Ordinal) || DroppedEndings.Contains(word)) return match.Value;
+            var speaker = start == 0 && start < match.Index && char.IsUpper(line[start]) && match.Index + match.Length < line.Length;
+            return speaker ? ":" : "!";
+        });
+    }
+}

@@ -329,14 +329,15 @@ public enum OcrNoise {
         return letters.dropFirst().filter(\.isUppercase).count == 1 && letters.filter(\.isLowercase).count >= 2
     }
 
-    /// Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+    /// Kesmeyle başlayan iki ya da üç dik çizgi ("'II", "'ll", "'Il", "’lI", "'III"; #1576 beta.121:
+    /// "'III get you some money"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
     /// sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
     /// başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
     /// yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
     /// `withoutLeadingMark`) dokunulmaz. Windows (OcrNoise.IsMisreadIll) ve Android (OcrNoise.isMisreadIll) aynı.
     private static func isMisreadIll(lead: String, core: String) -> Bool {
         guard let apostrophe = lead.last, apostrophe == "'" || apostrophe == "’" else { return false }
-        return core.count == 2 && core.allSatisfy { $0 == "I" || $0 == "l" || $0 == "|" }
+        return (2...3).contains(core.count) && core.allSatisfy { $0 == "I" || $0 == "l" || $0 == "|" }
     }
 
     /// "l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (nil: böyle bir okuma değil).

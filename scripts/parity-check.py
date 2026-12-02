@@ -481,6 +481,26 @@ CAPABILITIES = {
         ("windows", "windows/src/CouchSubs.Translation/SubtitleSegmenter.cs", r"static bool StartsReply\(string line, string block\)"),
         ("android", _DROID + "SubtitleSegmenter.kt", r"fun startsReply\(line: String, block: String\): Boolean"),
     ],
+    # beta.121 (#1576, Windows, GTA 6 ve Mortal Shell II): ünlem kesme ("Fuck you'"), "W" "VV", "T" "-r " okunuyor, çeviride
+    # anlamsız karakter kalıyordu; "◯ : SPEAK WITH DAISY" tuş ipucu "e: SPEAK WITH DAISY" okunup çevriliyordu; sözü kesilen
+    # konuşmanın ("…we can-") altındaki cevap tek satıra birleşiyordu.
+    "Yazı tanımanın harf hataları onarılır; tek simgeli iki noktalı ipucu çevrilmez; sözü kesilen satırın cevabı ayrı (#1576; ocr-misreads.json letters, learned-prompts.json)": [
+        ("mac", _CORE + "OcrLetters.swift", r"public static func repair\("),
+        ("windows", _WIN + "OcrLetters.cs", r"public static string Repair\("),
+        ("android", _DROID + "OcrLetters.kt", r"fun repair\("),
+        ("mac", _CORE + "Reading.swift", r"OcrLetters\.repair\(LatinLookalikes\.fold\("),
+        ("windows", _WIN + "Reading.cs", r"OcrLetters\.Repair\(LatinLookalikes\.Fold\("),
+        ("android", _DROID + "Reading.kt", r"OcrLetters\.repair\(LatinLookalikes\.fold\("),
+        ("mac", _CORE + "Reading.swift", r"static func isColonGlyphPrompt\("),
+        ("windows", _WIN + "Reading.cs", r"static bool IsColonGlyphPrompt\("),
+        ("android", _DROID + "Reading.kt", r"fun isColonGlyphPrompt\("),
+        ("mac", _CORE + "SubtitleSegmenter.swift", r"let interrupted = "),
+        ("windows", "windows/src/CouchSubs.Translation/SubtitleSegmenter.cs", r"var interrupted = "),
+        ("android", _DROID + "SubtitleSegmenter.kt", r"val interrupted = "),
+        ("mac", _CORE_TESTS + "OcrMisreadTests.swift", r"func testLetterMisreadsAreRepaired"),
+        ("windows", _WIN_TESTS + "OcrMisreadTests.cs", r"void LetterMisreadsAreRepaired"),
+        ("android", _DROID_TESTS + "OcrMisreadTest.kt", r"fun letterMisreadsAreRepaired"),
+    ],
     "Başına çöp ya da bozuk ad okunmuş aynı replik yeniden çevrilmez; \"):\" ad ayracıdır (#1443; speaker-mark.json prefixedReread, speaker)": [
         ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"static func isPrefixedReread\("),
         ("windows", _WIN + "SubtitlePipeline.cs", r"internal static bool IsPrefixedReread\("),

@@ -196,10 +196,11 @@ class Reading(lines: List<TextLine>) {
     fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) })
 
     /**
-     * Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler düzeltilmiş hali ([LatinLookalikes.fold]). Altyazı hattı
-     * okumanın başında uygular (Mac: withLatinLetters, Windows: WithLatinLetters).
+     * Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler ([LatinLookalikes.fold]) ve yazı tanımanın harf hataları
+     * ("Fuck you'", "VVERE", "-r HE", "Y o!"; [OcrLetters.repair], #1576) düzeltilmiş hali. Altyazı hattı okumanın başında
+     * uygular (Mac: withLatinLetters, Windows: WithLatinLetters).
      */
-    fun withLatinLetters() = Reading(lines.map { it.copy(text = LatinLookalikes.fold(it.text)) })
+    fun withLatinLetters() = Reading(lines.map { it.copy(text = OcrLetters.repair(LatinLookalikes.fold(it.text))) })
 
     /**
      * İki kez okunan konuşan adı teke inmiş hali ([SpeakerPrefix.collapsingRepeatedName]). Renkli ad ayrı parça okunup
@@ -675,8 +676,18 @@ object ButtonPrompts {
         if (first == "A" && tokens.size in 2..4 && !SubtitleStabilizer.endsSentence(line) &&
             tokens.drop(1).all { it[0].isUpperCase() } && line.any { it.isLowerCase() }) return true
         if (first.lowercase() in verbs && tokens.size in 2..10 && (isButton(tokens[1]) || tokens[1] in lookalikes)) return true
-        return isIconPrompt(tokens, line) || isGlyphPrompt(line) || isGlyphBar(line)
+        return isIconPrompt(tokens, line) || isGlyphPrompt(line) || isGlyphBar(line) || isColonGlyphPrompt(line)
     }
+
+    private val colonGlyph = Regex("""^[^\s:]\s*:\s*\p{Lu}[\p{Lu}'’\-]+(?:\s+\p{Lu}[\p{Lu}'’\-]*){0,5}$""")
+
+    /**
+     * Mortal Shell II (#1576, beta.121): "◯ : SPEAK WITH DAISY" ipucunda tuş simgesi tek karakter okunuyor ("O :SPEAK WITH
+     * DAISY", "e: SPEAK WITH BASIL", "e: LISTEN") ve satır altyazı gibi çevriliyordu. Tek karakterlik simge, iki nokta ve
+     * en çok altı BÜYÜK HARFLİ sözcük (cümle sonu noktalaması yok) tuş ipucudur. Konuşan adı en az iki harflidir, dokunulmaz
+     * (Mac: ButtonPrompts.isColonGlyphPrompt, Windows: IsColonGlyphPrompt).
+     */
+    internal fun isColonGlyphPrompt(line: String): Boolean = colonGlyph.matches(line.trim())
 
     /**
      * Lies of P (#1576, beta.117): tuş çubuğunda simgeler satırın ortasında da durur; yazı tanıma onları ayraçlı harf/rakam

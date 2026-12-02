@@ -105,7 +105,11 @@ internal static partial class SubtitleSegmenter
     {
         if (block.Length == 0) return false;
         var end = block.Trim().TrimEnd('"', '\'', '”', '’', ')', ']');
-        if (end.Length == 0 || ".!?…".IndexOf(end[^1]) < 0 || EndsWithAbbreviation(end)) return false;
+        // Sözü kesilen konuşma ("Mia: Yeah, maybe we can-" / "Don't fucking move!", "…house?-" / "Because,"; #1576 beta.121):
+        // tireyle biten satırın altında büyük harfle başlayan satır da cevaptır. Küçük harfle süren bölünmüş sözcük
+        // ("rein-fucking-" / "carcerated.") birleşir.
+        var interrupted = end.Length >= 2 && end[^1] is '-' or '–' or '—' && !char.IsWhiteSpace(end[^2]);
+        if (end.Length == 0 || (!interrupted && ".!?…".IndexOf(end[^1]) < 0) || EndsWithAbbreviation(end)) return false;
         var start = line.TrimStart('"', '\'', '“', '‘', '¿', '¡');
         return start.Length > 0 && char.IsUpper(start[0]);
     }

@@ -76,7 +76,11 @@ public enum SubtitleSegmenter {
         let closers: Set<Character> = ["\"", "'", "”", "’", ")", "]"]
         var end = block.trimmingCharacters(in: .whitespaces)
         while let last = end.last, closers.contains(last) { end.removeLast() }
-        guard let last = end.last, [".", "!", "?", "…"].contains(last), !endsWithAbbreviation(end) else { return false }
+        // Sözü kesilen konuşma ("Mia: Yeah, maybe we can-" / "Don't fucking move!", "…house?-" / "Because,"; #1576 beta.121):
+        // tireyle biten satırın altında büyük harfle başlayan satır da cevaptır. Küçük harfle süren bölünmüş sözcük
+        // ("rein-fucking-" / "carcerated.") birleşir.
+        let interrupted = end.count >= 2 && ["-", "–", "—"].contains(end.last!) && end.dropLast().last?.isWhitespace == false
+        guard let last = end.last, interrupted || [".", "!", "?", "…"].contains(last), !endsWithAbbreviation(end) else { return false }
         let openers: Set<Character> = ["\"", "'", "“", "‘", "¿", "¡"]
         guard let first = line.first(where: { !openers.contains($0) }) else { return false }
         return first.isUppercase

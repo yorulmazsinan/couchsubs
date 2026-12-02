@@ -40,6 +40,22 @@
         { "text": "Equip Your Weapon Now", "drops": false },
         { "text": "Display", "drops": false }
       ]
+    },
+    {
+      "name": "Mortal Shell II: tek karakter simge, iki nokta ve büyük harfli eylem ipucudur (#1576 beta.121)",
+      "steps": [
+        { "text": "O :SPEAK WITH DAISY", "drops": true },
+        { "text": "e: SPEAK WITH BASIL", "drops": true },
+        { "text": "e :SPEAK WITH HOLLY", "drops": true },
+        { "text": "O: SPEAK WITH HOLLY", "drops": true },
+        { "text": "e: LISTEN", "drops": true },
+        { "text": "SPEAK WITH DAISY", "drops": true },
+        { "text": "Daisy: Go on ahead.", "drops": false },
+        { "text": "Lily: I'm going to meet Her and you can't stop me.", "drops": false },
+        { "text": "RUK: DO NOT MOURN.", "drops": false },
+        { "text": "O: Listen to me", "drops": false },
+        { "text": "NOTE: SAVE OFTEN", "drops": false }
+      ]
     }
   ]
 }

@@ -24,6 +24,13 @@ class OcrMisreadTest {
         }
     }
 
+    /** Yazı tanımanın harf hataları (#1576 beta.121): sondaki ünlemin kesme okunuşu, "VV", "-r HE", bölünmüş "Y o". */
+    @Test fun letterMisreadsAreRepaired() {
+        for (vector in objects("letters")) {
+            assertEquals(vector.getString("in"), vector.getString("out"), OcrLetters.repair(vector.getString("in")))
+        }
+    }
+
     @Test fun repeatedSpeakerNameIsCollapsed() {
         for (vector in objects("repeatedName")) {
             assertEquals(vector.getString("in"), vector.getString("out"), SpeakerPrefix.collapsingRepeatedName(vector.getString("in")))

@@ -101,6 +101,12 @@ class SpokenTogetherTest {
         assertEquals("[Man, y'all hoes trippin, bruh.] [Like, what the fuck y'all doin?]",
             render("Man, y'all hoes trippin, bruh. Like,\nwhat the fuck y'all doin?"))
         assertEquals("[Ask Mr. Smith.]", render("Ask Mr.\nSmith."))
+        // Sözü kesilen konuşmanın altındaki cevap kendi satırında; tireyle bölünmüş sözcük birleşir (#1576 beta.121).
+        assertEquals("Mia: [Yeah, maybe we can-]\n[Don't fucking move!]", render("Mia: Yeah, maybe we can-\nDon't fucking move!"))
+        assertEquals("Lucia: [Why'd you go back to the fuckin' house?-]\n[Because,]",
+            render("Lucia: Why'd you go back to the fuckin' house?-\nBecause,"))
+        assertEquals("Shayna: [Ugh, let's talk in the car before I get rein-fucking- carcerated.]",
+            render("Shayna: Ugh, let's talk in the car before I get rein-fucking-\ncarcerated."))
     }
 
     @Test fun everySpeakerLineStartsItsOwnRow() {

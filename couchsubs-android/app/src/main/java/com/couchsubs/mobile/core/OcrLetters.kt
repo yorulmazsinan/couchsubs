@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.couchsubs.mobile.core
+
+/**
+ * Yazı tanımanın harf düzeyindeki okuma hataları; çevirmen bunları olduğu gibi taşıyor, çeviride anlamsız karakter
+ * olarak görünüyordu (#1576, beta.121 Windows günlükleri: GTA 6 ve Mortal Shell II):
+ * - Cümle sonundaki ünlem kesme okunur ("Fuck you'", "Watch your hands'", "Stop honking' You giving me…"): sözcüğe
+ *   yapışık son kesme, satır sonunda ya da ardından büyük harfle yeni cümle gelirken "!" olur; "!'", "?'", ".'" kesmesi
+ *   atılır. Söyleyiş kesmesi ("somethin'", "gon'", "ol'") ve satırda açılmış alıntı tırnağı varsa dokunulmaz; satırın
+ *   ilk sözcüğüne yapışıp ardından cümle süren kesme konuşan adının iki noktasıdır ("Jason' We're…" → "Jason: We're…").
+ * - Büyük harfli yazıda sözcük başındaki "W" "VV" okunur ("OVA VVERE GONE"): "W" olur (İngilizcede "vv" ile başlayan
+ *   sözcük yok).
+ * - Büyük harfli yazıda "T" "-r " okunur ("UNTIL -r HE UNDERMETHER ARRIVED", "YET -r HAT WAS"): ardındaki büyük harfli
+ *   sözcüğe "T" olarak yapışır.
+ * - Renkli konuşan adının yanındaki "Yo", "Yup", "Y'know" bölünür ("Y o! Put that…", "Y up, he says…", "Y 'know"): satır
+ *   başında birleşir.
+ * Mac/iPhone (OcrLetters.swift) ve Windows (OcrLetters.cs) aynı kuralları uygular; ortak deneme ocr-misreads.json "letters".
+ */
+object OcrLetters {
+    private val doubleV = Regex("""(?<![\p{L}'’])([Vv])[Vv](?=\p{L})""")
+    private val dashedT = Regex("""(?<![\p{L}\p{N}])[-–]r (?=\p{Lu}{2,}(?!\p{Ll}))""")
+    private val splitYo = Regex("""^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
+
+    /** Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You"). */
+    private val closingMark = Regex("""(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})""")
+
+    /** Kesmeyle açılan alıntı ("'Real good.", "'my truck is big"); söyleyiş kesmeleri ("'em", "'cause") sayılmaz. */
+    private val openingQuote = Regex("""(?:^|\s)['‘’](\p{L}+)""")
+
+    /** Söyleyişte sözcüğün sonundaki harfin yerine konan kesme ("gon'", "ol'", "wit'", "an'"). */
+    private val droppedEndings = setOf("gon", "ol", "wit", "an", "o", "n", "fo", "lil", "tha", "th", "ya", "y", "mo")
+    private val elisions = setOf(
+        "em", "cause", "cuz", "bout", "til", "till", "sup", "round", "kay", "n", "nother", "tis", "twas", "fore", "ere", "ey", "ay",
+    )
+
+    /** Satırın harf hataları düzeltilmiş hali. */
+    fun repair(line: String): String {
+        var text = line
+        if ('V' in text || 'v' in text) text = doubleV.replace(text) { if (it.groupValues[1] == "V") "W" else "w" }
+        if ("-r " in text || "–r " in text) text = dashedT.replace(text, "T")
+        if (text.startsWith("Y ")) text = splitYo.replace(text, "Y")
+        if ('\'' in text || '’' in text) text = exclamations(text)
+        return text
+    }
+
+    private fun exclamations(line: String): String {
+        // Satırda alıntı tırnağı açılmışsa sondaki kesme onu kapatıyor olabilir.
+        if (openingQuote.findAll(line).any { it.groupValues[1].lowercase() !in elisions }) return line
+        return closingMark.replace(line) { match ->
+            val index = match.range.first
+            val last = line[index - 1]
+            if (last == '.' || last == '!' || last == '?') return@replace ""
+            var start = index
+            while (start > 0 && line[start - 1].isLetter()) start--
+            val word = line.substring(start, index).lowercase()
+            // Kısaltmadan sonra yapışan kesme ("can't'") atılır; satırın ilk sözcüğünden sonraki kesme konuşan adının iki
+            // noktasıdır ("Jason' We're selling…" → "Jason: We're…").
+            if (start > 0 && (line[start - 1] == '\'' || line[start - 1] == '’')) return@replace ""
+            if (word.endsWith("in") || word in droppedEndings) return@replace match.value
+            val speaker = start == 0 && start < index && line[start].isUpperCase() && match.range.last + 1 < line.length
+            if (speaker) ":" else "!"
+        }
+    }
+}

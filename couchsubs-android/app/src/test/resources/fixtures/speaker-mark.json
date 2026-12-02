@@ -92,7 +92,8 @@
     { "in": "[Billy: Holy shit. Holy shit! This is so bad... What do we do?", "out": "Billy: Holy shit. Holy shit! This is so bad... What do we do?" },
     { "in": "J Lucia: All that,", "out": "Lucia: All that," },
     { "in": "(Laughs) Come here.", "out": "(Laughs) Come here." },
-    { "in": "J Lucia was here.", "out": "J Lucia was here." }
+    { "in": "J Lucia was here.", "out": "J Lucia was here." },
+    { "in": "'III get you some money for the ride.", "out": "I'll get you some money for the ride." }
   ],
   "joined": [
     { "in": "II Let's go.", "out": "Let's go." },

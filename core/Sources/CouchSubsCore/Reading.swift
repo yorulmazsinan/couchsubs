@@ -153,12 +153,13 @@ public struct Reading: Equatable, Sendable {
         })
     }
 
-    /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler düzeltilmiş hali (`LatinLookalikes.fold`). Altyazı hattı
-    /// okumanın başında uygular (Windows: Reading.WithLatinLetters, Android: Reading.withLatinLetters).
+    /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (`LatinLookalikes.fold`) ve yazı tanımanın harf hataları
+    /// ("Fuck you'", "VVERE", "-r HE", "Y o!"; `OcrLetters.repair`, #1576) düzeltilmiş hali. Altyazı hattı okumanın başında
+    /// uygular (Windows: Reading.WithLatinLetters, Android: Reading.withLatinLetters).
     public func withLatinLetters() -> Reading {
         Reading(lines: lines.map { line in
             var cleaned = line
-            cleaned.text = LatinLookalikes.fold(line.text)
+            cleaned.text = OcrLetters.repair(LatinLookalikes.fold(line.text))
             return cleaned
         })
     }
@@ -717,7 +718,19 @@ public enum ButtonPrompts {
            isButton(tokens[1]) || lookalikes.contains(tokens[1]) {
             return true
         }
-        return isIconPrompt(tokens, line: line) || isGlyphPrompt(line) || isGlyphBar(line)
+        return isIconPrompt(tokens, line: line) || isGlyphPrompt(line) || isGlyphBar(line) || isColonGlyphPrompt(line)
+    }
+
+    private static let colonGlyph = try! NSRegularExpression(pattern:
+        #"^[^\s:]\s*:\s*\p{Lu}[\p{Lu}'’\-]+(?:\s+\p{Lu}[\p{Lu}'’\-]*){0,5}$"#)
+
+    /// Mortal Shell II (#1576, beta.121): "◯ : SPEAK WITH DAISY" ipucunda tuş simgesi tek karakter okunuyor ("O :SPEAK WITH
+    /// DAISY", "e: SPEAK WITH BASIL", "e: LISTEN") ve satır altyazı gibi çevriliyordu. Tek karakterlik simge, iki nokta ve
+    /// en çok altı BÜYÜK HARFLİ sözcük (cümle sonu noktalaması yok) tuş ipucudur. Konuşan adı en az iki harflidir, dokunulmaz
+    /// (Windows: ButtonPrompts.IsColonGlyphPrompt, Android: isColonGlyphPrompt).
+    static func isColonGlyphPrompt(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return colonGlyph.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil
     }
 
     /// Lies of P (#1576, beta.117): tuş çubuğunda simgeler satırın ortasında da durur; yazı tanıma onları ayraçlı harf/rakam

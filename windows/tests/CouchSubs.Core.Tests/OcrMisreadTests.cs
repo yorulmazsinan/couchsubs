@@ -24,6 +24,14 @@ public class OcrMisreadTests
             Assert.Equal(vector.GetProperty("out").GetString(), LatinLookalikes.Fold(vector.GetProperty("in").GetString()!));
     }
 
+    /// <summary>Yazı tanımanın harf hataları (#1576 beta.121): sondaki ünlemin kesme okunuşu, "VV", "-r HE", bölünmüş "Y o".</summary>
+    [Fact]
+    public void LetterMisreadsAreRepaired()
+    {
+        foreach (var vector in Vectors("letters").EnumerateArray())
+            Assert.Equal(vector.GetProperty("out").GetString(), OcrLetters.Repair(vector.GetProperty("in").GetString()!));
+    }
+
     [Fact]
     public void RepeatedSpeakerNameIsCollapsed()
     {
