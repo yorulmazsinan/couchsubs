@@ -14,7 +14,7 @@ import java.util.Locale
  */
 object TranslationLog {
     const val FILE_NAME = "ceviri.log"
-    const val MAX_BYTES = 64 * 1024
+    const val MAX_BYTES = 512 * 1024
 
     @Volatile var file: File? = null
 

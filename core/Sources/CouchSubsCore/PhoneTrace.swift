@@ -195,6 +195,94 @@ final class PhoneRowsLog {
     }
 }
 
+/// TV'ye giden telefon düzeninin günlük özeti ve liste kartı bölünmeleri (#1654, CS-X8XTQS: TV'de liste kartlarında bozuk
+/// resim simgesi; günlükte kart düzeni, rolleri ve avatarın gidip gitmediği yoktu). Düzen satırı: görünüm, öğe sayısı, rol
+/// sayıları, liste kartı sayısı ve avatarın gönderilip (`ButtonIcons.isPngDataURI`) atlandığı; özet değişince, en çok
+/// `layoutIntervalMs`'de bir. Bölünme satırı: kişi adı, araya giren satırın rolü ve ilk `excerptLength` karakteri (oyun
+/// metni); aynı bölünme `splitRepeatMs`'de bir. Windows (PhoneCardLog, PhoneTrace.cs) ve Android (PhoneCardLog,
+/// PhoneTrace.kt) aynı metin.
+final class PhoneCardLog: @unchecked Sendable {
+    static let layoutIntervalMs = 5_000
+    static let splitRepeatMs = 60_000
+    /// Araya giren satırın günlüğe yazılan en çok karakteri.
+    static let excerptLength = 20
+    private static let memory = 64
+    private let lock = NSLock()
+    private var last: String?
+    private var at: Int?
+    private var splitsSeen: [String: Int] = [:]
+
+    /// Düzen satırı; özet aynıysa ya da son satırdan bu yana `layoutIntervalMs` geçmediyse nil.
+    func layout(_ shown: [ScreenTranslation.Item], panel: Bool, now: Int) -> String? {
+        let line = Self.layoutLine(shown, panel: panel)
+        return lock.withLock { () -> String? in
+            guard line != last else { return nil }
+            if let at, now >= at, now - at < Self.layoutIntervalMs { return nil }
+            last = line
+            at = now
+            return line
+        }
+    }
+
+    /// Yazılacak bölünme satırları (aynı bölünme `splitRepeatMs` içinde yinelenmez).
+    func splits(_ splits: [ScreenPhoneCard.Split], now: Int) -> [String] {
+        guard !splits.isEmpty else { return [] }
+        return lock.withLock { () -> [String] in
+            var lines: [String] = []
+            for split in splits {
+                let line = Self.splitLine(split)
+                if let seen = splitsSeen[line], now >= seen, now - seen < Self.splitRepeatMs { continue }
+                splitsSeen[line] = now
+                lines.append(line)
+            }
+            if splitsSeen.count > Self.memory { splitsSeen = splitsSeen.filter { now - $0.value < Self.splitRepeatMs } }
+            if splitsSeen.count > Self.memory { splitsSeen.removeAll() }
+            return lines
+        }
+    }
+
+    /// Oyun metninin ilk `limit` karakteri, tırnaklı (satır sonları " / ").
+    static func excerpt(_ text: String, limit: Int = excerptLength) -> String {
+        let flat = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " / ")
+        guard flat.count > limit else { return "\"\(flat)\"" }
+        var head = String(flat.prefix(limit))
+        while head.last?.isWhitespace == true { head.removeLast() }
+        return "\"\(head)…\""
+    }
+
+    static func splitLine(_ split: ScreenPhoneCard.Split) -> String {
+        let between = split.next.map { "araya giren: \($0.rawValue) \(excerpt(split.nextText ?? ""))" }
+            ?? "araya giren yok: liste sonu"
+        return "telefon liste kartı bölündü: \(excerpt(split.contact)) adının ardından önizleme gelmedi (\(between)), ayrı kart"
+    }
+
+    /// Gönderilen düzenin özeti (kartın zemini sayılmaz).
+    static func layoutLine(_ shown: [ScreenTranslation.Item], panel: Bool) -> String {
+        let items = shown.filter { !ScreenPhoneCard.isBackdrop($0) }
+        let view = panel ? "Yanda Panel" : "Balonların Üstünde"
+        guard !items.isEmpty else { return "telefon düzeni (\(view)): boş, telefonun kutusu kaldırıldı" }
+        var order: [String] = []
+        var roles: [String: Int] = [:]
+        for item in items {
+            let role = item.phone?.role.rawValue ?? "diğer"
+            if roles[role] == nil { order.append(role) }
+            roles[role, default: 0] += 1
+        }
+        let rows = items.compactMap(\.listRow)
+        var text = "telefon düzeni (\(view)): \(items.count) öğe ["
+            + order.map { "\($0) \(roles[$0] ?? 0)" }.joined(separator: ", ") + "]; "
+        if rows.isEmpty {
+            text += "liste kartı yok"
+        } else {
+            let sent = rows.filter { ButtonIcons.isPngDataURI($0.avatar) }.count
+            let missing = rows.filter { $0.avatar == nil }.count
+            text += "liste kartı \(rows.count): avatar \(sent) gönderildi, \(rows.count - sent - missing) atlandı (eksik PNG), \(missing) yok"
+        }
+        return text
+    }
+}
+
 /// Telefon aramasının durumu, GTA 6 oynanırken `windowMs`'de bir tek satır (beta-105, X: "telefon komple çalışmıyor";
 /// #1385'in beta-104 günlüğünde telefon hiç bulunamayınca tek satır yoktu: `PhoneMissLog` yalnız telefona benzer bir şey
 /// görüldüğünde yazar). Satır telefonun açık mı kapalı mı olduğunu, pencerede kaç arama yapılıp kaçında bulunduğunu, en sık

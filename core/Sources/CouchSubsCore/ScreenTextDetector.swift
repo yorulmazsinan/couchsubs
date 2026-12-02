@@ -106,6 +106,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
     /// Tanı satırları (harita düzeni bulundu/bitti); uygulama altyazı günlüğüne yazar. Kilidin dışında çağrılır.
     public var onLog: ((String) -> Void)?
     private var notes: [String] = []
+    private var areaLog = AutoAreaLog()
     private var mapPanelSeen: String?
     /// Tanınmış harita düzeni; tek karelik ıskada düşmez (`MapHold`).
     private var mapHold = MapHold()
@@ -145,6 +146,10 @@ public final class ScreenTextDetector: @unchecked Sendable {
         let measured = Self.measure(pixels)
         defer {
             let pending: [String] = lock.withLock {
+                // Önerilen alan sayısı (`AutoAreaLog`, #1654 tanısı): değişince, en çok 5 sn'de bir.
+                if let line = areaLog.line(count: current().count, menu: menu, map: mapPanelSeen != nil, now: now) {
+                    notes.append(line)
+                }
                 let list = notes
                 notes = []
                 return list
@@ -270,6 +275,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
             mapPanelSeen = nil
             mapHold = MapHold()
             notes = []
+            areaLog = AutoAreaLog()
         }
     }
 
@@ -854,5 +860,32 @@ public enum ScreenTextNoise {
         let words = plain.split(whereSeparator: \.isWhitespace).filter { $0.filter(\.isLetter).count >= 2 }.count
         if words < 2 { return true }
         return !plain.contains(where: \.isLowercase) && words < 3
+    }
+}
+
+/// Otomatik ekran yazısının önerdiği alan sayısı, günlüğe (#1654 tanısı: olay geçtikten sonra gönderilen günlükte ekran
+/// yazısının o an kaç alan bulduğu görünmüyordu). Sayı ya da menü/harita durumu değişince, en çok `intervalMs`'de bir;
+/// açılıştaki "0 alan" yazılmaz. Windows (AutoAreaLog, ScreenTextDetector.cs) ve Android (AutoAreaLog,
+/// ScreenTextDetector.kt) aynı metin.
+struct AutoAreaLog {
+    static let intervalMs = 5_000
+    private var last: String?
+    private var at: Int?
+
+    mutating func line(count: Int, menu: Bool, map: Bool, now: Int) -> String? {
+        let line = Self.text(count: count, menu: menu, map: map)
+        guard line != last else { return nil }
+        if last == nil, count == 0 {
+            last = line
+            return nil
+        }
+        if let at, now >= at, now - at < Self.intervalMs { return nil }
+        last = line
+        at = now
+        return line
+    }
+
+    static func text(count: Int, menu: Bool, map: Bool) -> String {
+        "otomatik ekran yazısı: \(count) alan" + (menu ? ", menü" : "") + (map ? ", harita düzeni" : "")
     }
 }

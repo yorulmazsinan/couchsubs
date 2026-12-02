@@ -223,6 +223,8 @@ internal class PhoneRegionSession(
     private val drops = DropLog()
     /** Okunan telefon satırlarının özeti ([PhoneRowsLog]). */
     private val rowsLog = PhoneRowsLog()
+    /** TV'ye giden düzenin özeti ve liste kartı bölünmeleri ([PhoneCardLog], #1654). */
+    private val cardLog = PhoneCardLog()
     /** Telefonun sessiz yolları ([PhoneTrace]); izleyici verir ki telefon her açılışta sınır baştan başlamasın. */
     @Volatile var trace = DropLog()
 
@@ -668,6 +670,10 @@ internal class PhoneRegionSession(
         val sameOptions = sentOptions == options
         rendered = items
         sentOptions = options
+        // Kişi adının ardından önizleme gelmeyen liste satırı ayrı kart olur: araya giren satır günlüğe ([PhoneCardLog], #1654).
+        if (options.enabled && placed != null) {
+            for (split in cardLog.splits(ScreenPhoneCard.contactSplits(items), monotonicClock())) (onLog ?: DropLog.sink)?.invoke(split)
+        }
         // Panel telefonun el titremesiyle kaymaz, yazı boyu değişmez ([PhonePanelSteady]); aynı görünen gönderi yinelenmez.
         var shown = arranged(items, placed?.pose, aspect, options, line)
         // Liste kartlarının avatarı, rozeti ve seçim çerçevesi kareden (satır başına bir kez kesilip saklanır;
@@ -683,6 +689,8 @@ internal class PhoneRegionSession(
             return
         }
         sentShown = shown
+        // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı ([PhoneCardLog]; özet değişince, en çok 5 sn'de bir).
+        cardLog.layout(shown, options.enabled, monotonicClock())?.let { line -> (onLog ?: DropLog.sink)?.invoke(line) }
         val box = shown.map { it.box }.reduceOrNull { a, b -> a.union(b) }
         val heights = shown.map { it.lineHeight }.sorted()
         sender.sendRegion(ID, shown.filter { !ScreenPhoneCard.isBackdrop(it) }.joinToString("\n") { it.translation }, box,

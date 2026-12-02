@@ -103,6 +103,8 @@ public sealed partial class RegionWatcher
         public GamePhoneReader? PhoneReader;
         /// <summary>Okunan telefon satırlarının özeti (<see cref="CouchSubs.Core.PhoneRowsLog"/>).</summary>
         public PhoneRowsLog? PhoneRowsLog;
+        /// <summary>TV'ye giden düzenin özeti ve liste kartı bölünmeleri (<see cref="CouchSubs.Core.PhoneCardLog"/>, #1654).</summary>
+        public PhoneCardLog? PhoneCardLog;
         public IReadOnlyList<ScreenTranslation.Item>? SentPhoneBlocks;
         /// <summary>Son gönderilen düzen, ayarı ve Yanda Panel'in dayandığı telefon yeri (<see cref="PhoneSteady.SteadyPose"/>).</summary>
         public IReadOnlyList<ScreenTranslation.Item>? SentPhoneShown;
@@ -2342,6 +2344,11 @@ public sealed partial class RegionWatcher
                 {
                     // Yanda Panel: mesajlar telefonun yanındaki sohbet panelinde; Balonların Üstünde: her biri kendi balonunda.
                     // Panel telefonun el titremesiyle kaymaz, yazı boyu değişmez (PhonePanelSteady).
+                    // Kişi adının ardından önizleme gelmeyen liste satırı ayrı kart olur: araya giren satır günlüğe
+                    // (PhoneCardLog, #1654; Mac ve Android ile aynı).
+                    if (options.Enabled && placed is not null)
+                        foreach (var split in (state.PhoneCardLog ??= new()).Splits(ScreenPhoneCard.ContactSplits(blocks), time))
+                            Log?.Invoke(split);
                     var arranged = ArrangedPhone(blocks, placed?.Pose, state.PhoneAspect, options, line);
                     // Liste kartlarının avatarı, rozeti ve seçim çerçevesi kareden (satır başına bir kez kesilip saklanır;
                     // PhoneListLook; Mac ile aynı).
@@ -2365,6 +2372,8 @@ public sealed partial class RegionWatcher
                 }
                 state.SentPhoneShown = blocks;
                 state.SentPhoneOptions = options;
+                // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı (PhoneCardLog; özet değişince, en çok 5 sn'de bir).
+                if ((state.PhoneCardLog ??= new()).Layout(blocks ?? [], options.Enabled, time) is { } layout) Log?.Invoke(layout);
             }
             if (screen) Send(area, text, box, lineHeight, icons, blocks);
             else Emit(area.Id, text, box, lineHeight, icons, blocks);

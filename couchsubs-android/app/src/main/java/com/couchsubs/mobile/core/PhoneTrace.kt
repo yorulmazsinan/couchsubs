@@ -299,3 +299,90 @@ class PhoneSearchStatus {
         const val ROWS = 36
     }
 }
+
+/**
+ * TV'ye giden telefon düzeninin günlük özeti ve liste kartı bölünmeleri (#1654, CS-X8XTQS: TV'de liste kartlarında bozuk
+ * resim simgesi; günlükte kart düzeni, rolleri ve avatarın gidip gitmediği yoktu). Düzen satırı: görünüm, öğe sayısı, rol
+ * sayıları, liste kartı sayısı ve avatarın gönderilip ([ButtonIcons.isPngDataUri]) atlandığı; özet değişince, en çok
+ * [LAYOUT_INTERVAL_MS]'de bir. Bölünme satırı: kişi adı, araya giren satırın rolü ve ilk [EXCERPT] karakteri (oyun metni);
+ * aynı bölünme [SPLIT_REPEAT_MS]'de bir. Mac/iPhone (PhoneCardLog, PhoneTrace.swift) ve Windows (PhoneCardLog,
+ * PhoneTrace.cs) aynı metin.
+ */
+class PhoneCardLog {
+    private var last: String? = null
+    private var at: Long? = null
+    private val splitsSeen = HashMap<String, Long>()
+
+    /** Düzen satırı; özet aynıysa ya da son satırdan bu yana [LAYOUT_INTERVAL_MS] geçmediyse null. */
+    @Synchronized
+    fun layout(shown: List<ScreenTranslation.Item>, panel: Boolean, now: Long): String? {
+        val line = layoutLine(shown, panel)
+        if (line == last) return null
+        val previous = at
+        if (previous != null && now >= previous && now - previous < LAYOUT_INTERVAL_MS) return null
+        last = line
+        at = now
+        return line
+    }
+
+    /** Yazılacak bölünme satırları (aynı bölünme [SPLIT_REPEAT_MS] içinde yinelenmez). */
+    @Synchronized
+    fun splits(splits: List<ScreenPhoneCard.Split>, now: Long): List<String> {
+        if (splits.isEmpty()) return emptyList()
+        val lines = mutableListOf<String>()
+        for (split in splits) {
+            val line = splitLine(split)
+            val seen = splitsSeen[line]
+            if (seen != null && now >= seen && now - seen < SPLIT_REPEAT_MS) continue
+            splitsSeen[line] = now
+            lines.add(line)
+        }
+        if (splitsSeen.size > MEMORY) splitsSeen.entries.removeAll { now - it.value >= SPLIT_REPEAT_MS }
+        if (splitsSeen.size > MEMORY) splitsSeen.clear()
+        return lines
+    }
+
+    companion object {
+        const val LAYOUT_INTERVAL_MS = 5_000L
+        const val SPLIT_REPEAT_MS = 60_000L
+        /** Araya giren satırın günlüğe yazılan en çok karakteri. */
+        const val EXCERPT = 20
+        private const val MEMORY = 64
+
+        /** Oyun metninin ilk [limit] karakteri, tırnaklı (satır sonları " / "). */
+        fun excerpt(text: String, limit: Int = EXCERPT): String {
+            val flat = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" / ")
+            return "\"" + (if (flat.length > limit) flat.take(limit).trimEnd() + "…" else flat) + "\""
+        }
+
+        fun splitLine(split: ScreenPhoneCard.Split): String {
+            val next = split.next
+            val between = if (next == null) "araya giren yok: liste sonu"
+                else "araya giren: ${next.wire} ${excerpt(split.nextText ?: "")}"
+            return "telefon liste kartı bölündü: ${excerpt(split.contact)} adının ardından önizleme gelmedi ($between), ayrı kart"
+        }
+
+        /** Gönderilen düzenin özeti (kartın zemini sayılmaz). */
+        fun layoutLine(shown: List<ScreenTranslation.Item>, panel: Boolean): String {
+            val items = shown.filter { !ScreenPhoneCard.isBackdrop(it) }
+            val view = if (panel) "Yanda Panel" else "Balonların Üstünde"
+            if (items.isEmpty()) return "telefon düzeni ($view): boş, telefonun kutusu kaldırıldı"
+            val roles = LinkedHashMap<String, Int>()
+            for (item in items) {
+                val role = item.phone?.role?.wire ?: "diğer"
+                roles[role] = (roles[role] ?: 0) + 1
+            }
+            val rows = items.mapNotNull { it.listRow }
+            val text = StringBuilder("telefon düzeni ($view): ${items.size} öğe [")
+                .append(roles.entries.joinToString(", ") { "${it.key} ${it.value}" }).append("]; ")
+            if (rows.isEmpty()) {
+                text.append("liste kartı yok")
+            } else {
+                val sent = rows.count { ButtonIcons.isPngDataUri(it.avatar) }
+                val missing = rows.count { it.avatar == null }
+                text.append("liste kartı ${rows.size}: avatar $sent gönderildi, ${rows.size - sent - missing} atlandı (eksik PNG), $missing yok")
+            }
+            return text.toString()
+        }
+    }
+}
