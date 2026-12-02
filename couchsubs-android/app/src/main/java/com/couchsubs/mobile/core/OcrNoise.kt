@@ -98,7 +98,7 @@ object OcrNoise {
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
         var marks = if (tokens.size >= 3 && tokens[0] == "I" && tokens[1] == "I") 2 else 0
         var digit = false
-        while (marks < 3 && marks < tokens.size - 1) {
+        while (marks < 4 && marks < tokens.size - 1) {
             val kind = leadingMark(tokens[marks]) ?: nameMark(tokens, marks) ?: break
             digit = digit || kind
             marks++
@@ -142,13 +142,17 @@ object OcrNoise {
 
     /**
      * Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-     * "f.", "h'"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", [isNameRemnant]) ya da başka bir işaretten sonra gelen tire
-     * ("I - We can...").
+     * "f.", "h'", "N'"), tek kapanan parantez ya da kesme (") What the hell", "' Eat my…"), açılan parantezli çizgi
+     * ("(III"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", [isNameRemnant]) ya da başka bir işaretten sonra gelen tire
+     * ("I - We can..."). En çok dört parça atılır ("k' ) N' v You a bitch…", #1576 beta.121).
      */
     private fun isLooseMark(token: String, afterMark: Boolean): Boolean {
-        if (token == "(" || token == "[") return true
+        if (token in listOf("(", "[", ")", "]", "'", "’")) return true
         if (afterMark && token.isNotEmpty() && token.all { it == '-' || it == '–' || it == '—' }) return true
         if (isNameRemnant(token, afterMark)) return true
+        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (token.length in 3..4 && token[0] == '(' && token.drop(1).all { it in STROKES }) return true
+        if (token.length == 2 && token[0].lowercaseChar() in GLYPH_LETTERS && (token[1] == '\'' || token[1] == '’')) return true
         if (token.length < 2 || token[0] !in GLYPH_LETTERS) return false
         return token.drop(1).all { it in ".,;:'’" }
     }

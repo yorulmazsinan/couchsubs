@@ -98,7 +98,7 @@ public enum OcrNoise {
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
         var marks = tokens.count >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0
         var digit = false
-        while marks < 3, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) ?? nameMark(tokens, at: marks) {
+        while marks < 4, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) ?? nameMark(tokens, at: marks) {
             digit = digit || kind
             marks += 1
         }
@@ -142,12 +142,17 @@ public enum OcrNoise {
     }
 
     /// Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-    /// "f.", "h'"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", `isNameRemnant`) ya da başka bir işaretten sonra gelen tire
-    /// ("I - We can...").
+    /// "f.", "h'", "N'"), tek kapanan parantez ya da kesme (") What the hell", "' Eat my…"), açılan parantezli çizgi
+    /// ("(III"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", `isNameRemnant`) ya da başka bir işaretten sonra gelen tire
+    /// ("I - We can..."). En çok dört parça atılır ("k' ) N' v You a bitch…", #1576 beta.121).
     private static func isLooseMark(_ token: String, afterMark: Bool) -> Bool {
-        if token == "(" || token == "[" { return true }
+        if ["(", "[", ")", "]", "'", "’"].contains(token) { return true }
         if afterMark && !token.isEmpty && token.allSatisfy({ "-–—".contains($0) }) { return true }
         if isNameRemnant(token, afterMark: afterMark) { return true }
+        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (3...4).contains(token.count), token.first == "(", token.dropFirst().allSatisfy({ strokes.contains($0) }) { return true }
+        if token.count == 2, let first = token.first, let lower = first.lowercased().first, glyphLetters.contains(lower),
+           token.last == "'" || token.last == "’" { return true }
         guard token.count >= 2, let first = token.first, glyphLetters.contains(first) else { return false }
         return token.dropFirst().allSatisfy { ".,;:'’".contains($0) }
     }

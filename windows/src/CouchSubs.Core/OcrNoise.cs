@@ -111,7 +111,7 @@ public static partial class OcrNoise
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var marks = tokens.Length >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0;
         var digit = false;
-        while (marks < 3 && marks < tokens.Length - 1 && (LeadingMark(tokens[marks]) ?? NameMark(tokens, marks)) is { } kind)
+        while (marks < 4 && marks < tokens.Length - 1 && (LeadingMark(tokens[marks]) ?? NameMark(tokens, marks)) is { } kind)
         {
             digit |= kind;
             marks++;
@@ -159,14 +159,18 @@ public static partial class OcrNoise
 
     /// <summary>
     /// Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-    /// "f.", "h'"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", <see cref="IsNameRemnant"/>) ya da başka bir işaretten
-    /// sonra gelen tire ("I - We can...").
+    /// "f.", "h'", "N'"), tek kapanan parantez ya da kesme (") What the hell", "' Eat my…"), açılan parantezli çizgi
+    /// ("(III"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", <see cref="IsNameRemnant"/>) ya da başka bir işaretten sonra
+    /// gelen tire ("I - We can..."). En çok dört parça atılır ("k' ) N' v You a bitch…", #1576 beta.121).
     /// </summary>
     private static bool IsLooseMark(string token, bool afterMark)
     {
-        if (token is "(" or "[") return true;
+        if (token is "(" or "[" or ")" or "]" or "'" or "’") return true;
         if (afterMark && token.Length > 0 && token.All(c => c is '-' or '–' or '—')) return true;
         if (IsNameRemnant(token, afterMark)) return true;
+        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (token.Length is 3 or 4 && token[0] == '(' && token.Skip(1).All(c => Strokes.Contains(c))) return true;
+        if (token.Length == 2 && GlyphLetters.Contains(char.ToLowerInvariant(token[0])) && token[1] is '\'' or '’') return true;
         if (token.Length < 2 || !GlyphLetters.Contains(token[0])) return false;
         return token.Skip(1).All(c => ".,;:'’".Contains(c));
     }

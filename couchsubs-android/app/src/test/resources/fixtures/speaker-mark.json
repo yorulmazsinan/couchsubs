@@ -81,7 +81,14 @@
     { "in": "Y ago: You want one?", "out": "Y ago: You want one?" },
     { "in": "Y'all ain't got shit on me!", "out": "Y'all ain't got shit on me!" },
     { "in": "y It you tind a", "out": "y It you tind a" },
-    { "in": "Yr old car is here.", "out": "Yr old car is here." }
+    { "in": "Yr old car is here.", "out": "Yr old car is here." },
+    { "in": "' Eat my booty hole, bitch! Ugly-ass!", "out": "Eat my booty hole, bitch! Ugly-ass!" },
+    { "in": "k' ) N' v You a bitch, yo' mama's a bitch! She ain't raise you right,", "out": "You a bitch, yo' mama's a bitch! She ain't raise you right," },
+    { "in": ") What the hell, What- what are you doing?", "out": "What the hell, What- what are you doing?" },
+    { "in": "(III There's this race-a-thon thing happening for the local", "out": "There's this race-a-thon thing happening for the local" },
+    { "in": "'Ay, what's up, people? Woo!", "out": "'Ay, what's up, people? Woo!" },
+    { "in": "(Laughs) What the hell?", "out": "(Laughs) What the hell?" },
+    { "in": "O'Neil: Get down!", "out": "O'Neil: Get down!" }
   ],
   "joined": [
     { "in": "II Let's go.", "out": "Let's go." },
