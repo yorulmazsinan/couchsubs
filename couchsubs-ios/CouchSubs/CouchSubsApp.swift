@@ -335,6 +335,8 @@ struct RootView: View {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 await model.startDemo()
             }
+            // COUCHSUBS_LANDSCAPE=1: uygulama yatay açılır (iPad yatay ekran görüntüleri için).
+            if ProcessInfo.processInfo.environment["COUCHSUBS_LANDSCAPE"] == "1" { Orientation.request(.landscape) }
             // COUCHSUBS_SETUP_STEP=hdmi: kurulumun TV girişi adımı (ekran görüntüsü için).
             if ProcessInfo.processInfo.environment["COUCHSUBS_SETUP_STEP"] == "hdmi" {
                 welcomeSeen = true
@@ -359,12 +361,12 @@ struct RootView: View {
         // görünümden sunuluyordu: başka bir ekran sunulmuşken ya da istek değiştiğinde pencere sessizce düşebiliyor,
         // TV'de kod beklerken telefonda onaylanacak bir şey görünmüyordu (TestFlight, 21 Kas).
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let ticket = model.tvPairingRequest { TVPairingBanner(ticket: ticket) }
+            if let ticket = model.tvPairingRequest, !Self.screenshotMode { TVPairingBanner(ticket: ticket) }
         }
         .animation(.easeOut(duration: 0.2), value: model.tvPairingRequest)
         .task(id: model.tvPairingRequest?.id) {
             // Pencere o an açılamıyorsa (uygulama önde değil, başka bir pencere kapanıyor) açılana kadar yeniden denenir.
-            while !Task.isCancelled {
+            while !Task.isCancelled && !Self.screenshotMode {
                 pairingPrompt.show(model.tvPairingRequest) { ticket, accept in model.resolveTVPairing(ticket, accept: accept) }
                 guard model.tvPairingRequest != nil else { return }
                 try? await Task.sleep(for: .seconds(1))
@@ -381,6 +383,16 @@ struct RootView: View {
         .toggleStyle(DSToggleStyle())
         // Yazılar Dinamik Yazı'yla büyür; en büyük erişilebilirlik boylarında karolar taşmasın diye üst sınır.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// Ekran görüntüsü kipi (yalnız hata ayıklama derlemesinde COUCHSUBS_DEMO=1): aynı ağdaki gerçek bir TV'nin eşleştirme
+    /// isteği görüntünün üstünde pencere açmaz.
+    private static var screenshotMode: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["COUCHSUBS_DEMO"] == "1"
+        #else
+        false
+        #endif
     }
 
     private func finishWelcome() {
