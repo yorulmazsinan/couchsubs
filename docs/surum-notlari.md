@@ -6,11 +6,17 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Kendi ek alanında harita ve tuş çevirisi** (#1609): Kendi tanımladığınız alanda GTA 6 haritası tanınıyor, haritanın ortasında büyük kutu çizilmiyor; tuş eylemleri ("Scrub" → "Ovala", "Leave" → "Çık") sözlükten çevriliyor ve yanına yazılıyor.
-- **Harita açılırken dev kutular** (#1614): GTA 6 haritası geç tanınınca tuş çubuğu ve liste satırları haritanın üstünde büyük kutularda kalmıyor.
-- **Dar alanda telefon mesajları** (#1618): Saydam pencerede telefon sohbeti alana sığmayınca en çok mesajı gösteren düzen seçiliyor; görünüm gidip gelmiyor.
-- **Okuma düzeltmeleri** (#1615, katkı: frkntmbs): Geri gelen satırın yerine geç çeviri düşmüyor; satır içinde Kiril/Yunan harf okununca düzeltiliyor; iki kez okunan konuşan adı teke iniyor; GTA 6 Ayarlar menüsündeki sayaçlı değerler ve başlıklar çevriliyor.
-- **Windows'ta ayarlar sıfırlanmıyor** (#1602): Ayar dosyası güvenli kaydediliyor; bozuk ya da kilitli dosyada yedekten yükleniyor, tanınmayan tek değer yalnız kendisi sıfırlanıyor.
+- **Ayarlar tek sütunda** (#1619): Ayarlar sınırlı genişlikte tek sütunda; bağlı ayarlar art arda, önizleme küçüldü, Yayın (OBS) açıklaması kısa adımlarda.
+- **Ekranı Karart** (#1623): Çeviri sürerken ekran siyaha dönüp en düşük parlaklığa iniyor; çeviri ve TV'ye gönderim sürüyor. Ayarlar › Uygulama › Ekran'da otomatik karartma seçeneği.
+- **Köşeli altyazı kutusu** (#1625): Ayarlar › Altyazı › Görünüm › Köşe: Yuvarlak / Köşeli (TV uygulaması 0.9.132).
+- **Yerinde çeviriler oyun penceresinin üstünde** (#1622): Bilgisayarda pencereden okurken telefon ve harita çevirileri oyun penceresinin üstünde kendi yerinde çiziliyor.
+- **GTA 6 telefonu karanlıkta** (#1628): Gece ve araç içi sahnelerde telefon ekranından bulunuyor.
+- **LG TV doğru HDMI girişi** (#1630): Kayıtlı girişte konsol yoksa TV konsolun girişini kendisi buluyor.
+- **Satır başındaki karakterler** (#1632): Konuşan adının tek harf okunduğu "I.", "h:" gibi önekler atılıyor.
+- **Sağlamlık** (#1627, #1631, katkı: irfankarabacak): Sözlük boş eşleşmesinde çökme ve Windows TV kurulumunda açık kalan bağlantı düzeltildi.
+- **Tablet** (#1624): Android tabletlerde içerik ortada sınırlı genişlikte.
+
+**beta.120'de gelenler:** kendi ek alanda harita ve tuş çevirisi, harita açılırken dev kutular, dar alanda telefon mesajları, Kiril harf ve çift ad, Windows ayar kurtarma.
 
 **beta.119'da gelenler:** yeni ayarlar, DeepSeek, PS5 kendiliğinden yeniden bağlanma, Xbox boşta kopması, tuş çubukları, bozuk okunan satırlar, GTA 6 harita kartı, TV açılışta bağlanma.
 
