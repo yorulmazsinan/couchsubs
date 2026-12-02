@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -57,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -125,6 +127,10 @@ class PhoneSubtitleActivity : ComponentActivity() {
                 var phoneScale by remember { mutableFloatStateOf(settings.phoneSubtitleScale) }
                 var phoneOffset by remember { mutableFloatStateOf(settings.phoneSubtitleOffset) }
                 var areaHeight by remember { mutableIntStateOf(0) }
+                // Tablet (iPad ile aynı): oyun karesi (16:9) ekranın ortasında; ek alanlar ve ekran yazıları bu çerçevede oyundaki
+                // yerlerine çizilir. 4:3 ya da 16:10 tablet ekranında tüm ekrana yayılsalar dikeyde kayarlardı. Telefonda eskisi
+                // gibi tüm ekran.
+                val tablet = LocalConfiguration.current.smallestScreenWidthDp >= Tokens.Layout.tabletDp
                 Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().padding(Tokens.Space.screen)
                     .onSizeChanged { areaHeight = it.height }
                     .pointerInput(Unit) {
@@ -153,7 +159,9 @@ class PhoneSubtitleActivity : ComponentActivity() {
                             com.couchsubs.mobile.remoteplay.ReconnectOffer.shows(status.notLiveSince, status.gaveUp, now))
                             GhostButton(stringResource(R.string.reconnect)) { TranslationService.reconnect() }
                         Spacer(Modifier.weight(1f))
-                        IconAction(Icons.Filled.Refresh, stringResource(R.string.screen_rotate)) {
+                        // Tablette yok (iPad ile aynı): Android 16, hedefi 36 olan uygulamanın büyük ekrandaki yön isteğini yok
+                        // sayar; tablet elle döndürülür.
+                        if (!tablet) IconAction(Icons.Filled.Refresh, stringResource(R.string.screen_rotate)) {
                             requestedOrientation = nextOrientation(requestedOrientation)
                         }
                         if (connected) IconAction(
@@ -189,7 +197,7 @@ class PhoneSubtitleActivity : ComponentActivity() {
                     }
                     // "Ekranı çevir" sonuçları: her çeviri kendi yazısının yerinde, aynı boyda ve özgün yazının stilinde
                     // (TV'deki gibi); GTA 6 telefonunun yazıları yanında mesaj kartı olarak gelir.
-                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(gameFrame(tablet)) {
                         // GTA 6 telefonunun sohbet paneli akışla çizilir (PhonePanel; Mac, iPhone, Windows, TV ile aynı).
                         val screenPanel = com.couchsubs.mobile.core.ScreenPhoneCard.panel(status.screen)
                         FadingPhonePanel(screenPanel, maxWidth, maxHeight)
@@ -215,7 +223,7 @@ class PhoneSubtitleActivity : ComponentActivity() {
                         }
                     }
                     // Ek alanların (görev, telefon, bildirim) çevirisi oyundaki yerinde küçük kutuda (TV ve iPhone'daki gibi).
-                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(gameFrame(tablet)) {
                         // Telefon paneli solarak gelir ve gider; "Ekranı çevir"in paneli ekrandayken o çizilir.
                         FadingPhonePanel(status.regions.firstNotNullOfOrNull { region ->
                             region.blocks?.let { com.couchsubs.mobile.core.ScreenPhoneCard.panel(it) }
@@ -261,6 +269,10 @@ class PhoneSubtitleActivity : ComponentActivity() {
             }
         }
     }
+
+    /** Oyun karesinin çerçevesi: tablette ortada 16:9, telefonda tüm ekran. */
+    private fun androidx.compose.foundation.layout.BoxScope.gameFrame(tablet: Boolean): Modifier =
+        if (tablet) Modifier.align(Alignment.Center).aspectRatio(16f / 9f) else Modifier.fillMaxSize()
 
     /** Küçük pencerede (Resim içinde resim) mi; içerik buna göre çizilir. */
     private var inPip by mutableStateOf(false)

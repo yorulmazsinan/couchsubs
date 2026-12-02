@@ -16,6 +16,10 @@ extension AppModel {
     /// Görüntü seçilen pencereden okunuyor (PS5'te ya da Xbox'ta).
     var readsCaptureWindow: Bool { isXbox ? readsXboxWindow : settings.frameSource == .captureWindow }
 
+    /// Görüntü bu Mac'teki bir pencereden okunuyor (PS Remote Play, chiaki-ng ya da seçilen pencere): Ayarlar'daki "Yerinde
+    /// çevirileri oyun penceresinin üstünde göster" yalnız o zaman gösterilir (#1479; Windows ShowClickThrough ile aynı).
+    var readsWindowSource: Bool { isXbox ? readsXboxWindow : settings.frameSource != .ps5 }
+
     /// PS5 dışındaki kaynaklarda görüntü hazır mı: Remote Play penceresi her zaman, seçilen pencere yalnız bir pencere
     /// seçildiyse (seçim yokken bütün masaüstü okunmaz), PS5 hesap ve eşleşme varsa.
     var pictureSourceReady: Bool {

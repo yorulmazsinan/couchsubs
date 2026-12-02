@@ -192,6 +192,25 @@ class PerdeScreenshots {
 
     @Test fun karsilama() = shoot("karsilama", null, ad = false) { WelcomeScreen {} }
 
+    /**
+     * Tablet (iPad karşılığı): yatay ve dik geniş pencerede ekranlar ortada sınırlı sütunda (Tokens.Layout), sekme çubuğu
+     * dar. Telefon görüntüleri değişmez.
+     */
+    @Test fun tablet() {
+        val screens: List<Triple<String, PhoneTab?, @Composable () -> Unit>> = listOf(
+            Triple("ana", PhoneTab.HOME, home()),
+            Triple("ayarlar", PhoneTab.SETTINGS, @Composable { SettingsScreen(onBack = null, actions = SettingsActions()) }),
+            Triple("ayarlar-ceviri", PhoneTab.SETTINGS, @Composable { page(SettingsPageId.TRANSLATION) }),
+            Triple("paketler", PhoneTab.SETTINGS, @Composable { PacksScreen(onBack = {}, packInUse = null) }),
+            Triple("tv-kurulum", null, @Composable { TvInstallScreen(onBack = {}) }),
+        )
+        for ((size, qualifiers) in listOf("tablet-yatay" to "tr-sw800dp-w1280dp-h800dp-land-xhdpi", "tablet-dik" to "tr-sw800dp-w800dp-h1280dp-port-xhdpi")) {
+            RuntimeEnvironment.setQualifiers("+$qualifiers")
+            RuntimeEnvironment.setFontScale(1f)
+            for ((name, tab, content) in screens) render(name, size, true, tab, name != "tv-kurulum", content)
+        }
+    }
+
     @Test fun basari() = shoot("basari") {
         home()()
         SuccessOverlay("Eşleşti", "PS5-002")

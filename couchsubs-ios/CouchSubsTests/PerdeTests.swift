@@ -18,6 +18,24 @@ private final class SilentAnalytics: AnalyticsLogging {
 /// aynı; `COUCHSUBS_PERDE` (klasör) verilince bileşen kataloğu ve ana ekranın koyu/açık görüntüleri çekilir.
 @MainActor
 final class PerdeTests: XCTestCase {
+    /// iPad: yerel iPad uygulaması (iPhone uyumluluk kipi değil), dört yön ve çoklu görev; geniş pencerede ortada sınırlı
+    /// sütun, iPhone'da ve dar pencerede sınır yok.
+    func testIPadLayout() throws {
+        // Ham Info.plist: `infoDictionary` iPhone'da "~ipad" anahtarlarını ayıklar.
+        let url = try XCTUnwrap(Bundle(for: PhoneModel.self).url(forResource: "Info", withExtension: "plist"))
+        let info = try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: Any])
+        let pad = try XCTUnwrap(info["UISupportedInterfaceOrientations~ipad"] as? [String])
+        XCTAssertEqual(Set(pad), ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown",
+                                  "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"])
+        XCTAssertEqual(info["UIRequiresFullScreen"] as? Bool, false)
+        let family = try XCTUnwrap(info["UIDeviceFamily"] as? [Int])
+        XCTAssertEqual(Set(family), [1, 2])
+        XCTAssertFalse(Mobile.Layout.padColumn(.compact))
+        XCTAssertFalse(Mobile.Layout.padColumn(nil))
+        XCTAssertEqual(Mobile.Layout.padColumn(.regular), UIDevice.current.userInterfaceIdiom == .pad)
+        XCTAssertEqual(Orientation.standard, UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown)
+    }
+
     func testTokensLoad() {
         XCTAssertEqual(DS.tokens.version, 2)
         XCTAssertEqual(DS.tokens.defaultTheme, "dark")

@@ -169,6 +169,11 @@ public struct UserSettings: Codable, Equatable {
     public var output = SubtitleOutput.tv
     /// Bilgisayar ekranındaki altyazı penceresi tıklamaları alttaki pencereye (oyun, PS Remote Play) geçirir.
     public var overlayClickThrough = false
+    /// "Yerinde çevirileri oyun penceresinin üstünde göster" (#1479, #1616; yalnız Mac): görüntü bir pencereden okunurken
+    /// (PS Remote Play, chiaki-ng, seçilen pencere) ve altyazı saydam pencerede gösterilirken telefon balonları, harita kartı
+    /// ve ek alanlar o pencerenin üstünde kendi yerlerinde çizilir (`GameWindowPlacement`). Altyazı satırları ve altyazı
+    /// penceresi değişmez; öbür kaynak ve çıkışlarda etkisizdir. Eski kayıtlarda yoktur, açık gelir.
+    public var inPlaceOverGameWindow = true
     /// Oyun paketlerindeki hazır Türkçe çeviriler kullanılır (yalnız İngilizce→Türkçe).
     public var gamePacks = true
     /// "Yalnızca Oyun Paketi" (#1431): altyazıda yalnız oyun paketindeki hazır çeviriler gösterilir, pakette eşleşmeyen
@@ -300,6 +305,7 @@ public struct UserSettings: Codable, Equatable {
         aiInstruction = (try? values.decodeIfPresent(String.self, forKey: .aiInstruction)) ?? defaults.aiInstruction
         output = (try? values.decodeIfPresent(SubtitleOutput.self, forKey: .output)) ?? defaults.output
         overlayClickThrough = (try? values.decodeIfPresent(Bool.self, forKey: .overlayClickThrough)) ?? defaults.overlayClickThrough
+        inPlaceOverGameWindow = (try? values.decodeIfPresent(Bool.self, forKey: .inPlaceOverGameWindow)) ?? defaults.inPlaceOverGameWindow
         freeAreaTarget = (try? values.decodeIfPresent(ResultTarget.self, forKey: .freeAreaTarget)) ?? defaults.freeAreaTarget
         // Bozuk tek bir kayıt bütün kısayolları silmesin: okunamayan seçimler atlanır.
         hotkeys = ((try? values.decodeIfPresent([LossyHotkeyChoice].self, forKey: .hotkeys)) ?? []).compactMap(\.choice)

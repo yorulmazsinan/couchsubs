@@ -564,6 +564,12 @@ private struct SubtitleSettings: View {
                                     subtitle: LocalizedStringKey(HotkeyText.sentence(model.settings, .clickThrough,
                                         String(localized: "When on, clicks go to the window below. To turn it off press %@."))),
                                     isOn: $model.settings.overlayClickThrough)
+                        // Görüntü bir pencereden okunurken (#1479): telefon, harita kartı, ek alanlar o pencerenin üstünde.
+                        if model.readsWindowSource {
+                            DSSwitchRow(title: "Show In-Place Translations Over the Game Window",
+                                        subtitle: "When the picture is read from a window, phone messages, map cards and extra areas are drawn over that window in their own place. Subtitles stay in the subtitle window.",
+                                        isOn: $model.settings.inPlaceOverGameWindow)
+                        }
                     }
                 }
             }

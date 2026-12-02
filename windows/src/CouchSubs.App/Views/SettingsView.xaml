@@ -253,6 +253,10 @@
                                     <Button x:Name="MoveWindowButton" HorizontalAlignment="Left" Content="{t:T 'Move the Window'}" Click="OnAdjustOverlay" />
                                 </c:Unit>
                                 <c:SwitchRow x:Name="ClickThrough" Content="{t:T 'Clicks pass through'}" Checked="OnClickThrough" Unchecked="OnClickThrough" Divider="False" />
+                                <!-- Görüntü bir pencereden okunurken (#1479): telefon, harita kartı, ek alanlar o pencerenin üstünde kendi yerinde. -->
+                                <c:SwitchRow x:Name="InPlaceOverGame" Content="{t:T 'Show in-place translations over the game window'}"
+                                             Description="{t:T 'When the picture is read from a window, phone messages, map cards and extra areas are drawn over that window in their own place. Subtitles stay in the subtitle window.'}"
+                                             Checked="OnInPlaceOverGame" Unchecked="OnInPlaceOverGame" Divider="False" />
                             </c:SpacedStack>
                         </c:Card>
                     </c:SpacedStack>
