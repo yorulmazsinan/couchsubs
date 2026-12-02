@@ -202,7 +202,8 @@ object UiCommands {
                 continue
             }
             if (raw.last() in ".!?…") return null
-            var words = raw.trim(',', ':').split(' ').filter { it.isNotEmpty() }
+            // Simgenin okunuşu ("©", "(O)", "@") harf ve rakam dışında kalır: sözcük ayırıcı sayılır.
+            var words = raw.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
             if (words.size >= 2 && words.last().length == 1) words = words.dropLast(1)
             if (words.size >= 2 && words.first().length == 1) words = words.drop(1)
             val key = LatinLookalikes.latin(words.joinToString(" ")).uppercase(Locale.ROOT)

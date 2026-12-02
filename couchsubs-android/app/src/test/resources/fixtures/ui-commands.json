@@ -100,6 +100,8 @@
     { "text": "Leave", "expected": "Çık" },
     { "text": "SCRUB ￼", "expected": "Ovala ￼" },
     { "text": "O Scrub", "expected": "Ovala" },
+    { "text": "SCRUB ©", "expected": "Ovala" },
+    { "text": "Move Hands (L)", "expected": "Ellerini oynat" },
     { "text": "Leave.", "expected": null },
     { "text": "Get out!", "expected": null },
     { "text": "Scrub the floor", "expected": null },

@@ -322,7 +322,9 @@ public static class UiCommands
             var raw = part.Trim();
             if (raw.Length == 0) { translated.Add(""); continue; }
             if (".!?…".Contains(raw[^1])) return null;
-            var words = raw.Trim(',', ':').Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+            // Simgenin okunuşu ("©", "(O)", "@") harf ve rakam dışında kalır: sözcük ayırıcı sayılır.
+            var words = new string([.. raw.Select(c => char.IsLetterOrDigit(c) ? c : ' ')])
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             if (words.Count >= 2 && words[^1].Length == 1) words.RemoveAt(words.Count - 1);
             if (words.Count >= 2 && words[0].Length == 1) words.RemoveAt(0);
             var key = LatinLookalikes.Latin(string.Join(' ', words)).ToUpperInvariant();

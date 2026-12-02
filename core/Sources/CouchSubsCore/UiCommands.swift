@@ -87,7 +87,8 @@ enum UiCommands {
                 continue
             }
             if let last = raw.last, ".!?…".contains(last) { return nil }
-            var words = raw.trimmingCharacters(in: CharacterSet(charactersIn: ",:")).split(separator: " ").map(String.init)
+            // Simgenin okunuşu ("©", "(O)", "@") harf ve rakam dışında kalır: sözcük ayırıcı sayılır.
+            var words = String(raw.map { $0.isLetter || $0.isNumber ? $0 : " " }).split(separator: " ").map(String.init)
             if words.count >= 2, words[words.count - 1].count == 1 { words.removeLast() }
             if words.count >= 2, words[0].count == 1 { words.removeFirst() }
             let key = LatinLookalikes.latin(words.joined(separator: " ")).uppercased(with: Locale(identifier: "en_US_POSIX"))
