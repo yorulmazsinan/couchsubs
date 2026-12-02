@@ -57,6 +57,7 @@ public sealed class AdbConnection : IAsyncDisposable
         TimeSpan? approvalTimeout = null, CancellationToken cancellationToken = default)
     {
         var tcp = new TcpClient { NoDelay = true };
+        var connected = false;
         try
         {
             using (var connect = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -64,11 +65,17 @@ public sealed class AdbConnection : IAsyncDisposable
                 connect.CancelAfter(TimeSpan.FromSeconds(5));
                 await tcp.ConnectAsync(host, port, connect.Token);
             }
+            connected = true;
         }
         catch (Exception error) when (error is SocketException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            tcp.Dispose();
             throw new AndroidInstallException(AndroidInstallError.Unreachable, error.Message);
+        }
+        finally
+        {
+            // Bağlanamayan soket her hata yolunda bırakılır. Eskiden yalnız sarmalanan hatada bırakılıyordu; çağıran
+            // iptal ettiğinde filtre tutmadığından tutamaç çöp toplayıcıya kadar açık kalıyordu.
+            if (!connected) tcp.Dispose();
         }
 
         var connection = new AdbConnection(tcp);
