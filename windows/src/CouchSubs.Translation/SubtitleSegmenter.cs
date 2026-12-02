@@ -75,7 +75,6 @@ internal static partial class SubtitleSegmenter
             pendingSeparator = "\n";
         }
 
-        var labelled = false;
         foreach (var raw in lines)
         {
             var line = raw.Trim();
@@ -84,11 +83,7 @@ internal static partial class SubtitleSegmenter
             // konuşan adı saydığı satır (SpeakerPrefix: "JASON : …", "Lucia：…") da yeni konuşmadır; aynı anda konuşan iki
             // kişinin satırı tek satıra birleşiyordu (beta.103 bildirimi; Mac, iPhone ve Android aynı).
             var named = SpeakerLabel(line) is not null || CouchSubs.Core.SpeakerPrefix.Parse(line) is not null;
-            if (named || DialogueDash().IsMatch(line) || StartsReply(line, block.ToString(), labelled))
-            {
-                FlushBlock();
-                labelled = named;
-            }
+            if (named || DialogueDash().IsMatch(line) || StartsReply(line, block.ToString())) FlushBlock();
             if (block.Length > 0) block.Append(' ');
             block.Append(line);
         }
@@ -97,15 +92,18 @@ internal static partial class SubtitleSegmenter
     }
 
     /// <summary>
-    /// Konuşan adıyla başlayan blok cümle sonuyla bitmişken büyük harfle başlayan satır, altındaki başka konuşanın
-    /// cevabıdır ("Raul: Keep that in, okay?" / "Okay."): oyun aynı anda konuşan iki kişiyi alt alta gösterir, alttakinin
-    /// renkli adı çoğu karede okunmaz. Sarma sayılıp birleşince iki kişinin sözü tek satırda, ilk konuşanın adıyla
-    /// görünüyordu (GitHub #1443, GTA 6). Satır kendi satırında kalır; çevrilen cümleler aynıdır, yalnız satır sonu
-    /// oyundaki gibidir. Adsız blokta ve küçük harfle süren satırda sarma kuralı değişmez. Mac, iPhone ve Android aynı.
+    /// Cümle sonuyla (. ! ? …) biten satırın altında büyük harfle başlayan satır, altındaki başka konuşanın cevabıdır
+    /// ("Raul: Keep that in, okay?" / "Okay."): oyun aynı anda konuşan iki kişiyi alt alta gösterir, alttakinin renkli adı
+    /// çoğu karede okunmaz. Sarma sayılıp birleşince iki kişinin sözü tek satırda görünüyordu (GitHub #1443, GTA 6). Üstteki
+    /// satırın adı da ilk karede okunmayabilir: cümle adsız çevrilir, ad sonradan okununca ekrandaki çeviriye eklenir
+    /// (SubtitlePipeline.NameRead) ve iki kişinin sözü yine tek satırda kalıyordu ("Roxy: Hayatta olmaz. Jordan'ın kuzenini
+    /// arayacağım. O kim?"; #1576 beta.121). Bu yüzden adsız blokta da satır kendi satırında kalır. Cümleler bu sınırda zaten
+    /// ayrı çevrildiği için çeviri değişmez; yalnız aradaki ayraç boşluk yerine satır sonu olur (oyundaki gibi). Küçük harfle
+    /// süren sarma (", / we gotta go") ve kısaltma ("Mr.") eskisi gibi birleşir. Mac, iPhone ve Android aynı.
     /// </summary>
-    internal static bool StartsReply(string line, string block, bool labelled)
+    internal static bool StartsReply(string line, string block)
     {
-        if (!labelled || block.Length == 0) return false;
+        if (block.Length == 0) return false;
         var end = block.Trim().TrimEnd('"', '\'', '”', '’', ')', ']');
         if (end.Length == 0 || ".!?…".IndexOf(end[^1]) < 0 || EndsWithAbbreviation(end)) return false;
         var start = line.TrimStart('"', '\'', '“', '‘', '¿', '¡');

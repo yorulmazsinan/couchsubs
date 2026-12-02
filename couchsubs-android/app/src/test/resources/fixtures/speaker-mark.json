@@ -1,5 +1,5 @@
 {
-  "about": "Konuşmanın başında kesmeyle okunan \"'II\" (\"I'll\"ın baştaki I'sı kaçmış; #1443 beta.113: \"Stranger: 'II bet you did.\") I'll yazılır. Satır başındaki konuşma işaretinin okunuşu ve aynı repliğin iki okunuşunun birbirinin yerine geçmesi (GitHub #1443; #1576 beta.120 GTA 6: renkli konuşan adı \"I\", \"I.\", \"I:\", \"I -\", \"I, Ili.\", \"I h:\", \"f.\" okunuyor, satır TV'ye başında bu işaretle gidiyordu; GTA 6, Windows beta.112 günlüğünden sentetik örnekler). Mac/iPhone SpeakerMarkTests.swift, Windows SpeakerMarkTests.cs ve Android SpeakerMarkTest.kt bu dosyayı okur. clean: OcrNoise.clean (tek parça okunan satır); joined: OcrNoise.withoutLeadingMark (ayrı okunan işaret parçasının satır birleşince yapıştığı hali); pool: LinePool.accepts; stabilizer: okumalar 100 ms arayla verilir, boş olmayan tepkiler (tür: metin) sırayla. #1443 beta.113 (GTA 6, Windows): işarete yapışan tire, alt çizgi, tırnak ve madde imi (\".1-\", \"1_•\", \"lil.--\", \"Ill..\\\"\", \"•I\") de işarettir. speaker: SpeakerPrefix.parse (renkli adın iki noktası \"):\" okunuyor; \"Karin):\" adı \"Karin\"). prefixedReread: SubtitlePipeline.isPrefixedReread (az önce çevrilen cümlenin başına çöp ya da bozuk okunmuş konuşan adı eklenmiş hali yeni satır değildir, yeniden çevrilmez).",
+  "about": "Konuşmanın başında kesmeyle okunan \"'II\" (\"I'll\"ın baştaki I'sı kaçmış; #1443 beta.113: \"Stranger: 'II bet you did.\") I'll yazılır. Satır başındaki konuşma işaretinin okunuşu ve aynı repliğin iki okunuşunun birbirinin yerine geçmesi (GitHub #1443; #1576 beta.120 GTA 6: renkli konuşan adı \"I\", \"I.\", \"I:\", \"I -\", \"I, Ili.\", \"I h:\", \"f.\" okunuyor, satır TV'ye başında bu işaretle gidiyordu; beta.121: \"Y\", \"(Y.\", \"yr\", \"h' y\" okunuşu da; GTA 6, Windows beta.112 günlüğünden sentetik örnekler). Mac/iPhone SpeakerMarkTests.swift, Windows SpeakerMarkTests.cs ve Android SpeakerMarkTest.kt bu dosyayı okur. clean: OcrNoise.clean (tek parça okunan satır); joined: OcrNoise.withoutLeadingMark (ayrı okunan işaret parçasının satır birleşince yapıştığı hali); pool: LinePool.accepts; stabilizer: okumalar 100 ms arayla verilir, boş olmayan tepkiler (tür: metin) sırayla. #1443 beta.113 (GTA 6, Windows): işarete yapışan tire, alt çizgi, tırnak ve madde imi (\".1-\", \"1_•\", \"lil.--\", \"Ill..\\\"\", \"•I\") de işarettir. speaker: SpeakerPrefix.parse (renkli adın iki noktası \"):\" okunuyor; \"Karin):\" adı \"Karin\"). prefixedReread: SubtitlePipeline.isPrefixedReread (az önce çevrilen cümlenin başına çöp ya da bozuk okunmuş konuşan adı eklenmiş hali yeni satır değildir, yeniden çevrilmez).",
   "clean": [
     { "in": "II Let's go.", "out": "Let's go." },
     { "in": "II Next thing, all our money's gonna be blown on meditation", "out": "Next thing, all our money's gonna be blown on meditation" },
@@ -70,7 +70,18 @@
     { "in": "I he Item was sold", "out": "I he Item was sold" },
     { "in": "I Know What You Did", "out": "I Know What You Did" },
     { "in": "I.", "out": "I." },
-    { "in": "e.g. Press the button.", "out": "e.g. Press the button." }
+    { "in": "e.g. Press the button.", "out": "e.g. Press the button." },
+    { "in": "Y Stupid-ass nigga.", "out": "Stupid-ass nigga." },
+    { "in": "yr Stupid-ass nigga.", "out": "Stupid-ass nigga." },
+    { "in": "(Y. He gonna have to take this shit to the mother fuckin' junk", "out": "He gonna have to take this shit to the mother fuckin' junk" },
+    { "in": "h' y Ay, real-ass bitches doin' real bitch shit!", "out": "Ay, real-ass bitches doin' real bitch shit!" },
+    { "in": "Yr. Y o, what's up, man?", "out": "Y o, what's up, man?" },
+    { "in": "Y o, I got the package.", "out": "Y o, I got the package." },
+    { "in": "Y up. If you don't wanna rob a bank, you can wait in the car.", "out": "Y up. If you don't wanna rob a bank, you can wait in the car." },
+    { "in": "Y ago: You want one?", "out": "Y ago: You want one?" },
+    { "in": "Y'all ain't got shit on me!", "out": "Y'all ain't got shit on me!" },
+    { "in": "y It you tind a", "out": "y It you tind a" },
+    { "in": "Yr old car is here.", "out": "Yr old car is here." }
   ],
   "joined": [
     { "in": "II Let's go.", "out": "Let's go." },

@@ -104,6 +104,8 @@ object OcrNoise {
             marks++
         }
         if (marks == 0) return line
+        // "Yr. Y o, what's up": adın kırıntısından sonraki "Y" küçük harfle süren sözcüğün ("Yo") baş harfidir (#1576).
+        if (marks > 1 && tokens[marks - 1] == "Y" && tokens[marks].firstOrNull { it.isLetter() }?.isLowerCase() == true) marks--
         val rest = tokens.drop(marks)
         val first = rest[0]
         val letter = first.firstOrNull { it.isLetter() } ?: return line
@@ -140,13 +142,27 @@ object OcrNoise {
 
     /**
      * Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-     * "f.") ya da başka bir işaretten sonra gelen tire ("I - We can...").
+     * "f.", "h'"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", [isNameRemnant]) ya da başka bir işaretten sonra gelen tire
+     * ("I - We can...").
      */
     private fun isLooseMark(token: String, afterMark: Boolean): Boolean {
         if (token == "(" || token == "[") return true
         if (afterMark && token.isNotEmpty() && token.all { it == '-' || it == '–' || it == '—' }) return true
+        if (isNameRemnant(token, afterMark)) return true
         if (token.length < 2 || token[0] !in GLYPH_LETTERS) return false
-        return token.drop(1).all { it in ".,;:" }
+        return token.drop(1).all { it in ".,;:'’" }
+    }
+
+    /**
+     * Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
+     * nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
+     * sonra kırıntıdır ("y" İspanyolcada sözcüktür). Ardından küçük harfle süren okuma ("Y o, I got…", "Y up.", "Y ago:")
+     * adın ya da sözcüğün bölünmüş halidir; withoutLeadingMark onu büyük harf koşuluyla korur. Mac/iPhone
+     * (OcrNoise.isNameRemnant) ve Windows (OcrNoise.IsNameRemnant) aynı kuralı uygular.
+     */
+    private fun isNameRemnant(token: String, afterMark: Boolean): Boolean {
+        val core = token.trimStart('(').trimEnd('.', ',', ';', ':', '\'', '’')
+        return core == "Y" || core == "Yr" || core == "yr" || (afterMark && token == "y")
     }
 
     /**

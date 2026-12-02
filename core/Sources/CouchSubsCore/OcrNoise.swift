@@ -103,6 +103,8 @@ public enum OcrNoise {
             marks += 1
         }
         guard marks > 0 else { return line }
+        // "Yr. Y o, what's up": adın kırıntısından sonraki "Y" küçük harfle süren sözcüğün ("Yo") baş harfidir (#1576).
+        if marks > 1, tokens[marks - 1] == "Y", tokens[marks].first(where: \.isLetter)?.isLowercase == true { marks -= 1 }
         let rest = Array(tokens[marks...])
         let first = rest[0]
         guard let letter = first.first(where: \.isLetter), letter.isUppercase,
@@ -140,12 +142,25 @@ public enum OcrNoise {
     }
 
     /// Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-    /// "f.") ya da başka bir işaretten sonra gelen tire ("I - We can...").
+    /// "f.", "h'"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", `isNameRemnant`) ya da başka bir işaretten sonra gelen tire
+    /// ("I - We can...").
     private static func isLooseMark(_ token: String, afterMark: Bool) -> Bool {
         if token == "(" || token == "[" { return true }
         if afterMark && !token.isEmpty && token.allSatisfy({ "-–—".contains($0) }) { return true }
+        if isNameRemnant(token, afterMark: afterMark) { return true }
         guard token.count >= 2, let first = token.first, glyphLetters.contains(first) else { return false }
-        return token.dropFirst().allSatisfy { ".,;:".contains($0) }
+        return token.dropFirst().allSatisfy { ".,;:'’".contains($0) }
+    }
+
+    /// Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
+    /// nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
+    /// sonra kırıntıdır ("y" İspanyolcada sözcüktür). Ardından küçük harfle süren okuma ("Y o, I got…", "Y up.", "Y ago:")
+    /// adın ya da sözcüğün bölünmüş halidir; withoutLeadingMark onu büyük harf koşuluyla korur. Windows
+    /// (OcrNoise.IsNameRemnant) ve Android (OcrNoise.isNameRemnant) aynı kuralı uygular.
+    private static func isNameRemnant(_ token: String, afterMark: Bool) -> Bool {
+        let opened = token.drop(while: { $0 == "(" })
+        let core = String(opened.reversed().drop(while: { ".,;:'’".contains($0) }).reversed())
+        return core == "Y" || core == "Yr" || core == "yr" || (afterMark && token == "y")
     }
 
     /// Renkli konuşan adının "I", "I.", "I:", "I.-", "I," okunuşu (#1576 beta.120, GTA 6: "I. How you know...", "I: Yeah,

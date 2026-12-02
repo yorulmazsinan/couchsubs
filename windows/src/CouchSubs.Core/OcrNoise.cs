@@ -117,6 +117,8 @@ public static partial class OcrNoise
             marks++;
         }
         if (marks == 0) return line;
+        // "Yr. Y o, what's up": adın kırıntısından sonraki "Y" küçük harfle süren sözcüğün ("Yo") baş harfidir (#1576).
+        if (marks > 1 && tokens[marks - 1] == "Y" && char.IsLower(tokens[marks].FirstOrDefault(char.IsLetter))) marks--;
         var rest = tokens[marks..];
         var first = rest[0];
         var letter = first.FirstOrDefault(char.IsLetter);
@@ -157,14 +159,29 @@ public static partial class OcrNoise
 
     /// <summary>
     /// Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-    /// "f.") ya da başka bir işaretten sonra gelen tire ("I - We can...").
+    /// "f.", "h'"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", <see cref="IsNameRemnant"/>) ya da başka bir işaretten
+    /// sonra gelen tire ("I - We can...").
     /// </summary>
     private static bool IsLooseMark(string token, bool afterMark)
     {
         if (token is "(" or "[") return true;
         if (afterMark && token.Length > 0 && token.All(c => c is '-' or '–' or '—')) return true;
+        if (IsNameRemnant(token, afterMark)) return true;
         if (token.Length < 2 || !GlyphLetters.Contains(token[0])) return false;
-        return token.Skip(1).All(c => ".,;:".Contains(c));
+        return token.Skip(1).All(c => ".,;:'’".Contains(c));
+    }
+
+    /// <summary>
+    /// Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
+    /// nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
+    /// sonra kırıntıdır ("y" İspanyolcada sözcüktür). Ardından küçük harfle süren okuma ("Y o, I got…", "Y up.", "Y ago:")
+    /// adın ya da sözcüğün bölünmüş halidir; WithoutLeadingMark onu büyük harf koşuluyla korur. Mac/iPhone
+    /// (OcrNoise.isNameRemnant) ve Android (OcrNoise.isNameRemnant) aynı kuralı uygular.
+    /// </summary>
+    private static bool IsNameRemnant(string token, bool afterMark)
+    {
+        var core = token.TrimStart('(').TrimEnd('.', ',', ';', ':', '\'', '’');
+        return core is "Y" or "Yr" or "yr" || (afterMark && token == "y");
     }
 
     /// <summary>

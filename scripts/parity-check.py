@@ -471,6 +471,16 @@ CAPABILITIES = {
         ("windows", _WIN + "OcrNoise.cs", r"LeadingMark\(tokens\[marks\]\) \?\? NameMark\(tokens, marks\)"),
         ("android", _DROID + "OcrNoise.kt", r"leadingMark\(tokens\[marks\]\) \?: nameMark\(tokens, marks\)"),
     ],
+    # beta.121 (#1576, Windows, GTA 6): renkli ad "Y", "(Y.", "yr", "h' y" de okunuyordu ("Y Stupid-ass nigga."); üstteki
+    # adı ilk karede okunmayan blokta ikinci konuşanın cevabı tek satıra birleşip ad sonradan eklenince öyle kalıyordu.
+    "Renkli adın \"Y\"/\"(Y.\"/\"yr\" okunuşu işarettir; cevap satırı adsız blokta da kendi satırındadır (#1576)": [
+        ("mac", _CORE + "OcrNoise.swift", r"static func isNameRemnant\("),
+        ("windows", _WIN + "OcrNoise.cs", r"static bool IsNameRemnant\("),
+        ("android", _DROID + "OcrNoise.kt", r"fun isNameRemnant\("),
+        ("mac", _CORE + "SubtitleSegmenter.swift", r"static func startsReply\(_ line: String, after block: String\) -> Bool"),
+        ("windows", "windows/src/CouchSubs.Translation/SubtitleSegmenter.cs", r"static bool StartsReply\(string line, string block\)"),
+        ("android", _DROID + "SubtitleSegmenter.kt", r"fun startsReply\(line: String, block: String\): Boolean"),
+    ],
     "Başına çöp ya da bozuk ad okunmuş aynı replik yeniden çevrilmez; \"):\" ad ayracıdır (#1443; speaker-mark.json prefixedReread, speaker)": [
         ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"static func isPrefixedReread\("),
         ("windows", _WIN + "SubtitlePipeline.cs", r"internal static bool IsPrefixedReread\("),
