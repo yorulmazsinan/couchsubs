@@ -1014,6 +1014,10 @@ final class AppModel: ObservableObject {
     /// Her yeni bekçide artar: durdurulan bekçinin geç gelen açma sonucu yenisininkiyle karışmaz.
     private var keeperGeneration = 0
     @Published private var sleepActivity: NSObjectProtocol?
+    /// "Ekranı Karart" (#1584): siyah pencere açık mı ve "Tıklayınca ya da bir tuşa basınca açılır" yazısının yeri.
+    @Published private(set) var screenDimmed = false
+    @Published private(set) var dimHintSpot = ScreenDimmer.hintSpots[0]
+    private var dimmer = ScreenDimmer()
     private var pipeline: SubtitlePipeline?
     /// Ek alanları (görev, telefon, bildirim) okuyup çeviren; çeviri sürerken var.
     private var regionWatcher: RegionWatcher?
@@ -3845,6 +3849,33 @@ final class AppModel: ObservableObject {
         applyHotkeys()
         FreeAreaPanel.close()
         overlayHide()
+        wakeScreen(.translationStopped)
+    }
+
+    // MARK: Ekranı karart (#1584)
+
+    /// "Ekranı Karart": CouchSubs'ın bulunduğu ekranı siyah bir pencere örter (`ScreenDimWindowController`); altyazı penceresi
+    /// onun üstünde kalır. Çeviri, TV'ye gönderim ve ses aynen sürer; Mac'in uyuması çeviri sürerken zaten engellenir.
+    /// Donanım parlaklığı değişmez. Tıklayınca ya da bir tuşa basınca, çeviri durunca açılır.
+    func dimScreen() {
+        guard dimmer.dim(brightness: nil, translating: isRunning) else { return }
+        dimHintSpot = dimmer.hintSpot
+        screenDimmed = true
+        SubtitleLog.write(ScreenDimmer.dimmedLine(automatic: false))
+    }
+
+    func wakeScreen(_ reason: ScreenDimmer.WakeReason) {
+        guard let wake = dimmer.wake(reason) else { return }
+        screenDimmed = false
+        SubtitleLog.write(wake.logLine)
+    }
+
+    /// "Çeviri Başlayınca Ekranı Karart": görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
+    private func autoDimIfWanted() {
+        guard isRunning, dimmer.streamingStarted(autoDim: settings.dimScreenOnStart, brightness: nil) else { return }
+        dimHintSpot = dimmer.hintSpot
+        screenDimmed = true
+        SubtitleLog.write(ScreenDimmer.dimmedLine(automatic: true))
     }
 
     /// Gösterilen satır kullanım verisinin oturum sayımına girer; paketten geldiyse paketi oturumda bir kez bildirilir.
@@ -3887,7 +3918,9 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        let wasStreaming = sessionState == .streaming
         sessionState = state
+        if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
         subtitleOffTip.connectionChanged(streaming: state == .streaming)
         updateSubtitleOffTip()

@@ -49,6 +49,21 @@ _DROID_TESTS = "couchsubs-android/app/src/test/java/com/couchsubs/mobile/core/"
 # ve ortak deneme dosyasını okuyan testi olmalı. (platform, dosya, düzenli ifade) üçlüleri; biri eksikse denetim kırmızı.
 # Android'de "RECENTER 13" gibi yanlış okunmuş tuş simgesi kutuda kalıyordu: markFree yalnız Mac ve Windows'taydı (#860).
 CAPABILITIES = {
+    "Ekranı Karart (#1584): yalnız çeviri sürerken kararır, parlaklık saklanıp açılınca geri yüklenir; dokununca, çeviri durunca, arka plana geçince açılır; otomatik karartma oturumda bir kez (ScreenDimmer)": [
+        ("mac", _CORE + "ScreenDimmer.swift", r"public mutating func dim\(brightness: Double\?, translating: Bool\) -> Bool"),
+        ("windows", _WIN + "ScreenDimmer.cs", r"public bool Dim\(double\? brightness, bool translating\)"),
+        ("android", _DROID + "ScreenDimmer.kt", r"fun dim\(brightness: Float\?, translating: Boolean\): Boolean"),
+        ("mac", _CORE_TESTS + "ScreenDimmerTests.swift", r"func testAutoDimOncePerSession"),
+        ("windows", _WIN_TESTS + "ScreenDimmerTests.cs", r"void AutoDimOncePerSession"),
+        ("android", _DROID_TESTS + "ScreenDimmerTest.kt", r"fun autoDimOncePerSession"),
+        ("mac", _CORE_TESTS + "ScreenDimmerTests.swift", r"func testBackgroundWakes"),
+        ("windows", _WIN_TESTS + "ScreenDimmerTests.cs", r"void BackgroundWakes"),
+        ("android", _DROID_TESTS + "ScreenDimmerTest.kt", r"fun backgroundWakes"),
+        ("mac", "mac/CouchSubs/UI/ScreenDimWindow.swift", r"final class ScreenDimWindowController"),
+        ("mac", "couchsubs-ios/CouchSubs/UI/ScreenDim.swift", r"struct ScreenDimLayer: View"),
+        ("windows", "windows/src/CouchSubs.App/Views/ScreenDimWindow.cs", r"internal sealed partial class ScreenDimWindow : Window"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/ScreenDim.kt", r"fun ScreenDimLayer\(\)"),
+    ],
     "Kısa satırlara sarılmış cümle (GTA 6 haritasının dar kartı, başlığı okunmamış) otomatik ekran yazısında satır satır bölünmez, tek paragraf çevrilir (wrappedRun, #1555; wrapped-card.json)": [
         ("mac", _CORE + "RegionWatcher.swift", r"static func wrappedRun\(_ lines: \[TextLine\]\) -> \[Int\]\?"),
         ("windows", _WIN + "RegionWatcher.cs", r"internal static List<int>\? WrappedRun\(IReadOnlyList<TextLine> lines\)"),

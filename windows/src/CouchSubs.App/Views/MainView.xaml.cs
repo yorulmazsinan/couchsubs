@@ -235,6 +235,10 @@ public partial class MainView : UserControl
         Toggle.Content = text[controller.IsStarting ? "Starting…" : demo ? "Exit Demo Mode" : running ? "Stop Translating" : "Start Translating"];
         // Altyazının gideceği bir yer yoksa (TV seçili ama bağlı değil) çeviri başlatılamaz.
         Toggle.IsEnabled = !controller.IsStarting && (running || demo || controller.CanStart);
+        // "Ekranı Karart" (#1584): çeviri sürerken dördüncü düğme (Mac ile aynı sıra ve oran).
+        DimButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        DimGap.Width = running ? new GridLength(Sp.V("s")) : new GridLength(0);
+        DimColumn.Width = running ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         ModelCard.Visibility = controller.ModelInstalled ? Visibility.Collapsed : Visibility.Visible;
         EngineCard.Visibility = controller.TranslatorStatus == TranslatorStatus.EngineFailed ? Visibility.Visible : Visibility.Collapsed;
         // Çevrimiçi motor çeviremiyor; satırlar bu arada cihaz üstü modelle geliyor.
@@ -503,6 +507,9 @@ public partial class MainView : UserControl
     private void OnHistory(object sender, RoutedEventArgs e) => ShellWindow.Navigate(ShellTab.History);
 
     /// <summary>Ekranı Çevir (kısayoldaki gibi): ekranın tamamı bir kez çevrilir.</summary>
+    /// <summary>"Ekranı Karart" (#1584): CouchSubs'ın ekranını siyah pencere örter (ScreenDimWindow), çeviri sürer.</summary>
+    private void OnDimScreen(object sender, RoutedEventArgs e) => controller.DimScreen();
+
     private async void OnTranslateScreen(object sender, RoutedEventArgs e)
     {
         try { await controller.TranslateScreenAsync(); }

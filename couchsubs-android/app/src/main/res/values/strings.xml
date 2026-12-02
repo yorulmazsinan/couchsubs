@@ -1016,4 +1016,9 @@
     <string name="ss_other_engine">Diğer Motor</string>
     <string name="ss_other_engine_note">Kendi anahtarınızla OpenAI, Claude ya da DeepSeek.</string>
     <string name="ss_placement_note">TV\'de ve OBS\'te Türkçe satırın İngilizce altyazıya göre yeri.</string>
+    <string name="dim_screen">Ekranı Karart</string>
+    <string name="dim_screen_hint">Dokununca açılır</string>
+    <string name="ss_screen">Ekran</string>
+    <string name="set_dim_on_start">Çeviri Başlayınca Ekranı Karart</string>
+    <string name="set_dim_on_start_note">Çeviri siyah ekranda sürer: pil tasarrufu sağlar, karanlık odada ışık yapmaz. Ekranı geri getirmek için dokunun, tıklayın ya da bir tuşa basın.</string>
 </resources>

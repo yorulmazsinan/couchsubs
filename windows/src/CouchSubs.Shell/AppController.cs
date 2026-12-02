@@ -916,6 +916,38 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool OcrMissing { get => ocrMissing; private set => Set(ref ocrMissing, value); }
     /// <summary>Canlı altyazı çevirisi duraklatıldı (Num 0); ek bölge ve serbest alan çevirileri çalışmaya devam eder.</summary>
     public bool SubtitlesPaused { get => subtitlesPaused; private set => Set(ref subtitlesPaused, value); }
+
+    // "Ekranı Karart" (#1584)
+    private readonly ScreenDimmer dimmer = new();
+    private bool screenDimmed;
+    /// <summary>
+    /// CouchSubs'ın bulunduğu ekranı siyah pencere örtüyor (ScreenDimWindow; altyazı penceresi onun üstünde kalır). Çeviri,
+    /// TV'ye gönderim ve ses aynen sürer; bilgisayarın uyuması çeviri sürerken zaten engellenir, donanım parlaklığı değişmez.
+    /// </summary>
+    public bool ScreenDimmed { get => screenDimmed; private set => Set(ref screenDimmed, value); }
+    /// <summary>"Tıklayınca ya da bir tuşa basınca açılır" yazısının bu karartmadaki yeri (ekranın payı).</summary>
+    public ScreenDimmer.HintSpot DimHintSpot => dimmer.Spot;
+
+    /// <summary>"Ekranı Karart" düğmesi (yalnız çeviri sürerken).</summary>
+    public void DimScreen()
+    {
+        if (dimmer.Dim(brightness: null, translating: isRunning)) ApplyDim(automatic: false);
+    }
+
+    /// <summary>Ekran açılır: tıklama ya da tuş, çeviri durdu.</summary>
+    public void WakeScreen(ScreenDimmer.WakeReason reason)
+    {
+        var wake = dimmer.WakeUp(reason);
+        if (wake is null) return;
+        ScreenDimmed = false;
+        SubtitleLog.Write(wake.LogLine);
+    }
+
+    private void ApplyDim(bool automatic)
+    {
+        ScreenDimmed = true;
+        SubtitleLog.Write(ScreenDimmer.DimmedLine(automatic));
+    }
     public Frame? LastFrame { get => lastFrame; private set => Set(ref lastFrame, value); }
     /// <summary>Son karenin geldiği an (ana ekrandaki "Görüntü Durdu" ve kare hızı için; bildirilmez, okunur).</summary>
     public DateTime? LastFrameAt { get; private set; }
@@ -3013,6 +3045,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         StopDubber();
         if (isRunning) sleep.End();
         IsRunning = false;
+        WakeScreen(ScreenDimmer.WakeReason.TranslationStopped);
         SetTvReconnecting(false);
         SessionState = SessionState.Disconnected(DisconnectKind.Stopped);
         reconnectOffer.Reset();
@@ -4568,7 +4601,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             && state.Reason?.Kind != SessionState.Reason?.Kind)
             NoteRunningRemotePlay(state.Reason!.Kind.ToString());
         var wasUnreachable = SessionState.Reason?.Kind == DisconnectKind.Unreachable;
+        var wasStreaming = SessionState.Phase == SessionPhase.Streaming;
         SessionState = state;
+        // "Çeviri Başlayınca Ekranı Karart" (#1584): görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
+        if (state.Phase == SessionPhase.Streaming && !wasStreaming && isRunning
+            && dimmer.StreamingStarted(Settings.DimScreenOnStart, brightness: null))
+            ApplyDim(automatic: true);
         reconnectOffer.Update(live: state.Phase == SessionPhase.Streaming, Clock());
         UpdateReconnectOffer();
         // Bağlantı kopunca görüntü süresi baştan sayılır.

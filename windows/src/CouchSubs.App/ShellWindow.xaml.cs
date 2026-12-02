@@ -79,6 +79,8 @@ public partial class ShellWindow : Window
             StartupGuard.Log("Altyazı penceresi kurulamadı", error);
             StartupGuard.Show(Application.Current, StartupGuard.OverlayFailedMessage(error));
         }
+        // "Ekranı Karart" (#1584): bu pencerenin ekranını örten siyah pencere (altyazı penceresi üstünde kalır).
+        ScreenDimWindow.Attach(controller, this);
         // Sistem tepsisi simgesi ve açılır penceresi (Mac'teki menü çubuğunun karşılığı).
         var tray = TrayPopup.Attach(controller);
         Closed += (_, _) =>

@@ -19,6 +19,7 @@ import com.couchsubs.mobile.settings.AppAppearance
 import com.couchsubs.mobile.settings.AppSettings
 import com.couchsubs.mobile.tv.TvBrand
 import com.couchsubs.mobile.ui.AdCatalog
+import com.couchsubs.mobile.ui.ScreenDimContent
 import com.couchsubs.mobile.ui.CouchSubsTheme
 import com.couchsubs.mobile.ui.HistoryScreen
 import com.couchsubs.mobile.ui.LocalAdBand
@@ -123,6 +124,11 @@ class PerdeScreenshots {
                 ShownPair("Make sure this is one of 'em.", "Bunun da onlardan biri olduğundan emin ol.", "motor"),
                 ShownPair("Let's go.", "Gidelim.", "paket"),
             ), packLines = 2, shownLines = 3))()
+    }
+
+    /** "Ekranı Karart" (#1584): karartılmış ekran (çok soluk "Dokununca açılır" yazısı). */
+    @Test fun karartma() = shoot("karartma", null, ad = false) {
+        ScreenDimContent(com.couchsubs.mobile.core.ScreenDimmer.HINT_SPOTS[0]) {}
     }
 
     @Test fun ayarlar() = shoot("ayarlar", PhoneTab.SETTINGS) {

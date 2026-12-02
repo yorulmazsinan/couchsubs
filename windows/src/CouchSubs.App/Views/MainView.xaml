@@ -30,6 +30,9 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{t:Sp s}" />
                     <ColumnDefinition Width="*" />
+                    <!-- "Ekranı Karart" (#1584): yalnız çeviri sürerken; değilse iki sütun da sıfır genişlikte (MainView.Refresh). -->
+                    <ColumnDefinition x:Name="DimGap" Width="0" />
+                    <ColumnDefinition x:Name="DimColumn" Width="0" />
                 </Grid.ColumnDefinitions>
                 <Button x:Name="Toggle" HorizontalAlignment="Stretch" Style="{StaticResource PrimaryButton}" Click="OnToggle" />
                 <Button x:Name="ScreenButton" Grid.Column="2" HorizontalAlignment="Stretch" Content="{t:T 'Translate the Screen'}" Click="OnTranslateScreen" />
@@ -52,6 +55,8 @@
                         </Style>
                     </Button.Style>
                 </Button>
+                <Button x:Name="DimButton" Grid.Column="6" HorizontalAlignment="Stretch" Content="{t:T 'Dim Screen'}" Click="OnDimScreen"
+                        ToolTip="{t:T 'Turns the screen black while translation keeps running.'}" Visibility="Collapsed" />
             </Grid>
         </StackPanel>
 

@@ -1027,6 +1027,14 @@ private fun AppPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsActions) 
             }
         }
     }
+    // "Ekranı Karart" (#1584): görüntü ilk geldiğinde ekran kendiliğinden kararır (iPhone, Mac, Windows ile aynı).
+    var dimOnStart by remember { mutableStateOf(settings.dimScreenOnStart) }
+    Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
+        SectionTitle(stringResource(R.string.ss_screen))
+        SwitchRow(stringResource(R.string.set_dim_on_start), stringResource(R.string.set_dim_on_start_note), dimOnStart) {
+            dimOnStart = it; settings.dimScreenOnStart = it
+        }
+    }
     // Bildirimler, arka planda sürdürme ve ekranı açık tutma telefona özgü (masaüstü uygulaması arka planda zaten sürer).
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
         SectionTitle(stringResource(R.string.ss_notifications))

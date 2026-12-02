@@ -374,6 +374,10 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
                 }
                 if (status.streaming) ScreenTranslateButton(status, Modifier.weight(1f))
             }
+        // "Ekranı Karart" (#1584): çeviri sürer, ekran siyaha döner; dokununca açılır (iPhone ile aynı yer).
+        val activity = context.findActivity()
+        if (activity != null && ScreenDim.allowed(status))
+            SecondaryButton(stringResource(R.string.dim_screen), Modifier.fillMaxWidth()) { ScreenDim.dim(activity, status) }
         // Perde: kırmızı yumuşak hap + nabız noktası; deneme modundan çıkış kare simgeli.
         if (status.demo) StopButton(stringResource(R.string.demo_mode_exit), onClick = onStop)
         else LiveButton(stringResource(R.string.stop), onClick = onStop)

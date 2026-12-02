@@ -1767,6 +1767,37 @@ public class AppControllerRunTests
         controller.Dispose();
     }
 
+    /// <summary>"Ekranı Karart" (#1584): yalnız çeviri sürerken kararır, çeviri durunca açılır; "Çeviri Başlayınca Ekranı
+    /// Karart" açıksa görüntü ilk geldiğinde bir kez kendiliğinden kararır, kullanıcı açtıysa yeniden bağlanmada kararmaz.</summary>
+    [Fact]
+    public async Task ScreenDimsOnlyWhileTranslatingAndWakesWhenTranslationStops()
+    {
+        var (controller, services, _) = Ready();
+        controller.DimScreen();
+        Assert.False(controller.ScreenDimmed);
+        await controller.StartAsync();
+        controller.DimScreen();
+        Assert.True(controller.ScreenDimmed);
+        controller.WakeScreen(ScreenDimmer.WakeReason.Touch);
+        Assert.False(controller.ScreenDimmed);
+        controller.DimScreen();
+        controller.Stop();
+        Assert.False(controller.ScreenDimmed);
+
+        controller.Settings = controller.Settings with { DimScreenOnStart = true };
+        await controller.StartAsync();
+        var stream = services.Streams[^1];
+        Assert.False(controller.ScreenDimmed);
+        stream.Emit(SessionState.Streaming);
+        Assert.True(controller.ScreenDimmed);
+        controller.WakeScreen(ScreenDimmer.WakeReason.Touch);
+        stream.Emit(SessionState.Disconnected(DisconnectKind.Network));
+        stream.Emit(SessionState.Streaming);
+        Assert.False(controller.ScreenDimmed);
+        controller.Stop();
+        controller.Dispose();
+    }
+
     /// <summary>Görüntü bir dakikadır geliyor ama tek satır yok: "oyunun kendi altyazısını açın" ipucu (#503, #566, #572).</summary>
     [Fact]
     public async Task SubtitleOffTipAppearsAfterAMinuteOfFramesAndResetsWhenConnectionDrops()

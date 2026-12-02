@@ -496,6 +496,8 @@ struct RunningScreen: View {
                     }
                 }
             }
+            // "Ekranı Karart" (#1584): çeviri sürer, ekran siyaha döner; dokununca açılır.
+            if model.canDimScreen { DimScreenButton() }
             Button {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 if model.demoMode { model.exitDemo() } else { model.stop() }

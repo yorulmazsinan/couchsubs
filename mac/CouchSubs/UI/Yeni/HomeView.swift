@@ -269,7 +269,9 @@ private struct HomeButtons: View {
     var body: some View {
         GeometryReader { geometry in
             let gap = DS.space("s")
-            let unit = (geometry.size.width - 2 * gap) / 3.3
+            // Çeviri sürerken dördüncü düğme "Ekranı Karart" (#1584).
+            let dims = model.isRunning
+            let unit = (geometry.size.width - (dims ? 3 : 2) * gap) / (dims ? 4.3 : 3.3)
             HStack(spacing: gap) {
                 mainButton.frame(width: unit * 1.3)
                 Button("Translate the Screen") { model.translateScreen() }
@@ -278,6 +280,12 @@ private struct HomeButtons: View {
                     .disabled(!model.isRunning)
                     .help(Text(HotkeyText.title(model.settings, .screen, String(localized: "Translate the screen (%@)"))))
                 testButton.frame(width: unit)
+                if dims {
+                    Button("Dim Screen") { model.dimScreen() }
+                        .buttonStyle(DSButtonStyle(kind: .secondary, fullWidth: true))
+                        .frame(width: unit)
+                        .help(Text("Turns the screen black while translation keeps running."))
+                }
             }
         }
         .frame(height: DS.size("button"))

@@ -679,6 +679,10 @@ class AppSettings(context: Context) : AreaStore {
     var transitionAnimations: Boolean
         get() = prefs.getBoolean("transitionAnimations", true)
         set(value) = prefs.edit().putBoolean("transitionAnimations", value).apply()
+    /** Ayarlar › Uygulama › Ekran: "Çeviri Başlayınca Ekranı Karart" (#1584). Varsayılan kapalı (Mac/iPhone dimScreenOnStart). */
+    var dimScreenOnStart: Boolean
+        get() = prefs.getBoolean("dimScreenOnStart", false)
+        set(value) = prefs.edit().putBoolean("dimScreenOnStart", value).apply()
 
     /** Ayarlar › Temel › Görünüm: açık, koyu ya da sisteme uy. Varsayılan koyu (Mac/iPhone appearance). */
     var appearance: AppAppearance

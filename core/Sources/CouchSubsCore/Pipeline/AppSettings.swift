@@ -254,6 +254,9 @@ public struct UserSettings: Codable, Equatable {
     public var startupSound = true
     /// Ayarlar › Temel › Geçiş Animasyonları: kapalıyken yeni arayüzde yalnız kısa solma kullanılır. Eski kayıtlarda yoktur; açık.
     public var transitionAnimations = true
+    /// Ayarlar › Uygulama › Ekran: "Çeviri Başlayınca Ekranı Karart" (#1584). Görüntü ilk geldiğinde ekran bir kez kendiliğinden
+    /// kararır (`ScreenDimmer`). Eski kayıtlarda yoktur; kapalı.
+    public var dimScreenOnStart = false
     /// Görüntü PS5 bağlantısından mı, bu bilgisayardaki PS Remote Play penceresinden mi okunur.
     public var frameSource = FrameSource.ps5
     /// Xbox seçiliyken görüntü Xbox bağlantısından mı, seçilen pencereden mi okunur (bkz. `XboxFrameSource`).
@@ -331,6 +334,7 @@ public struct UserSettings: Codable, Equatable {
         appearance = (try? values.decodeIfPresent(AppAppearance.self, forKey: .appearance)) ?? defaults.appearance
         startupSound = (try? values.decodeIfPresent(Bool.self, forKey: .startupSound)) ?? defaults.startupSound
         transitionAnimations = (try? values.decodeIfPresent(Bool.self, forKey: .transitionAnimations)) ?? defaults.transitionAnimations
+        dimScreenOnStart = (try? values.decodeIfPresent(Bool.self, forKey: .dimScreenOnStart)) ?? defaults.dimScreenOnStart
         frameSource = (try? values.decodeIfPresent(FrameSource.self, forKey: .frameSource)) ?? defaults.frameSource
         xboxFrameSource = (try? values.decodeIfPresent(XboxFrameSource.self, forKey: .xboxFrameSource)) ?? defaults.xboxFrameSource
         remotePlayApp = (try? values.decodeIfPresent(RemotePlayApp.self, forKey: .remotePlayApp)) ?? defaults.remotePlayApp

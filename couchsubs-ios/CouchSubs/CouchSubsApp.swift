@@ -48,6 +48,9 @@ struct CouchSubsApp: App {
             : Self.demoStore().map { PhoneModel(store: $0, packs: library) } ?? PhoneModel(packs: library)
         // Çeviri sürerken ekran kararmaz: iOS kilitlenen ya da arka plana geçen uygulamayı askıya alır.
         model.keepScreenAwake = { UIApplication.shared.isIdleTimerDisabled = $0 }
+        // "Ekranı Karart" (#1584): parlaklık en aza iner, açılınca eski değerine döner.
+        model.readBrightness = { ScreenBrightness.screen.map { Double($0.brightness) } }
+        model.setBrightness = { value in ScreenBrightness.screen?.brightness = CGFloat(value) }
         // PS5 bağlantısı koptuğunda yerel bildirim (Profil'deki tercih; testlerde kapalı).
         if !testing {
             model.requestNotificationPermission = { ConnectionAlert.requestPermission() }
@@ -126,6 +129,8 @@ struct CouchSubsApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // "Ekranı Karart" (#1584): her şeyin üstünde tam ekran siyah katman.
+                .overlay { if model.screenDimmed { ScreenDimLayer() } }
                 .environmentObject(model)
                 .environmentObject(app)
                 .environmentObject(promo)
@@ -158,6 +163,9 @@ struct CouchSubsApp: App {
                 wasInBackground = false
                 // Ön plana gelince tanıtım popup'ına bakılır (promo.json en çok günde bir yeniden çekilir).
                 Task { await promo.refresh(setupDone: promoSetupDone) }
+            case .inactive:
+                // Denetim Merkezi, gelen arama, kilit: karartılmış ekran açılır, parlaklık geri gelir (#1584).
+                model.resignedActive()
             case .background:
                 wasInBackground = true
                 BackgroundPiP.shared.enteredBackground()

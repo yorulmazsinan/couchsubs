@@ -847,6 +847,13 @@ private struct AppSettingsPage: View {
                            items: [(AppAppearance.dark, "Dark"), (.light, "Light"), (.system, "System")])
                 }
             }
+            // "Ekranı Karart" (#1584): görüntü ilk geldiğinde bu ekran kendiliğinden kararır (iPhone, Windows, Android ile aynı).
+            DSCard(scrolls: false) {
+                DSCardHeader("Screen")
+                DSSwitchRow(title: "Dim the Screen When Translation Starts",
+                            subtitle: "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.",
+                            isOn: $model.settings.dimScreenOnStart)
+            }
             DSCard(scrolls: false) {
                 DSCardHeader("Privacy")
                 DSSwitchRow(title: "Send the English Subtitles Read to the Shared Pool",

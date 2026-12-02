@@ -529,6 +529,13 @@ private struct AppPage: View {
                 DSTabs(selection: $model.settings.appearance, items: [(AppAppearance.dark, "Dark"), (.light, "Light"), (.system, "System")])
             }
         }
+        // "Ekranı Karart" (#1584): görüntü ilk geldiğinde ekran kendiliğinden kararır (Mac, Windows, Android ile aynı).
+        Tile(spacing: 0) {
+            SectionTitle("Screen").padding(.top, Mobile.Space.gap)
+            toggleRow("Dim the Screen When Translation Starts",
+                      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen, click or press a key to bring it back.",
+                      isOn: $model.settings.dimScreenOnStart)
+        }
         // Bildirimler ve arka planda sürdürme telefona özgü (masaüstü uygulaması arka planda zaten sürer).
         Tile(spacing: 0) {
             toggleRow("Notifications", "New packs and updates", isOn: $notifyPackUpdates)

@@ -115,6 +115,7 @@ public partial class SettingsView : UserControl
         ShowPacks();
         (settings.Appearance switch { AppAppearance.Light => AppearanceLight, AppAppearance.System => AppearanceSystem, _ => AppearanceDark }).IsChecked = true;
         TransitionAnimations.IsChecked = settings.TransitionAnimations;
+        DimScreenOnStart.IsChecked = settings.DimScreenOnStart;
         ShowAdvancedSwitches();
         ShowChoices();
         ShowClickThrough();
@@ -1636,6 +1637,13 @@ public partial class SettingsView : UserControl
         PaceHint.Text = Localizer.Current[match.Tag is null
             ? "The wait times were changed by hand in Advanced. Pick one above to use a ready setting."
             : match.Hint];
+    }
+
+    private void OnDimScreenOnStart(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        var on = DimScreenOnStart.IsChecked == true;
+        Update(s => s with { DimScreenOnStart = on });
     }
 
     private void OnTransitionAnimations(object sender, RoutedEventArgs e)

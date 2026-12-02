@@ -204,6 +204,13 @@ final class ScreenshotTests: XCTestCase {
                 window.close()
             }
             TVSetupStep.preview = nil
+            // "Ekranı Karart" (#1584): siyah pencerenin içeriği ("Tıklayınca ya da bir tuşa basınca açılır").
+            if wanted("karartma") {
+                let window = show(AnyView(ScreenDimView().environmentObject(main)), size: CGSize(width: 960, height: 540), offset: 40, dark: dark)
+                try await Task.sleep(for: .seconds(1))
+                try capture(window).write(to: folder.appendingPathComponent("mac-karartma-\(theme).png"))
+                window.close()
+            }
             if wanted("hakkinda") {
                 let window = show(AnyView(NewAboutView()), size: CGSize(width: 460, height: 560), offset: 40, dark: dark)
                 try await Task.sleep(for: .seconds(1))

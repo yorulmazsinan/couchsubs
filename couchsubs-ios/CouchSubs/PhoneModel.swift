@@ -247,6 +247,16 @@ final class PhoneModel: ObservableObject {
 
     /// Çeviri sürerken ekran kararmasın (iOS uygulamayı askıya alınca bağlantı da durur). Uygulama UIKit'e bağlar.
     var keepScreenAwake: (Bool) -> Void = { _ in }
+    /// "Ekranı Karart" (#1584): ekranın parlaklığını okur ve yazar. Uygulama UIScreen'e bağlar; testlerde kayıt.
+    var readBrightness: () -> Double? = { nil }
+    var setBrightness: (Double) -> Void = { _ in }
+    /// Ekran karartıldı: tam ekran siyah katman açık, parlaklık en düşükte (bkz. `ScreenDimmer`).
+    @Published private(set) var screenDimmed = false
+    /// "Dokununca açılır" yazısının bu karartmadaki yeri (ekranın payı).
+    @Published private(set) var dimHintSpot = ScreenDimmer.hintSpots[0]
+    private var dimmer = ScreenDimmer()
+    /// Uygulama etkin mi (arka planda ya da Denetim Merkezi açıkken parlaklık değiştirilmez).
+    private var appActive = true
     /// Ölçüm olayları (Firebase Analytics, Meta); uygulama `AppModel.analytics`'e bağlar.
     var onAnalytics: (AnalyticsEvent) -> Void = { _ in }
     /// PS5 bağlantısı kendiliğinden koptu (kullanıcı durdurmadı). Uygulama, etkin değilken yerel bildirim gösterir;
@@ -857,6 +867,8 @@ final class PhoneModel: ObservableObject {
         sessionPackLines = 0
         packInUse = nil
         keepScreenAwake(true)
+        // Görüntü çeviri "açık" sayılmadan geldiyse (deneme modu hemen bağlanır) kendiliğinden karartma şimdi.
+        if sessionState == .streaming { autoDimIfWanted() }
         startHealth()
         watchTVConnection()
         if notifiesDisconnect { requestNotificationPermission() }
@@ -1009,7 +1021,50 @@ final class PhoneModel: ObservableObject {
         subtitleOffTip.reset()
         updateSubtitleOffTip()
         phoneHide()
+        wakeScreen(.translationStopped)
         keepScreenAwake(false)
+    }
+
+    // MARK: Ekranı karart (#1584)
+
+    /// "Ekranı Karart" düğmesi görünür mü: çeviri sürüyor ve altyazı bu telefonun ekranında değil (yoksa altyazı da kararır).
+    var canDimScreen: Bool {
+        isRunning && ScreenDimmer.allowedOnPhone(showsSubtitlesOnPhone: settings.output.showsOnComputer)
+    }
+
+    /// Ekran siyaha döner, parlaklık en aza iner (önceki değer saklanır). Çeviri, TV'ye gönderim, ses ve Resim içinde resim
+    /// aynen sürer; ısıya göre yavaşlama (#1480) ve bellek koruması kendi kurallarıyla çalışır. Ekran zaten açık tutuluyor.
+    func dimScreen() {
+        guard canDimScreen, appActive, dimmer.dim(brightness: readBrightness(), translating: isRunning) else { return }
+        applyDim(automatic: false)
+    }
+
+    /// Ekran açılır, parlaklık eski değerine döner (dokunma, çeviri durdu, uygulama arka plana geçti).
+    func wakeScreen(_ reason: ScreenDimmer.WakeReason) {
+        guard let wake = dimmer.wake(reason) else { return }
+        if let brightness = wake.brightness { setBrightness(brightness) }
+        screenDimmed = false
+        SubtitleLog.write(wake.logLine)
+    }
+
+    /// Uygulama etkin olmaktan çıktı (Denetim Merkezi, arama, ana ekran, kilit): ekran açılır, parlaklık geri gelir.
+    func resignedActive() {
+        appActive = false
+        wakeScreen(.background)
+    }
+
+    private func applyDim(automatic: Bool) {
+        setBrightness(ScreenDimmer.dimmedBrightness)
+        dimHintSpot = dimmer.hintSpot
+        screenDimmed = true
+        SubtitleLog.write(ScreenDimmer.dimmedLine(automatic: automatic))
+    }
+
+    /// "Çeviri Başlayınca Ekranı Karart": görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
+    private func autoDimIfWanted() {
+        guard canDimScreen, appActive,
+              dimmer.streamingStarted(autoDim: settings.dimScreenOnStart, brightness: readBrightness()) else { return }
+        applyDim(automatic: true)
     }
 
     /// Çeviri sürerken telefonun ev ağı adresini izler (bkz. `senderAddressChanged`).
@@ -1032,6 +1087,7 @@ final class PhoneModel: ObservableObject {
     /// Arka plana gitmeden yalnız etkin olmaktan çıkıp dönünce (Denetim Merkezi, bildirim, izin penceresi) çalışan PS5
     /// oturumu kapatılıp açılmaz: eskiden her dönüşte kapatılıyor, PS5'te ikinci hesap girip çıkıyordu.
     func becameActive(afterBackground: Bool = true) {
+        appActive = true
         if afterBackground { onResumedFromBackground() }
         // #1303: TV giderken bağlıydı, dönüşte bağlı değil (iPhone askıdayken kopma olayı gelmez).
         if tvAway.away, tvAway.returned(at: Date().timeIntervalSinceReferenceDate, linked: tvClients > 0) {
@@ -1065,6 +1121,7 @@ final class PhoneModel: ObservableObject {
     /// gecikmeli uyarı kurulur: Resim içinde resim penceresi açılmazsa iOS yerel ağ bağlantısını ve görüntü okumayı durdurur
     /// (pencere açılınca uyarı kalkar). Deneme modunda PS5 yok, uyarı da yok.
     func enteredBackground() {
+        resignedActive()
         if isRunning {
             markBackground(true)
             if backgroundSince == nil { backgroundSince = Date() }
@@ -1540,6 +1597,7 @@ final class PhoneModel: ObservableObject {
             SubtitleLog.write("PS5: Uzaktan Oynatma PS5'te çöktü (Remote Play on Console has crashed); PS5 tamamen kapatılıp açılmalı")
         }
         sessionState = state
+        if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
         subtitleOffTip.connectionChanged(streaming: state == .streaming)
         updateSubtitleOffTip()

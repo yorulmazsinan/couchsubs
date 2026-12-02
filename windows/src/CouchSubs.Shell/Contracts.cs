@@ -539,6 +539,8 @@ public sealed record UserSettings
     public bool StartupSound { get; init; } = true;
     /// <summary>Ayarlar › Temel › Geçiş Animasyonları: kapalıyken yeni arayüzde yalnız kısa solma. Eski ayar dosyalarında yoktur; açık.</summary>
     public bool TransitionAnimations { get; init; } = true;
+    /// <summary>Ayarlar › Uygulama › Ekran: "Çeviri Başlayınca Ekranı Karart" (#1584). Görüntü ilk geldiğinde ekran bir kez kendiliğinden kararır (ScreenDimmer). Eski ayar dosyalarında yoktur; kapalı.</summary>
+    public bool DimScreenOnStart { get; init; }
     /// <summary>Görüntü PS5 bağlantısından mı, bu bilgisayardaki Remote Play penceresinden mi okunur.</summary>
     public FrameSource FrameSource { get; init; } = FrameSource.Ps5;
     /// <summary>Xbox seçiliyken görüntü Xbox bağlantısından mı, seçilen pencereden mi okunur (bkz. <see cref="Shell.XboxFrameSource"/>).</summary>

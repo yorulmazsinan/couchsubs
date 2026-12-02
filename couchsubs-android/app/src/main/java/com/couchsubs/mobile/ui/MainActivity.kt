@@ -132,7 +132,13 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(status.running) {
                     if (status.running && settings.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else if (!ScreenDim.dimmed) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    // "Ekranı Karart" (#1584): çeviri durunca ekran açılır.
+                    if (!status.running) ScreenDim.wake(this@MainActivity, com.couchsubs.mobile.core.ScreenDimmer.WakeReason.TRANSLATION_STOPPED)
+                }
+                // "Çeviri Başlayınca Ekranı Karart": görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
+                LaunchedEffect(status.streaming) {
+                    if (status.streaming) ScreenDim.streamingStarted(this@MainActivity, LiveState.status.value)
                 }
                 // "Arka planda sürdür": çeviri sürerken uygulamadan çıkınca küçük pencere açılır (Android 12+'da sistem açar).
                 LaunchedEffect(status.running) { BackgroundPip.update(this@MainActivity, BackgroundPip.wanted(this@MainActivity, status)) }
@@ -254,6 +260,8 @@ class MainActivity : ComponentActivity() {
                 TvPairingPrompt(status.pairing)
                 // Küçük pencerede (Resim içinde resim) yalnız oyun görüntüsü ve canlı altyazı; gezinme yığını altta durur.
                 if (inPip) PipSubtitleView(status)
+                // "Ekranı Karart" (#1584): her şeyin üstünde tam ekran siyah katman.
+                else if (ScreenDim.dimmed) ScreenDimLayer()
             }
         }
     }
@@ -317,6 +325,12 @@ class MainActivity : ComponentActivity() {
         com.couchsubs.mobile.service.TranslationService.appReturned()
     }
 
+    /** Uygulama öndeki etkin pencere olmaktan çıktı (ana ekran, küçük pencere, başka uygulama): karartılmış ekran açılır. */
+    override fun onPause() {
+        super.onPause()
+        if (!isChangingConfigurations) ScreenDim.wake(this, com.couchsubs.mobile.core.ScreenDimmer.WakeReason.BACKGROUND)
+    }
+
     override fun onStop() {
         super.onStop()
         // Uygulama arka plandayken sürekli animasyonlar durur (hareket kapısı).
@@ -340,6 +354,8 @@ class MainActivity : ComponentActivity() {
     /** Öne gelen ekran, gösterilemeyen (ya da arka plandayken gelen) eşleştirme isteğini yeniden gösterir. */
     override fun onResume() {
         super.onResume()
+        // Döndürmede pencere yeniden kurulur: karartma sürüyorsa parlaklık ve çubuklar yeni pencereye de uygulanır.
+        ScreenDim.reapply(this)
         TranslationService.syncPairing()
         // Profil'de "Arka planda sürdür" değişmiş olabilir.
         BackgroundPip.update(this, BackgroundPip.wanted(this, LiveState.status.value))
