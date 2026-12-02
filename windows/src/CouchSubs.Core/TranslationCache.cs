@@ -110,18 +110,30 @@ public sealed class TranslationCache
     private void LoadIfNeeded()
     {
         if (_loaded) return;
-        _loaded = true;
-        if (_file is null) return;
+        if (_file is null) { _loaded = true; return; }
         string[] lines;
         try
         {
-            if (!File.Exists(_file)) return;
+            if (!File.Exists(_file))
+            {
+                _loaded = true;
+                if (_entries.Count > 0) Rewrite();
+                return;
+            }
             lines = File.ReadAllLines(_file, Encoding.UTF8);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            // Okunamadı (dosya kilitli, izin yok): sonraki kullanımda yeniden denenir. Eskiden burada da yüklenmiş
+            // sayılıyordu; diskteki çeviriler oturum boyunca görünmüyor, dosya sonunda bellektekiyle eziliyordu.
             return;
         }
+        _loaded = true;
+        var pending = _entries.Count > 0
+            ? _entries.OrderBy(entry => entry.Value.Used).Select(entry => (entry.Key, entry.Value.Value)).ToList()
+            : null;
+        _entries.Clear();
+        _fileLines = 0;
         foreach (var line in lines)
         {
             if (line.Length == 0) continue;
@@ -131,6 +143,26 @@ public sealed class TranslationCache
             catch (JsonException) { continue; }
             if (pair is not { Length: 2 } || string.IsNullOrEmpty(pair[0]) || string.IsNullOrEmpty(pair[1])) continue;
             _entries[pair[0]] = (pair[1], ++_tick);
+        }
+        if (pending is not null)
+        {
+            var toAppend = new List<(string Key, string Value)>();
+            foreach (var (key, value) in pending)
+            {
+                if (!_entries.TryGetValue(key, out var old) || old.Value != value) toAppend.Add((key, value));
+                _entries[key] = (value, ++_tick);
+            }
+            EvictIfNeeded();
+            if (_fileLines + toAppend.Count > _entries.Count + _limit / 2)
+            {
+                Rewrite();
+            }
+            else
+            {
+                foreach (var (key, value) in toAppend)
+                    if (_entries.ContainsKey(key)) Append(key, value);
+            }
+            return;
         }
         EvictIfNeeded();
         if (_fileLines > _entries.Count + _limit / 2) Rewrite();
@@ -147,7 +179,7 @@ public sealed class TranslationCache
 
     private void Append(string key, string value)
     {
-        if (_file is null) return;
+        if (_file is null || !_loaded) return;
         if (_fileLines >= _limit * 2)
         {
             Rewrite();
