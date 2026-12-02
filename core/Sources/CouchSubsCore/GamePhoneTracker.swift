@@ -501,6 +501,8 @@ public enum GamePhoneGeometry {
         /// Üst şeridin ortanca tonu (0–255; -1: ölçülmedi) ve sonucu veren aramanın kazancı (256 = 1×; `darkGain`).
         var level = -1
         var gain = 256
+        /// Telefon ekranıyla bulundu (`screenPicture`).
+        var screen = false
 
         static func missed(_ step: Step) -> Probe { Probe(step: step) }
 
@@ -769,7 +771,179 @@ public enum GamePhoneGeometry {
             if darkProbe.step > probe.step { (probe.step, probe.gain) = (darkProbe.step, gain) }
             if darkProbe.side > probe.side { (probe.side, probe.candidate) = (darkProbe.side, darkProbe.candidate) }
         }
+        if let lit = (whole ?? Grid(image, columns: 0..<400, height: 225)).flatMap(screenPicture) {
+            var found = Probe(step: .found)
+            found.level = level
+            found.screen = true
+            return (lit, found)
+        }
         return (nil, probe)
+    }
+
+    /// Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130,
+    /// aydınlıkta 200'ün üstünde.
+    static let screenThresholds = [64, 96, 128, 176]
+    /// Satırdaki aydınlık parçalar arasında bu kadar (ızgara noktası) koyu boşluk ekranın içi sayılır (yazı, simge, avatar).
+    static let screenGap = 14
+    /// Ekran satırının eni (ızgara noktası; 400 genişlikte).
+    static let screenWidths = 50...120
+    /// Ekranın yüksekliği (ilk ve son satır arası, ızgara noktası; 225 yükseklikte).
+    static let screenSpans = 96...160
+    /// Zincirin (iki yanı kasada biten aydınlık parçalar) en az satırı.
+    static let screenMinRows = 60
+    /// Ekranın eninin yüksekliğine oranı (GTA 6 telefonu 0,52–0,57).
+    static let screenAspect = 0.45...0.70
+    /// Hoparlör yarığı ekranın üstünden, alt çentik ekranın altından ekran yüksekliğinin bu kadarı uzakta (#1616 gece
+    /// karelerinde sıkı aramanın da bulduğu telefonlarla ölçüldü).
+    static let screenTopReach = 0.04, screenBottomReach = 0.04
+
+    /// Yalnız ekranıyla arama (`screenPicture`), karenin tamamına göre; sıkı arama denenmez (denemeler için).
+    static func screenLocate(_ image: CGImage) -> Pose? {
+        guard let view = PictureView(image), let grid = Grid(view.image, columns: 0..<400, height: 225) else { return nil }
+        return screenPicture(grid).map(view.outside)
+    }
+
+    private static func screenPicture(_ grid: Grid) -> Pose? {
+        var raw = [Int](repeating: 0, count: 400 * 225)
+        for y in 0..<225 {
+            for x in 0..<400 { raw[y * 400 + x] = grid.raw(x, y) }
+        }
+        return screenPicture(raw: raw)
+    }
+
+    /// Ekranıyla telefon: sıkı arama (hoparlör yarığı, ön kamera, alt çentik) bulamazsa aydınlık ekranın kendisi aranır.
+    /// #1616 ve #1621 (Windows, beta.119, GTA 6; gece sokakta, araba içinde, capture card): siyah kasa karanlık zemine
+    /// karışınca hoparlör yarığı da kamera da görünmüyor, sıkı arama dakikalarca "hoparlör yarığı yok"ta kalıyor, telefon
+    /// hiç açılmıyordu (günlüklerde 30 sn'de 60–80 arama, 0 bulundu; telefonun mesajları sağ kenardaki bildirim kartı sanılıp
+    /// atılıyordu). Ekran ise aydınlıktır: her satırda, içindeki yazı ve simge boşluklarıyla birleşen, iki yanı koyu kasa
+    /// olan aydınlık bir parça; bu parçalar yukarıdan aşağı düz kenarlarla (eğik tutulmuş telefonda da) telefon ekranı
+    /// boyunda ve oranında sürer, üstünde koyu kasa, içinde yazı vardır. Ekrandan hoparlör yarığının ve alt çentiğin yeri
+    /// çıkarılır; boy ve eğiklik kuralları sıkı aramayla aynı. `raw`: görüntünün 400×225 ızgarasının kazançsız ham
+    /// tonları (`Grid.raw`), satır satır. Windows ve Android ile birebir aynı.
+    static func screenPicture(raw: [Int]) -> Pose? {
+        var best: (pose: Pose, rows: Int)?
+        for bright in screenThresholds {
+            guard let found = screenPass(raw, bright: bright), found.rows > (best?.rows ?? 0) else { continue }
+            best = found
+        }
+        return best?.pose
+    }
+
+    private static func screenPass(_ raw: [Int], bright: Int) -> (pose: Pose, rows: Int)? {
+        func tone(_ x: Int, _ y: Int) -> Int { raw[min(224, max(0, y)) * 400 + min(399, max(0, x))] >> 10 }
+        let dark = bright / 2
+        func darkSide(_ y: Int, _ from: Int, _ to: Int) -> Bool {
+            var count = 0
+            for x in from...to where tone(x, y) <= dark { count += 1 }
+            return 2 * count >= to - from + 1
+        }
+        // Her satırda iki yanı kasada biten aydınlık parçalar.
+        var runs = [[(l: Int, r: Int)]](repeating: [], count: 225)
+        for y in 8..<217 {
+            var x = 6
+            while x < 394 {
+                guard tone(x, y) >= bright else { x += 1; continue }
+                let l = x
+                var r = x, gap = 0, k = x + 1
+                while k < 394 {
+                    if tone(k, y) >= bright {
+                        r = k
+                        gap = 0
+                    } else {
+                        gap += 1
+                        if gap > screenGap { break }
+                    }
+                    k += 1
+                }
+                x = r + 1
+                guard screenWidths.contains(r - l + 1), darkSide(y, l - 5, l - 2), darkSide(y, r + 2, r + 5) else { continue }
+                runs[y].append((l, r))
+            }
+        }
+        // En uzun zincir: satırdan satıra kenarları en çok 3 nokta (atlanan satır başına 1 daha) oynayan parçalar; arada en çok
+        // 6 satır eksik olabilir (koyu resim, kalın yazı).
+        var chain: [(y: Int, l: Int, r: Int)] = []
+        for start in 8..<217 {
+            for run in runs[start] {
+                var rows = [(y: start, l: run.l, r: run.r)]
+                var y = start + 1
+                while y < 217, y - rows[rows.count - 1].y <= 7 {
+                    let last = rows[rows.count - 1], reach = 3 + (y - last.y - 1)
+                    if let next = runs[y].first(where: { abs($0.l - last.l) <= reach && abs($0.r - last.r) <= reach }) {
+                        rows.append((y, next.l, next.r))
+                    }
+                    y += 1
+                }
+                if rows.count > chain.count { chain = rows }
+            }
+        }
+        guard chain.count >= screenMinRows else { return nil }
+        // Kenarlar düz: her kenarın doğrusundan ortalama sapması en çok 1,5 nokta.
+        func fit(_ value: ((y: Int, l: Int, r: Int)) -> Double) -> (a: Double, b: Double, error: Double) {
+            let n = Double(chain.count)
+            var my = 0.0, mv = 0.0
+            for row in chain {
+                my += Double(row.y)
+                mv += value(row)
+            }
+            my /= n
+            mv /= n
+            var sxy = 0.0, sxx = 0.0
+            for row in chain {
+                sxy += (Double(row.y) - my) * (value(row) - mv)
+                sxx += (Double(row.y) - my) * (Double(row.y) - my)
+            }
+            let b = sxx > 0 ? sxy / sxx : 0, a = mv - b * my
+            var error = 0.0
+            for row in chain { error += abs(value(row) - (a + b * Double(row.y))) }
+            return (a, b, error / n)
+        }
+        let left = fit { Double($0.l) }, right = fit { Double($0.r) }
+        guard left.error <= 1.5, right.error <= 1.5 else { return nil }
+        // Ekranın üst ve alt ucundaki satırlar (yanındaki zemin de aydınlıksa parça kasada bitmez, zincire girmez): kenar
+        // doğruları arasında içi çoğunlukla aydınlık olan satırlar da ekrandandır.
+        func lit(_ y: Int) -> Bool {
+            let l = Int((left.a + left.b * Double(y)).rounded()) + 3, r = Int((right.a + right.b * Double(y)).rounded()) - 3
+            guard l < r else { return false }
+            var count = 0, total = 0
+            for x in stride(from: l, through: r, by: 2) {
+                total += 1
+                if tone(x, y) >= bright { count += 1 }
+            }
+            return 2 * count >= total
+        }
+        var top = chain[0].y, bottom = chain[chain.count - 1].y
+        while top > 8, lit(top - 1) { top -= 1 }
+        while bottom < 216, lit(bottom + 1) { bottom += 1 }
+        let span = bottom - top
+        let covered = chain.count + (chain[0].y - top) + (bottom - chain[chain.count - 1].y)
+        guard screenSpans.contains(span), 100 * covered >= 85 * (span + 1) else { return nil }
+        let widths = chain.map { $0.r - $0.l + 1 }.sorted()
+        let width = widths[widths.count / 2]
+        guard screenAspect.contains(Double(width) / Double(span)) else { return nil }
+        let a = (left.a + right.a) / 2, b = (left.b + right.b) / 2
+        // Ekranın üstünde koyu kasa: üstündeki beş satırın ortadaki %60'ının en az %60'ı koyu.
+        let inset = width / 5
+        var above = 0, aboveCount = 0
+        for y in (top - 6)...(top - 2) {
+            let center = Int((a + b * Double(y)).rounded())
+            for x in stride(from: center - width / 2 + inset, through: center + width / 2 - inset, by: 2) {
+                aboveCount += 1
+                if tone(x, y) <= dark { above += 1 }
+            }
+        }
+        guard aboveCount > 0, 10 * above >= 6 * aboveCount else { return nil }
+        // İçinde yazı: zincir satırlarının en az dörtte birinde ekranın içinde koyu nokta (düz aydınlık kapı, pencere değil).
+        var written = 0
+        for row in chain where row.r - row.l > 10 {
+            if (row.l + 4...row.r - 4).contains(where: { tone($0, row.y) < bright }) { written += 1 }
+        }
+        guard 4 * written >= chain.count else { return nil }
+        let topY = Double(top) - screenTopReach * Double(span), bottomY = Double(bottom) + screenBottomReach * Double(span)
+        let topX = a + b * topY, bottomX = a + b * bottomY
+        let h = bottomY - topY
+        guard (115...179).contains(h), abs(bottomX - topX) <= h * 0.24 else { return nil }
+        return (Pose(topX: topX / 400, topY: topY / 225, bottomX: bottomX / 400, bottomY: bottomY / 225), covered)
     }
 
     private static func strictPass(_ image: CGImage, topBand whole: Grid, gain: Int) -> (pose: Pose?, probe: Probe) {
