@@ -465,7 +465,13 @@ public sealed partial class RegionWatcher
                 }
                 bool showFirstBubble = false;
                 // Kaydırılırken görünen yeni balonların hepsi tek istekte çevrilir.
+                // Ekranda TAM bir sohbet dururken ilk balon tek başına gösterilmez: gelen bildirim önce yarım (bir
+                // balonu Türkçe, öteki İngilizce) çıkıyor, sonraki turda tamamlanmak üzere ekrandan kalkıyor, üçüncü
+                // turda bütünüyle geri geliyordu (GTA 6: "yarım çeviri, kaybolma, sonra tam çeviri"). Sohbet ya ekran
+                // boşken ilk balonla başlar ya da eksikleri tamamlanınca tek seferde gelir. İlk yayın henüz yarımsa
+                // (#1207) ilk balon yine hemen çevrilir: orada bekletmek öbür satırları aç bırakıyor.
                 if (!translator.TranslatesTogether && !state.PhoneScrolling && state.RenderedKey != candidate.Key
+                    && state.RenderedPhoneParagraphs is null
                     && missing.Count > 1 && candidate.Blocks is { } phoneBlocks)
                 {
                     // Yerel motor satırları sırayla üretir. Yeni sohbet kısa sürede kapanabilir:
