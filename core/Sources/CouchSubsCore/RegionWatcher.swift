@@ -1105,7 +1105,7 @@ public final class RegionWatcher {
                                               kind: kinds[n],
                                               // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir.
                                               prompt: joined.contains(ButtonIcons.marker) || ButtonPrompts.isPrompt(IconText.plain(joined))
-                                                  || UiCommands.translate(joined) != nil)
+                                                  || UiCommands.translateCommand(joined) != nil)
                 }
                 // Kare bir kez çizilir (ölçüm ve kişi resmi aynı noktalardan; bütün kare turda bir kez, `ScreenFrame`).
                 let pixels = whole != nil ? whole!.measured() : GamePhonePixels(frame)
@@ -2156,7 +2156,7 @@ public final class RegionWatcher {
             // Yalnız özel adlardan oluşan yazı ("JASON & LUCIA") çevrilmez (#859).
             // Tuş çubuğu (#1606) paketten önce sözlükten: paket aynı sözcüğü diyalogdan çevirmiş olabilir ("SCRUB" → "Ezik...").
             ScreenTranslation.keepsNames(paragraph) ? paragraph
-                : (translatesUiCommands ? UiCommands.translate(paragraph) : nil) ?? packLookup?(IconText.plain(paragraph))?.text
+                : (translatesUiCommands ? UiCommands.translateCommand(paragraph) : nil) ?? packLookup?(IconText.plain(paragraph))?.text
         }
         let readyCount = result.compactMap { $0 }.count
         // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,

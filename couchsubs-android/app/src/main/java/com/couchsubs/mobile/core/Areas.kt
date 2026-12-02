@@ -814,7 +814,7 @@ class RegionWatcher(
                     kinds[n],
                     (block.start until block.start + block.count).joinToString(" ") { candidate.paragraphs[it] }.let {
                         // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir: yanına yazılır.
-                        it.contains(ButtonIcons.MARKER) || ButtonPrompts.isPrompt(IconText.plain(it)) || UiCommands.translate(it) != null
+                        it.contains(ButtonIcons.MARKER) || ButtonPrompts.isPrompt(IconText.plain(it)) || UiCommands.translateCommand(it) != null
                     })
             }
             val measured = whole ?: frame
@@ -2675,7 +2675,7 @@ class RegionWatcher(
             // Yalnız özel adlardan oluşan yazı ("JASON & LUCIA") çevrilmez (#859).
             if (ScreenTranslation.keepsNames(paragraph)) paragraph
             // Tuş çubuğu (#1606) paketten önce sözlükten: paket aynı sözcüğü diyalogdan çevirmiş olabilir ("SCRUB" → "Ezik...").
-            else (if (translatesUiCommands) UiCommands.translate(paragraph) else null)
+            else (if (translatesUiCommands) UiCommands.translateCommand(paragraph) else null)
                 ?: packLookup?.invoke(IconText.plain(paragraph))?.text
                 ?: if (skipsTurkish && TurkishText.looksTurkish(paragraph)) paragraph
                 else if (StrayWord.isStray(paragraph)) paragraph

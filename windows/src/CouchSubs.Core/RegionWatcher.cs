@@ -1389,7 +1389,7 @@ public sealed partial class RegionWatcher
                                                   kinds[n],
                                                   // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir.
                                                   joined.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(joined))
-                                                      || UiCommands.Translate(joined) is not null);
+                                                      || UiCommands.TranslateCommand(joined) is not null);
                 }).ToList();
                 var paints = TextPainter.Paints(targets, measured)
                     .Select(paint => beside ? paint : CoveredInPlace(paint))
@@ -2740,7 +2740,7 @@ public sealed partial class RegionWatcher
             (ScreenTranslation.KeepsNames(paragraph) ? paragraph : null)
             ?? (labelsFirst && TranslatesUiCommands ? UiCommands.TranslateLabel(IconText.Plain(paragraph)) : null)
             // Tuş çubuğu (#1606) paketten önce sözlükten: paket aynı sözcüğü diyalogdan çevirmiş olabilir ("SCRUB" → "Ezik...").
-            ?? (TranslatesUiCommands ? UiCommands.Translate(paragraph) : null)
+            ?? (TranslatesUiCommands ? UiCommands.TranslateCommand(paragraph) : null)
             ?? PackLookup?.Invoke(IconText.Plain(paragraph))?.Text)];
         var readyCount = result.Count(text => text is not null);
         // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,
