@@ -263,6 +263,30 @@ final class TVKeeperTests: XCTestCase {
         XCTAssertEqual(control.launches.count, 1 + TVKeeper.standDownAfter)
     }
 
+    func testKeeperTellsTheTvAppWhichOtherHdmiInputTheTvWentTo() async throws {
+        // #1598 (LG OLED C6): PS5 HDMI 1'de, TV uygulaması kayıtlı HDMI 2'yi açıyordu; TV HDMI 1'e dönünce uygulama girişi
+        // bildirerek (seenInput) açılır, kayıtlı giriş yanlışsa TV uygulaması doğru girişe geçer. Gösterilen girişe dönüş
+        // (PS tuşu) ve yayın ekranı bildirilmez.
+        let control = FakeControl(foreground: ["com.couchsubs.tv", "com.webos.app.hdmi1", "com.webos.app.hdmi2", "com.webos.app.livetv"])
+        var time = ContinuousClock.now
+        let keeper = TVKeeper(connect: { control }, appId: "com.couchsubs.tv", params: ["server": "http://1.2.3.4:8787"],
+                              consolePort: { 2 }, now: { time })
+        await keeper.tick()
+        for _ in 0..<4 {
+            time += .seconds(10)
+            await keeper.tick()
+        }
+        XCTAssertEqual(control.launches.count, 4)
+        XCTAssertEqual(control.launches[1].1["seenInput"], "1")
+        XCTAssertEqual(control.launches[1].1["server"], "http://1.2.3.4:8787")
+        XCTAssertNil(control.launches[2].1["seenInput"])
+        XCTAssertNil(control.launches[3].1["seenInput"])
+        XCTAssertEqual(TVKeeper.seenInput("com.webos.app.hdmi3", port: nil), 3)
+        XCTAssertNil(TVKeeper.seenInput("com.webos.app.hdmi2", port: 2))
+        XCTAssertNil(TVKeeper.seenInput("com.webos.app.hdmi7", port: 2))
+        XCTAssertNil(TVKeeper.seenInput("com.webos.app.externalinput.av1", port: 2))
+    }
+
     func testEndlessConsoleBounceStandsDown() async throws {
         let control = FakeControl(foreground: ["com.couchsubs.tv"] + Array(repeating: "com.webos.app.hdmi3", count: 30))
         var time = ContinuousClock.now

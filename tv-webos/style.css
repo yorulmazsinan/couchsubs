@@ -537,6 +537,26 @@ body.band #subtitle-cover { border-radius: 0; }
 #panel-tip.hidden { display: none; }
 #panel-tip b { display: block; color: #F5B83D; font-size: 30px; margin-bottom: 6px; }
 
+/* Kayıtlı girişte konsol yoktu, doğru girişe geçildi (#1598): panel ipucuyla aynı yerde ve görünüşte, 9 sn. */
+#input-note {
+  position: absolute;
+  left: 50%;
+  top: 54px;
+  transform: translateX(-50%);
+  z-index: 21;
+  max-width: 1100px;
+  padding: 18px 30px;
+  border-radius: 24px;
+  border: 2px solid #F5B83D;
+  background: rgba(20, 21, 24, 0.95);
+  color: #F3EEE4;
+  font-size: 24px;
+  line-height: 1.4;
+  text-align: center;
+}
+#input-note.hidden { display: none; }
+#input-note b { display: block; color: #F5B83D; font-size: 30px; margin-bottom: 6px; }
+
 /* HDMI görüntüsü gelmeyince ortada açılan kutu: neden, ne yapılacağı ve HDMI girişi düğmeleri (◀▶ ve Tamam, ya da 1–4). */
 #no-picture { z-index: 22; }
 #no-picture .card {
