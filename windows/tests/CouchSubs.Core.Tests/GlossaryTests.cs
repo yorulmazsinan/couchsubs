@@ -148,6 +148,24 @@ public class GlossaryTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    private const string EmptyMatch = """
+        { "game": "Probe",
+          "phrases": { "x*": "y", "take point": "lead the way" } }
+        """;
+
+    /// <summary>
+    /// <c>phrases</c> anahtarı düzenli ifade; boş eşleşebilen bir anahtar ("x*") her sözcük sınırında eşleşir ve
+    /// yazacak sözcüğü yoktur: metne dokunulmaz, çökmez. Diğer anahtarların yazımı sürer (Mac: GlossaryTests).
+    /// </summary>
+    [Fact]
+    public void EmptyMatchingPhraseIsIgnored()
+    {
+        var glossary = Glossary.Parse(EmptyMatch);
+        Assert.Equal("Need assistance? Please let a member of staff know.",
+            glossary.Plain("Need assistance? Please let a member of staff know."));
+        Assert.Equal("You Lead the way now.", glossary.Plain("You Take point now."));
+    }
 }
 
 /// <summary>Yer tutucuyla terim koruma (Mac: TermProtectionTests).</summary>
