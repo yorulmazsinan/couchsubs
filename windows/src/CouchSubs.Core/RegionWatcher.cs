@@ -286,6 +286,20 @@ public sealed partial class RegionWatcher
     private readonly Dictionary<string, List<ScreenLock.Block>> observedBlocks = [];
     /// <summary>Alanın gürültü/sahne yazısı sayılıp çizilmeyen okuması; aynı okuma kilidin bloklarına girmez.</summary>
     private readonly Dictionary<string, string> rejectedKeys = [];
+    /// <summary>
+    /// Konsolun Türkçe arayüzü (#1576): kilidin altındaki alanların son okumasındaki konsol arayüzü satırı sayısı
+    /// (<see cref="TurkishText.ConsoleLines"/>). Toplam <see cref="TurkishText.ConsoleScreenLines"/> ve üstüyse ekran konsolun
+    /// Türkçe arayüzüdür (PS5'in Türkçe ana ekranı, oyun kartı, ayarlar): o ekranın hiçbir yazısı çevrilmez, çizilmez. Oyun
+    /// kartlarının İngilizce logoları ("BLACK", "WUKONG", "share factory", "PLAYROOM") Türkçe satırların arasında okunup
+    /// çevriliyor, ikiz kutuları ana ekranın öğelerini örtüyordu. İngilizce ana ekran eskisi gibi çevrilir. Mac/iPhone ve
+    /// Android aynı.
+    /// </summary>
+    private readonly Dictionary<string, int> consoleLines = [];
+    /// <summary>Konsolun arayüzündeyken çevrilmeyen alanlar; arayüz kalkınca yeniden okunur.</summary>
+    private readonly HashSet<string> consoleHeld = [];
+    private volatile bool consoleScreen;
+    /// <summary>Ekran şu an konsolun Türkçe arayüzü (<see cref="consoleLines"/>).</summary>
+    internal bool ConsoleScreen => consoleScreen;
     /// <summary>Denemeler: iz değişmese de her turda okunur (art arda okumaların oynatılması).</summary>
     internal bool RereadsEveryPass { get; set; }
     public bool EnglishPhoneMessages { get; set; }
@@ -535,6 +549,12 @@ public sealed partial class RegionWatcher
             foreach (var id in map.Keys.Where(id => !ids.Contains(id)).ToList()) map.Remove(id);
         }
         foreach (var id in removed) Emit(id, "", null);
+        lock (consoleLines)
+        {
+            foreach (var id in consoleLines.Keys.Where(id => !ids.Contains(id)).ToList()) consoleLines.Remove(id);
+            consoleHeld.RemoveWhere(id => !ids.Contains(id));
+        }
+        RefreshConsole();
         foreach (var area in areas)
         {
             var current = Latest();
@@ -577,6 +597,59 @@ public sealed partial class RegionWatcher
         Deliver(screenLock.Observe(blocks, now(), read));
     }
 
+    /// <summary>Alanın son okumasındaki konsol arayüzü satırı sayısı (<see cref="consoleLines"/>); ekranın durumu yeniden değerlendirilir.</summary>
+    private void NoteConsole(string id, int lines)
+    {
+        lock (consoleLines)
+        {
+            if (lines > 0) consoleLines[id] = lines;
+            else consoleLines.Remove(id);
+        }
+        RefreshConsole();
+    }
+
+    /// <summary>
+    /// Ekran konsolun Türkçe arayüzüne geçti ya da çıktı. Geçince kilidin altındaki bütün kutular kalkar, kilit ve önbelleği
+    /// bırakılır (aynı ekrana dönüşte eski çeviriler yeniden çizilmesin); alanlar unutulur, yeniden okunur ama çevrilmez.
+    /// Çıkınca arayüzdeyken çevrilmeyen alanlar unutulur: yazıları yeniden okunup çevrilir.
+    /// </summary>
+    private void RefreshConsole()
+    {
+        int total;
+        List<string> held;
+        bool active;
+        lock (consoleLines)
+        {
+            total = consoleLines.Values.Sum();
+            active = SkipsTurkish && total >= TurkishText.ConsoleScreenLines;
+            if (active == consoleScreen) return;
+            consoleScreen = active;
+            held = [.. consoleHeld];
+            if (!active) consoleHeld.Clear();
+        }
+        var map = states;
+        if (active)
+        {
+            List<string> cleared;
+            lock (map)
+            {
+                cleared = [.. map.Where(pair => ScreenLock.Covers(pair.Key)
+                    && (pair.Value.Shown.Length > 0 || !string.IsNullOrEmpty(pair.Value.RenderedText))).Select(pair => pair.Key)];
+                cleared = [.. cleared.Union(screenLock.DisplayedIds).Distinct().OrderBy(id => id, StringComparer.Ordinal)];
+                foreach (var id in cleared) map.Remove(id);
+            }
+            screenLock.Release("konsolun Türkçe arayüzü");
+            screenLock.DropCache();
+            foreach (var id in cleared) server.SendRegion(id, "", null);
+            Log?.Invoke($"konsolun Türkçe arayüzü: ekran yazısı çevrilmiyor ({total} Türkçe arayüz satırı), {cleared.Count} alanın kutusu kaldırıldı");
+        }
+        else
+        {
+            lock (map) foreach (var id in held) map.Remove(id);
+            Log?.Invoke("konsolun Türkçe arayüzü kalktı: ekran yazısı yeniden çevriliyor");
+        }
+    }
+
     /// <summary>Ekran yazısı alanının gönderisi ekran kilidinden geçer (<see cref="ScreenLock.Offer"/>); diğer alanlar doğrudan gider.</summary>
     private void Emit(string id, string text, TextBox? box, double? lineHeight = null) =>
         Emit(id, text, box, lineHeight, null, null, plain: true);
@@ -584,6 +657,12 @@ public sealed partial class RegionWatcher
     private void Emit(string id, string text, TextBox? box, double? lineHeight, IReadOnlyList<IconPlacement>? icons,
                       IReadOnlyList<ScreenTranslation.Item>? blocks, bool plain = false)
     {
+        // Konsolun Türkçe arayüzünde kilidin altındaki alan çizilmez (#1576).
+        if (consoleScreen && ScreenLock.Covers(id) && !(text.Length == 0 && icons is null && blocks is null))
+        {
+            Emit(id, "", null);
+            return;
+        }
         if (!locksScreen || !screenLock.CoversArea(id))
         {
             if (plain) server.SendRegion(id, text, box, lineHeight);
@@ -601,7 +680,9 @@ public sealed partial class RegionWatcher
     {
         foreach (var send in sends)
         {
-            if (send.Payload is { } p) server.SendRegion(send.Id, p.Text, p.Box, p.LineHeight, p.Icons, p.Blocks);
+            // Konsolun Türkçe arayüzünde kilit de (önbellekten) çizmez (#1576).
+            if (send.Payload is { } p && !(consoleScreen && ScreenLock.Covers(send.Id)))
+                server.SendRegion(send.Id, p.Text, p.Box, p.LineHeight, p.Icons, p.Blocks);
             else server.SendRegion(send.Id, "", null);
             // Kilit kutuyu izleyicinin bilmeden kaldırdı: alan unutulur, yazı geri gelince yeniden çizilir.
             if (send.Forget)
@@ -719,6 +800,7 @@ public sealed partial class RegionWatcher
             state.LastReadCrop = null;
             state.Candidate = null;
             (state.Held, state.Holds) = (null, 0);
+            lock (consoleLines) consoleLines.Remove(area.Id);
             if (++state.PanelMisses < PanelMissTurns && state.Shown.Length > 0) return;
             // Kilit de bu alanın yazısını gitmiş sayar (#1391: hazır alan kilitte).
             if (locksScreen && screenLock.CoversArea(area.Id))
@@ -744,6 +826,21 @@ public sealed partial class RegionWatcher
         state.PanelMisses = 0;
         var candidate = ReadCandidate(frame, crop, signature, area, state, started);
         if (candidate is null) return;
+        // Konsolun Türkçe arayüzü (#1576): okumadaki Türkçe arayüz satırları sayılır; ekran arayüze geçerse kutular kalkar.
+        if (ScreenLock.Covers(area.Id))
+        {
+            NoteConsole(area.Id, SkipsTurkish ? TurkishText.ConsoleLines(candidate.Paragraphs) : 0);
+            lock (map)
+            {
+                if (!map.TryGetValue(area.Id, out var kept) || !ReferenceEquals(kept, state))
+                {
+                    // Alan arayüze geçişte unutuldu: bu okuma yeni durumla sürer.
+                    var fresh = new State();
+                    map[area.Id] = fresh;
+                    state = fresh;
+                }
+            }
+        }
         if (!(candidate.Key.Length == 0 && candidate.Unsure.Count > 0)) NoteObserved(candidate, area);
         if (!candidate.Unsure.SequenceEqual(state.UnsureLogged))
         {
@@ -2055,6 +2152,27 @@ public sealed partial class RegionWatcher
             state.RenderedBlocks = moved;
             return;
         }
+        // Konsolun Türkçe arayüzü (#1576): ekranın hiçbir yazısı çevrilmez (oyun kartlarının İngilizce logoları da), kutu
+        // çizilmez. Arayüz kalkınca alan yeniden okunur (RefreshConsole).
+        if (consoleScreen && ScreenLock.Covers(area.Id))
+        {
+            if (!string.IsNullOrEmpty(state.RenderedText)) Emit(area.Id, "", null);
+            drops.Note("RegionWatcher", $"{area.Name}: konsolun Türkçe arayüzü, çevrilmedi",
+                       IconText.Plain(string.Join(' ', candidate.Paragraphs)), Log);
+            (state.Held, state.Holds) = (null, 0);
+            state.Shown = candidate.Key;
+            state.ShownText = candidate.Text;
+            state.ShownIcons = 0;
+            state.RenderedKey = candidate.Key;
+            state.RenderedText = "";
+            state.RenderedIcons = null;
+            state.RenderedBox = null;
+            state.RenderedLineHeight = null;
+            state.RenderedLayout = null;
+            state.RenderedBlocks = null;
+            lock (consoleLines) consoleHeld.Add(area.Id);
+            return;
+        }
         // Bekletilen okuma gösterilmeden yerine başka okuma geldi: o okuma hiç çevrilmedi (günlüğe bir kez).
         if (state.Held is { } held && held != candidate.Key)
         {
@@ -2829,6 +2947,12 @@ public sealed partial class RegionWatcher
         {
             observedBlocks.Clear();
             rejectedKeys.Clear();
+        }
+        lock (consoleLines)
+        {
+            consoleLines.Clear();
+            consoleHeld.Clear();
+            consoleScreen = false;
         }
         if (screenLock.Holds) anyShown = true;
         screenLock.Reset();

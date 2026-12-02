@@ -1191,6 +1191,77 @@ public partial class RegionWatcherTests
         Assert.All(server.Sent, sent => Assert.Equal("", sent.Text));
     }
 
+    /// <summary>
+    /// Alanın satırları kırpılan görüntünün genişliğine göre (her alan başka genişlikte; küçük karede kırpıntı iki kat
+    /// büyütülüp okunur).
+    /// </summary>
+    private sealed class AreaReader : ITextReader
+    {
+        public Dictionary<int, List<TextLine>> Lines { get; } = [];
+        public string Read(Frame image) => "";
+        public Reading ReadLines(Frame image, bool deep) =>
+            new(Lines.GetValueOrDefault(image.Width / 2) ?? []);
+    }
+
+    /// <summary>
+    /// Konsolun Türkçe arayüzü (#1576, Windows beta.120 günlüğü 09:18:28): PS5'in Türkçe ana ekranında oyun kartlarının
+    /// İngilizce logoları ("share factory", "PLAYROOM") ayrı alandan okunup çevriliyor, ikiz kutuları ana ekranın öğelerini
+    /// örtüyordu. Ekranda Türkçe arayüz satırları ("Oyunlar", "Tek Oyunculu", "Kaldığınız yerden devam edin") görülünce
+    /// önceden çizilen kutu kalkar, logolar çevrilmez; oyuna dönünce ekran yazısı yeniden çevrilir. Mac/iPhone ve Android aynı.
+    /// </summary>
+    [Fact]
+    public async Task TurkishConsoleScreenIsNotTranslatedAndClearsDrawnBoxes()
+    {
+        var reader = new AreaReader();
+        var translator = new Translator();
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server);
+        var tiles = new WatchedArea("auto-1", "Screen text", new CropRegion(0.4, 0.6, 0.0, 0.5));
+        var tabs = new WatchedArea("auto-2", "Screen text", new CropRegion(0.0, 0.1, 0.0, 0.25));
+        var card = new WatchedArea("auto-3", "Screen text", new CropRegion(0.7, 0.9, 0.0, 0.75));
+        var hint = new WatchedArea("auto-4", "Screen text", new CropRegion(0.1, 0.3, 0.0, 0.9));
+        reader.Lines[160] = [At("share factory", 0.05, 0.3, 0.45, 0.5), At("PLAYROOM", 0.55, 0.3, 0.95, 0.5)];
+        reader.Lines[80] = [Line("Oyunlar")];
+        reader.Lines[240] = [At("Tek Oyunculu", 0.05, 0.1, 0.5, 0.3), At("Kaldiölrmz yerden devam edin", 0.05, 0.6, 0.9, 0.8)];
+        reader.Lines[288] = [Line("Use the notebook to set your next destination.")];
+        // Logo alanı Türkçe satırlardan önce okundu: çevrilip çizildi (bugünkü davranış).
+        for (var i = 0; i < 2; i++) await watcher.PassAsync(Shade(10), [tiles]);
+        Assert.NotEmpty(translator.Calls);
+        Assert.Contains(server.Sent, sent => sent.Id == "auto-1" && sent.Text.Length > 0);
+        var before = translator.Calls.Count;
+        // Türkçe ana ekranın satırları da okununca ekran konsolun arayüzüdür: logo kutusu kalkar, hiçbir yazı çevrilmez.
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(20), [tiles, tabs, card]);
+        Assert.True(watcher.ConsoleScreen);
+        Assert.Equal(before, translator.Calls.Count);
+        Assert.Equal("", server.Sent.Last(sent => sent.Id == "auto-1").Text);
+        Assert.DoesNotContain(server.Sent, sent => sent.Id != "auto-1" && sent.Text.Length > 0);
+        // Oyuna dönüldü: Türkçe arayüz satırları gitti, oyunun ipucu yeniden çevrilir (çizimi ekran kilidine kalır).
+        for (var i = 0; i < 2; i++) await watcher.PassAsync(Shade(30), [hint]);
+        Assert.False(watcher.ConsoleScreen);
+        Assert.Equal("Use the notebook to set your next destination.", translator.Calls.Last());
+    }
+
+    /// <summary>
+    /// PS5'in oyun sırasındaki Türkçe bildirimi ("…, Uzaktan Oynama'yı kullanarak bağlandı.") oyunun ekran yazısını
+    /// durdurmaz (#1576).
+    /// </summary>
+    [Fact]
+    public async Task ConsoleNoticeInGameDoesNotStopScreenText()
+    {
+        var reader = new AreaReader();
+        var translator = new Translator();
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server);
+        var notice = new WatchedArea("auto-1", "Screen text", new CropRegion(0.0, 0.2, 0.5, 1.0));
+        var menu = new WatchedArea("auto-2", "Screen text", new CropRegion(0.4, 0.8, 0.0, 0.25));
+        reader.Lines[160] = [At("Arda Çelikkaya gtasever,", 0.05, 0.1, 0.9, 0.4),
+                             At("Uzaktan Oynama'yı kullanarak bağlandı.", 0.05, 0.5, 0.9, 0.8)];
+        reader.Lines[80] = [Line("Restart Mission")];
+        for (var i = 0; i < 2; i++) await watcher.PassAsync(Shade(10), [notice, menu]);
+        Assert.False(watcher.ConsoleScreen);
+        Assert.Contains("Restart Mission", translator.Calls);
+    }
+
     /// <summary>Motor düzleşmiş Türkçeyi Türkçe harflerle döndürse de ("Bos alan" → "Boş alan") çeviri aslıyla aynıdır (#1443).</summary>
     [Fact]
     public async Task TranslationThatOnlyRestoresTurkishLettersIsNotShown()

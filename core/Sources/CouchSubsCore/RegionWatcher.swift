@@ -249,6 +249,16 @@ public final class RegionWatcher {
     private var observed: [String: [ScreenLock.Block]] = [:]
     /// Alanın gürültü/sahne yazısı sayılıp çizilmeyen okuması; aynı okuma kilidin bloklarına girmez.
     private var rejectedKeys: [String: String] = [:]
+    /// Konsolun Türkçe arayüzü (#1576): kilidin altındaki alanların son okumasındaki konsol arayüzü satırı sayısı
+    /// (`TurkishText.consoleLines`). Toplam `TurkishText.consoleScreenLines` ve üstüyse ekran konsolun Türkçe arayüzüdür
+    /// (PS5'in Türkçe ana ekranı, oyun kartı, ayarlar): o ekranın hiçbir yazısı çevrilmez, çizilmez. Oyun kartlarının
+    /// İngilizce logoları ("BLACK", "WUKONG", "share factory", "PLAYROOM") Türkçe satırların arasında okunup çevriliyor,
+    /// ikiz kutuları ana ekranın öğelerini örtüyordu. İngilizce ana ekran eskisi gibi çevrilir. Windows ve Android aynı.
+    private var consoleLines: [String: Int] = [:]
+    /// Ekran şu an konsolun Türkçe arayüzü (`consoleLines`).
+    private(set) var consoleScreen = false
+    /// Konsolun arayüzündeyken çevrilmeyen alanlar; arayüz kalkınca yeniden okunur.
+    private var consoleHeld: Set<String> = []
     /// Denemeler: iz değişmese de her turda okunur (art arda okumaların oynatılması).
     var rereadsEveryPass = false
 
@@ -457,6 +467,9 @@ public final class RegionWatcher {
             if !state.shown.isEmpty { emit(id, text: "", box: nil, lineHeight: nil) }
             states[id] = nil
         }
+        consoleLines = consoleLines.filter { ids.contains($0.key) }
+        consoleHeld = consoleHeld.filter { ids.contains($0) }
+        refreshConsole()
         // Bütün kare (çizim kipi ve boş alan ölçümü, #1339) turda en çok bir kez, ilk okunan yazıda ve ana iş parçacığının
         // dışında çizilir; önceden her okunan alanda ve her kişi resminde ana iş parçacığında yeniden çiziliyordu (beta.103).
         let screen = ScreenFrame(frame, timing: timing)
@@ -483,9 +496,48 @@ public final class RegionWatcher {
         deliver(screenLock.observe(blocks, at: now(), read: read))
     }
 
+    /// Alanın son okumasındaki konsol arayüzü satırı sayısı (`consoleLines`); ekranın durumu yeniden değerlendirilir.
+    private func noteConsole(_ id: String, lines: Int) {
+        consoleLines[id] = lines > 0 ? lines : nil
+        refreshConsole()
+    }
+
+    /// Ekran konsolun Türkçe arayüzüne geçti ya da çıktı. Geçince kilidin altındaki bütün kutular kalkar, kilit ve önbelleği
+    /// bırakılır (aynı ekrana dönüşte eski çeviriler yeniden çizilmesin); alanlar unutulur, yeniden okunur ama çevrilmez.
+    /// Çıkınca arayüzdeyken çevrilmeyen alanlar unutulur: yazıları yeniden okunup çevrilir.
+    private func refreshConsole() {
+        let total = consoleLines.values.reduce(0, +)
+        let active = skipsTurkish && total >= TurkishText.consoleScreenLines
+        guard active != consoleScreen else { return }
+        consoleScreen = active
+        if active {
+            var cleared = Set<String>()
+            for (id, state) in states where ScreenLock.covers(id)
+                && (!state.shown.isEmpty || !(state.renderedText ?? "").isEmpty) {
+                cleared.insert(id)
+            }
+            cleared.formUnion(screenLock.displayed.keys)
+            for id in cleared { states[id] = nil }
+            screenLock.release(reason: "konsolun Türkçe arayüzü")
+            screenLock.dropCache()
+            for id in cleared.sorted() { server.sendRegion(id: id, text: "", box: nil, lineHeight: nil) }
+            onLog?("konsolun Türkçe arayüzü: ekran yazısı çevrilmiyor (\(total) Türkçe arayüz satırı), "
+                   + "\(cleared.count) alanın kutusu kaldırıldı")
+        } else {
+            for id in consoleHeld { states[id] = nil }
+            consoleHeld.removeAll()
+            onLog?("konsolun Türkçe arayüzü kalktı: ekran yazısı yeniden çevriliyor")
+        }
+    }
+
     /// Ekran yazısı alanının gönderisi ekran kilidinden geçer (`ScreenLock.offer`); diğer alanlar doğrudan gider.
     private func emit(_ id: String, text: String, box: TextBox?, lineHeight: Double?, icons: [IconPlacement]? = nil,
                       blocks: [ScreenTranslation.Item]? = nil) {
+        // Konsolun Türkçe arayüzünde kilidin altındaki alan çizilmez (#1576).
+        if consoleScreen, ScreenLock.covers(id), !(text.isEmpty && icons == nil && blocks == nil) {
+            emit(id, text: "", box: nil, lineHeight: nil)
+            return
+        }
         guard locksScreen, screenLock.covers(id) else {
             if text.isEmpty, box == nil, icons == nil, blocks == nil {
                 server.sendRegion(id: id, text: text, box: box, lineHeight: lineHeight)
@@ -506,7 +558,8 @@ public final class RegionWatcher {
 
     private func deliver(_ sends: [ScreenLock.Send]) {
         for send in sends {
-            if let p = send.payload {
+            // Konsolun Türkçe arayüzünde kilit de (önbellekten) çizmez (#1576).
+            if let p = send.payload, !(consoleScreen && ScreenLock.covers(send.id)) {
                 server.sendRegion(id: send.id, text: p.text, box: p.box, lineHeight: p.lineHeight, icons: p.icons, blocks: p.blocks)
             } else {
                 server.sendRegion(id: send.id, text: "", box: nil, lineHeight: nil)
@@ -560,6 +613,7 @@ public final class RegionWatcher {
             // tur görüntü değişmese de yeniden bakar, panel aynı yazıyla dönünce yeniden okunur.
             state.signature = nil
             state.panelMisses += 1
+            consoleLines[area.id] = nil
             if !state.shown.isEmpty, state.panelMisses < Self.panelMissTurns {
                 // Tek karelik ıska: gösterilen çeviri `panelMissTurns` tur dolmadan kalkmaz.
                 states[area.id] = state
@@ -642,6 +696,12 @@ public final class RegionWatcher {
             if kept > 0 { onLog?("ek alan \(area.name): \(kept) satırın çizim kipi korundu\(map ? " (harita düzeni)" : "")") }
         }
         timing.add(Self.stagePaint, nanoseconds: Int64(DispatchTime.now().uptimeNanoseconds - painting))
+        // Konsolun Türkçe arayüzü (#1576): okumadaki Türkçe arayüz satırları sayılır; ekran arayüze geçerse kutular kalkar.
+        if ScreenLock.covers(area.id) {
+            states[area.id] = state
+            noteConsole(area.id, lines: skipsTurkish ? TurkishText.consoleLines(candidate.paragraphs) : 0)
+            state = states[area.id] ?? State()
+        }
         if candidate.unsure != state.unsureLogged {
             state.unsureLogged = candidate.unsure
             if !candidate.unsure.isEmpty {
@@ -1748,6 +1808,28 @@ public final class RegionWatcher {
             states[area.id] = state
             return
         }
+        // Konsolun Türkçe arayüzü (#1576): ekranın hiçbir yazısı çevrilmez (oyun kartlarının İngilizce logoları da), kutu
+        // çizilmez. Arayüz kalkınca alan yeniden okunur (`refreshConsole`).
+        if consoleScreen, ScreenLock.covers(area.id) {
+            if !(state.renderedText ?? "").isEmpty { emit(area.id, text: "", box: nil, lineHeight: nil) }
+            drops.note("RegionWatcher", "\(area.name): konsolun Türkçe arayüzü, çevrilmedi",
+                       IconText.plain(candidate.paragraphs.joined(separator: " ")), log: onLog)
+            state.held = nil
+            state.holds = 0
+            state.shown = candidate.key
+            state.shownText = candidate.text
+            state.shownIcons = 0
+            state.renderedKey = candidate.key
+            state.renderedText = ""
+            state.renderedIcons = nil
+            state.renderedBox = nil
+            state.renderedLineHeight = nil
+            state.renderedLayout = nil
+            state.renderedBlocks = nil
+            states[area.id] = state
+            consoleHeld.insert(area.id)
+            return
+        }
         // Bekletilen okuma gösterilmeden yerine başka okuma geldi: o okuma hiç çevrilmedi (günlüğe bir kez).
         if let held = state.held, held != candidate.key {
             drops.note("RegionWatcher", "\(area.name): bekletilen okuma gösterilmeden yerine yenisi geldi, çevrilmedi",
@@ -2296,6 +2378,9 @@ public final class RegionWatcher {
         mapTextAt = nil
         observed.removeAll()
         rejectedKeys.removeAll()
+        consoleLines.removeAll()
+        consoleHeld.removeAll()
+        consoleScreen = false
         let lockShown = !screenLock.displayed.isEmpty
         screenLock.reset()
         let anyShown = states.values.contains { !$0.shown.isEmpty } || lockShown

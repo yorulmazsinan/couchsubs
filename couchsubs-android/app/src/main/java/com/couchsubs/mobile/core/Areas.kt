@@ -1704,6 +1704,20 @@ class RegionWatcher(
     private val observedBlocks = HashMap<String, List<ScreenLock.Block>>()
     /** Alanın gürültü/sahne yazısı sayılıp çizilmeyen okuması; aynı okuma kilidin bloklarına girmez. */
     private val rejectedKeys = HashMap<String, String>()
+    /**
+     * Konsolun Türkçe arayüzü (#1576): kilidin altındaki alanların son okumasındaki konsol arayüzü satırı sayısı
+     * ([TurkishText.consoleLines]). Toplam [TurkishText.CONSOLE_SCREEN_LINES] ve üstüyse ekran konsolun Türkçe arayüzüdür
+     * (PS5'in Türkçe ana ekranı, oyun kartı, ayarlar): o ekranın hiçbir yazısı çevrilmez, çizilmez. Oyun kartlarının
+     * İngilizce logoları ("BLACK", "WUKONG", "share factory", "PLAYROOM") Türkçe satırların arasında okunup çevriliyor, ikiz
+     * kutuları ana ekranın öğelerini örtüyordu. İngilizce ana ekran eskisi gibi çevrilir. Mac/iPhone ve Windows aynı.
+     * [lock] altında.
+     */
+    private val consoleLines = HashMap<String, Int>()
+    /** Konsolun arayüzündeyken çevrilmeyen alanlar; arayüz kalkınca yeniden okunur. */
+    private val consoleHeld = HashSet<String>()
+    /** Ekran şu an konsolun Türkçe arayüzü ([consoleLines]). */
+    @Volatile internal var consoleScreen = false
+        private set
     /** Denemeler: iz değişmese de her turda okunur (art arda okumaların oynatılması). */
     @Volatile internal var rereadsEveryPass = false
     /** "GTA 6 Telefon Mesajları: Yanda Panel / Balonların Üstünde" ve panelin yazı boyu; her gönderide okunur (Mac ile aynı). */
@@ -1895,6 +1909,9 @@ class RegionWatcher(
                 if (states[id]!!.shown.isNotEmpty()) emit(id, "", null, null)
                 states.remove(id)
             }
+            consoleLines.keys.retainAll(ids)
+            consoleHeld.retainAll(ids)
+            refreshConsole()
         }
         // Tur dönüyor: TV'deki alanlar yenilenebilir (#1271). Tur takılırsa (donma) yenileme durur, TV alanları kendisi kaldırır.
         sender.regionsAlive()
@@ -1926,6 +1943,40 @@ class RegionWatcher(
         synchronized(lock) { if (started == session) deliver(screenLock.observe(blocks, clock(), read)) }
     }
 
+    /** Alanın son okumasındaki konsol arayüzü satırı sayısı ([consoleLines]); ekranın durumu yeniden değerlendirilir. */
+    private fun noteConsole(id: String, lines: Int): Unit = synchronized(lock) {
+        if (lines > 0) consoleLines[id] = lines else consoleLines.remove(id)
+        refreshConsole()
+    }
+
+    /**
+     * Ekran konsolun Türkçe arayüzüne geçti ya da çıktı. Geçince kilidin altındaki bütün kutular kalkar, kilit ve önbelleği
+     * bırakılır (aynı ekrana dönüşte eski çeviriler yeniden çizilmesin); alanlar unutulur, yeniden okunur ama çevrilmez.
+     * Çıkınca arayüzdeyken çevrilmeyen alanlar unutulur: yazıları yeniden okunup çevrilir.
+     */
+    private fun refreshConsole(): Unit = synchronized(lock) {
+        val total = consoleLines.values.sum()
+        val active = skipsTurkish && total >= TurkishText.CONSOLE_SCREEN_LINES
+        if (active == consoleScreen) return
+        consoleScreen = active
+        if (active) {
+            val cleared = sortedSetOf<String>()
+            for ((id, state) in states) {
+                if (ScreenLock.covers(id) && (state.shown.isNotEmpty() || !state.renderedText.isNullOrEmpty())) cleared.add(id)
+            }
+            cleared.addAll(screenLock.displayedIds)
+            for (id in cleared) states.remove(id)
+            screenLock.release("konsolun Türkçe arayüzü")
+            screenLock.dropCache()
+            for (id in cleared) sender.sendRegion(id, "", null, null)
+            onLog?.invoke("konsolun Türkçe arayüzü: ekran yazısı çevrilmiyor ($total Türkçe arayüz satırı), ${cleared.size} alanın kutusu kaldırıldı")
+        } else {
+            for (id in consoleHeld) states.remove(id)
+            consoleHeld.clear()
+            onLog?.invoke("konsolun Türkçe arayüzü kalktı: ekran yazısı yeniden çevriliyor")
+        }
+    }
+
     /** Ekran yazısı alanının gönderisi ekran kilidinden geçer ([ScreenLock.offer]); diğer alanlar doğrudan gider. */
     private fun emit(id: String, text: String, box: TextBox?, lineHeight: Double?) =
         emit(id, text, box, lineHeight, null, null, plain = true)
@@ -1934,6 +1985,11 @@ class RegionWatcher(
         id: String, text: String, box: TextBox?, lineHeight: Double?, icons: List<IconPlacement>?,
         blocks: List<ScreenTranslation.Item>?, plain: Boolean = false,
     ) {
+        // Konsolun Türkçe arayüzünde kilidin altındaki alan çizilmez (#1576).
+        if (consoleScreen && ScreenLock.covers(id) && !(text.isEmpty() && icons == null && blocks == null)) {
+            emit(id, "", null, null)
+            return
+        }
         if (!locksScreen || !screenLock.coversArea(id)) {
             if (plain) sender.sendRegion(id, text, box, lineHeight) else sender.sendRegion(id, text, box, lineHeight, icons, blocks)
             // Görev kutusu kilidin dışında ama öncelikli yol: onunla çakışan ekran yazısı çizilmez (#1391).
@@ -1949,8 +2005,12 @@ class RegionWatcher(
     private fun deliver(sends: List<ScreenLock.Send>) {
         for (send in sends) {
             val p = send.payload
-            if (p != null) sender.sendRegion(send.id, p.text, p.box, p.lineHeight, p.icons, p.blocks)
-            else sender.sendRegion(send.id, "", null, null)
+            // Konsolun Türkçe arayüzünde kilit de (önbellekten) çizmez (#1576).
+            if (p != null && !(consoleScreen && ScreenLock.covers(send.id))) {
+                sender.sendRegion(send.id, p.text, p.box, p.lineHeight, p.icons, p.blocks)
+            } else {
+                sender.sendRegion(send.id, "", null, null)
+            }
             // Kilit kutuyu izleyicinin bilmeden kaldırdı: alan unutulur, yazı geri gelince yeniden çizilir.
             if (send.forget) synchronized(lock) { states.remove(send.id) }
         }
@@ -1975,7 +2035,7 @@ class RegionWatcher(
     }
 
     private fun visit(area: ExtraArea, crop: Crop, started: Int) {
-        val state = synchronized(lock) {
+        var state = synchronized(lock) {
             if (started != session) return
             states.getOrPut(area.id) { State() }
         }
@@ -2007,6 +2067,7 @@ class RegionWatcher(
             // değişmese de sonraki tur kutuyu yeniden arar; panel aynı yazıyla geri gelince yeniden okunup gösterilir.
             state.signature = null
             state.panelMisses++
+            synchronized(lock) { consoleLines.remove(area.id) }
             // Tek karelik ıska çeviriyi silmez: kutu [PANEL_MISS_TURNS] tur art arda yoksa gösterilen kutu kalkar.
             if (state.shown.isNotEmpty() && state.panelMisses < PANEL_MISS_TURNS) return
             // Kilit de bu alanın yazısını gitmiş sayar (#1391: hazır alan kilitte).
@@ -2142,6 +2203,16 @@ class RegionWatcher(
             val kept = blocks.zip(steady).count { (a, b) -> a.paint?.mode != b.paint?.mode }
             candidate = candidate.copy(blocks = steady)
             if (kept > 0) onLog?.invoke("ek alan ${area.name}: $kept satırın çizim kipi korundu${if (map) " (harita düzeni)" else ""}")
+        }
+        // Konsolun Türkçe arayüzü (#1576): okumadaki Türkçe arayüz satırları sayılır; ekran arayüze geçerse kutular kalkar.
+        if (ScreenLock.covers(area.id)) {
+            noteConsole(area.id, if (skipsTurkish) TurkishText.consoleLines(candidate.paragraphs) else 0)
+            synchronized(lock) {
+                if (states[area.id] !== state) {
+                    // Alan arayüze geçişte unutuldu: bu okuma yeni durumla sürer.
+                    state = State().also { states[area.id] = it }
+                }
+            }
         }
         noteObserved(candidate, area)
         state.rejectPending = false
@@ -2401,6 +2472,28 @@ class RegionWatcher(
             state.renderedLayout = candidate.blocks
             state.renderedBlocks = moved
             state.renderedStyles = candidate.styles
+            return
+        }
+        // Konsolun Türkçe arayüzü (#1576): ekranın hiçbir yazısı çevrilmez (oyun kartlarının İngilizce logoları da), kutu
+        // çizilmez. Arayüz kalkınca alan yeniden okunur ([refreshConsole]).
+        if (consoleScreen && ScreenLock.covers(area.id)) {
+            if (!state.renderedText.isNullOrEmpty()) send { emit(area.id, "", null, null) }
+            drops.note("RegionWatcher", "${area.name}: konsolun Türkçe arayüzü, çevrilmedi",
+                IconText.plain(candidate.paragraphs.joinToString(" ")), onLog)
+            state.held = null
+            state.holds = 0
+            state.shown = candidate.key
+            state.shownText = candidate.text
+            state.shownIcons = 0
+            state.renderedKey = candidate.key
+            state.renderedText = ""
+            state.renderedIcons = null
+            state.renderedBox = null
+            state.renderedLineHeight = null
+            state.renderedLayout = null
+            state.renderedBlocks = null
+            state.renderedStyles = null
+            synchronized(lock) { consoleHeld.add(area.id) }
             return
         }
         // Bekletilen okuma gösterilmeden yerine başka okuma geldi: o okuma hiç çevrilmedi (günlüğe bir kez).
@@ -2698,6 +2791,9 @@ class RegionWatcher(
             observedBlocks.clear()
             rejectedKeys.clear()
         }
+        consoleLines.clear()
+        consoleHeld.clear()
+        consoleScreen = false
         states.clear()
         synchronized(steadiness) { steadiness.clear() }
         synchronized(rowPaints) { rowPaints.clear() }

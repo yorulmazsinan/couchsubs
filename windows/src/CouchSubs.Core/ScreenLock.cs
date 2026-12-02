@@ -467,6 +467,19 @@ internal sealed class ScreenLock
         }
     }
 
+    /// <summary>
+    /// Saklanan ekranlar unutulur (#1576: konsolun Türkçe arayüzüne geçince o ekranın eski çevirileri önbellekten yeniden
+    /// çizilmesin).
+    /// </summary>
+    internal void DropCache()
+    {
+        lock (gate)
+        {
+            cache.Clear();
+            cacheOrder.Clear();
+        }
+    }
+
     private void LockOn(IReadOnlyList<Block> blocks)
     {
         locked = true;
