@@ -84,6 +84,11 @@ class GameTermsTest {
         assertFalse(merged.rewrites("Nerfed."))
         // Bozuk düzenli ifade alınmaz.
         assertEquals("( a", Glossary.parse("""{ "phrases": { "(": "x" } }""").plain("( a"))
+        // Boş eşleşebilen anahtar ("x*") metne dokunmaz; diğerleri yazılmaya devam eder (Windows: EmptyMatchingPhraseIsIgnored).
+        val empty = Glossary.parse("""{ "phrases": { "x*": "y", "take point": "lead the way" } }""")
+        assertEquals("Need assistance? Please let a member of staff know.",
+            empty.plain("Need assistance? Please let a member of staff know."))
+        assertEquals("You Lead the way now.", empty.plain("You Take point now."))
     }
 
     @Test
