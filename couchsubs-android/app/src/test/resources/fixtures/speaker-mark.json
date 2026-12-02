@@ -88,7 +88,11 @@
     { "in": "(III There's this race-a-thon thing happening for the local", "out": "There's this race-a-thon thing happening for the local" },
     { "in": "'Ay, what's up, people? Woo!", "out": "'Ay, what's up, people? Woo!" },
     { "in": "(Laughs) What the hell?", "out": "(Laughs) What the hell?" },
-    { "in": "O'Neil: Get down!", "out": "O'Neil: Get down!" }
+    { "in": "O'Neil: Get down!", "out": "O'Neil: Get down!" },
+    { "in": "[Billy: Holy shit. Holy shit! This is so bad... What do we do?", "out": "Billy: Holy shit. Holy shit! This is so bad... What do we do?" },
+    { "in": "J Lucia: All that,", "out": "Lucia: All that," },
+    { "in": "(Laughs) Come here.", "out": "(Laughs) Come here." },
+    { "in": "J Lucia was here.", "out": "J Lucia was here." }
   ],
   "joined": [
     { "in": "II Let's go.", "out": "Let's go." },

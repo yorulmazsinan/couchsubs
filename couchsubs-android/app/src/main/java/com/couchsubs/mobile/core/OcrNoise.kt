@@ -96,6 +96,8 @@ object OcrNoise {
      */
     fun withoutLeadingMark(line: String): String {
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
+        if (tokens.size > 1 && isBracketedLabel(tokens[0])) return (listOf(tokens[0].drop(1)) + tokens.drop(1)).joinToString(" ")
         var marks = if (tokens.size >= 3 && tokens[0] == "I" && tokens[1] == "I") 2 else 0
         var digit = false
         while (marks < 4 && marks < tokens.size - 1) {
@@ -157,6 +159,17 @@ object OcrNoise {
         return token.drop(1).all { it in ".,;:'’" }
     }
 
+    /** Büyük harfle başlayıp iki noktayla biten tek sözcüklü ad ("Lucia:", "Bae-Luxe:"). */
+    private fun isBareLabel(token: String): Boolean {
+        if (token.length < 3 || token.last() != ':' || !token[0].isUpperCase()) return false
+        val body = token.substring(1, token.length - 1)
+        return body.all { it.isLetter() || it in "'’.-" } && body.any { it.isLowerCase() }
+    }
+
+    /** Açılan parantez yapışmış konuşan adı ("[Billy:", "(Lucia:"); kapanan parantez yok. */
+    private fun isBracketedLabel(token: String): Boolean =
+        token.length >= 4 && (token[0] == '[' || token[0] == '(') && isBareLabel(token.drop(1))
+
     /**
      * Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
      * nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
@@ -179,6 +192,9 @@ object OcrNoise {
     private fun nameMark(tokens: List<String>, index: Int): Boolean? {
         val token = tokens[index]
         if (isLooseMark(token, index > 0)) return false
+        // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
+        if (token.length == 1 && token[0].isUpperCase() && token[0].lowercaseChar() in GLYPH_LETTERS &&
+            index + 1 < tokens.size && isBareLabel(tokens[index + 1])) return false
         if (token[0] != 'I' || !token.drop(1).all { it in ".,;:-–—" }) return null
         var next = index + 1
         while (next < tokens.size && (leadingMark(tokens[next]) != null || isLooseMark(tokens[next], true))) next++

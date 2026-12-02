@@ -109,6 +109,8 @@ public static partial class OcrNoise
     public static string WithoutLeadingMark(string line)
     {
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
+        if (tokens.Length > 1 && IsBracketedLabel(tokens[0])) return string.Join(' ', [tokens[0][1..], .. tokens[1..]]);
         var marks = tokens.Length >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0;
         var digit = false;
         while (marks < 4 && marks < tokens.Length - 1 && (LeadingMark(tokens[marks]) ?? NameMark(tokens, marks)) is { } kind)
@@ -175,6 +177,14 @@ public static partial class OcrNoise
         return token.Skip(1).All(c => ".,;:'’".Contains(c));
     }
 
+    /// <summary>Büyük harfle başlayıp iki noktayla biten tek sözcüklü ad ("Lucia:", "Bae-Luxe:").</summary>
+    private static bool IsBareLabel(string token) =>
+        token.Length >= 3 && token[^1] == ':' && char.IsUpper(token[0])
+        && token[1..^1].All(c => char.IsLetter(c) || c is '\'' or '’' or '.' or '-') && token[1..^1].Any(char.IsLower);
+
+    /// <summary>Açılan parantez yapışmış konuşan adı ("[Billy:", "(Lucia:"); kapanan parantez yok.</summary>
+    private static bool IsBracketedLabel(string token) => token.Length >= 4 && token[0] is '[' or '(' && IsBareLabel(token[1..]);
+
     /// <summary>
     /// Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
     /// nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
@@ -199,6 +209,9 @@ public static partial class OcrNoise
     {
         var token = tokens[index];
         if (IsLooseMark(token, index > 0)) return false;
+        // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
+        if (token.Length == 1 && char.IsUpper(token[0]) && GlyphLetters.Contains(char.ToLowerInvariant(token[0]))
+            && index + 1 < tokens.Length && IsBareLabel(tokens[index + 1])) return false;
         if (token[0] != 'I' || !token.Skip(1).All(c => ".,;:-–—".Contains(c))) return null;
         var next = index + 1;
         while (next < tokens.Length && (LeadingMark(tokens[next]) is not null || IsLooseMark(tokens[next], true))) next++;

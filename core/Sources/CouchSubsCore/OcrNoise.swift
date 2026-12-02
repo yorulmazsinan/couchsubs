@@ -96,6 +96,8 @@ public enum OcrNoise {
     /// Windows (OcrNoise.WithoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
     public static func withoutLeadingMark(_ line: String) -> String {
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+        // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
+        if tokens.count > 1, isBracketedLabel(tokens[0]) { return ([String(tokens[0].dropFirst())] + tokens.dropFirst()).joined(separator: " ") }
         var marks = tokens.count >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0
         var digit = false
         while marks < 4, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) ?? nameMark(tokens, at: marks) {
@@ -157,6 +159,19 @@ public enum OcrNoise {
         return token.dropFirst().allSatisfy { ".,;:'’".contains($0) }
     }
 
+    /// Büyük harfle başlayıp iki noktayla biten tek sözcüklü ad ("Lucia:", "Bae-Luxe:").
+    private static func isBareLabel(_ token: String) -> Bool {
+        guard token.count >= 3, token.last == ":", let first = token.first, first.isUppercase else { return false }
+        let body = token.dropFirst().dropLast()
+        return body.allSatisfy({ $0.isLetter || "'’.-".contains($0) }) && body.contains(where: \.isLowercase)
+    }
+
+    /// Açılan parantez yapışmış konuşan adı ("[Billy:", "(Lucia:"); kapanan parantez yok.
+    private static func isBracketedLabel(_ token: String) -> Bool {
+        guard token.count >= 4, let first = token.first, first == "[" || first == "(" else { return false }
+        return isBareLabel(String(token.dropFirst()))
+    }
+
     /// Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
     /// nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
     /// sonra kırıntıdır ("y" İspanyolcada sözcüktür). Ardından küçük harfle süren okuma ("Y o, I got…", "Y up.", "Y ago:")
@@ -176,6 +191,9 @@ public enum OcrNoise {
     private static func nameMark(_ tokens: [String], at index: Int) -> Bool? {
         let token = tokens[index]
         if isLooseMark(token, afterMark: index > 0) { return false }
+        // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
+        if token.count == 1, let c = token.first, c.isUppercase, let lower = c.lowercased().first, glyphLetters.contains(lower),
+           index + 1 < tokens.count, isBareLabel(tokens[index + 1]) { return false }
         guard token.first == "I", token.dropFirst().allSatisfy({ ".,;:-–—".contains($0) }) else { return nil }
         var next = index + 1
         while next < tokens.count, leadingMark(tokens[next]) != nil || isLooseMark(tokens[next], afterMark: true) { next += 1 }
