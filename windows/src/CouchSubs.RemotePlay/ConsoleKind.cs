@@ -10,6 +10,23 @@ public enum ConsoleKind
 }
 
 /// <summary>
+/// Konsolun adını taşıyan durum metni (bağlanıyor, ulaşılamıyor, kopma nedenleri; TV notu) bu konsolun adıyla (#1648).
+/// Metinler PS5 için yazılı; PS4'te ad ve Türkçe ekleri uyarlanır ("PS5'in" → "PS4'ün", "PS5'i" → "PS4'ü"; "'e", "'te",
+/// "'ten" aynı kalır). Mac/iPhone <c>ConsoleKind.named</c>, Android <c>ConsoleKind.named</c> ile aynı kural.
+/// </summary>
+public static class ConsoleNames
+{
+    private static readonly System.Text.RegularExpressions.Regex Genitive = new(@"PS5'in(?!\p{L})");
+    private static readonly System.Text.RegularExpressions.Regex Accusative = new(@"PS5'i(?!\p{L})");
+
+    /// <summary>Kullanıcıya yazılan ad ("PS5", "PS4").</summary>
+    public static string Title(ConsoleKind kind) => kind == ConsoleKind.PS4 ? "PS4" : "PS5";
+
+    public static string Named(ConsoleKind kind, string text) => kind != ConsoleKind.PS4 ? text
+        : Accusative.Replace(Genitive.Replace(text, "PS4'ün"), "PS4'ü").Replace("PS5", "PS4", StringComparison.Ordinal);
+}
+
+/// <summary>
 /// libchiaki'nin konsol hedefi (<c>ChiakiTarget</c>): kayıtta ve oturumda hangi protokol sürümünün kullanılacağı. Değerler
 /// chiaki'nin sayılarıyla aynıdır (common.h). Keşif yanıtındaki <c>system-version</c>'dan
 /// <c>chiaki_discovery_host_system_version_target</c> ile aynı eşlemeyle seçilir. PS4 7.0 öncesi kayıt PSN çevrimiçi kimliği

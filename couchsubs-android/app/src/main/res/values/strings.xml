@@ -16,6 +16,7 @@
     
     <string name="phase_preparing">Hazırlanıyor…</string>
     <string name="phase_connecting">PS5\'e bağlanılıyor…</string>
+    <string name="phase_connecting_xbox">Xbox\'a bağlanılıyor…</string>
     <string name="connecting_hint_waking">PS5 dinlenme modundan uyandırılıyor. Bu bir dakikayı bulabilir.</string>
     <string name="connecting_hint_opening">PS5 yanıt verdi ama bağlantı uzun sürüyor. Bağlanmazsa çeviriyi durdurup yeniden başlatın.</string>
     <string name="connecting_hint_no_answer">PS5 yanıt vermiyor. Açık ve bu cihazla aynı ağda olduğundan emin olun.</string>

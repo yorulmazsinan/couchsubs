@@ -501,7 +501,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public GameConsoleKind ConsoleKind => consoleKind;
     public bool ConsoleKindLocked => consoleKindLocked;
     public bool IsXbox => consoleKind == GameConsoleKind.Xbox;
-    public string ConsoleTitle => demoMode ? text["Demo mode"] : ReadsCaptureWindow ? text["Selected window"] : IsXbox ? "Xbox" : "PS5";
+    public string ConsoleTitle => demoMode ? text["Demo mode"] : ReadsCaptureWindow ? text["Selected window"] : IsXbox ? "Xbox" : ConsoleNames.Title(PsKind);
+    /// <summary>Kayıtlı PlayStation'ın türü (kayıt yoksa PS5): durum metinleri ve TV notu onun adıyla yazılır (#1648).</summary>
+    private CouchSubs.RemotePlay.ConsoleKind PsKind => console?.Kind ?? CouchSubs.RemotePlay.ConsoleKind.PS5;
     /// <summary>
     /// Xbox seçili ve görüntü seçilen OBS/oyun penceresinden okunuyor (#853): oyun Xbox uygulamasında, play.xbox.com'da ya
     /// da capture card ile OBS'te oynanır; CouchSubs Xbox'a bağlanmaz (Xbox aynı anda tek bağlantıya izin verir), Microsoft
@@ -723,8 +725,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         : ReadsCaptureWindow ? CaptureWindowStatusText(sessionState, isRunning, text, settings.CaptureWindow)
         : IsXbox ? XboxStatusText()
         : ReadsRemotePlayWindow ? WindowStatusText(sessionState, isRunning, text, installed: !RemotePlayMissing)
-                : StatusText(sessionState, isRunning, text, console is null ? null : string.IsNullOrEmpty(console.Name) ? "PS5" : console.Name,
-                    connectingHint);
+                : ConsoleNames.Named(PsKind, StatusText(sessionState, isRunning, text,
+                    console is null ? null : string.IsNullOrEmpty(console.Name) ? ConsoleNames.Title(PsKind) : console.Name, connectingHint));
 
     /// <summary>"Bağlanıyor…"un başladığı an ve 30 sn geçince söylenen nedeni (<see cref="ConnectingHint"/>; Mac, iPhone ve
     /// Android ile aynı). Ana ekranın birkaç saniyede bir çağırdığı <see cref="CheckConnectionsAsync"/> ve durum değişince
@@ -4630,7 +4632,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Mac, iPhone, Android ile aynı).
         if (state.Reason?.Kind == DisconnectKind.Unreachable && !wasUnreachable)
-            server.SendSubtitle(text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."], UnreachableNoteMs);
+            server.SendSubtitle(ConsoleNames.Named(PsKind, text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."]), UnreachableNoteMs);
     }
 
     /// <summary>PS5'e ulaşılamıyor notunun TV'de kalma süresi.</summary>

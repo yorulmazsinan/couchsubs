@@ -12,6 +12,19 @@ enum class ConsoleKind(val displayName: String, val genitive: String, internal v
 
         /** Yerel aramanın tür bitleri (couchsubs-jni.c: 1 PS5, 2 PS4). */
         fun nativeMask(kinds: Collection<ConsoleKind>): Int = kinds.fold(0) { mask, kind -> mask or kind.nativeBit }
+
+        private val ps5Genitive = Regex("PS5'in(?!\\p{L})")
+        private val ps5Accusative = Regex("PS5'i(?!\\p{L})")
+    }
+
+    /**
+     * Konsolun adını taşıyan durum metni (bağlanıyor, ulaşılamıyor, kopma nedenleri; TV notu) bu konsolun adıyla (#1648).
+     * Metinler PS5 için yazılı; PS4'te ad ve Türkçe ekleri uyarlanır ("PS5'in" → "PS4'ün", "PS5'i" → "PS4'ü"; "'e", "'te",
+     * "'ten" aynı kalır). Mac/iPhone `ConsoleKind.named`, Windows `ConsoleNames.Named` ile aynı kural.
+     */
+    fun named(text: String): String = when (this) {
+        PS5 -> text
+        PS4 -> text.replace(ps5Genitive, "PS4'ün").replace(ps5Accusative, "PS4'ü").replace("PS5", "PS4")
     }
 }
 

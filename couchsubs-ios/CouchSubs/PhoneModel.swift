@@ -1615,7 +1615,8 @@ final class PhoneModel: ObservableObject {
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Mac, Windows, Android ile aynı).
         if state == .disconnected(.unreachable), !wasUnreachable {
-            server.sendSubtitle(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."), durationMs: 8000)
+            server.sendSubtitle((console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
+                                durationMs: 8000)
         }
     }
 
@@ -2550,7 +2551,12 @@ final class PhoneModel: ObservableObject {
 
     // MARK: - Durum metinleri
 
+    /// Konsolun durumu; PS4 kayıtlıyken metinler "PS5" demez (#1648; Mac, Windows, Android ile aynı).
     var ps5StatusText: String {
+        isXbox ? consoleStatusText : (console?.kind ?? .ps5).named(consoleStatusText)
+    }
+
+    private var consoleStatusText: String {
         switch sessionState {
         case .streaming: return String(localized: "Connected")
         case .connecting:

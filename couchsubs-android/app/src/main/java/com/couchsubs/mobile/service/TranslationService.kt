@@ -43,6 +43,7 @@ import com.couchsubs.mobile.ocr.RegionPixels
 import com.couchsubs.mobile.ocr.SubtitleReader
 import com.couchsubs.mobile.remoteplay.ConsoleDiscovery
 import com.couchsubs.mobile.remoteplay.ConsoleFinder
+import com.couchsubs.mobile.remoteplay.ConsoleKind
 import com.couchsubs.mobile.remoteplay.DisconnectKind
 import com.couchsubs.mobile.remoteplay.FrameSource
 import com.couchsubs.mobile.remoteplay.FrameSourceFactory
@@ -746,6 +747,7 @@ class TranslationService : Service() {
         demoRequested = false
         val xbox = settings.xbox && !demo
         val console = settings.console
+        psKind = console?.kind ?: ConsoleKind.PS5
         val accountId = settings.accountId
         // Xbox (Beta): Microsoft girişi ve seçili Xbox yeter; PSN ve PS5 eşlemesi gerekmez.
         if (demo) {
@@ -1248,7 +1250,7 @@ class TranslationService : Service() {
             }
             // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; iPhone, Mac, Windows ile aynı).
             val unreachable = (state as? SessionState.Disconnected)?.kind == DisconnectKind.UNREACHABLE
-            if (unreachable && !wasUnreachable) server?.sendSubtitle(getString(R.string.phase_unreachable), UNREACHABLE_NOTE_MS)
+            if (unreachable && !wasUnreachable) server?.sendSubtitle(psKind.named(getString(R.string.phase_unreachable)), UNREACHABLE_NOTE_MS)
             wasUnreachable = unreachable
             val now = System.currentTimeMillis()
             val gaveUp = synchronized(reconnectOffer) {
@@ -1815,10 +1817,17 @@ class TranslationService : Service() {
         XboxError.SERVER_CLOSED -> R.string.xbox_error_server_closed
     })
 
-    private fun describe(state: SessionState): String =
+    /** Oturumun PlayStation'ı (PS5 ya da PS4): durum metinleri ve TV notu onun adıyla yazılır (#1648). */
+    @Volatile private var psKind = ConsoleKind.PS5
+
+    private fun describe(state: SessionState): String = when {
         // Xbox oturumu nedeni kullanıcının dilinde verir.
-        if (state is SessionState.Disconnected && state.kind == DisconnectKind.OTHER && settings.xbox && state.detail != null) state.detail
-        else describePs(state)
+        state is SessionState.Disconnected && state.kind == DisconnectKind.OTHER && settings.xbox && state.detail != null -> state.detail
+        // Xbox seçiliyken "PS5'e bağlanılıyor…" yazıyordu (#1648); bağlantı Xbox'a kuruluyor.
+        settings.xbox && state == SessionState.Connecting -> getString(ConsoleText.connecting(xbox = true))
+        settings.xbox -> describePs(state)
+        else -> psKind.named(describePs(state))
+    }
 
     /**
      * "Bağlanıyor…"un başladığı an (ms; bağlanmıyorsa 0). 30 sn geçince durum satırında nedeni söylenir
@@ -1847,7 +1856,7 @@ class TranslationService : Service() {
     }
 
     private fun connectingText(): String {
-        val base = getString(R.string.phase_connecting)
+        val base = getString(ConsoleText.connecting(xbox = false))
         val since = connectingSince
         if (since == 0L) return base
         val reason = ConnectingHint.reason(System.currentTimeMillis() - since, session?.connectStep) ?: return base

@@ -15,6 +15,17 @@ public enum ConsoleKind: String, Codable, CaseIterable, Sendable {
 
     /// İyelik eki ile ad ("PS5'in", "PS4'ün"); günlük satırları için.
     public var genitive: String { self == .ps5 ? "PS5'in" : "PS4'ün" }
+
+    /// Konsolun adını taşıyan durum metni (bağlanıyor, ulaşılamıyor, kopma nedenleri; TV notu) bu konsolun adıyla (#1648).
+    /// Metinler PS5 için yazılı; PS4'te ad ve Türkçe ekleri uyarlanır ("PS5'in" → "PS4'ün", "PS5'i" → "PS4'ü"; "'e", "'te",
+    /// "'ten" aynı kalır). Windows `ConsoleNames.Named`, Android `ConsoleKind.named` ile aynı kural.
+    public func named(_ text: String) -> String {
+        guard self == .ps4 else { return text }
+        return text
+            .replacingOccurrences(of: "PS5'in(?!\\p{L})", with: "PS4'ün", options: .regularExpression)
+            .replacingOccurrences(of: "PS5'i(?!\\p{L})", with: "PS4'ü", options: .regularExpression)
+            .replacingOccurrences(of: "PS5", with: "PS4")
+    }
 }
 
 /// libchiaki'nin konsol hedefi (`ChiakiTarget`): kayıtta ve oturumda hangi protokol sürümünün kullanılacağı.
