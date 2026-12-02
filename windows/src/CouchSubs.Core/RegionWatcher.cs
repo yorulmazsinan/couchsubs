@@ -2630,7 +2630,7 @@ public sealed partial class RegionWatcher
         Log?.Invoke($"ek alan {area.Name}: {SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)))} → {origin}");
         if (candidate.Blocks is { } painted && PaintSummary(painted) is { } summary) Log?.Invoke($"ek alan {area.Name}: çizim {summary}");
         var (shown, icons) = IconText.Render(string.Join('\n', text), slots);
-        var blocks = candidate.Blocks is { } layout ? RenderBlocks(candidate, layout, text, similar, slots, keepUnchanged) : null;
+        var blocks = candidate.Blocks is { } layout ? RenderBlocks(candidate, layout, text, similar, slots, keepUnchanged, partialPhone ? result : null) : null;
         // Satır farkıyla yerinde tutulan, bu okumada da okunamayan satır (seçili satırın soluk yazısı, #1359) kalkmaz: ekran
         // durunca doğrulanan okumada o satır yoktu, çevirisi kayboluyordu. Yalnız satır farkından hemen sonraki çizimde
         // (RenderedKey null) ve yerinde başka yazı yoksa.
@@ -2641,8 +2641,9 @@ public sealed partial class RegionWatcher
                 if (c is null) blocks.Add((-1, carried[r].Item));
         }
         var box = candidate.Box;
-        if (partialPhone && blocks is { Count: > 0 })
+        if (partialPhone && blocks is not null)
         {
+            if (blocks.Count == 0) return;
             shown = string.Join('\n', blocks.Select(block => block.Item.Translation));
             box = blocks.Select(block => block.Item.Box).Aggregate((first, next) => first.Union(next));
             icons = []; // Her görünür bloğun kendi simgeleri ve konumları Item içinde taşınır.
@@ -2673,13 +2674,16 @@ public sealed partial class RegionWatcher
     /// </summary>
     internal static List<(int Group, ScreenTranslation.Item Item)> RenderBlocks(
         Candidate candidate, IReadOnlyList<Block> layout, IReadOnlyList<string> text, IReadOnlyList<bool> similar,
-        IReadOnlyList<IconSlot> slots, bool keepUnchanged = false)
+        IReadOnlyList<IconSlot> slots, bool keepUnchanged = false, IReadOnlyList<string?>? ready = null)
     {
         var result = new List<(int, ScreenTranslation.Item)>(layout.Count);
         for (var g = 0; g < layout.Count; g++)
         {
             var block = layout[g];
             var range = Enumerable.Range(block.Start, block.Count).ToList();
+            // Kısmi telefon yayınında henüz çevrilmemiş balon atlanır: Yanda Panel'deki keepUnchanged onu İngilizce basmasın
+            // (Mac/iPhone ve Android PhoneRegionSession.items ile aynı).
+            if (ready is not null && range.Any(i => i >= ready.Count || string.IsNullOrWhiteSpace(ready[i]))) continue;
             // Sohbet panelinde çevirisi aslıyla aynı mesaj ("ok", kişinin adı) da görünür; başka yerde atlanır.
             var unchanged = range.All(i => similar[i]);
             // İkiz panelde çevrilmeyen yazı (kişi adı) da özgün hâliyle yazılır: ikiz özgünün eksiksiz kopyası olsun.

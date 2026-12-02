@@ -459,6 +459,7 @@ public sealed partial class RegionWatcher
                         state.RenderedKey = null;
                         state.RenderedIcons = null;
                         state.RenderedBlocks = retained;
+                        if (visible.Count == 0) state.RenderedPhoneParagraphs = null;
                         previousShown = "";
                         SendCurrent(area, state, started, state.RenderedText, state.RenderedBox, candidate.LineHeight, blocks: visible.Count == 0 ? null : visible);
                     }
@@ -467,9 +468,10 @@ public sealed partial class RegionWatcher
                 // Kaydırılırken görünen yeni balonların hepsi tek istekte çevrilir.
                 // Ekranda TAM bir sohbet dururken ilk balon tek başına gösterilmez: gelen bildirim önce yarım (bir
                 // balonu Türkçe, öteki İngilizce) çıkıyor, sonraki turda tamamlanmak üzere ekrandan kalkıyor, üçüncü
-                // turda bütünüyle geri geliyordu (GTA 6: "yarım çeviri, kaybolma, sonra tam çeviri"). Sohbet ya ekran
-                // boşken ilk balonla başlar ya da eksikleri tamamlanınca tek seferde gelir. İlk yayın henüz yarımsa
-                // (#1207) ilk balon yine hemen çevrilir: orada bekletmek öbür satırları aç bırakıyor.
+                // turda bütünüyle geri geliyordu (GTA 6: "yarım çeviri, kaybolma, sonra tam çeviri"). Kısmi yayın yalnız
+                // ekranda tam bir sohbet yokken (boş ekran ya da önceki yayın da kısmi ise) çalışır; böylece #1207'nin
+                // ilk balonu hızlı hazırlama davranışı sürerken ekrandaki tam sohbete gelen bildirim eksikleri tamamlanıp
+                // tek seferde yayınlanır.
                 if (!translator.TranslatesTogether && !state.PhoneScrolling && state.RenderedKey != candidate.Key
                     && state.RenderedPhoneParagraphs is null
                     && missing.Count > 1 && candidate.Blocks is { } phoneBlocks)
@@ -588,6 +590,7 @@ public sealed partial class RegionWatcher
                             if (!string.IsNullOrEmpty(state.RenderedText)) SendCurrent(area, state, started, "", null);
                             state.Shown = "";
                             state.RenderedText = null;
+                            state.RenderedPhoneParagraphs = null;
                             return;
                         }
                         var translatedNow = missing.Where(i => !string.IsNullOrWhiteSpace(result[i]))
