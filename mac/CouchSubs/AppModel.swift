@@ -1090,6 +1090,10 @@ final class AppModel: ObservableObject {
     /// Penceredeki ek alan çevirileri (yukarıdan aşağı).
     @Published var overlayRegions: [OverlayRegion] = []
     @Published var overlayPhoneItems: [ScreenTranslation.Item] = []
+    /// Yerinde çevrilen öğeler (telefon, harita kartı, ek alanlar) okunan oyun penceresinin üstündeki katmanda çiziliyor
+    /// (#1479; `GameWindowOverlayController` yazar): altyazı penceresi onları göstermez. Pencere küçültülünce ya da ayar
+    /// kapalıyken false; öğeler altyazı penceresinde.
+    @Published var drawsOverGameWindow = false
     /// "Ekranı çevir" çevirileri yerleri ve özgün stilleriyle: yayın penceresi onları kendi yerlerinde çizer ve yığındaki
     /// düz listeyi (`overlayScreenText` satırı) göstermez; saydam pencere listeyi gösterir (oyunun üstünde değil).
     @Published var overlayScreenItems: [ScreenTranslation.Item] = []

@@ -504,6 +504,13 @@ public sealed record UserSettings
     public SubtitleOutput Output { get; init; } = SubtitleOutput.Tv;
     /// <summary>Bilgisayar ekranındaki altyazı penceresi tıklamaları alttaki pencereye (oyun, PS Remote Play) geçirir.</summary>
     public bool OverlayClickThrough { get; init; }
+    /// <summary>
+    /// "Yerinde çevirileri oyun penceresinin üstünde göster" (#1479, #1616): görüntü bir pencereden okunurken (chiaki-ng, PS
+    /// Remote Play, seçilen pencere) ve altyazı saydam pencerede gösterilirken telefon balonları, harita kartı ve ek alanlar o
+    /// pencerenin üstünde kendi yerlerinde çizilir (<see cref="GameWindowPlacement"/>). Altyazı satırları ve altyazı penceresi
+    /// değişmez. Öbür kaynak ve çıkışlarda etkisizdir. Eski ayar dosyalarında yoktur, açık gelir.
+    /// </summary>
+    public bool InPlaceOverGameWindow { get; init; } = true;
     /// <summary>Altyazı penceresinin son yeri; null ise ana ekranın altında ortada açılır.</summary>
     public OverlayBounds? Overlay { get; init; }
     /// <summary>Oyun paketlerindeki hazır Türkçe çeviriler kullanılır (yalnız İngilizce→Türkçe).</summary>

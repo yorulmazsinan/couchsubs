@@ -701,13 +701,26 @@ public partial class SettingsView : UserControl
         Update(s => s with { OverlayClickThrough = ClickThrough.IsChecked == true });
     }
 
+    /// <summary>Altyazı Penceresi › Yerinde çevirileri oyun penceresinin üstünde göster (#1479).</summary>
+    private void OnInPlaceOverGame(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        Update(s => s with { InPlaceOverGameWindow = InPlaceOverGame.IsChecked == true });
+    }
+
     private void ShowClickThrough()
     {
         var settings = controller.Settings;
         var was = loading;
         loading = true;
         ClickThrough.IsChecked = settings.OverlayClickThrough;
+        InPlaceOverGame.IsChecked = settings.InPlaceOverGameWindow;
         loading = was;
+        // Seçenek yalnız görüntü bir pencereden okunurken anlamlı (chiaki-ng, PS Remote Play, seçilen pencere).
+        var readsWindow = controller.IsXbox ? controller.XboxReadsWindow
+            : settings.FrameSource is FrameSource.CaptureWindow or FrameSource.RemotePlayWindow;
+        InPlaceOverGame.Visibility = readsWindow ? Visibility.Visible : Visibility.Collapsed;
+        ClickThrough.Divider = readsWindow;
         ClickThrough.Description = HotkeyText.Sentence(settings, HotkeyAction.ClickThrough,
             "When on, clicks go through to the window below. Press %@ to turn it off.");
         MoveWindowButton.IsEnabled = !controller.OverlayAdjusting;

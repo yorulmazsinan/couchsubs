@@ -321,7 +321,7 @@ struct SubtitleOverlayView: View {
 
     var body: some View {
         let adjusting = model.overlayAdjusting
-        let lines = model.overlayLines
+        let lines = model.overlayShownLines
         ZStack(alignment: .bottom) {
             if adjusting {
                 RoundedRectangle(cornerRadius: Theme.radius("card"))
@@ -340,8 +340,9 @@ struct SubtitleOverlayView: View {
                 // altyazı yeridir (beta.63: oyunun her yerindeki yazılar altyazının üstüne yığılıyordu). Yayın penceresinde ve
                 // TV'de kendi yerinde çizilirler.
                 ForEach(model.overlayRegions.filter { $0.items == nil }) { regionBox($0) }
-                // Yerinde Türkçe çizimde telefon oyunun üstünde çizilir (PhoneTwinOverlay), burada gösterilmez.
-                if model.overlayPhoneItems.isEmpty || model.drawsPhoneInPlace {
+                // Yerinde Türkçe çizimde ya da görüntü bir pencereden okunurken (#1479) telefon oyun penceresinin üstünde
+                // çizilir (GameWindowOverlayController), burada gösterilmez.
+                if model.overlayPhoneItems.isEmpty || model.drawsPhoneInPlace || model.drawsOverGameWindow {
                     Spacer(minLength: 0)
                 } else {
                     GamePhoneBlocks(items: model.overlayPhoneItems,
@@ -356,7 +357,7 @@ struct SubtitleOverlayView: View {
                 }
                 ForEach(lines) { line($0) }
             }
-            .animation(.easeOut(duration: 0.25), value: model.overlayPhoneItems.isEmpty || model.drawsPhoneInPlace)
+            .animation(.easeOut(duration: 0.25), value: model.overlayPhoneItems.isEmpty || model.drawsPhoneInPlace || model.drawsOverGameWindow)
             .padding(.horizontal, model.settings.style.backgroundShape == .band ? 0 : 24 * scale)
             .padding(.bottom, 8 * scale)
         }

@@ -56,8 +56,7 @@ internal sealed class ScreenTextCanvas : Canvas
     }
 
     /// <summary>Kendi yerinde çizilecek öğe: özgün stilli, telefon kartının/panelinin parçası değil.</summary>
-    public static bool Draws(ScreenTranslation.Item item) =>
-        item.Look is not null && item.Panel is null && !ScreenPhoneCard.IsBackdrop(item) && item.Translation.Length > 0;
+    public static bool Draws(ScreenTranslation.Item item) => CouchSubs.Shell.GameWindowItems.DrawsInPlace(item);
 
     /// <param name="subtitles">Altyazı satırlarının yeri (bu katmanın koordinatında); kutu onunla çakışmaz.</param>
     public void Show(IReadOnlyList<ScreenTranslation.Item> blocks, Rect? subtitles)

@@ -967,6 +967,15 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "GarbledReadTests.cs", r"void GarbledReadings"),
         ("android", _DROID_TESTS + "GarbledReadTest.kt", r"fun garbledReadings"),
     ],
+    # Masaüstüne özgü (Windows = Mac; telefonlarda görüntü uygulamanın içinde, öğeler zaten kendi yerinde çizilir).
+    "Görüntü bir pencereden okunurken yerinde çevrilen öğeler (telefon, harita kartı, ek alanlar) o pencerenin üstünde kendi yerinde; pencere izlenir, küçültülünce/oran uymayınca altyazı penceresine döner (GameWindowPlacement, #1479)": [
+        ("mac", _CORE + "GameWindowPlacement.swift", r"public static func area\(window bounds: CGRect\?, onScreen: Bool, captured: CGSize\?"),
+        ("windows", "windows/src/CouchSubs.Shell/GameWindowPlacement.cs", r"public static PixelRect\? Area\(GameWindowProbe probe\)"),
+        ("mac", "mac/CouchSubs/UI/GameWindowOverlay.swift", r"panel\.order\(\.above, relativeTo: Int\(id\)\)"),
+        ("windows", "windows/src/CouchSubs.App/Views/GameWindowOverlay.cs", r"private void KeepAbove\(\)"),
+        ("mac", _CORE_TESTS + "GameWindowPlacementTests.swift", r"func testResizedWindowWaitsForTheNewCapture"),
+        ("windows", "windows/tests/CouchSubs.Shell.Tests/GameWindowPlacementTests.cs", r"void ResizedWindowWaitsForTheFrameOfTheNewSize"),
+    ],
 }
 
 
