@@ -112,8 +112,10 @@ final class FakeServices: AppServices {
         return Data(repeating: 1, count: 8)
     }
     var registeredPin: UInt32?
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole {
+    var registeredTarget: Int??
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole {
         registeredPin = pin
+        registeredTarget = .some(target)
         if let registerError { throw registerError }
         let console = RegisteredConsole(host: host, name: "PS5-789", registKey: Data(repeating: 0x31, count: 16), morning: Data(repeating: 2, count: 16))
         registered = console

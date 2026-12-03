@@ -1149,8 +1149,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync() => services.DiscoverConsolesAsync();
 
-    /// <summary>PS5'e kayıt olur. Her başarısızlık <see cref="AppException"/> ile anlatılır; sessiz dönüş yok.</summary>
-    public async Task RegisterAsync(string host, string pin)
+    /// <summary>PS5'e (ya da PS4'e) kayıt olur. Her başarısızlık <see cref="AppException"/> ile anlatılır; sessiz dönüş yok.
+    /// <paramref name="target"/>: aramada bulunan ya da elle seçilen tür (<see cref="ConsoleTarget"/>); null ("Otomatik") ise adres
+    /// sorulur, yanıt yoksa PS5 ve PS4 ikisi de denenir ve hata iletisi konsolu türsüz anar (#1672).</summary>
+    public async Task RegisterAsync(string host, string pin, int? target = null)
     {
         host = host.Trim();
         if (host.Length == 0) throw Error(AppError.MissingConsole);
@@ -1159,7 +1161,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         RegisteredConsole registered;
         try
         {
-            registered = await services.RegisterAsync(host, accountId, value);
+            registered = await services.RegisterAsync(host, accountId, value, target);
         }
         catch (RegistrationException error)
         {
@@ -1246,8 +1248,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             RegistrationFailure.NoFreePort => AppError.NoFreePort,
             _ => AppError.RegistrationFailed,
         };
-        var message = AppException.Describe(kind, text);
-        return new AppException(kind, WithLogHint(string.IsNullOrEmpty(error.Detail) ? message : $"{message} ({error.Detail})"));
+        // PS5 metni PS4'te PS4'ün adıyla, tür bilinmiyorken "konsol" diye (#1672).
+        var message = ConsoleNames.Label(error.Console, AppException.Describe(kind, text));
+        return new AppException(kind, WithLogHint(string.IsNullOrEmpty(error.Detail) ? message : $"{message} ({error.Detail})"), error.Console);
     }
 
     /// <summary>PSN girişinin hatası: Sony'nin bildirdiği hata ya da HTTP kodu iletiye eklenir.</summary>

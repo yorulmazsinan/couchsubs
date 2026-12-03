@@ -196,9 +196,11 @@ internal sealed class FakeServices : IAppServices
     public Task<byte[]> AccountIdFromRedirectAsync(Uri redirect) =>
         LoginError is not null ? Task.FromException<byte[]>(LoginError) : Task.FromResult(Enumerable.Repeat((byte)1, 8).ToArray());
     public uint? RegisteredPin { get; private set; }
-    public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin)
+    public int? RegisteredTarget { get; private set; }
+    public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin, int? target = null)
     {
         RegisteredPin = pin;
+        RegisteredTarget = target;
         if (RegisterError is not null) throw RegisterError;
         Registered = new RegisteredConsole(host, "PS5-789", Enumerable.Repeat((byte)0x31, 16).ToArray(), Enumerable.Repeat((byte)2, 16).ToArray());
         return Task.FromResult(Registered);

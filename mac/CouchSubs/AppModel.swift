@@ -68,7 +68,8 @@ protocol AppServices: AnyObject {
     func testLocalAI(server: LocalAIServer, key: String) async -> Result<String, AIFailure>
     func discoverConsoles() async -> [ConsoleInfo]
     func accountId(fromRedirect url: URL) async throws -> Data
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole
+    /// `target`: aramada bulunan ya da elle seçilen konsolun hedefi; nil: adres sorulur, yanıt yoksa iki tür denenir (#1672).
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole
     func discoverTVs() async -> [LGTV]
     /// TV ile eşleşir ve TV uygulamasını sunucu adresiyle başlatmayı dener.
     func pairTV(_ tv: LGTV, key: String?, server: String, accessKey: String) async throws -> TVPairing
@@ -281,8 +282,8 @@ final class LiveServices: AppServices {
         try await PSNAccount.accountId(fromRedirect: url)
     }
 
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole {
-        try await Registration.register(host: host, accountId: accountId, pin: pin)
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole {
+        try await Registration.register(host: host, accountId: accountId, pin: pin, target: target)
     }
 
     func discoverTVs() async -> [LGTV] {
@@ -663,9 +664,11 @@ enum AppError: LocalizedError, Equatable {
 struct DetailedError: LocalizedError, Equatable {
     let error: AppError
     let detail: String?
+    /// İletideki konsolun türü: PS5 metni PS4'te PS4'ün adıyla, tür bilinmiyorken (nil) "konsol" diye yazılır (#1672).
+    var console: ConsoleKind? = .ps5
 
     var errorDescription: String? {
-        var text = error.errorDescription ?? ""
+        var text = ConsoleKind.label(console, error.errorDescription ?? "")
         if let detail, !detail.isEmpty { text += " (\(detail))" }
         return text + " " + String(format: String(localized: "If this keeps happening, send us this file: %@"), RemotePlayLog.displayPath)
     }
@@ -1751,8 +1754,10 @@ final class AppModel: ObservableObject {
 
     func discoverConsoles() async -> [ConsoleInfo] { await services.discoverConsoles() }
 
-    /// PS5'e kayıt olur. Her başarısızlık kullanıcıya anlatılır (`AppError` ya da `DetailedError`); sessiz dönüş yok.
-    func register(host: String, pin: String) async throws {
+    /// PS5'e (ya da PS4'e) kayıt olur. Her başarısızlık kullanıcıya anlatılır (`AppError` ya da `DetailedError`); sessiz
+    /// dönüş yok. `target`: aramada bulunan ya da elle seçilen tür (`ConsoleTarget`); nil ("Otomatik") ise adres sorulur,
+    /// yanıt yoksa PS5 ve PS4 ikisi de denenir ve hata iletisi konsolu türsüz anar (#1672).
+    func register(host: String, pin: String, target: Int? = nil) async throws {
         let typed = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { throw AppError.missingConsole }
         // Elle yazılan adres temizlenir ("192.168.1.5:9295", "http://…", virgüllü yazım); adres değilse libchiaki'ye
@@ -1765,9 +1770,9 @@ final class AppModel: ObservableObject {
         guard let accountId else { throw AppError.missingAccount }
         let registered: RegisteredConsole
         do {
-            registered = try await services.register(host: host, accountId: accountId, pin: value)
+            registered = try await services.register(host: host, accountId: accountId, pin: value, target: target)
         } catch let error as Registration.RegistrationError {
-            throw DetailedError(error: AppError(error.kind), detail: error.detail)
+            throw DetailedError(error: AppError(error.kind), detail: error.detail, console: error.console)
         } catch {
             RemotePlayLog.write("PS5 kaydı beklenmedik hatayla bitti (\(host)): \(error)")
             throw DetailedError(error: .registrationFailed, detail: error.localizedDescription)

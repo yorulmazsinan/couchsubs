@@ -724,18 +724,19 @@ final class PhoneModel: ObservableObject {
 
     func discoverConsoles() async -> [ConsoleInfo] { await services.discoverConsoles() }
 
-    /// PS5'e ikinci hesapla kayıt olur (PS5'teki 8 haneli kodla).
-    func register(host: String, pin: String) async throws {
+    /// PS5'e (ya da PS4'e) ikinci hesapla kayıt olur (konsoldaki 8 haneli kodla). `target`: aramada bulunan ya da elle
+    /// seçilen tür (`ConsoleTarget`); nil ("Otomatik") ise adres sorulur, yanıt yoksa PS5 ve PS4 ikisi de denenir (#1672).
+    func register(host: String, pin: String, target: Int? = nil) async throws {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else { throw PhoneError.missingConsole }
         guard let value = Registration.pin(from: pin) else { throw PhoneError.invalidPin }
         guard let accountId else { throw PhoneError.missingAccount }
         do {
-            let registered = try await services.register(host: host, accountId: accountId, pin: value)
+            let registered = try await services.register(host: host, accountId: accountId, pin: value, target: target)
             console = registered
             store.save(registered, for: StoreKey.console)
         } catch let error as Registration.RegistrationError {
-            throw PhoneFailure(error: PhoneError(error.kind), detail: error.detail)
+            throw PhoneFailure(error: PhoneError(error.kind), detail: error.detail, console: error.console)
         } catch {
             throw PhoneFailure(error: .registrationFailed, detail: error.localizedDescription)
         }

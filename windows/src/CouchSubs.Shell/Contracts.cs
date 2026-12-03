@@ -913,7 +913,9 @@ public interface IAppServices
     IXboxService? Xbox => null;
     Task<IReadOnlyList<ConsoleInfo>> DiscoverConsolesAsync();
     Task<byte[]> AccountIdFromRedirectAsync(Uri redirect);
-    Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin);
+    /// <summary><paramref name="target"/>: aramada bulunan ya da elle seçilen konsolun hedefi; null: adres sorulur, yanıt yoksa
+    /// iki tür denenir (#1672).</summary>
+    Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin, int? target = null);
     Task<IReadOnlyList<LgTv>> DiscoverTvsAsync();
     /// <summary>TV ile eşleşir ve TV uygulamasını sunucu adresiyle başlatmayı dener.</summary>
     Task<TvPairing> PairTvAsync(LgTv tv, string? key, string server, string accessKey);
@@ -1144,9 +1146,11 @@ public enum AppError
 }
 
 /// <summary>Kullanıcıya gösterilecek, ne yapması gerektiğini söyleyen hata.</summary>
-public sealed class AppException(AppError error, string message) : Exception(message)
+public sealed class AppException(AppError error, string message, ConsoleKind? console = ConsoleKind.PS5) : Exception(message)
 {
     public AppError Error { get; } = error;
+    /// <summary>Kayıt hatasında konsolun türü (başlıktaki ad); tür bilinmiyorken null ("Konsola bağlanılamadı", #1672).</summary>
+    public ConsoleKind? Console { get; } = console;
 
     public static string Describe(AppError error, Localizer text) => text[error switch
     {

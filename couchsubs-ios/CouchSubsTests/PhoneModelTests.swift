@@ -34,7 +34,11 @@ private final class FakeServices: PhoneServices {
 
     func discoverConsoles() async -> [ConsoleInfo] { [ConsoleInfo(host: "192.168.1.20", name: "PS5", isAwake: true)] }
     func accountId(fromRedirect url: URL) async throws -> Data { Data([1, 2, 3]) }
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole { try registerResult.get() }
+    var registeredTarget: Int??
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole {
+        registeredTarget = .some(target)
+        return try registerResult.get()
+    }
     /// Ağda bulunan TV'ler ve yanıt vermeyen adresler (gerçek ağa çıkılmaz).
     var tvs: [LGTV] = []
     var silentHosts: Set<String> = []

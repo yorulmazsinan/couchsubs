@@ -87,7 +87,8 @@ protocol PhoneServices: AnyObject {
     func makeAddressWatcher(onChange: @escaping @Sendable ([String], [String]) -> Void) -> AddressWatching?
     func discoverConsoles() async -> [ConsoleInfo]
     func accountId(fromRedirect url: URL) async throws -> Data
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole
+    /// `target`: aramada bulunan ya da elle seçilen konsolun hedefi; nil: adres sorulur, yanıt yoksa iki tür denenir (#1672).
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole
     func discoverTVs() async -> [LGTV]
     func pairTV(_ tv: LGTV, key: String?, server: String, accessKey: String) async throws -> TVPairing
     /// Eşleşme isteği gönderen TV: marka ve ad adresten yoklanır (bkz. `PairedTV.identify`); tanınmazsa nil.
@@ -135,8 +136,8 @@ final class LivePhoneServices: PhoneServices {
 
     func accountId(fromRedirect url: URL) async throws -> Data { try await PSNAccount.accountId(fromRedirect: url) }
 
-    func register(host: String, accountId: Data, pin: UInt32) async throws -> RegisteredConsole {
-        try await Registration.register(host: host, accountId: accountId, pin: pin)
+    func register(host: String, accountId: Data, pin: UInt32, target: Int?) async throws -> RegisteredConsole {
+        try await Registration.register(host: host, accountId: accountId, pin: pin, target: target)
     }
 
     func discoverTVs() async -> [LGTV] {

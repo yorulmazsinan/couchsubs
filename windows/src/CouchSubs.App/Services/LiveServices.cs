@@ -80,7 +80,8 @@ public sealed class LiveServices : IAppServices
 
     public Task<byte[]> AccountIdFromRedirectAsync(Uri redirect) => PsnAccount.AccountIdFromRedirectAsync(redirect);
 
-    public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin) => Registration.RegisterAsync(host, accountId, pin);
+    public Task<RegisteredConsole> RegisterAsync(string host, byte[] accountId, uint pin, int? target = null) =>
+        Registration.RegisterAsync(host, accountId, pin, target: target);
 
     public async Task<IReadOnlyList<LgTv>> DiscoverTvsAsync()
     {

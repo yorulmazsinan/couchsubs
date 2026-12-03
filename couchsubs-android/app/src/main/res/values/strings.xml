@@ -112,6 +112,9 @@
     <string name="pair_body">PS5\'te ikinci hesapla Ayarlar › Sistem › Uzaktan Oynatma › Cihazı Eşle\'yi seç, ekrandaki kodu yaz. PS4\'te: ikinci hesapla Ayarlar › Uzaktan Oynatma Bağlantısı Ayarları › Cihaz Ekle.</string>
     <string name="pair_searching">PS5 / PS4 aranıyor…</string>
     <string name="pair_address">PS5 / PS4 adresi (ör. 192.168.1.20)</string>
+    <string name="pair_kind">Konsol türü</string>
+    <string name="pair_kind_auto">Otomatik</string>
+    <string name="pair_kind_note">Otomatik\'te adres sorulur; yanıt gelmezse PS5 ve PS4 ikisi de denenir.</string>
     <string name="pair_code">Eşleme kodu</string>
     <string name="pair_button">Eşle</string>
     <string name="pair_working">PS5\'e bağlanılıyor (en çok 30 sn)…</string>
