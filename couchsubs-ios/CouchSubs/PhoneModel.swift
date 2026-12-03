@@ -1287,6 +1287,7 @@ final class PhoneModel: ObservableObject {
         guard keeper == nil, settings.output.showsOnTV, hasTV, let tv else { return }
         let server = self.server
         keeperGeneration += 1
+        hostPcDrift = nil
         let generation = keeperGeneration
         let keeper = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
                                          appConnected: { server.connectedClients > 0 }, onMoved: { [weak self] moved in
@@ -1307,6 +1308,29 @@ final class PhoneModel: ObservableObject {
     private func openResult(_ problem: TVOpenProblem?, brand: TVBrand) {
         guard isRunning, tvClients == 0 else { tvOpenProblem = nil; return }
         tvOpenProblem = TVOpenProblem.shown(problem, brand: brand, hasKey: store.load(String.self, for: StoreKey.tvKey) != nil)
+        if tvOpenProblem != nil, brand == .samsung { checkHostPcDrift() }
+    }
+
+    /// Samsung'da TV uygulaması açılmadıysa TV'deki Host PC IP bu telefonun şimdiki adresi mi (bkz. `SamsungHostPcDrift`);
+    /// bekçi başına bir kez sorulur. Ana ekran farklıysa genel neden yerine iki adresi ve sabit IP önerisini gösterir
+    /// (Mac, Windows ve Android ile aynı).
+    @Published private(set) var hostPcDrift: SamsungHostPcDrift?
+    private var hostPcDriftChecked = -1
+
+    private func checkHostPcDrift() {
+        guard let tv, tv.brand == .samsung, hostPcDriftChecked != keeperGeneration else { return }
+        let generation = keeperGeneration
+        hostPcDriftChecked = generation
+        hostPcDrift = nil
+        let host = tv.host
+        Task { [weak self] in
+            let info = await SamsungDiscovery.developerInfo(host: host)
+            let device = NetworkAddress.near(host)
+            guard let self, self.keeperGeneration == generation else { return }
+            let drift = SamsungHostPcDrift.detect(info: info, device: device)
+            if let drift { SubtitleLog.write(drift.logLine) }
+            self.hostPcDrift = drift
+        }
     }
 
     /// TV bağlantısı koptu (`stale`: TV alındı göndermez oldu; uygulama askıya alınmış ya da arka planda). Çeviri sürüyor ve
@@ -1354,6 +1378,8 @@ final class PhoneModel: ObservableObject {
     /// Ana ekrandaki "Otomatik açmayı dene": TV uygulaması hemen yeniden açılmaya çalışılır (bekçi beklemeden dener).
     func retryTVOpen() {
         tvOpenProblem = nil
+        hostPcDrift = nil
+        hostPcDriftChecked = -1
         guard isRunning else { return }
         if keeper == nil { startKeeper() } else { keeper?.reconnect() }
     }
