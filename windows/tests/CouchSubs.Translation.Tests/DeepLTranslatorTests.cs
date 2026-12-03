@@ -85,6 +85,24 @@ public class DeepLTranslatorTests
     }
 
     /// <summary>
+    /// Konuşan etiketinden öğrenilen ad cümle içinde de etiketle korunur (#1576 Mortal Shell II: "Undermether" bir ad,
+    /// çevrilmesin). Mac/iPhone (DeepLConnectionTests) ve Android (DeepLConnectionTest) aynı.
+    /// </summary>
+    [Fact]
+    public async Task SpeakerNameIsKeptInsideSentences()
+    {
+        var deepL = new FakeDeepL(Echo);
+        var translator = new DeepLTranslator("abc:fx", new FakeLocal(), new HttpClient(deepL), glossary: new GlossaryStore(null));
+
+        await translator.TranslateAsync("Undermether: Find what remains of me.");
+        await translator.TranslateAsync("UNTIL THE UNDERMETHER ARRIVED.");
+
+        var texts = JsonDocument.Parse(deepL.Requests[^1].Body).RootElement.GetProperty("text").EnumerateArray()
+            .Select(t => t.GetString()).ToList();
+        Assert.Contains("Until the <x>Undermether</x> arrived.", texts);
+    }
+
+    /// <summary>
     /// Açık tutulan bağlantıyı sunucu sessizce kapatmışsa ilk istek ağ hatası verir; satır yedek çeviriye düşmeden yeni
     /// bağlantıyla bir kez daha denenir.
     /// </summary>

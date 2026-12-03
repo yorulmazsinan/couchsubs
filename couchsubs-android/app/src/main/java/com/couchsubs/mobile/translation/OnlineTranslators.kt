@@ -650,7 +650,8 @@ class DeepLTranslator(
 
     override fun request(sentences: List<String>, context: String, game: String?, names: List<String>): List<String> {
         // Sözlükteki adlar etiketle korunur; etiket varsa istek XML olarak gider, diğer cümleler de kaçırılır.
-        val wrapped = sentences.map { DeepLMarkup.wrap(it, glossary) }
+        // Konuşan etiketinden öğrenilen ad ("Undermether:") cümle içinde de DeepL'e etiketle korunarak gider ("UNTIL THE UNDERMETHER ARRIVED."; #1576 Mortal Shell II: ad çevrilmesin). Yerel motor ve yapay zekâ zaten koruyordu.
+        val wrapped = sentences.map { DeepLMarkup.wrap(it, glossary.keepingNames(names, it)) }
         val tagged = wrapped.any { it != null }
         val sources = if (tagged) sentences.indices.map { wrapped[it] ?: DeepLMarkup.escape(sentences[it]) } else sentences
         val send = {

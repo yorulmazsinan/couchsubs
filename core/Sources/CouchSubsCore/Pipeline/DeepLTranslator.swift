@@ -172,7 +172,8 @@ public final class DeepLTranslator: TextTranslator, OnlineTranslating {
         let missing = pieces.indices.filter { pieces[$0].translate && translations[$0] == nil }
         let plain = missing.map { SubtitleSegmenter.normalizeCase(pieces[$0].text, names: names.all.union(glossary.capitalWords)) }
         // Sözlükteki adlar etiketle korunur; etiket varsa istek XML olarak gider, diğer cümleler de kaçırılır.
-        let wrapped = plain.map { DeepLMarkup.wrap($0, glossary: glossary) }
+        // Konuşan etiketinden öğrenilen ad ("Undermether:") cümle içinde de DeepL'e etiketle korunarak gider ("UNTIL THE UNDERMETHER ARRIVED."; #1576 Mortal Shell II: ad çevrilmesin). Yerel motor ve yapay zekâ zaten koruyordu.
+        let wrapped = plain.map { DeepLMarkup.wrap($0, glossary: glossary.keepingNames(names.protected, in: $0)) }
         let tagged = wrapped.contains { $0 != nil }
         let sources = tagged ? zip(plain, wrapped).map { $1 ?? DeepLMarkup.escape($0) } : plain
         let translated: [String]
