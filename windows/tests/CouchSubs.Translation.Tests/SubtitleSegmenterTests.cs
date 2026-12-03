@@ -54,6 +54,10 @@ public class SubtitleSegmenterTests
     [InlineData("Mia: Yeah, maybe we can-\nDon't fucking move!", "Mia: [Yeah, maybe we can-]\n[Don't fucking move!]")]
     [InlineData("Lucia: Why'd you go back to the fuckin' house?-\nBecause,", "Lucia: [Why'd you go back to the fuckin' house?-]\n[Because,]")]
     [InlineData("Shayna: Ugh, let's talk in the car before I get rein-fucking-\ncarcerated.", "Shayna: [Ugh, let's talk in the car before I get rein-fucking- carcerated.]")]
+    [InlineData("Andy: Please tell me you have a Manifestick.\npower, to live their best lives.", "Andy: [Please tell me you have a Manifestick.]\n[power, to live their best lives.]")]
+    [InlineData("Lucia: Wait...\nwhat?", "Lucia: [Wait... what?]")]
+    [InlineData("Meet me at 5 p.m.\ntonight.", "[Meet me at 5 p.m. tonight.]")]
+    [InlineData("Lucia: Andy, are you okay? What's going on?\nWe give people the", "Lucia: [Andy, are you okay?] [What's going on?]\n[We give people the]")]
     public void ReplyUnderNamedLineKeepsItsOwnRow(string text, string expected) => Assert.Equal(expected, Render(text));
 
     [Fact]

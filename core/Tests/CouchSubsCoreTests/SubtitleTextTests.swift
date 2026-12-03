@@ -88,6 +88,12 @@ final class SubtitleSegmenterTests: XCTestCase {
                        ["=Lucia: ", "+Why'd you go back to the fuckin' house?-", "=\n", "+Because,"])
         XCTAssertEqual(pieces("Shayna: Ugh, let's talk in the car before I get rein-fucking-\ncarcerated."),
                        ["=Shayna: ", "+Ugh, let's talk in the car before I get rein-fucking- carcerated."])
+        // Tam cümlenin altında küçük harfle süren satır aynı anda konuşan öteki kişinindir (#1576 beta.121); üç nokta ve
+        // noktalı kısaltmadan sonra sarma birleşir.
+        XCTAssertEqual(pieces("Andy: Please tell me you have a Manifestick.\npower, to live their best lives."),
+                       ["=Andy: ", "+Please tell me you have a Manifestick.", "=\n", "+power, to live their best lives."])
+        XCTAssertEqual(pieces("Lucia: Wait...\nwhat?"), ["=Lucia: ", "+Wait... what?"])
+        XCTAssertEqual(pieces("Meet me at 5 p.m.\ntonight."), ["+Meet me at 5 p.m. tonight."])
     }
 
     func testSpeakerLabelsAreNotTranslated() {

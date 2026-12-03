@@ -83,7 +83,19 @@ public enum SubtitleSegmenter {
         guard let last = end.last, interrupted || [".", "!", "?", "…"].contains(last), !endsWithAbbreviation(end) else { return false }
         let openers: Set<Character> = ["\"", "'", "“", "‘", "¿", "¡"]
         guard let first = line.first(where: { !openers.contains($0) }) else { return false }
-        return first.isUppercase
+        if first.isUppercase { return true }
+        // Tam cümleyle biten satırın altında küçük harfle başlayan satır, aynı anda konuşan öteki kişinin sözünün sürmesidir
+        // ("Andy: Please tell me you have a Manifestick." / "power, to live their best lives."; #1576 beta.121 GTA 6): sarma
+        // tam cümleden sonra küçük harfle başlamaz. Üç nokta ("Wait..." / "what?"), kısaltma ve noktalı kısaltma ("p.m.",
+        // "U.S.") sarma sayılır. Windows ve Android aynı.
+        return first.isLowercase && !interrupted && endsWithWord(end)
+    }
+
+    /// Satır tek bir ". ! ?" ile biten düz bir sözcükle bitiyor ("Manifestick.", "okay?"; "...", "p.m." değil).
+    private static func endsWithWord(_ end: String) -> Bool {
+        guard end.count >= 3, let last = end.last, ".!?".contains(last) else { return false }
+        let word = end.dropLast().split(separator: " ", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+        return word.count >= 2 && word.allSatisfy { $0.isLetter || $0 == "'" || $0 == "’" } && !abbreviations.contains(word.lowercased())
     }
 
     /// Satır başındaki konuşmacı etiketi, boşluğuyla birlikte ("ATREUS: ").

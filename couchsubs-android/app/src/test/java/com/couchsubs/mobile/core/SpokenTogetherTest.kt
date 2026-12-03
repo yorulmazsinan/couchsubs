@@ -107,6 +107,12 @@ class SpokenTogetherTest {
             render("Lucia: Why'd you go back to the fuckin' house?-\nBecause,"))
         assertEquals("Shayna: [Ugh, let's talk in the car before I get rein-fucking- carcerated.]",
             render("Shayna: Ugh, let's talk in the car before I get rein-fucking-\ncarcerated."))
+        // Tam cümlenin altında küçük harfle süren satır aynı anda konuşan öteki kişinindir (#1576 beta.121); üç nokta ve
+        // noktalı kısaltmadan sonra sarma birleşir.
+        assertEquals("Andy: [Please tell me you have a Manifestick.]\n[power, to live their best lives.]",
+            render("Andy: Please tell me you have a Manifestick.\npower, to live their best lives."))
+        assertEquals("Lucia: [Wait... what?]", render("Lucia: Wait...\nwhat?"))
+        assertEquals("[Meet me at 5 p.m. tonight.]", render("Meet me at 5 p.m.\ntonight."))
     }
 
     @Test fun everySpeakerLineStartsItsOwnRow() {

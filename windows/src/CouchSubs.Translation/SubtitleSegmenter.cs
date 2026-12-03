@@ -111,7 +111,21 @@ internal static partial class SubtitleSegmenter
         var interrupted = end.Length >= 2 && end[^1] is '-' or '–' or '—' && !char.IsWhiteSpace(end[^2]);
         if (end.Length == 0 || (!interrupted && ".!?…".IndexOf(end[^1]) < 0) || EndsWithAbbreviation(end)) return false;
         var start = line.TrimStart('"', '\'', '“', '‘', '¿', '¡');
-        return start.Length > 0 && char.IsUpper(start[0]);
+        if (start.Length == 0) return false;
+        if (char.IsUpper(start[0])) return true;
+        // Tam cümleyle biten satırın altında küçük harfle başlayan satır, aynı anda konuşan öteki kişinin sözünün sürmesidir
+        // ("Andy: Please tell me you have a Manifestick." / "power, to live their best lives."; #1576 beta.121 GTA 6): sarma
+        // tam cümleden sonra küçük harfle başlamaz. Üç nokta ("Wait..." / "what?"), kısaltma ve noktalı kısaltma ("p.m.",
+        // "U.S.") sarma sayılır. Mac, iPhone ve Android aynı.
+        return char.IsLower(start[0]) && !interrupted && EndsWithWord(end);
+    }
+
+    /// <summary>Satır tek bir ". ! ?" ile biten düz bir sözcükle bitiyor ("Manifestick.", "okay?"; "...", "p.m." değil).</summary>
+    private static bool EndsWithWord(string end)
+    {
+        if (end.Length < 3 || ".!?".IndexOf(end[^1]) < 0) return false;
+        var word = end[(end.LastIndexOf(' ') + 1)..^1];
+        return word.Length >= 2 && word.All(c => char.IsLetter(c) || c is '\'' or '’') && !Abbreviations.Contains(word);
     }
 
     private static void AddBlock(List<Piece> pieces, string block)

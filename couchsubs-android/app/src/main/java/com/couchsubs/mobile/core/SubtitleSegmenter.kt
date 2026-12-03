@@ -92,7 +92,20 @@ object SubtitleSegmenter {
         val interrupted = end.length >= 2 && end.last() in "-–—" && !end[end.length - 2].isWhitespace()
         if (end.isEmpty() || (!interrupted && end.last() !in ".!?…") || endsWithAbbreviation(end)) return false
         val start = line.trimStart('"', '\'', '“', '‘', '¿', '¡')
-        return start.isNotEmpty() && start[0].isUpperCase()
+        if (start.isEmpty()) return false
+        if (start[0].isUpperCase()) return true
+        // Tam cümleyle biten satırın altında küçük harfle başlayan satır, aynı anda konuşan öteki kişinin sözünün sürmesidir
+        // ("Andy: Please tell me you have a Manifestick." / "power, to live their best lives."; #1576 beta.121 GTA 6): sarma
+        // tam cümleden sonra küçük harfle başlamaz. Üç nokta ("Wait..." / "what?"), kısaltma ve noktalı kısaltma ("p.m.",
+        // "U.S.") sarma sayılır. Mac, iPhone ve Windows aynı.
+        return start[0].isLowerCase() && !interrupted && endsWithWord(end)
+    }
+
+    /** Satır tek bir ". ! ?" ile biten düz bir sözcükle bitiyor ("Manifestick.", "okay?"; "...", "p.m." değil). */
+    private fun endsWithWord(end: String): Boolean {
+        if (end.length < 3 || end.last() !in ".!?") return false
+        val word = end.substring(end.lastIndexOf(' ') + 1, end.length - 1)
+        return word.length >= 2 && word.all { it.isLetter() || it == '\'' || it == '’' } && word.lowercase(Locale.ROOT) !in abbreviations
     }
 
     private fun addBlock(pieces: MutableList<Piece>, original: String) {
