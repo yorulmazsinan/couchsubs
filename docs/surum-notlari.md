@@ -6,15 +6,21 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Ayarlar tek sütunda** (#1619): Ayarlar sınırlı genişlikte tek sütunda; bağlı ayarlar art arda, önizleme küçüldü, Yayın (OBS) açıklaması kısa adımlarda.
-- **Ekranı Karart** (#1623): Çeviri sürerken ekran siyaha dönüp en düşük parlaklığa iniyor; çeviri ve TV'ye gönderim sürüyor. Ayarlar › Uygulama › Ekran'da otomatik karartma seçeneği.
-- **Köşeli altyazı kutusu** (#1625): Ayarlar › Altyazı › Görünüm › Köşe: Yuvarlak / Köşeli (TV uygulaması 0.9.132).
-- **Yerinde çeviriler oyun penceresinin üstünde** (#1622): Bilgisayarda pencereden okurken telefon ve harita çevirileri oyun penceresinin üstünde kendi yerinde çiziliyor.
-- **GTA 6 telefonu karanlıkta** (#1628): Gece ve araç içi sahnelerde telefon ekranından bulunuyor.
-- **LG TV doğru HDMI girişi** (#1630): Kayıtlı girişte konsol yoksa TV konsolun girişini kendisi buluyor.
-- **Satır başındaki karakterler** (#1632): Konuşan adının tek harf okunduğu "I.", "h:" gibi önekler atılıyor.
-- **Sağlamlık** (#1627, #1631, katkı: irfankarabacak): Sözlük boş eşleşmesinde çökme ve Windows TV kurulumunda açık kalan bağlantı düzeltildi.
-- **Tablet** (#1624): Android tabletlerde içerik ortada sınırlı genişlikte.
+- **Konsolun Türkçe ekranları** (#1635): PS5'in Türkçe ana ekranı, oyun kartları ve ayarlar artık çevrilmeye çalışılmıyor, üstüne kutu çizilmiyor.
+- **Tuş ipuçlarını da çevir** (#1665): Ayarlar'da Görev ve İpuçları altında yeni anahtar; kapalıyken haritanın tuş çubuğu çevrilmez, görev kartı çevrilir.
+- **Görüntü kaynağı seçimi** (#1661): Bilgisayarda görüntü kaynağı açılır liste yerine kısa açıklamalı seçenek kartlarıyla seçiliyor.
+- **İki kişi aynı anda konuşunca** (#1637, #1669): İki konuşanın sözleri tek cümlede birleşmiyor; konuşan adının yanlış okunan parçaları satır başında kalmıyor.
+- **Yazı tanıma harf hataları** (#1652, #1666): Büyük harfli yazılardaki karışmalar (NEW, IT'S, YOU'RE gibi) ve ünlem/harf hataları çeviriye gitmeden düzeltiliyor.
+- **Karakter adları korunuyor** (#1670): DeepL ile çeviride konuşan etiketinden öğrenilen ad cümle içinde de çevrilmiyor.
+- **GTA 6 haritası** (#1668): Yan liste olmadan açılan haritada kart ve tuş çubuğu için büyük ikiz kutular çizilmiyor.
+- **Telefon mesajları** (#1645, #1651, katkı: irfankarabacak): Windows'ta sohbet açıkken gelen telefon bildirimi tek seferde tam geliyor; yeni mesaj çevrilirken mevcut balon silinmiyor.
+- **TV'de bozuk resim simgesi yok** (#1658): Telefon listesinde kişi resmi çizilemezse boş bırakılıyor (TV uygulaması 0.9.133).
+- **Xbox** (#1659, #1650): Soluk görüntüde otomatik ekran yazısı alanları bulunuyor; Xbox ve PS4 seçiliyken durum yazıları "PS5" demiyor.
+- **iPhone'da okuma takılması** (#1671): Yazı tanıma takılırsa okuma yedek yolla sürüyor, uygulamayı kapatmak gerekmiyor.
+- **Sağlamlık** (#1644, #1638, katkı: irfankarabacak): Okunamayan çeviri önbelleği oturumu boş bırakmıyor; kendi ek alanda küçük harfle okunan tuş eylemleri de çevriliyor.
+- **Günlük** (#1643, #1663): Android'de bağlantı ve telefon tanı satırları Günlüğü gönder'e de giriyor.
+
+**beta.121'de gelenler:** tek sütun ayarlar, Ekranı Karart, köşeli altyazı kutusu, pencere üstünde yerinde çeviri, karanlıkta GTA 6 telefonu, LG HDMI girişi, satır başı karakterleri.
 
 **beta.120'de gelenler:** kendi ek alanda harita ve tuş çevirisi, harita açılırken dev kutular, dar alanda telefon mesajları, Kiril harf ve çift ad, Windows ayar kurtarma.
 
