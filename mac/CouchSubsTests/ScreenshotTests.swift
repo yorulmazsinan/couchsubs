@@ -281,7 +281,9 @@ final class ScreenshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let main = try await mainModel()
         main.isRunning = false
-        let size = CGSize(width: DS.size("windowWidth"), height: DS.size("windowHeight"))
+        // Uzun pencere: tek sütunlu Okuma sayfasında Ekran Yazıları kartı okuma alanının altında.
+        let size = CGSize(width: DS.size("windowWidth"), height: 1900)
+        main.settings.settingsLayoutNoticeSeen = true
         for (theme, dark) in [("koyu", true), ("acik", false)] {
             for (name, help) in [("acik", true), ("kapali", false)] {
                 main.settings.autoScreenText = true
@@ -292,7 +294,7 @@ final class ScreenshotTests: XCTestCase {
                 main.settings.screenTextOther = false
                 main.showHistory = false
                 main.openSettings(.reading)
-                let window = show(AnyView(RootView().environmentObject(main)), size: size, offset: 0, dark: dark)
+                let window = show(AnyView(RootView().environmentObject(main)), size: size, offset: 0, dark: dark, unconstrained: true)
                 try await Task.sleep(for: .seconds(1.5))
                 try capture(window).write(to: folder.appendingPathComponent("mac-tus-ipucu-\(name)-\(theme).png"))
                 window.close()
