@@ -3955,7 +3955,15 @@ final class AppModel: ObservableObject {
         if queue.rescuer == nil, let executable = Bundle.main.executableURL {
             let rescuer = OcrHelperRescuer(executable: executable)
             rescuer.onLog = { SubtitleLog.write($0) }
-            queue.rescuer = rescuer
+            // Ayrı süreçteki yardımcı art arda takılırsa sistemin Canlı Metin hizmeti denenir; ikisi de takılırsa yedek yarım
+            // dakika sonra yeniden denenir (#1667, iPhone ile aynı zincir).
+            let liveText = LiveTextRescuer { ms in
+                SubtitleLog.write("yedek okuyucu okudu: \(ms) ms (sistemin Canlı Metin hizmeti, satır yerleri yok); altyazı yedekten sürüyor")
+            }
+            let chain = ChainedRescuer([(name: "ayrı süreç", rescuer: rescuer),
+                                        (name: "sistemin Canlı Metin hizmeti, uygulama dışında", rescuer: liveText)])
+            chain.onSwitch = { _, name in SubtitleLog.write("yedek okuyucu art arda takıldı; sıradaki yedeğe geçildi: \(name)") }
+            queue.rescuer = chain
         }
         queue.onEvent = { [weak self] event in
             switch event {
@@ -3964,7 +3972,7 @@ final class AppModel: ObservableObject {
             case .recovered(let ms):
                 SubtitleLog.write("okuma düzeldi: takılan okuma \(ms) ms sonra bitti; asıl okuyucuya dönüldü")
             case .rescueFailed(let stall, let failures):
-                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); yeniden kuruluyor")
+                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); takılan istek iptal edildi; \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek \(ReadQueue.defaultRescueRetryMs / 1000) sn sonra yeniden denenecek" : "yeniden kuruluyor")")
             case .degraded(let stalls):
                 SubtitleLog.write("okuma \(stalls) kez takıldı; \(queue.fastLevelHoldMs / 1000) sn hızlı düzeyde okunacak (Neural Engine yolu bırakıldı), sonra isabetli düzey yeniden denenecek")
             case .restored(let ms):

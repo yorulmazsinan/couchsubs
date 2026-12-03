@@ -1706,10 +1706,10 @@ final class PhoneModel: ObservableObject {
         ReadQueue.shared.onEvent = { [weak self] event in
             switch event {
             case .stalled(let stall, let rescued):
-                SubtitleLog.write("okuma takıldı: \(stall.logText); \(rescued ? "okumalar yedek okuyucuda (ayrı Vision oturumu, işlemci) sürüyor" : "takılan okuma bekleniyor")")
+                SubtitleLog.write("okuma takıldı: \(stall.logText); \(rescued ? "okumalar yedek okuyucuda (\(Self.rescuerName)) sürüyor" : "takılan okuma bekleniyor")")
             case .recovered(let ms): SubtitleLog.write("okuma düzeldi: takılan okuma \(ms) ms sonra bitti")
             case .rescueFailed(let stall, let failures):
-                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek bırakıldı, okuma kilit çözülene ya da uygulama yeniden açılana dek duruyor" : "yedek, yeni oturumla yeniden açıldı")")
+                SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); takılan istek iptal edildi; \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek \(ReadQueue.defaultRescueRetryMs / 1000) sn sonra yeniden denenecek" : "yedek yeniden açıldı")")
             case .abandonedFinished(let still):
                 SubtitleLog.write("bırakılan takılı okuma sonunda bitti (bitmeyen bırakılmış okuma: \(still))")
             case .abandoned(let ms, _, let cancelled):
@@ -1754,13 +1754,35 @@ final class PhoneModel: ObservableObject {
     }
 
     /// Kilitlenmede devreye giren yedek okuyucu bir kez kurulur (`ReadQueue.shared` süreç geneli).
+    ///
+    /// Önce sistemin Canlı Metin hizmeti (`LiveTextRescuer`, süreç dışında okur; #1667): bu süreçteki Vision kilitlenince
+    /// ayrı Vision oturumu da aynı kilidi bekliyordu, okuma uygulama kapatılana dek duruyordu. Hizmet art arda takılırsa
+    /// ayrı Vision oturumu (#1503) denenir; ikisi de takılırsa yedek yarım dakika sonra yeniden denenir (Mac ile aynı zincir).
     private static func installParkedRescuer() {
         let queue = ReadQueue.shared
         guard queue.rescuer == nil else { return }
         queue.rescuesOnlyWhenParked = true
-        queue.rescuer = IsolatedVisionRescuer { ms, fast in
-            SubtitleLog.write("yedek okuyucu okudu: \(ms) ms, \(fast ? "hızlı" : "isabetli") düzey; altyazı yedekten sürüyor")
+        let isolated = IsolatedVisionRescuer { ms, fast in
+            SubtitleLog.write("yedek okuyucu okudu: \(ms) ms, \(fast ? "hızlı" : "isabetli") düzey (ayrı Vision oturumu); altyazı yedekten sürüyor")
         }
+        guard LiveTextRescuer.isSupported else {
+            queue.rescuer = isolated
+            return
+        }
+        let liveText = LiveTextRescuer { ms in
+            SubtitleLog.write("yedek okuyucu okudu: \(ms) ms (sistemin Canlı Metin hizmeti, satır yerleri yok); altyazı yedekten sürüyor")
+        }
+        let chain = ChainedRescuer([(name: liveTextName, rescuer: liveText), (name: isolatedName, rescuer: isolated)])
+        chain.onSwitch = { _, name in SubtitleLog.write("yedek okuyucu art arda takıldı; sıradaki yedeğe geçildi: \(name)") }
+        queue.rescuer = chain
+    }
+
+    nonisolated private static let liveTextName = "sistemin Canlı Metin hizmeti, uygulama dışında"
+    nonisolated private static let isolatedName = "ayrı Vision oturumu, işlemci"
+
+    /// Günlükte şu an kullanılan yedeğin adı.
+    nonisolated private static var rescuerName: String {
+        (ReadQueue.shared.rescuer as? ChainedRescuer)?.currentName ?? isolatedName
     }
 
     /// Takılan okuma bırakılır, sonraki okumalar yeni kuyrukta hızlı düzeyde verilir (Android'de takılan tanıyıcı da
