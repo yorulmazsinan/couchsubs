@@ -114,6 +114,16 @@ public static class ScreenRenderer
                     page.ShowPage(destination);
                     return page;
                 }, Width, Height, Path.Combine(folder, $"ayarlar-{name}-{suffix}.png"));
+            // Okuma › Ekran Yazıları: Görev ve İpuçları seçiliyken "Tuş ipuçlarını da çevir" açık ve kapalı (#1662).
+            foreach (var (on, name) in new[] { (true, "acik"), (false, "kapali") })
+                Save(() =>
+                {
+                    var controller = Demo(OnboardingStep.Done);
+                    controller.Settings = controller.Settings.WithScreenTextChoice(ScreenTextChoice.MissionAndHelp).WithButtonPrompts(on);
+                    var page = new SettingsView(controller);
+                    page.ShowPage(SettingsDestination.Reading);
+                    return page;
+                }, Width, Height, Path.Combine(folder, $"ayarlar-reading-tus-ipucu-{name}-{suffix}.png"));
             Save(() => Detach(new AboutWindow()), 460, 640, Path.Combine(folder, $"hakkinda-{suffix}.png"));
         }
         app.Shutdown();
@@ -155,7 +165,7 @@ public static class ScreenRenderer
     ];
 
     /// <summary>Bir ekran görüntüsünde çizilen PNG sayısı (iki tema): sürekli tümleştirme en az bu sayıyı bekler.</summary>
-    public const int ExpectedCount = 94;
+    public const int ExpectedCount = 98;
 
     /// <summary>Uygulama penceresi, istenen sekme (ve Ayarlar sayfası) açık.</summary>
     private static ShellWindow Shell(AppController controller, ShellTab tab, SettingsDestination? settingsPage = null)
