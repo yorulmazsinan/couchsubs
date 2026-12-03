@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.133';
+  var APP_VERSION = '0.9.134';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -2574,6 +2574,20 @@
   }
 
   // Birebir öğeleri çizer: host'a eklenen kutular (sırayla).
+  // Çizilen yazı ölçülenden geniş olabilir (TV uygulaması 0.9.134, #1606: Samsung Tizen'de "MENÜYÜ KAPAT" örtü kutusundan
+  // taşıp sağındaki tuş simgesinin üstüne biniyordu; kesirli yazı boyu tam piksele yuvarlanıyor, yazı tipi ölçümden sonra
+  // yükleniyor). Taşan satır kutunun başından taşar (sağa yaslı ipucunda simgenin üstüne). Çizimden sonra en geniş satır
+  // kutuya sığana dek yazı küçülür; kutu ve hiza değişmez.
+  function fitDrawn(el, width, size) {
+    for (var tries = 0; tries < 4; tries++) {
+      var widest = 0;
+      for (var i = 0; i < el.children.length; i++) widest = Math.max(widest, el.children[i].scrollWidth);
+      if (widest <= Math.ceil(width) + 0.5 || widest <= 0) return;
+      size = Math.max(1, Math.floor(size * width / widest * 100) / 100 - tries * 0.5);
+      el.style.fontSize = size + 'px';
+    }
+  }
+
   function placeExact(host, items, width, height) {
     var probe = document.createElement('span');
     probe.style.position = 'absolute';
@@ -2638,6 +2652,7 @@
         el.appendChild(row);
       }
       host.appendChild(el);
+      fitDrawn(el, place.width, place.fontSize);
       drawn.push(el);
     }
     return drawn;

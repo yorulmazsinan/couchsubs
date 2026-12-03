@@ -678,6 +678,18 @@
     return drawn;
   }
 
+  // Çizilen yazı ölçülenden genişse (yazı tipi ölçümden sonra yüklendi; #1606, TV fitDrawn ile aynı) en geniş satır kutuya
+  // sığana dek yazı küçülür: taşan satır kutunun başından taşıp tuş simgesinin üstüne biniyordu.
+  function fitDrawn(el, width, size) {
+    for (var tries = 0; tries < 4; tries++) {
+      var widest = 0;
+      for (var i = 0; i < el.children.length; i++) widest = Math.max(widest, el.children[i].scrollWidth);
+      if (widest <= Math.ceil(width) + 0.5 || widest <= 0) return;
+      size = Math.max(1, Math.floor(size * width / widest * 100) / 100 - tries * 0.5);
+      el.style.fontSize = size + 'px';
+    }
+  }
+
   function placeExact(host, items) {
     var width = window.innerWidth || 1920, height = window.innerHeight || 1080;
     var probe = document.createElement('span');
@@ -725,6 +737,7 @@
         el.appendChild(row);
       });
       host.appendChild(el);
+      fitDrawn(el, place.width, place.fontSize);
     });
   }
 
