@@ -31,6 +31,14 @@ class OcrMisreadTest {
         }
     }
 
+    /** Ekran yazısında yalnız harf karışmaları düzelir (#1576 Mortal Shell II "NFW WEAPON ACQUIRED"); ünlem kuralı altyazıya özgü. */
+    @Test fun screenTextGetsOnlyLetterRepairs() {
+        assertEquals("NEW WEAPON ACQUIRED", OcrLetters.repairCaps("NFW WEAPON ACQUIRED"))
+        assertEquals("YOU'RE NOT READY", OcrLetters.repairCaps("YOU RE NOT READY"))
+        assertEquals("Smash 'n' Grabs", OcrLetters.repairCaps("Smash 'n' Grabs"))
+        assertEquals("Watch your hands'", OcrLetters.repairCaps("Watch your hands'"))
+    }
+
     @Test fun repeatedSpeakerNameIsCollapsed() {
         for (vector in objects("repeatedName")) {
             assertEquals(vector.getString("in"), vector.getString("out"), SpeakerPrefix.collapsingRepeatedName(vector.getString("in")))

@@ -1754,8 +1754,23 @@ public final class RegionWatcher {
         // menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre kaçınca onları
         // atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı).
         let labelLike = area.menu || isUiLabel(candidate)
-        if area.auto, candidate.key.isEmpty || ScreenTextNoise.isNoise(candidate.paragraphs.joined(separator: " "), menu: labelLike)
-            || (!area.menu && isWorldText(candidate)) || unwanted {
+        // Reddin nedeni günlüğe (#1576 tanısı: Mortal Shell II menüleri ve eğitim kartları okunduğu hâlde hiçbir satır
+        // yazılmadan çevrilmiyordu; hangi süzgecin attığı görünmüyordu). DropLog sınırlı yazar. Windows ve Android aynı.
+        var rejected: String?
+        if area.auto {
+            if candidate.key.isEmpty {
+                rejected = "yazı okunmadı"
+            } else if ScreenTextNoise.isNoise(candidate.paragraphs.joined(separator: " "), menu: labelLike) {
+                rejected = "gürültü ya da kısa yazı"
+            } else if !area.menu && isWorldText(candidate) {
+                rejected = "dünya yazısı (yeri ya da boyu değişti)"
+            } else if unwanted {
+                rejected = "kapalı tür (\(Self.kind(area, candidate).map { "\($0)" } ?? "?"))"
+            }
+        }
+        if let rejected {
+            drops.note("RegionWatcher", "\(area.name): otomatik alan çevrilmedi, \(rejected)\(area.menu ? ", menü" : "")",
+                       IconText.plain(candidate.paragraphs.joined(separator: " ")), log: onLog)
             // Kendiliğinden bulunan alanda yazı yok ya da gürültü (sayaç, harita, kısa etiket): çevrilmez, dedektöre
             // bildirilir; o görüntü değişmedikçe alan yeniden önerilmez.
             if !state.shown.isEmpty || !(state.renderedText ?? "").isEmpty {
@@ -2119,6 +2134,9 @@ public final class RegionWatcher {
     /// Çeviri `translationTimeoutMs` içinde bitmezse `TranslationTimeout` (aday korunur, sonraki turda yeniden denenir).
     /// İptali dinlemeyen motorun görevi beklenmez: tur biter, kilit (`running`) açılır.
     private func deadline(auto: Bool, _ paragraphs: [String]) async throws -> Translation {
+        // Büyük harfli yazının harf karışmaları çeviriden önce düzelir ("NFW WEAPON ACQUIRED" → "NEW…": çeviri "Silah elde
+        // edilmedi" çıkıyordu, #1576). Windows ve Android aynı.
+        let paragraphs = paragraphs.map(OcrLetters.repairCaps)
         let work = Task { @MainActor in try await (auto ? self.translateLabels(paragraphs) : self.translate(paragraphs)) }
         let limit = translationTimeoutMs
         final class Once { var done = false }

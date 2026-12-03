@@ -14,10 +14,17 @@ import Foundation
 ///   sözcüğe "T" olarak yapışır.
 /// - Renkli konuşan adının yanındaki "Yo", "Yup", "Y'know" bölünür ("Y o! Put that…", "Y up, he says…", "Y 'know"): satır
 ///   başında birleşir.
+/// - Büyük harfli yazıda "IT'S" "I-r's" okunur ("I-r's TIME CHILD."), "NEW" "NFW" okunur ("NFW WEAPON ACQUIRED"; çeviri
+///   "Silah elde edilmedi" çıkıyordu) ve kısaltmanın kesmesi boşluk okunur ("YOU RE NOT.", "DON T", "LET S", "I M"):
+///   büyük harfli bilinen kısaltma kalıpları birleşir. Bu kurallar (repairCaps) ekran yazısında da uygulanır.
 /// Windows (OcrLetters.cs) ve Android (OcrLetters.kt) aynı kuralları uygular; ortak deneme ocr-misreads.json "letters".
 public enum OcrLetters {
     private static let doubleV = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])([Vv])[Vv](?=\p{L})"#)
     private static let dashedT = try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}])[-–]r (?=\p{Lu}{2,}(?![\p{Ll}]))"#)
+    private static let dashedIt = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])I-r(?=['’][sS](?![\p{L}]))"#)
+    private static let nfwNew = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])NFW(?= \p{Lu}{2,})"#)
+    /// Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M").
+    private static let spacedContraction = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])"#)
     private static let splitYo = try! NSRegularExpression(pattern: #"^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?![\p{L}]))"#)
     /// Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").
     private static let closingMark = try! NSRegularExpression(pattern: #"(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})"#)
@@ -31,11 +38,32 @@ public enum OcrLetters {
 
     /// Satırın harf hataları düzeltilmiş hali.
     public static func repair(_ line: String) -> String {
+        var text = repairCaps(line)
+        if text.hasPrefix("Y ") { text = replace(splitYo, in: text) { _ in "Y" } }
+        if text.contains("'") || text.contains("’") { text = exclamations(text) }
+        return text
+    }
+
+    /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE"): ekran yazısında da güvenli (ünlem ve "Y o"
+    /// kuralları altyazıya özgü). Windows ve Android aynı.
+    public static func repairCaps(_ line: String) -> String {
         var text = line
         if text.contains("V") || text.contains("v") { text = replace(doubleV, in: text) { $0 == "V" ? "W" : "w" } }
         if text.contains("-r ") || text.contains("–r ") { text = replace(dashedT, in: text) { _ in "T" } }
-        if text.hasPrefix("Y ") { text = replace(splitYo, in: text) { _ in "Y" } }
-        if text.contains("'") || text.contains("’") { text = exclamations(text) }
+        if text.contains("I-r") { text = replace(dashedIt, in: text) { _ in "IT" } }
+        if text.contains("NFW") { text = replace(nfwNew, in: text) { _ in "NEW" } }
+        if text.contains(" ") {
+            var result = text
+            for match in spacedContraction.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+                guard let range = Range(match.range, in: result) else { continue }
+                for group in stride(from: 1, to: match.numberOfRanges, by: 2) {
+                    guard let head = Range(match.range(at: group), in: text), let tail = Range(match.range(at: group + 1), in: text) else { continue }
+                    result.replaceSubrange(range, with: "\(text[head])'\(text[tail])")
+                    break
+                }
+            }
+            text = result
+        }
         return text
     }
 

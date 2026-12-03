@@ -17,6 +17,9 @@ namespace CouchSubs.Core;
 ///   sözcüğe "T" olarak yapışır.
 /// - Renkli konuşan adının yanındaki "Yo", "Yup", "Y'know" bölünür ("Y o! Put that…", "Y up, he says…", "Y 'know"): satır
 ///   başında birleşir.
+/// - Büyük harfli yazıda "IT'S" "I-r's" okunur ("I-r's TIME CHILD."), "NEW" "NFW" okunur ("NFW WEAPON ACQUIRED"; çeviri
+///   "Silah elde edilmedi" çıkıyordu) ve kısaltmanın kesmesi boşluk okunur ("YOU RE NOT.", "DON T", "LET S", "I M"):
+///   büyük harfli bilinen kısaltma kalıpları birleşir. Bu kurallar (<see cref="RepairCaps"/>) ekran yazısında da uygulanır.
 /// Mac/iPhone (OcrLetters.swift) ve Android (OcrLetters.kt) aynı kuralları uygular; ortak deneme ocr-misreads.json "letters".
 /// </summary>
 public static partial class OcrLetters
@@ -26,6 +29,16 @@ public static partial class OcrLetters
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}])[-–]r (?=\p{Lu}{2,}(?!\p{Ll}))")]
     private static partial Regex DashedT();
+
+    [GeneratedRegex(@"(?<![\p{L}'’])I-r(?=['’][sS](?!\p{L}))")]
+    private static partial Regex DashedIt();
+
+    [GeneratedRegex(@"(?<![\p{L}'’])NFW(?= \p{Lu}{2,})")]
+    private static partial Regex NfwNew();
+
+    /// <summary>Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M").</summary>
+    [GeneratedRegex(@"(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])")]
+    private static partial Regex SpacedContraction();
 
     [GeneratedRegex(@"^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))")]
     private static partial Regex SplitYo();
@@ -50,11 +63,29 @@ public static partial class OcrLetters
     /// <summary>Satırın harf hataları düzeltilmiş hali.</summary>
     public static string Repair(string line)
     {
+        var text = RepairCaps(line);
+        if (text.StartsWith("Y ", StringComparison.Ordinal)) text = SplitYo().Replace(text, "Y");
+        if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
+        return text;
+    }
+
+    /// <summary>
+    /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE"): ekran yazısında da güvenli (ünlem ve "Y o"
+    /// kuralları altyazıya özgü).
+    /// </summary>
+    public static string RepairCaps(string line)
+    {
         var text = line;
         if (text.Contains('V') || text.Contains('v')) text = DoubleV().Replace(text, m => m.Groups[1].Value == "V" ? "W" : "w");
         if (text.Contains("-r ") || text.Contains("–r ")) text = DashedT().Replace(text, "T");
-        if (text.StartsWith("Y ", StringComparison.Ordinal)) text = SplitYo().Replace(text, "Y");
-        if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
+        if (text.Contains("I-r", StringComparison.Ordinal)) text = DashedIt().Replace(text, "IT");
+        if (text.Contains("NFW", StringComparison.Ordinal)) text = NfwNew().Replace(text, "NEW");
+        if (text.Contains(' ')) text = SpacedContraction().Replace(text, m =>
+        {
+            for (var g = 1; g < m.Groups.Count; g += 2)
+                if (m.Groups[g].Success) return m.Groups[g].Value + "'" + m.Groups[g + 1].Value;
+            return m.Value;
+        });
         return text;
     }
 

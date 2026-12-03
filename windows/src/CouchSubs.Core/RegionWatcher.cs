@@ -2106,9 +2106,18 @@ public sealed partial class RegionWatcher
         // menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre kaçınca onları
         // atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı).
         var labelLike = area.Menu || IsUiLabel(candidate);
-        if (area.Auto && (candidate.Key.Length == 0 || ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), labelLike)
-                          || (!area.Menu && IsWorldText(candidate)) || unwanted))
+        // Reddin nedeni günlüğe (#1576 tanısı: Mortal Shell II menüleri ve eğitim kartları okunduğu hâlde hiçbir satır
+        // yazılmadan çevrilmiyordu; hangi süzgecin attığı görünmüyordu). DropLog sınırlı yazar. Mac/iPhone ve Android aynı.
+        var rejected = !area.Auto ? null
+            : candidate.Key.Length == 0 ? "yazı okunmadı"
+            : ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), labelLike) ? "gürültü ya da kısa yazı"
+            : !area.Menu && IsWorldText(candidate) ? "dünya yazısı (yeri ya da boyu değişti)"
+            : unwanted ? $"kapalı tür ({Kind(area, candidate)})"
+            : null;
+        if (rejected is not null)
         {
+            drops.Note("RegionWatcher", $"{area.Name}: otomatik alan çevrilmedi, {rejected}{(area.Menu ? ", menü" : "")}",
+                       IconText.Plain(string.Join(' ', candidate.Paragraphs)), Log);
             // Kendiliğinden bulunan alanda yazı yok ya da gürültü (sayaç, harita, kısa etiket): çevrilmez, dedektöre
             // bildirilir; o görüntü değişmedikçe alan yeniden önerilmez.
             if (state.Shown.Length > 0 || !string.IsNullOrEmpty(state.RenderedText)) Emit(area.Id, "", null);
@@ -2745,6 +2754,9 @@ public sealed partial class RegionWatcher
 
     private async Task<Translation> TranslateAsync(IReadOnlyList<string> paragraphs, bool labelsFirst = false, CancellationToken cancellationToken = default)
     {
+        // Büyük harfli yazının harf karışmaları çeviriden önce düzelir ("NFW WEAPON ACQUIRED" → "NEW…": çeviri "Silah elde
+        // edilmedi" çıkıyordu, #1576). Mac/iPhone ve Android aynı.
+        paragraphs = [.. paragraphs.Select(OcrLetters.RepairCaps)];
         if (labelsFirst) return await TranslateLabelsAsync(paragraphs, cancellationToken).ConfigureAwait(false);
         // Simgeler paket aramasında yok sayılır, çeviride uydurma adlarla korunur (IconText).
         var prepared = paragraphs.Select(IconText.Protect).ToList();

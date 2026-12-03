@@ -34,6 +34,14 @@ final class OcrMisreadTests: XCTestCase {
         for vector in try vectors().letters { XCTAssertEqual(OcrLetters.repair(vector.in), vector.out, vector.in) }
     }
 
+    /// Ekran yazısında yalnız harf karışmaları düzelir (#1576 Mortal Shell II "NFW WEAPON ACQUIRED"); ünlem kuralı altyazıya özgü.
+    func testScreenTextGetsOnlyLetterRepairs() {
+        XCTAssertEqual(OcrLetters.repairCaps("NFW WEAPON ACQUIRED"), "NEW WEAPON ACQUIRED")
+        XCTAssertEqual(OcrLetters.repairCaps("YOU RE NOT READY"), "YOU'RE NOT READY")
+        XCTAssertEqual(OcrLetters.repairCaps("Smash 'n' Grabs"), "Smash 'n' Grabs")
+        XCTAssertEqual(OcrLetters.repairCaps("Watch your hands'"), "Watch your hands'")
+    }
+
     func testRepeatedSpeakerNameIsCollapsed() throws {
         for vector in try vectors().repeatedName {
             XCTAssertEqual(SpeakerPrefix.collapsingRepeatedName(vector.in), vector.out, vector.in)

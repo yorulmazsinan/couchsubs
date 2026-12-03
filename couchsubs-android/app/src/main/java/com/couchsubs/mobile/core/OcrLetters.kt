@@ -14,11 +14,19 @@ package com.couchsubs.mobile.core
  *   sözcüğe "T" olarak yapışır.
  * - Renkli konuşan adının yanındaki "Yo", "Yup", "Y'know" bölünür ("Y o! Put that…", "Y up, he says…", "Y 'know"): satır
  *   başında birleşir.
+ * - Büyük harfli yazıda "IT'S" "I-r's" okunur ("I-r's TIME CHILD."), "NEW" "NFW" okunur ("NFW WEAPON ACQUIRED"; çeviri
+ *   "Silah elde edilmedi" çıkıyordu) ve kısaltmanın kesmesi boşluk okunur ("YOU RE NOT.", "DON T", "LET S", "I M"):
+ *   büyük harfli bilinen kısaltma kalıpları birleşir. Bu kurallar (repairCaps) ekran yazısında da uygulanır.
  * Mac/iPhone (OcrLetters.swift) ve Windows (OcrLetters.cs) aynı kuralları uygular; ortak deneme ocr-misreads.json "letters".
  */
 object OcrLetters {
     private val doubleV = Regex("""(?<![\p{L}'’])([Vv])[Vv](?=\p{L})""")
     private val dashedT = Regex("""(?<![\p{L}\p{N}])[-–]r (?=\p{Lu}{2,}(?!\p{Ll}))""")
+    private val dashedIt = Regex("""(?<![\p{L}'’])I-r(?=['’][sS](?!\p{L}))""")
+    private val nfwNew = Regex("""(?<![\p{L}'’])NFW(?= \p{Lu}{2,})""")
+
+    /** Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M"). */
+    private val spacedContraction = Regex("""(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])""")
     private val splitYo = Regex("""^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
 
     /** Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You"). */
@@ -35,11 +43,26 @@ object OcrLetters {
 
     /** Satırın harf hataları düzeltilmiş hali. */
     fun repair(line: String): String {
+        var text = repairCaps(line)
+        if (text.startsWith("Y ")) text = splitYo.replace(text, "Y")
+        if ('\'' in text || '’' in text) text = exclamations(text)
+        return text
+    }
+
+    /**
+     * Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE"): ekran yazısında da güvenli (ünlem ve "Y o"
+     * kuralları altyazıya özgü). Mac/iPhone ve Windows aynı.
+     */
+    fun repairCaps(line: String): String {
         var text = line
         if ('V' in text || 'v' in text) text = doubleV.replace(text) { if (it.groupValues[1] == "V") "W" else "w" }
         if ("-r " in text || "–r " in text) text = dashedT.replace(text, "T")
-        if (text.startsWith("Y ")) text = splitYo.replace(text, "Y")
-        if ('\'' in text || '’' in text) text = exclamations(text)
+        if ("I-r" in text) text = dashedIt.replace(text, "IT")
+        if ("NFW" in text) text = nfwNew.replace(text, "NEW")
+        if (' ' in text) text = spacedContraction.replace(text) { match ->
+            val g = (1 until match.groups.size step 2).firstOrNull { match.groups[it] != null }
+            if (g == null) match.value else "${match.groups[g]!!.value}'${match.groups[g + 1]!!.value}"
+        }
         return text
     }
 

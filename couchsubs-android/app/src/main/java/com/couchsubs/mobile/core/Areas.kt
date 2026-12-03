@@ -2160,8 +2160,18 @@ class RegionWatcher(
             // olsa da menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre
             // kaçınca onları atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı; Mac ve Windows aynı).
             val labelLike = area.menu || isUiLabel(candidate)
-            if (candidate.key.isEmpty() || ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, labelLike) ||
-                (!area.menu && isWorldText(candidate)) || unwanted) {
+            // Reddin nedeni günlüğe (#1576 tanısı: Mortal Shell II menüleri ve eğitim kartları okunduğu hâlde hiçbir satır
+            // yazılmadan çevrilmiyordu; hangi süzgecin attığı görünmüyordu). DropLog sınırlı yazar. Mac/iPhone ve Windows aynı.
+            val rejected = when {
+                candidate.key.isEmpty() -> "yazı okunmadı"
+                ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, labelLike) -> "gürültü ya da kısa yazı"
+                !area.menu && isWorldText(candidate) -> "dünya yazısı (yeri ya da boyu değişti)"
+                unwanted -> "kapalı tür (${kind(area, candidate)})"
+                else -> null
+            }
+            if (rejected != null) {
+                drops.note("RegionWatcher", "${area.name}: otomatik alan çevrilmedi, $rejected${if (area.menu) ", menü" else ""}",
+                    IconText.plain(candidate.paragraphs.joinToString(" ")), onLog)
                 noteRejected(candidate, area)
                 val repeated = candidate.key.isNotEmpty() && state.lastRead == candidate.key
                 if (!state.renderedText.isNullOrEmpty() && !repeated) {
@@ -2657,7 +2667,10 @@ class RegionWatcher(
         // Aynı çevirmen örneğinin bağlamına iki iş parçacığı birden yazmasın.
         val engine = if (speculative) prefetchTranslator else translator
         val task = Pending(Callable {
-            synchronized(engine) { if (candidate.auto) translateAuto(key, engine, started) else translateNow(key, engine, started) }
+            // Büyük harfli yazının harf karışmaları çeviriden önce düzelir ("NFW WEAPON ACQUIRED" → "NEW…": çeviri "Silah elde
+            // edilmedi" çıkıyordu, #1576). Mac/iPhone ve Windows aynı.
+            val repaired = key.map(OcrLetters::repairCaps)
+            synchronized(engine) { if (candidate.auto) translateAuto(repaired, engine, started) else translateNow(repaired, engine, started) }
         }) { failed ->
             synchronized(translations) { if (translations[key] === failed) translations.remove(key) }
         }

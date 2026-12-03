@@ -32,6 +32,16 @@ public class OcrMisreadTests
             Assert.Equal(vector.GetProperty("out").GetString(), OcrLetters.Repair(vector.GetProperty("in").GetString()!));
     }
 
+    /// <summary>Ekran yazısında yalnız harf karışmaları düzelir (#1576 Mortal Shell II "NFW WEAPON ACQUIRED"); ünlem kuralı altyazıya özgü.</summary>
+    [Fact]
+    public void ScreenTextGetsOnlyLetterRepairs()
+    {
+        Assert.Equal("NEW WEAPON ACQUIRED", OcrLetters.RepairCaps("NFW WEAPON ACQUIRED"));
+        Assert.Equal("YOU'RE NOT READY", OcrLetters.RepairCaps("YOU RE NOT READY"));
+        Assert.Equal("Smash 'n' Grabs", OcrLetters.RepairCaps("Smash 'n' Grabs"));
+        Assert.Equal("Watch your hands'", OcrLetters.RepairCaps("Watch your hands'"));
+    }
+
     [Fact]
     public void RepeatedSpeakerNameIsCollapsed()
     {

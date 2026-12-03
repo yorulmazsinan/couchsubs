@@ -58,6 +58,14 @@
     { "in": "Jason' We're selling that damn drive and we're getting the fuck", "out": "Jason: We're selling that damn drive and we're getting the fuck" },
     { "in": "Lily: Her and you can't' Slop me.", "out": "Lily: Her and you can't Slop me." },
     { "in": "Fuck' you", "out": "Fuck' you" },
+    { "in": "I-r's TIME CHILD.", "out": "IT's TIME CHILD." },
+    { "in": "NFW WEAPON ACQUIRED THE ICONOCLAST", "out": "NEW WEAPON ACQUIRED THE ICONOCLAST" },
+    { "in": "NFW", "out": "NFW" },
+    { "in": "YOU RE NOT.", "out": "YOU'RE NOT." },
+    { "in": "DON T LOOK BACK. LET S GO.", "out": "DON'T LOOK BACK. LET'S GO." },
+    { "in": "I M HERE, WHO S THERE?", "out": "I'M HERE, WHO'S THERE?" },
+    { "in": "THE S CLASS AND PLAN B", "out": "THE S CLASS AND PLAN B" },
+    { "in": "You re late.", "out": "You re late." },
     { "in": "Şimdi gidiyoruz.", "out": "Şimdi gidiyoruz." }
   ]
 }
