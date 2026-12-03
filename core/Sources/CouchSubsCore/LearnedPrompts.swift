@@ -31,17 +31,23 @@ public struct LearnedPrompts: Sendable {
     public mutating func filter(_ reading: Reading) -> Reading {
         var dropped: [String] = []
         var kept: [TextLine] = []
+        var prompts = 0
         for line in reading.lines {
             if !(line.icons ?? []).isEmpty {
                 kept.append(line)
             } else if ButtonPrompts.isPrompt(line.text) {
                 learn(line.text)
+                prompts += 1
             } else if knows(line.text) {
                 dropped.append(line.text)
+                prompts += 1
             } else {
                 kept.append(line)
             }
         }
+        // Tuş çubuğunun üstünde kalan kesik sözcük ve simge kırıntısı ("vith", "engthen", "uip"; Elden Ring #1677) aynı
+        // okumada ipucu atıldıysa altyazı değildir.
+        if prompts > 0 { kept.removeAll { ($0.icons ?? []).isEmpty && Self.isCrumb($0.text) } }
         removed = dropped
         return kept.count == reading.lines.count ? reading : Reading(lines: kept)
     }
@@ -117,6 +123,12 @@ public struct LearnedPrompts: Sendable {
             let letters = String(token.filter(\.isLetter))
             return letters.count < 2 ? nil : letters
         }
+    }
+
+    /// Tek başına okunmuş kırıntı: tek sözcük, yalnız küçük harf, en çok sekiz harf ("vith", "engthen", "ip").
+    static func isCrumb(_ text: String) -> Bool {
+        let core = text.trimmingCharacters(in: .whitespaces)
+        return (1...8).contains(core.count) && core.allSatisfy { $0.isLetter && $0.isLowercase }
     }
 
     /// Hatırlanan ipuçlarını unutur.

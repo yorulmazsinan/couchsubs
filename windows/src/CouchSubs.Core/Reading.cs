@@ -789,8 +789,9 @@ public static class ButtonPrompts
     /// ("A:Rest at site of grace", "O :Remove", "A:Open"), simge kimi zaman eylemin ilk harfine yapışıyor ("ATouch grace"),
     /// sağ alttaki tuş çubuğu da tek satırda birden çok "simge :Eylem" çifti okunuyordu ("):Marker :Sites of grace L :Map Menu
     /// :Zoom"); satırlar altyazı gibi çevriliyordu. İpucu: iki noktadan hemen sonra (boşluksuz) büyük harf gelen simge izi
-    /// satır başındaysa en çok altı sözcüklük eylem, satırda en az iki iz varsa tuş çubuğu; ya da satır başında A/X/Y/B
-    /// eylemin büyük harfine yapışık, en çok dört sözcük. Cümle sonu noktalaması, soru/ünlem, tırnak taşıyan satır ve iki
+    /// satır başındaysa en çok altı sözcüklük eylem, satırda en az iki iz varsa tuş çubuğu ("itch display (mid) :Switch view
+    /// (right) 9 Simple view J:Help"), tek iz satır ortasındaysa önünde küçük harfle başlayan kesik sözcük ("t view :Help");
+    /// ya da satır başında A/X/Y/B eylemin büyük harfine yapışık ("ARest at site of grace"), en çok altı sözcük. Cümle sonu noktalaması, soru/ünlem, tırnak taşıyan satır ve iki
     /// noktadan sonra boşluk bırakan konuşan adı ("O: Listen to me") ipucu değildir (Mac: ButtonPrompts.isColonActionPrompt,
     /// Android: isColonActionPrompt).
     /// </summary>
@@ -803,9 +804,11 @@ public static class ButtonPrompts
             .Where(word => word.Any(char.IsLetter)).ToList();
         // Tuş çubuğunun başında simgenin harf kırıntısı kalabilir ("ck O:Remove A:Switch view").
         if (marks.Count >= 2) return words.Count is > 0 and <= 16;
-        if (words.Count == 0 || !char.IsUpper(words[0][0])) return false;
-        if (marks.Count == 1) return marks[0].Index == 0 && words.Count <= 6;
-        return GluedGlyph.IsMatch(trimmed) && words.Count <= 4 && !trimmed.Any(c => ",;:".Contains(c));
+        if (words.Count is 0 or > 6) return false;
+        var upper = char.IsUpper(words[0][0]);
+        // Tek iz satır başında değilse önündeki kesik sözcük küçük harfle başlar ("t view :Help", "t 9 :Detailed view").
+        if (marks.Count == 1) return marks[0].Index == 0 ? upper : !upper;
+        return upper && GluedGlyph.IsMatch(trimmed) && !trimmed.Any(c => ",;:".Contains(c));
     }
 
     /// <summary>

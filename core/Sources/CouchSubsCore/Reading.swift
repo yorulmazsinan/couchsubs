@@ -734,7 +734,9 @@ public enum ButtonPrompts {
     /// sağ alttaki tuş çubuğu da tek satırda birden çok "simge :Eylem" çifti okunuyordu ("):Marker :Sites of grace L :Map Menu
     /// :Zoom"); satırlar altyazı gibi çevrilip "A: Lütfun bulunduğu yerde dinlen", "Bir dokunuşun zarafeti" çıkıyordu. İpucu:
     /// iki noktadan hemen sonra (boşluksuz) büyük harf gelen simge izi satır başındaysa en çok altı sözcüklük eylem, satırda
-    /// en az iki iz varsa tuş çubuğu; ya da satır başında A/X/Y/B eylemin büyük harfine yapışık, en çok dört sözcük. Cümle
+    /// en az iki iz varsa tuş çubuğu ("itch display (mid) :Switch view (right) 9 Simple view J:Help"), tek iz satır ortasındaysa
+    /// önünde küçük harfle başlayan kesik sözcük ("t view :Help"); ya da satır başında A/X/Y/B eylemin büyük harfine yapışık
+    /// ("ARest at site of grace", "APick up item"), en çok altı sözcük. Cümle
     /// sonu noktalaması, soru/ünlem, tırnak taşıyan satır ve iki noktadan sonra boşluk bırakan konuşan adı ("O: Listen to
     /// me", "Daisy: Go on ahead.") ipucu değildir (Windows: ButtonPrompts.IsColonActionPrompt, Android: isColonActionPrompt).
     static func isColonActionPrompt(_ line: String) -> Bool {
@@ -745,9 +747,11 @@ public enum ButtonPrompts {
         let words = withoutColonGlyphs(trimmed).split(whereSeparator: \.isWhitespace).filter { $0.contains(where: \.isLetter) }
         // Tuş çubuğunun başında simgenin harf kırıntısı kalabilir ("ck O:Remove A:Switch view").
         if marks.count >= 2 { return !words.isEmpty && words.count <= 16 }
-        guard let first = words.first, first.first?.isUppercase == true else { return false }
-        if let mark = marks.first { return mark.range.location == 0 && words.count <= 6 }
-        return gluedGlyph.firstMatch(in: trimmed, range: range) != nil && words.count <= 4
+        guard let first = words.first, words.count <= 6 else { return false }
+        let upper = first.first?.isUppercase == true
+        // Tek iz satır başında değilse önündeki kesik sözcük küçük harfle başlar ("t view :Help", "t 9 :Detailed view").
+        if let mark = marks.first { return mark.range.location == 0 ? upper : !upper }
+        return upper && gluedGlyph.firstMatch(in: trimmed, range: range) != nil
             && !trimmed.contains(where: { ",;:".contains($0) })
     }
 

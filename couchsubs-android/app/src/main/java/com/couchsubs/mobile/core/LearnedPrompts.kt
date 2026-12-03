@@ -30,14 +30,18 @@ class LearnedPrompts {
     fun filter(reading: Reading): Reading {
         val dropped = mutableListOf<String>()
         val kept = mutableListOf<TextLine>()
+        var prompts = 0
         for (line in reading.lines) {
             when {
                 !line.icons.isNullOrEmpty() -> kept.add(line)
-                ButtonPrompts.isPrompt(line.text) -> learn(line.text)
-                knows(line.text) -> dropped.add(line.text)
+                ButtonPrompts.isPrompt(line.text) -> { learn(line.text); prompts++ }
+                knows(line.text) -> { dropped.add(line.text); prompts++ }
                 else -> kept.add(line)
             }
         }
+        // Tuş çubuğunun üstünde kalan kesik sözcük ve simge kırıntısı ("vith", "engthen", "uip"; Elden Ring #1677) aynı
+        // okumada ipucu atıldıysa altyazı değildir.
+        if (prompts > 0) kept.removeAll { it.icons.isNullOrEmpty() && isCrumb(it.text) }
         removed = dropped
         return if (kept.size == reading.lines.size) reading else Reading(kept)
     }
@@ -113,6 +117,12 @@ class LearnedPrompts {
                 j++
             }
             return edits + (b.length - j) + (a.length - i) <= 1
+        }
+
+        /** Tek başına okunmuş kırıntı: tek sözcük, yalnız küçük harf, en çok sekiz harf ("vith", "engthen", "ip"). */
+        internal fun isCrumb(text: String): Boolean {
+            val core = text.trim()
+            return core.length in 1..8 && core.all { it.isLetter() && it.isLowerCase() }
         }
 
         /**

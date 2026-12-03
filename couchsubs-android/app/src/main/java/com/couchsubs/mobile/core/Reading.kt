@@ -694,8 +694,9 @@ object ButtonPrompts {
      * ("A:Rest at site of grace", "O :Remove", "A:Open"), simge kimi zaman eylemin ilk harfine yapışıyor ("ATouch grace"),
      * sağ alttaki tuş çubuğu da tek satırda birden çok "simge :Eylem" çifti okunuyordu ("):Marker :Sites of grace L :Map Menu
      * :Zoom"); satırlar altyazı gibi çevriliyordu. İpucu: iki noktadan hemen sonra (boşluksuz) büyük harf gelen simge izi
-     * satır başındaysa en çok altı sözcüklük eylem, satırda en az iki iz varsa tuş çubuğu; ya da satır başında A/X/Y/B
-     * eylemin büyük harfine yapışık, en çok dört sözcük. Cümle sonu noktalaması, soru/ünlem, tırnak taşıyan satır ve iki
+     * satır başındaysa en çok altı sözcüklük eylem, satırda en az iki iz varsa tuş çubuğu ("itch display (mid) :Switch view
+     * (right) 9 Simple view J:Help"), tek iz satır ortasındaysa önünde küçük harfle başlayan kesik sözcük ("t view :Help");
+     * ya da satır başında A/X/Y/B eylemin büyük harfine yapışık ("ARest at site of grace"), en çok altı sözcük. Cümle sonu noktalaması, soru/ünlem, tırnak taşıyan satır ve iki
      * noktadan sonra boşluk bırakan konuşan adı ("O: Listen to me") ipucu değildir (Mac: ButtonPrompts.isColonActionPrompt,
      * Windows: IsColonActionPrompt).
      */
@@ -706,9 +707,11 @@ object ButtonPrompts {
         val words = withoutColonGlyphs(trimmed).split(Regex("\\s+")).filter { word -> word.any { it.isLetter() } }
         // Tuş çubuğunun başında simgenin harf kırıntısı kalabilir ("ck O:Remove A:Switch view").
         if (marks.size >= 2) return words.size in 1..16
-        if (words.isEmpty() || !words[0][0].isUpperCase()) return false
-        if (marks.size == 1) return marks[0].range.first == 0 && words.size <= 6
-        return gluedGlyph.containsMatchIn(trimmed) && words.size <= 4 && trimmed.none { it in ",;:" }
+        if (words.isEmpty() || words.size > 6) return false
+        val upper = words[0][0].isUpperCase()
+        // Tek iz satır başında değilse önündeki kesik sözcük küçük harfle başlar ("t view :Help", "t 9 :Detailed view").
+        if (marks.size == 1) return if (marks[0].range.first == 0) upper else !upper
+        return upper && gluedGlyph.containsMatchIn(trimmed) && trimmed.none { it in ",;:" }
     }
 
     /**

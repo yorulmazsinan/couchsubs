@@ -85,6 +85,37 @@
         { "text": "Gideon: The Lands Between", "drops": false },
         { "text": "10:30 PM", "drops": false }
       ]
+    },
+    {
+      "name": "Elden Ring ikinci günlük: kısa eylemler, yapışık simge, kesik sözcükle başlayan tuş çubuğu (#1677)",
+      "steps": [
+        { "text": "A:Talk", "drops": true },
+        { "text": "A:Examine", "drops": true },
+        { "text": "A:Use smithing table", "drops": true },
+        { "text": "D:Switch action", "drops": true },
+        { "text": "A:Pick up item", "drops": true },
+        { "text": "APick up item", "drops": true },
+        { "text": "Pick up item", "drops": true },
+        { "text": "ARest at site of grace", "drops": true },
+        { "text": "Rest at site of grace", "drops": true },
+        { "text": "itch display (mid) :Switch view (right) 9 Simple view J:Help", "drops": true },
+        { "text": "itch display (mid) :Switch view (right) :Sort :Help", "drops": true },
+        { "text": "t 9 :Detailed view DHelp", "drops": true },
+        { "text": "t view :Help", "drops": true },
+        { "text": "Iam Kalé. Purveyor of fine goods.", "drops": false },
+        { "text": "Good-bye for now.", "drops": false },
+        { "text": "Then why not purchase a little something?", "drops": false },
+        { "text": "That you're not after my throat.", "drops": false },
+        { "text": "It's time you set off,I should think.", "drops": false },
+        { "text": "Me. Varré. Take care to listen.", "drops": false }
+      ]
     }
+  ],
+  "readings": [
+    { "name": "tuş çubuğunun üstündeki kesik sözcük de atılır", "lines": ["vith", "itch display (mid) :Switch view (right) 9 Simple view J:Help"], "kept": [] },
+    { "name": "kesik 'Strengthen' ve çubuk kalıntısı", "lines": ["engthen", "t view :Help"], "kept": [] },
+    { "name": "simge kırıntısı 'ip' ve çubuk", "lines": ["ip", "ck O:Remove A:Switch view (right) (Ra) :Simple view :Heln"], "kept": [] },
+    { "name": "ipucu yokken küçük harfli tek sözcük kalır", "lines": ["vith", "Good-bye for now."], "kept": ["vith", "Good-bye for now."] },
+    { "name": "ipucunun yanındaki altyazı kalır", "lines": ["A:Talk", "Good-bye for now."], "kept": ["Good-bye for now."] }
   ]
 }
