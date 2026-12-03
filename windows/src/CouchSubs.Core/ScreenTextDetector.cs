@@ -142,6 +142,7 @@ public sealed class ScreenTextDetector
     /// <summary>Tanı satırları (harita düzeni bulundu/bitti); uygulama altyazı günlüğüne yazar. Kilidin dışında çağrılır.</summary>
     public Action<string>? OnLog { get; set; }
     private List<string> notes = [];
+    private AutoAreaLog areaLog = new();
     private string? mapPanelSeen;
     /// <summary>Tanınmış harita düzeni; tek karelik ıskada düşmez (<see cref="MapHold"/>).</summary>
     private MapHold mapHold;
@@ -187,6 +188,8 @@ public sealed class ScreenTextDetector
             List<string> pending;
             lock (gate)
             {
+                // Önerilen alan sayısı (AutoAreaLog, #1654 tanısı): değişince, en çok 5 sn'de bir.
+                if (areaLog.Line(Current().Count, menu, mapPanelSeen is not null, now) is { } areaLine) notes.Add(areaLine);
                 pending = notes;
                 notes = [];
             }
@@ -345,6 +348,7 @@ public sealed class ScreenTextDetector
             mapPanelSeen = null;
             mapHold = default;
             notes = [];
+            areaLog = new();
         }
     }
 
@@ -1032,4 +1036,35 @@ public static partial class ScreenTextNoise
         if (words < 2) return true;
         return !plain.Any(char.IsLower) && words < 3;
     }
+}
+
+/// <summary>
+/// Otomatik ekran yazısının önerdiği alan sayısı, günlüğe (#1654 tanısı: olay geçtikten sonra gönderilen günlükte ekran
+/// yazısının o an kaç alan bulduğu görünmüyordu). Sayı ya da menü/harita durumu değişince, en çok <see cref="IntervalMs"/>'de
+/// bir; açılıştaki "0 alan" yazılmaz. Mac/iPhone (AutoAreaLog, ScreenTextDetector.swift) ve Android (AutoAreaLog,
+/// ScreenTextDetector.kt) aynı metin.
+/// </summary>
+internal sealed class AutoAreaLog
+{
+    internal const long IntervalMs = 5_000;
+    private string? last;
+    private long? at;
+
+    internal string? Line(int count, bool menu, bool map, long now)
+    {
+        var line = Text(count, menu, map);
+        if (line == last) return null;
+        if (last is null && count == 0)
+        {
+            last = line;
+            return null;
+        }
+        if (at is { } previous && now >= previous && now - previous < IntervalMs) return null;
+        last = line;
+        at = now;
+        return line;
+    }
+
+    internal static string Text(int count, bool menu, bool map) =>
+        $"otomatik ekran yazısı: {count} alan" + (menu ? ", menü" : "") + (map ? ", harita düzeni" : "");
 }

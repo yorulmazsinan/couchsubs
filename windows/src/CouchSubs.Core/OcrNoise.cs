@@ -109,14 +109,18 @@ public static partial class OcrNoise
     public static string WithoutLeadingMark(string line)
     {
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
+        if (tokens.Length > 1 && IsBracketedLabel(tokens[0])) return string.Join(' ', [tokens[0][1..], .. tokens[1..]]);
         var marks = tokens.Length >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0;
         var digit = false;
-        while (marks < 3 && marks < tokens.Length - 1 && (LeadingMark(tokens[marks]) ?? NameMark(tokens, marks)) is { } kind)
+        while (marks < 4 && marks < tokens.Length - 1 && (LeadingMark(tokens[marks]) ?? NameMark(tokens, marks)) is { } kind)
         {
             digit |= kind;
             marks++;
         }
         if (marks == 0) return line;
+        // "Yr. Y o, what's up": adın kırıntısından sonraki "Y" küçük harfle süren sözcüğün ("Yo") baş harfidir (#1576).
+        if (marks > 1 && tokens[marks - 1] == "Y" && char.IsLower(tokens[marks].FirstOrDefault(char.IsLetter))) marks--;
         var rest = tokens[marks..];
         var first = rest[0];
         var letter = first.FirstOrDefault(char.IsLetter);
@@ -157,14 +161,41 @@ public static partial class OcrNoise
 
     /// <summary>
     /// Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-    /// "f.") ya da başka bir işaretten sonra gelen tire ("I - We can...").
+    /// "f.", "h'", "N'"), tek kapanan parantez ya da kesme (") What the hell", "' Eat my…"), açılan parantezli çizgi
+    /// ("(III"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", <see cref="IsNameRemnant"/>) ya da başka bir işaretten sonra
+    /// gelen tire ("I - We can..."). En çok dört parça atılır ("k' ) N' v You a bitch…", #1576 beta.121).
     /// </summary>
     private static bool IsLooseMark(string token, bool afterMark)
     {
-        if (token is "(" or "[") return true;
+        if (token is "(" or "[" or ")" or "]" or "'" or "’") return true;
         if (afterMark && token.Length > 0 && token.All(c => c is '-' or '–' or '—')) return true;
+        if (IsNameRemnant(token, afterMark)) return true;
+        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (token.Length is 3 or 4 && token[0] == '(' && token.Skip(1).All(c => Strokes.Contains(c))) return true;
+        if (token.Length == 2 && GlyphLetters.Contains(char.ToLowerInvariant(token[0])) && token[1] is '\'' or '’') return true;
         if (token.Length < 2 || !GlyphLetters.Contains(token[0])) return false;
-        return token.Skip(1).All(c => ".,;:".Contains(c));
+        return token.Skip(1).All(c => ".,;:'’".Contains(c));
+    }
+
+    /// <summary>Büyük harfle başlayıp iki noktayla biten tek sözcüklü ad ("Lucia:", "Bae-Luxe:").</summary>
+    private static bool IsBareLabel(string token) =>
+        token.Length >= 3 && token[^1] == ':' && char.IsUpper(token[0])
+        && token[1..^1].All(c => char.IsLetter(c) || c is '\'' or '’' or '.' or '-') && token[1..^1].Any(char.IsLower);
+
+    /// <summary>Açılan parantez yapışmış konuşan adı ("[Billy:", "(Lucia:"); kapanan parantez yok.</summary>
+    private static bool IsBracketedLabel(string token) => token.Length >= 4 && token[0] is '[' or '(' && IsBareLabel(token[1..]);
+
+    /// <summary>
+    /// Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
+    /// nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
+    /// sonra kırıntıdır ("y" İspanyolcada sözcüktür). Ardından küçük harfle süren okuma ("Y o, I got…", "Y up.", "Y ago:")
+    /// adın ya da sözcüğün bölünmüş halidir; WithoutLeadingMark onu büyük harf koşuluyla korur. Mac/iPhone
+    /// (OcrNoise.isNameRemnant) ve Android (OcrNoise.isNameRemnant) aynı kuralı uygular.
+    /// </summary>
+    private static bool IsNameRemnant(string token, bool afterMark)
+    {
+        var core = token.TrimStart('(').TrimEnd('.', ',', ';', ':', '\'', '’');
+        return core is "Y" or "Yr" or "yr" || (afterMark && token == "y");
     }
 
     /// <summary>
@@ -178,6 +209,9 @@ public static partial class OcrNoise
     {
         var token = tokens[index];
         if (IsLooseMark(token, index > 0)) return false;
+        // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
+        if (token.Length == 1 && char.IsUpper(token[0]) && GlyphLetters.Contains(char.ToLowerInvariant(token[0]))
+            && index + 1 < tokens.Length && IsBareLabel(tokens[index + 1])) return false;
         if (token[0] != 'I' || !token.Skip(1).All(c => ".,;:-–—".Contains(c))) return null;
         var next = index + 1;
         while (next < tokens.Length && (LeadingMark(tokens[next]) is not null || IsLooseMark(tokens[next], true))) next++;
@@ -336,14 +370,15 @@ public static partial class OcrNoise
     }
 
     /// <summary>
-    /// Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+    /// Kesmeyle başlayan iki ya da üç dik çizgi ("'II", "'ll", "'Il", "’lI", "'III"; #1576 beta.121):
+    /// yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
     /// sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
     /// başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
     /// yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
     /// <see cref="WithoutLeadingMark"/>) dokunulmaz. Mac/iPhone (OcrNoise.isMisreadIll) ve Android aynı.
     /// </summary>
     private static bool IsMisreadIll(string lead, string core) =>
-        lead.Length > 0 && lead[^1] is '\'' or '’' && core.Length == 2 && core.All(c => c is 'I' or 'l' or '|');
+        lead.Length > 0 && lead[^1] is '\'' or '’' && core.Length is 2 or 3 && core.All(c => c is 'I' or 'l' or '|');
 
     /// <summary>"l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (null: böyle bir okuma değil).</summary>
     private static string? MisreadI(string core)

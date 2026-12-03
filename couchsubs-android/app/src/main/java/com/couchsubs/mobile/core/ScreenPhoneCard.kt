@@ -282,6 +282,28 @@ object ScreenPhoneCard {
     /** Öğe kartın zemini mi (düz metin bunu atlar). */
     fun isBackdrop(item: ScreenTranslation.Item): Boolean = item.translation.isBlank()
 
+    /** Kişi adının ([Role.CONTACT]) hemen ardından önizleme gelmedi: ad ve araya giren satır ayrı kart olur ([contactSplits]). */
+    data class Split(val contact: String, val next: Role?, val nextText: String?)
+
+    /**
+     * [layout]'un liste kartı eşlemesindeki bölünmeler (#1654 tanısı, CS-X8XTQS): kişi adının hemen ardından önizleme
+     * gelmiyorsa ad ve araya giren satır ayrı kart olur; günlükte hangi satırın araya girdiği görünmüyordu. [arrange] ile
+     * aynı sıra ve süzgeç ([PhoneCardLog] yazar). Mac/iPhone (ScreenPhoneCard.contactSplits) ve Windows (ContactSplits) aynı.
+     */
+    fun contactSplits(items: List<ScreenTranslation.Item>): List<Split> {
+        val onPhone = items.filter { it.phone?.role?.inCard == true }.sortedBy { it.phone!!.spot.top }
+        if (onPhone.none { !it.unchanged }) return emptyList()
+        val body = onPhone.filter { it.phone?.role != Role.HEADER && !(isCard(it.phone!!.role) && it.unchanged) }
+        val splits = mutableListOf<Split>()
+        for (index in body.indices) {
+            if (body[index].phone?.role != Role.CONTACT) continue
+            val next = body.getOrNull(index + 1)
+            if (next?.phone?.role == Role.PREVIEW) continue
+            splits.add(Split(body[index].source, next?.phone?.role, next?.source))
+        }
+        return splits
+    }
+
     /**
      * Okunan karede telefon varsa yeri ve eğikliği; akla yatkın olmayan aday yok sayılır. [near]: açık telefonun son yeri
      * (bulunmuşsa); sıkı arama ıskalarsa orada gevşek doğrulama yapılır ([GamePhoneGeometry.locate]).

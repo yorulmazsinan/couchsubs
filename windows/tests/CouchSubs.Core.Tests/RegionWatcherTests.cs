@@ -533,7 +533,7 @@ public partial class RegionWatcherTests
         Assert.Equal(0.05, server.Sent[1].Box!.Value.Left - server.Sent[0].Box!.Value.Left, 5);
     }
 
-    private sealed class WaitingPhoneTranslator(bool honorsCancellation = true, bool together = false, string? waitFor = null) : ITextTranslator
+    private sealed class WaitingPhoneTranslator(bool honorsCancellation = true, bool together = false, string? waitFor = null, Func<string, string>? map = null) : ITextTranslator
     {
         public bool TranslatesTogether => together;
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -547,7 +547,7 @@ public partial class RegionWatcherTests
                 Started.TrySetResult();
                 await Release.Task.WaitAsync(honorsCancellation ? cancellationToken : CancellationToken.None);
             }
-            return "TR: " + text;
+            return map?.Invoke(text) ?? "TR: " + text;
         }
     }
 
@@ -591,6 +591,75 @@ public partial class RegionWatcherTests
         for (int i = 0; i < 12; i++) await watcher.PassAsync(changed, [panel]);
         Assert.Equal(2, reader.ScreenReads);
         Assert.Single(translator.Calls, text => text == "Antagonize");
+    }
+
+    [Fact]
+    public async Task RetainedPhoneBubbleSurvivesMinorOcrSlipWhileNewMessageTranslates()
+    {
+        using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var panel = Phone with { PanelLifetime = lifetime.Token, Region = new CropRegion(0, 1, 0, 1) };
+        var reader = new Reader { Lines = [Line("Wait outside until I call.", .1, .05), Line("Greet", .65, .05)] };
+        var translator = new WaitingPhoneTranslator(together: true, waitFor: "Antagonize");
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server);
+        await watcher.PassAsync(Shade(10), [panel]);
+        Assert.Contains("TR: Greet", Assert.Single(server.Sent).Text);
+
+        reader.Lines = [Line("Wait outside untii I call.", .1, .05), Line("Antagonize", .65, .05)];
+        var changed = ChangedPhoneLabel();
+        var pass = watcher.PassAsync(changed, [panel]);
+        try
+        {
+            Assert.Equal(2, reader.ScreenReads);
+            await translator.Started.Task.WaitAsync(lifetime.Token);
+            Assert.Equal("TR: Wait outside until I call.", server.Sent[^1].Text);
+            Assert.Equal(.1, Assert.Single(server.Blocks[^1]!).Box.Top, 5);
+        }
+        finally { translator.Release.TrySetResult(); }
+        await pass;
+        Assert.Contains("TR: Wait outside until I call.", server.Sent[^1].Text);
+        Assert.Contains("TR: Antagonize", server.Sent[^1].Text);
+        Assert.DoesNotContain("Wait outside untii I call.", translator.Calls);
+    }
+
+    [Fact]
+    public async Task RetainedPhoneBubbleWithSameSpotTruncationSurvivesWhileNewMessageTranslates()
+    {
+        static TextLine Bubble(string text, double top)
+        {
+            var box = new TextBox(.30, top, .92, top + .05);
+            return new TextLine(text, box) { PhoneBox = box };
+        }
+        using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var panel = Phone with { PanelLifetime = lifetime.Token, Region = new CropRegion(0, 1, 0, 1) };
+        var reader = new Reader { Lines = [Bubble("Wait outside until I call you back.", .10), Bubble("Greet", .65)] };
+        var translator = new WaitingPhoneTranslator(together: true, waitFor: "Antagonize", map: text => text switch
+        {
+            "Wait outside until I call you back." => "Ben seni geri arayana kadar dışarıda bekle.",
+            "Greet" => "Selamla",
+            "Antagonize" => "Kışkırt",
+            _ => "TR: " + text,
+        });
+        var server = new Server();
+        var watcher = new RegionWatcher(reader, translator, server);
+        await watcher.PassAsync(Shade(10), [panel]);
+        Assert.Contains("Selamla", Assert.Single(server.Sent).Text);
+
+        reader.Lines = [Bubble("Wait outside until I call you", .10), Bubble("Antagonize", .65)];
+        var changed = ChangedPhoneLabel();
+        var pass = watcher.PassAsync(changed, [panel]);
+        try
+        {
+            Assert.Equal(2, reader.ScreenReads);
+            await translator.Started.Task.WaitAsync(lifetime.Token);
+            Assert.Equal("Ben seni geri arayana kadar dışarıda bekle.", server.Sent[^1].Text);
+            Assert.Equal(.10, Assert.Single(server.Blocks[^1]!).Box.Top, 5);
+        }
+        finally { translator.Release.TrySetResult(); }
+        await pass;
+        Assert.Contains("Ben seni geri arayana kadar dışarıda bekle.", server.Sent[^1].Text);
+        Assert.Contains("Kışkırt", server.Sent[^1].Text);
+        Assert.DoesNotContain("Wait outside until I call you", translator.Calls);
     }
 
     [Fact]

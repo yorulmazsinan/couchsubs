@@ -207,6 +207,109 @@ internal sealed class PhoneRowsLog
 }
 
 /// <summary>
+/// TV'ye giden telefon düzeninin günlük özeti ve liste kartı bölünmeleri (#1654, CS-X8XTQS: TV'de liste kartlarında bozuk
+/// resim simgesi; günlükte kart düzeni, rolleri ve avatarın gidip gitmediği yoktu). Düzen satırı: görünüm, öğe sayısı, rol
+/// sayıları, liste kartı sayısı ve avatarın gönderilip (<see cref="ButtonIcons.IsPngDataUri"/>) atlandığı; özet değişince, en
+/// çok <see cref="LayoutIntervalMs"/>'de bir. Bölünme satırı: kişi adı, araya giren satırın rolü ve ilk <see cref="Excerpt"/>
+/// karakteri (oyun metni); aynı bölünme <see cref="SplitRepeatMs"/>'de bir. Mac/iPhone (PhoneCardLog, PhoneTrace.swift) ve
+/// Android (PhoneCardLog, PhoneTrace.kt) aynı metin.
+/// </summary>
+internal sealed class PhoneCardLog
+{
+    internal const long LayoutIntervalMs = 5_000;
+    internal const long SplitRepeatMs = 60_000;
+    /// <summary>Araya giren satırın günlüğe yazılan en çok karakteri.</summary>
+    internal const int Excerpt = 20;
+    private const int Memory = 64;
+    private readonly object gate = new();
+    private string? last;
+    private long? at;
+    private readonly Dictionary<string, long> splitsSeen = [];
+
+    /// <summary>Düzen satırı; özet aynıysa ya da son satırdan bu yana <see cref="LayoutIntervalMs"/> geçmediyse null.</summary>
+    internal string? Layout(IReadOnlyList<ScreenTranslation.Item> shown, bool panel, long now)
+    {
+        var line = LayoutLine(shown, panel);
+        lock (gate)
+        {
+            if (line == last) return null;
+            if (at is { } previous && now >= previous && now - previous < LayoutIntervalMs) return null;
+            last = line;
+            at = now;
+            return line;
+        }
+    }
+
+    /// <summary>Yazılacak bölünme satırları (aynı bölünme <see cref="SplitRepeatMs"/> içinde yinelenmez).</summary>
+    internal IReadOnlyList<string> Splits(IReadOnlyList<ScreenPhoneCard.Split> splits, long now)
+    {
+        if (splits.Count == 0) return [];
+        lock (gate)
+        {
+            var lines = new List<string>();
+            foreach (var split in splits)
+            {
+                var line = SplitLine(split);
+                if (splitsSeen.TryGetValue(line, out var seen) && now >= seen && now - seen < SplitRepeatMs) continue;
+                splitsSeen[line] = now;
+                lines.Add(line);
+            }
+            if (splitsSeen.Count > Memory)
+                foreach (var key in splitsSeen.Where(entry => now - entry.Value >= SplitRepeatMs).Select(entry => entry.Key).ToList())
+                    splitsSeen.Remove(key);
+            if (splitsSeen.Count > Memory) splitsSeen.Clear();
+            return lines;
+        }
+    }
+
+    /// <summary>Oyun metninin ilk <paramref name="limit"/> karakteri, tırnaklı (satır sonları " / ").</summary>
+    internal static string Quote(string text, int limit = Excerpt)
+    {
+        var flat = string.Join(" / ", text.Split('\n').Select(part => part.Trim()).Where(part => part.Length > 0));
+        return flat.Length > limit ? $"\"{flat[..limit].TrimEnd()}…\"" : $"\"{flat}\"";
+    }
+
+    internal static string SplitLine(ScreenPhoneCard.Split split)
+    {
+        var between = split.Next is { } next ? $"araya giren: {Wire(next)} {Quote(split.NextText ?? "")}" : "araya giren yok: liste sonu";
+        return $"telefon liste kartı bölündü: {Quote(split.Contact)} adının ardından önizleme gelmedi ({between}), ayrı kart";
+    }
+
+    /// <summary>Rolün Mac/Android'deki adı (ortak deneme dosyasındaki gibi küçük harf).</summary>
+    internal static string Wire(ScreenPhoneCard.Role role) => role.ToString().ToLowerInvariant();
+
+    /// <summary>Gönderilen düzenin özeti (kartın zemini sayılmaz).</summary>
+    internal static string LayoutLine(IReadOnlyList<ScreenTranslation.Item> shown, bool panel)
+    {
+        var items = shown.Where(item => !ScreenPhoneCard.IsBackdrop(item)).ToList();
+        var view = panel ? "Yanda Panel" : "Balonların Üstünde";
+        if (items.Count == 0) return $"telefon düzeni ({view}): boş, telefonun kutusu kaldırıldı";
+        var order = new List<string>();
+        var roles = new Dictionary<string, int>();
+        foreach (var item in items)
+        {
+            var role = item.Phone is { } phone ? Wire(phone.Role) : "diğer";
+            if (!roles.ContainsKey(role)) order.Add(role);
+            roles[role] = roles.GetValueOrDefault(role) + 1;
+        }
+        var rows = items.Where(item => item.ListRow is not null).Select(item => item.ListRow!).ToList();
+        var text = new System.Text.StringBuilder($"telefon düzeni ({view}): {items.Count} öğe [")
+            .Append(string.Join(", ", order.Select(role => $"{role} {roles[role]}"))).Append("]; ");
+        if (rows.Count == 0)
+        {
+            text.Append("liste kartı yok");
+        }
+        else
+        {
+            var sent = rows.Count(row => ButtonIcons.IsPngDataUri(row.Avatar));
+            var missing = rows.Count(row => row.Avatar is null);
+            text.Append($"liste kartı {rows.Count}: avatar {sent} gönderildi, {rows.Count - sent - missing} atlandı (eksik PNG), {missing} yok");
+        }
+        return text.ToString();
+    }
+}
+
+/// <summary>
 /// Telefon aramasının durumu, GTA 6 oynanırken <see cref="WindowMs"/>'de bir tek satır (beta-105, X: "telefon komple
 /// çalışmıyor"; #1385'in beta-104 günlüğünde telefon hiç bulunamayınca tek satır yoktu: <see cref="PhoneMissLog"/> yalnız
 /// telefona benzer bir şey görüldüğünde yazar). Satır telefonun açık mı kapalı mı olduğunu, pencerede kaç arama yapılıp

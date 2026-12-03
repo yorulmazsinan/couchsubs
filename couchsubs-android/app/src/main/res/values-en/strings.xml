@@ -16,6 +16,7 @@
 
     <string name="phase_preparing">Preparing…</string>
     <string name="phase_connecting">Connecting to PS5…</string>
+    <string name="phase_connecting_xbox">Connecting to Xbox…</string>
     <string name="connecting_hint_waking">The PS5 is being woken from rest mode. This can take up to a minute.</string>
     <string name="connecting_hint_opening">The PS5 answered, but the connection is taking long. If it doesn\'t connect, stop and start translating again.</string>
     <string name="connecting_hint_no_answer">The PS5 is not answering. Make sure it is on and on the same network as this device.</string>

@@ -65,8 +65,9 @@ final class SubtitleSegmenterTests: XCTestCase {
         XCTAssertEqual(pieces("We should keep\nmoving, boy."), ["+We should keep moving, boy."])
     }
 
-    /// Adlı satırın altında cümle sonundan sonra büyük harfle başlayan satır başka konuşanın cevabıdır, kendi satırında kalır
-    /// (GitHub #1443, GTA 6). Adsız blok ve küçük harfle süren sarma birleşir. Windows ve Android aynı.
+    /// Cümle sonundan sonra büyük harfle başlayan satır başka konuşanın cevabıdır, kendi satırında kalır (GitHub #1443, GTA 6).
+    /// Üstteki adın ilk karede okunmadığı adsız blokta da (#1576 beta.121: "Oh, hell naw. I'm finna call Jordan's cousin." /
+    /// "Who's that?"); küçük harfle süren sarma ve kısaltma birleşir. Windows ve Android aynı.
     func testReplyUnderNamedLineKeepsItsOwnRow() {
         XCTAssertEqual(pieces("Raul: Keep that in, okay?\nOkay."), ["=Raul: ", "+Keep that in, okay?", "=\n", "+Okay."])
         XCTAssertEqual(pieces("Karim: Yeah, he just got there.\n\"Okay.\""),
@@ -74,7 +75,19 @@ final class SubtitleSegmenterTests: XCTestCase {
         XCTAssertEqual(pieces("Jason: Get us to the freeway,\nwe gotta go!"), ["=Jason: ", "+Get us to the freeway, we gotta go!"])
         XCTAssertEqual(pieces("Jason: Ask Mr.\nSmith."), ["=Jason: ", "+Ask Mr. Smith."])
         XCTAssertEqual(pieces("It's getting crowded here.\nI'm gonna punch through."),
-                       ["+It's getting crowded here.", "= ", "+I'm gonna punch through."])
+                       ["+It's getting crowded here.", "=\n", "+I'm gonna punch through."])
+        XCTAssertEqual(pieces("Oh, hell naw. I'm finna call Jordan's cousin.\nWho's that?"),
+                       ["+Oh, hell naw.", "= ", "+I'm finna call Jordan's cousin.", "=\n", "+Who's that?"])
+        XCTAssertEqual(pieces("Man, y'all hoes trippin, bruh. Like,\nwhat the fuck y'all doin?"),
+                       ["+Man, y'all hoes trippin, bruh.", "= ", "+Like, what the fuck y'all doin?"])
+        XCTAssertEqual(pieces("Ask Mr.\nSmith."), ["+Ask Mr. Smith."])
+        // Sözü kesilen konuşmanın altındaki cevap kendi satırında; tireyle bölünmüş sözcük birleşir (#1576 beta.121).
+        XCTAssertEqual(pieces("Mia: Yeah, maybe we can-\nDon't fucking move!"),
+                       ["=Mia: ", "+Yeah, maybe we can-", "=\n", "+Don't fucking move!"])
+        XCTAssertEqual(pieces("Lucia: Why'd you go back to the fuckin' house?-\nBecause,"),
+                       ["=Lucia: ", "+Why'd you go back to the fuckin' house?-", "=\n", "+Because,"])
+        XCTAssertEqual(pieces("Shayna: Ugh, let's talk in the car before I get rein-fucking-\ncarcerated."),
+                       ["=Shayna: ", "+Ugh, let's talk in the car before I get rein-fucking- carcerated."])
     }
 
     func testSpeakerLabelsAreNotTranslated() {

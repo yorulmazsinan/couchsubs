@@ -96,13 +96,17 @@ public enum OcrNoise {
     /// Windows (OcrNoise.WithoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
     public static func withoutLeadingMark(_ line: String) -> String {
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
+        // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
+        if tokens.count > 1, isBracketedLabel(tokens[0]) { return ([String(tokens[0].dropFirst())] + tokens.dropFirst()).joined(separator: " ") }
         var marks = tokens.count >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0
         var digit = false
-        while marks < 3, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) ?? nameMark(tokens, at: marks) {
+        while marks < 4, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) ?? nameMark(tokens, at: marks) {
             digit = digit || kind
             marks += 1
         }
         guard marks > 0 else { return line }
+        // "Yr. Y o, what's up": adın kırıntısından sonraki "Y" küçük harfle süren sözcüğün ("Yo") baş harfidir (#1576).
+        if marks > 1, tokens[marks - 1] == "Y", tokens[marks].first(where: \.isLetter)?.isLowercase == true { marks -= 1 }
         let rest = Array(tokens[marks...])
         let first = rest[0]
         guard let letter = first.first(where: \.isLetter), letter.isUppercase,
@@ -140,12 +144,43 @@ public enum OcrNoise {
     }
 
     /// Satır başında kendi başına işaret olan kırıntı: tek açılan parantez ("( Niggas..."), noktalamalı simge harfi ("h:",
-    /// "f.") ya da başka bir işaretten sonra gelen tire ("I - We can...").
+    /// "f.", "h'", "N'"), tek kapanan parantez ya da kesme (") What the hell", "' Eat my…"), açılan parantezli çizgi
+    /// ("(III"), renkli adın "Y" okunuşu ("Y", "(Y.", "yr", `isNameRemnant`) ya da başka bir işaretten sonra gelen tire
+    /// ("I - We can..."). En çok dört parça atılır ("k' ) N' v You a bitch…", #1576 beta.121).
     private static func isLooseMark(_ token: String, afterMark: Bool) -> Bool {
-        if token == "(" || token == "[" { return true }
+        if ["(", "[", ")", "]", "'", "’"].contains(token) { return true }
         if afterMark && !token.isEmpty && token.allSatisfy({ "-–—".contains($0) }) { return true }
+        if isNameRemnant(token, afterMark: afterMark) { return true }
+        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (3...4).contains(token.count), token.first == "(", token.dropFirst().allSatisfy({ strokes.contains($0) }) { return true }
+        if token.count == 2, let first = token.first, let lower = first.lowercased().first, glyphLetters.contains(lower),
+           token.last == "'" || token.last == "’" { return true }
         guard token.count >= 2, let first = token.first, glyphLetters.contains(first) else { return false }
-        return token.dropFirst().allSatisfy { ".,;:".contains($0) }
+        return token.dropFirst().allSatisfy { ".,;:'’".contains($0) }
+    }
+
+    /// Büyük harfle başlayıp iki noktayla biten tek sözcüklü ad ("Lucia:", "Bae-Luxe:").
+    private static func isBareLabel(_ token: String) -> Bool {
+        guard token.count >= 3, token.last == ":", let first = token.first, first.isUppercase else { return false }
+        let body = token.dropFirst().dropLast()
+        return body.allSatisfy({ $0.isLetter || "'’.-".contains($0) }) && body.contains(where: \.isLowercase)
+    }
+
+    /// Açılan parantez yapışmış konuşan adı ("[Billy:", "(Lucia:"); kapanan parantez yok.
+    private static func isBracketedLabel(_ token: String) -> Bool {
+        guard token.count >= 4, let first = token.first, first == "[" || first == "(" else { return false }
+        return isBareLabel(String(token.dropFirst()))
+    }
+
+    /// Renkli konuşan adının (Roxy, Bae-Luxe…) "Y", "Y.", "(Y.", "yr", "Yr." okunuşu (#1576 beta.121, GTA 6: "Y Stupid-ass
+    /// nigga.", "yr Stupid-ass nigga.", "(Y. He gonna have to…", "h' y Ay, real-ass…"). Küçük "y" yalnız başka bir işaretten
+    /// sonra kırıntıdır ("y" İspanyolcada sözcüktür). Ardından küçük harfle süren okuma ("Y o, I got…", "Y up.", "Y ago:")
+    /// adın ya da sözcüğün bölünmüş halidir; withoutLeadingMark onu büyük harf koşuluyla korur. Windows
+    /// (OcrNoise.IsNameRemnant) ve Android (OcrNoise.isNameRemnant) aynı kuralı uygular.
+    private static func isNameRemnant(_ token: String, afterMark: Bool) -> Bool {
+        let opened = token.drop(while: { $0 == "(" })
+        let core = String(opened.reversed().drop(while: { ".,;:'’".contains($0) }).reversed())
+        return core == "Y" || core == "Yr" || core == "yr" || (afterMark && token == "y")
     }
 
     /// Renkli konuşan adının "I", "I.", "I:", "I.-", "I," okunuşu (#1576 beta.120, GTA 6: "I. How you know...", "I: Yeah,
@@ -156,6 +191,9 @@ public enum OcrNoise {
     private static func nameMark(_ tokens: [String], at index: Int) -> Bool? {
         let token = tokens[index]
         if isLooseMark(token, afterMark: index > 0) { return false }
+        // Konuşan adının önündeki tek büyük simge harfi ("J Lucia: All that,"; #1576 beta.121).
+        if token.count == 1, let c = token.first, c.isUppercase, let lower = c.lowercased().first, glyphLetters.contains(lower),
+           index + 1 < tokens.count, isBareLabel(tokens[index + 1]) { return false }
         guard token.first == "I", token.dropFirst().allSatisfy({ ".,;:-–—".contains($0) }) else { return nil }
         var next = index + 1
         while next < tokens.count, leadingMark(tokens[next]) != nil || isLooseMark(tokens[next], afterMark: true) { next += 1 }
@@ -291,14 +329,15 @@ public enum OcrNoise {
         return letters.dropFirst().filter(\.isUppercase).count == 1 && letters.filter(\.isLowercase).count >= 2
     }
 
-    /// Kesmeyle başlayan iki dik çizgi ("'II", "'ll", "'Il", "’lI"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
+    /// Kesmeyle başlayan iki ya da üç dik çizgi ("'II", "'ll", "'Il", "’lI", "'III"; #1576 beta.121:
+    /// "'III get you some money"): yazı tanıma "I'll"ın baştaki "I"sını kaçırıp kesmeden
     /// sonraki "ll"yi "II" okuyor ("Stranger: 'II bet you did.", GitHub #1443, beta.113 Windows günlüğü). Yalnız konuşmanın
     /// başında (satır başı, konuşan adından ya da cümle sonundan sonra), ardında küçük harfle başlayan sözcük varsa "I'll"
     /// yazılır; kesmesiz "II"/"Il" ("Il est", "Mafia II") ve büyük harfle süren satır (konuşma işareti,
     /// `withoutLeadingMark`) dokunulmaz. Windows (OcrNoise.IsMisreadIll) ve Android (OcrNoise.isMisreadIll) aynı.
     private static func isMisreadIll(lead: String, core: String) -> Bool {
         guard let apostrophe = lead.last, apostrophe == "'" || apostrophe == "’" else { return false }
-        return core.count == 2 && core.allSatisfy { $0 == "I" || $0 == "l" || $0 == "|" }
+        return (2...3).contains(core.count) && core.allSatisfy { $0 == "I" || $0 == "l" || $0 == "|" }
     }
 
     /// "l", "|", "l'm", "|'ll" → "I", "I'm", "I'll" (nil: böyle bir okuma değil).

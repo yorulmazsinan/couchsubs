@@ -310,6 +310,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     /** Tanı satırları (harita düzeni bulundu/bitti); uygulama altyazı günlüğüne yazar. Kilidin dışında çağrılır. */
     @Volatile var onLog: ((String) -> Unit)? = null
     private val notes = mutableListOf<String>()
+    private val areaLog = AutoAreaLog()
     private var mapPanelSeen: String? = null
     /** Bu örnekte bulunan harita düzeni ([isMenu]); menü onunla sürer ([MENU_LIFE_MS] dolmaz). */
     private var mapPanelNow: MapPanel? = null
@@ -408,7 +409,12 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
      * karolar aday olmaz).
      */
     fun update(sample: Sample, excluded: List<CropRegion>, now: Long = clock(), subtitle: CropRegion? = null): List<ExtraArea> {
-        val result = synchronized(lock) { updateLocked(sample, excluded, now, subtitle) }
+        val result = synchronized(lock) {
+            updateLocked(sample, excluded, now, subtitle).also { areas ->
+                // Önerilen alan sayısı ([AutoAreaLog], #1654 tanısı): değişince, en çok 5 sn'de bir.
+                areaLog.line(areas.size, menu, mapPanelSeen != null, now)?.let { notes.add(it) }
+            }
+        }
         // Tanı satırları kilidin dışında yazılır.
         val pending = synchronized(lock) { notes.toList().also { notes.clear() } }
         for (line in pending) onLog?.invoke(line)
@@ -654,6 +660,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         mapPanelNow = null
         mapHold = MapHold()
         notes.clear()
+        areaLog.reset()
     }
 
     /**
@@ -1042,5 +1049,43 @@ object AutoText {
         val letters = plain.count { it.isLetter() }
         val words = plain.split(Regex("\\s+")).count { token -> token.count { it.isLetter() } >= 2 }
         return letters >= 8 && words >= 2 && (words >= 3 || body)
+    }
+}
+
+/**
+ * Otomatik ekran yazısının önerdiği alan sayısı, günlüğe (#1654 tanısı: olay geçtikten sonra gönderilen günlükte ekran
+ * yazısının o an kaç alan bulduğu görünmüyordu). Sayı ya da menü/harita durumu değişince, en çok [INTERVAL_MS]'de bir;
+ * açılıştaki "0 alan" yazılmaz. Mac/iPhone (AutoAreaLog, ScreenTextDetector.swift) ve Windows (AutoAreaLog,
+ * ScreenTextDetector.cs) aynı metin.
+ */
+class AutoAreaLog {
+    private var last: String? = null
+    private var at: Long? = null
+
+    fun line(count: Int, menu: Boolean, map: Boolean, now: Long): String? {
+        val line = text(count, menu, map)
+        if (line == last) return null
+        if (last == null && count == 0) {
+            last = line
+            return null
+        }
+        val previous = at
+        if (previous != null && now >= previous && now - previous < INTERVAL_MS) return null
+        last = line
+        at = now
+        return line
+    }
+
+    /** Oturum sıfırlandı: sonraki açılıştaki "0 alan" yine yazılmaz. */
+    fun reset() {
+        last = null
+        at = null
+    }
+
+    companion object {
+        const val INTERVAL_MS = 5_000L
+
+        fun text(count: Int, menu: Boolean, map: Boolean): String =
+            "otomatik ekran yazısı: $count alan" + (if (menu) ", menü" else "") + (if (map) ", harita düzeni" else "")
     }
 }

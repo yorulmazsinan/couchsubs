@@ -131,6 +131,8 @@ final class PhoneRegionSession {
     private let drops = DropLog()
     /// Okunan telefon satırlarının özeti (`PhoneRowsLog`).
     private let rowsLog = PhoneRowsLog()
+    /// TV'ye giden düzenin özeti ve liste kartı bölünmeleri (`PhoneCardLog`, #1654).
+    private let cardLog = PhoneCardLog()
     /// Telefonun sessiz yolları (`PhoneTrace`); izleyici verir ki telefon her açılışta sınır baştan başlamasın.
     var trace = DropLog()
 
@@ -801,6 +803,12 @@ final class PhoneRegionSession {
         sentOptions = options
         // Panel telefonun el titremesiyle kaymaz, yazı boyu değişmez (`PhonePanelSteady`); TV'de aynı görünen gönderi
         // yinelenmez.
+        // Kişi adının ardından önizleme gelmeyen liste satırı ayrı kart olur: araya giren satır günlüğe (`PhoneCardLog`, #1654).
+        if options.enabled, placed != nil {
+            for split in cardLog.splits(ScreenPhoneCard.contactSplits(items), now: SubtitleStabilizer.uptimeMs()) {
+                (onLog ?? { SubtitleLog.write($0) })(split)
+            }
+        }
         var shown = Self.arranged(items, pose: placed?.pose, frameSize: frameSize, options: options, line: line)
         // Liste kartlarının avatarı, rozeti ve seçim çerçevesi kareden (satır başına bir kez kesilip saklanır;
         // `PhoneListLook`). Yapışık çeviride kutular başvuru koordinatında olduğundan kesilmez.
@@ -815,6 +823,10 @@ final class PhoneRegionSession {
             return
         }
         sentShown = shown
+        // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı (`PhoneCardLog`; özet değişince, en çok 5 sn'de bir).
+        if let layout = cardLog.layout(shown, panel: options.enabled, now: SubtitleStabilizer.uptimeMs()) {
+            (onLog ?? { SubtitleLog.write($0) })(layout)
+        }
         let boxes = shown.map(\.box)
         let box = boxes.dropFirst().reduce(boxes.first) { $0?.union($1) }
         let heights = shown.map(\.lineHeight).sorted()

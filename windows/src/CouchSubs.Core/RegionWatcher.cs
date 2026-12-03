@@ -103,6 +103,8 @@ public sealed partial class RegionWatcher
         public GamePhoneReader? PhoneReader;
         /// <summary>Okunan telefon satırlarının özeti (<see cref="CouchSubs.Core.PhoneRowsLog"/>).</summary>
         public PhoneRowsLog? PhoneRowsLog;
+        /// <summary>TV'ye giden düzenin özeti ve liste kartı bölünmeleri (<see cref="CouchSubs.Core.PhoneCardLog"/>, #1654).</summary>
+        public PhoneCardLog? PhoneCardLog;
         public IReadOnlyList<ScreenTranslation.Item>? SentPhoneBlocks;
         /// <summary>Son gönderilen düzen, ayarı ve Yanda Panel'in dayandığı telefon yeri (<see cref="PhoneSteady.SteadyPose"/>).</summary>
         public IReadOnlyList<ScreenTranslation.Item>? SentPhoneShown;
@@ -1389,7 +1391,7 @@ public sealed partial class RegionWatcher
                                                   kinds[n],
                                                   // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir.
                                                   joined.Contains(ButtonIcons.Marker) || ButtonPrompts.IsPrompt(IconText.Plain(joined))
-                                                      || UiCommands.Translate(joined) is not null);
+                                                      || UiCommands.TranslateCommand(joined) is not null);
                 }).ToList();
                 var paints = TextPainter.Paints(targets, measured)
                     .Select(paint => beside ? paint : CoveredInPlace(paint))
@@ -2342,6 +2344,11 @@ public sealed partial class RegionWatcher
                 {
                     // Yanda Panel: mesajlar telefonun yanındaki sohbet panelinde; Balonların Üstünde: her biri kendi balonunda.
                     // Panel telefonun el titremesiyle kaymaz, yazı boyu değişmez (PhonePanelSteady).
+                    // Kişi adının ardından önizleme gelmeyen liste satırı ayrı kart olur: araya giren satır günlüğe
+                    // (PhoneCardLog, #1654; Mac ve Android ile aynı).
+                    if (options.Enabled && placed is not null)
+                        foreach (var split in (state.PhoneCardLog ??= new()).Splits(ScreenPhoneCard.ContactSplits(blocks), time))
+                            Log?.Invoke(split);
                     var arranged = ArrangedPhone(blocks, placed?.Pose, state.PhoneAspect, options, line);
                     // Liste kartlarının avatarı, rozeti ve seçim çerçevesi kareden (satır başına bir kez kesilip saklanır;
                     // PhoneListLook; Mac ile aynı).
@@ -2365,6 +2372,8 @@ public sealed partial class RegionWatcher
                 }
                 state.SentPhoneShown = blocks;
                 state.SentPhoneOptions = options;
+                // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı (PhoneCardLog; özet değişince, en çok 5 sn'de bir).
+                if ((state.PhoneCardLog ??= new()).Layout(blocks ?? [], options.Enabled, time) is { } layout) Log?.Invoke(layout);
             }
             if (screen) Send(area, text, box, lineHeight, icons, blocks);
             else Emit(area.Id, text, box, lineHeight, icons, blocks);
@@ -2630,7 +2639,7 @@ public sealed partial class RegionWatcher
         Log?.Invoke($"ek alan {area.Name}: {SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)))} → {origin}");
         if (candidate.Blocks is { } painted && PaintSummary(painted) is { } summary) Log?.Invoke($"ek alan {area.Name}: çizim {summary}");
         var (shown, icons) = IconText.Render(string.Join('\n', text), slots);
-        var blocks = candidate.Blocks is { } layout ? RenderBlocks(candidate, layout, text, similar, slots, keepUnchanged) : null;
+        var blocks = candidate.Blocks is { } layout ? RenderBlocks(candidate, layout, text, similar, slots, keepUnchanged, partialPhone ? result : null) : null;
         // Satır farkıyla yerinde tutulan, bu okumada da okunamayan satır (seçili satırın soluk yazısı, #1359) kalkmaz: ekran
         // durunca doğrulanan okumada o satır yoktu, çevirisi kayboluyordu. Yalnız satır farkından hemen sonraki çizimde
         // (RenderedKey null) ve yerinde başka yazı yoksa.
@@ -2641,8 +2650,9 @@ public sealed partial class RegionWatcher
                 if (c is null) blocks.Add((-1, carried[r].Item));
         }
         var box = candidate.Box;
-        if (partialPhone && blocks is { Count: > 0 })
+        if (partialPhone && blocks is not null)
         {
+            if (blocks.Count == 0) return;
             shown = string.Join('\n', blocks.Select(block => block.Item.Translation));
             box = blocks.Select(block => block.Item.Box).Aggregate((first, next) => first.Union(next));
             icons = []; // Her görünür bloğun kendi simgeleri ve konumları Item içinde taşınır.
@@ -2673,13 +2683,16 @@ public sealed partial class RegionWatcher
     /// </summary>
     internal static List<(int Group, ScreenTranslation.Item Item)> RenderBlocks(
         Candidate candidate, IReadOnlyList<Block> layout, IReadOnlyList<string> text, IReadOnlyList<bool> similar,
-        IReadOnlyList<IconSlot> slots, bool keepUnchanged = false)
+        IReadOnlyList<IconSlot> slots, bool keepUnchanged = false, IReadOnlyList<string?>? ready = null)
     {
         var result = new List<(int, ScreenTranslation.Item)>(layout.Count);
         for (var g = 0; g < layout.Count; g++)
         {
             var block = layout[g];
             var range = Enumerable.Range(block.Start, block.Count).ToList();
+            // Kısmi telefon yayınında henüz çevrilmemiş balon atlanır: Yanda Panel'deki keepUnchanged onu İngilizce basmasın
+            // (Mac/iPhone ve Android PhoneRegionSession.items ile aynı).
+            if (ready is not null && range.Any(i => i >= ready.Count || string.IsNullOrWhiteSpace(ready[i]))) continue;
             // Sohbet panelinde çevirisi aslıyla aynı mesaj ("ok", kişinin adı) da görünür; başka yerde atlanır.
             var unchanged = range.All(i => similar[i]);
             // İkiz panelde çevrilmeyen yazı (kişi adı) da özgün hâliyle yazılır: ikiz özgünün eksiksiz kopyası olsun.
@@ -2740,7 +2753,7 @@ public sealed partial class RegionWatcher
             (ScreenTranslation.KeepsNames(paragraph) ? paragraph : null)
             ?? (labelsFirst && TranslatesUiCommands ? UiCommands.TranslateLabel(IconText.Plain(paragraph)) : null)
             // Tuş çubuğu (#1606) paketten önce sözlükten: paket aynı sözcüğü diyalogdan çevirmiş olabilir ("SCRUB" → "Ezik...").
-            ?? (TranslatesUiCommands ? UiCommands.Translate(paragraph) : null)
+            ?? (TranslatesUiCommands ? UiCommands.TranslateCommand(paragraph) : null)
             ?? PackLookup?.Invoke(IconText.Plain(paragraph))?.Text)];
         var readyCount = result.Count(text => text is not null);
         // Zaten Türkçe olan parça (Türkçe harfleri düzleşmiş okunan PS5 menüsü de: "Bos alan", #1443) çevrilmez: aslı kalır,

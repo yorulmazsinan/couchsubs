@@ -442,15 +442,30 @@ public sealed partial class RegionWatcher
                     // Yeni sayfanın henüz çevrilmeyen bir balonuna eski Türkçeyi basma.
                     var retained = new List<(int Group, ScreenTranslation.Item Item)>();
                     if (state.RenderedBlocks is { } old && candidate.Blocks is { } current)
+                    {
+                        var used = new HashSet<int>();
                         for (int i = 0; i < current.Count; i++)
                         {
                             var block = current[i];
                             if (Array.IndexOf(result, null, block.Start, block.Count) >= 0) continue;
                             var source = string.Join('\n', candidate.Paragraphs.Skip(block.Start).Take(block.Count).Select(IconText.Plain));
-                            var prior = old.FirstOrDefault(entry => entry.Item.Source == source).Item;
-                            if (prior is not null) retained.Add((i, prior with { Box = block.Box, LineHeight = block.LineHeight,
+                            // Önce birebir eşleşme, yoksa PhoneSteady.SameBubble (1-2 harf OCR kayması ya da aynı yerde kesik
+                            // okuma): çevirisi zaten hazır olan balon başka bir balon çevrilirken ekrandan silinip geri gelmesin
+                            // (Mac/iPhone ve Android PhoneRegionSession ile aynı).
+                            int match = -1;
+                            for (int j = 0; j < old.Count; j++)
+                                if (!used.Contains(j) && old[j].Item.Source == source) { match = j; break; }
+                            if (match < 0)
+                                for (int j = 0; j < old.Count; j++)
+                                    if (!used.Contains(j) && PhoneSteady.SameBubble(old[j].Item.Source, old[j].Item.Phone?.Spot, source, block.Phone?.Spot))
+                                    { match = j; break; }
+                            if (match < 0) continue;
+                            used.Add(match);
+                            var prior = old[match].Item;
+                            retained.Add((i, prior with { Box = block.Box, LineHeight = block.LineHeight,
                                 Style = block.Style, Phone = block.Phone }));
                         }
+                    }
                     if (state.RenderedBlocks is null || !state.RenderedBlocks.SequenceEqual(retained))
                     {
                         var visible = retained.Select(entry => entry.Item).ToList();
@@ -459,13 +474,21 @@ public sealed partial class RegionWatcher
                         state.RenderedKey = null;
                         state.RenderedIcons = null;
                         state.RenderedBlocks = retained;
+                        if (visible.Count == 0) state.RenderedPhoneParagraphs = null;
                         previousShown = "";
                         SendCurrent(area, state, started, state.RenderedText, state.RenderedBox, candidate.LineHeight, blocks: visible.Count == 0 ? null : visible);
                     }
                 }
                 bool showFirstBubble = false;
                 // Kaydırılırken görünen yeni balonların hepsi tek istekte çevrilir.
+                // Ekranda TAM bir sohbet dururken ilk balon tek başına gösterilmez: gelen bildirim önce yarım (bir
+                // balonu Türkçe, öteki İngilizce) çıkıyor, sonraki turda tamamlanmak üzere ekrandan kalkıyor, üçüncü
+                // turda bütünüyle geri geliyordu (GTA 6: "yarım çeviri, kaybolma, sonra tam çeviri"). Kısmi yayın yalnız
+                // ekranda tam bir sohbet yokken (boş ekran ya da önceki yayın da kısmi ise) çalışır; böylece #1207'nin
+                // ilk balonu hızlı hazırlama davranışı sürerken ekrandaki tam sohbete gelen bildirim eksikleri tamamlanıp
+                // tek seferde yayınlanır.
                 if (!translator.TranslatesTogether && !state.PhoneScrolling && state.RenderedKey != candidate.Key
+                    && state.RenderedPhoneParagraphs is null
                     && missing.Count > 1 && candidate.Blocks is { } phoneBlocks)
                 {
                     // Yerel motor satırları sırayla üretir. Yeni sohbet kısa sürede kapanabilir:
@@ -582,6 +605,7 @@ public sealed partial class RegionWatcher
                             if (!string.IsNullOrEmpty(state.RenderedText)) SendCurrent(area, state, started, "", null);
                             state.Shown = "";
                             state.RenderedText = null;
+                            state.RenderedPhoneParagraphs = null;
                             return;
                         }
                         var translatedNow = missing.Where(i => !string.IsNullOrWhiteSpace(result[i]))

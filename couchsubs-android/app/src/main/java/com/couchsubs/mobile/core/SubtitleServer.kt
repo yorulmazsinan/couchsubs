@@ -465,8 +465,9 @@ class SubtitleServer(
 
         fun rowJson(row: ScreenPhoneCard.ListRow): Map<String, Any> {
             val json = linkedMapOf<String, Any>("name" to row.name, "preview" to row.preview)
-            row.avatar?.let { json["avatar"] = it }
-            row.badge?.let { json["badge"] = it }
+            // Yalnız eksiksiz PNG (#1654): boş, kesik ya da bozuk resim TV'de bozuk resim simgesi olarak görünüyordu.
+            row.avatar?.takeIf(ButtonIcons::isPngDataUri)?.let { json["avatar"] = it }
+            row.badge?.takeIf(ButtonIcons::isPngDataUri)?.let { json["badge"] = it }
             row.selected?.takeIf(::isRgb)?.let { json["selected"] = it }
             if (row.widget) json["widget"] = true
             return json

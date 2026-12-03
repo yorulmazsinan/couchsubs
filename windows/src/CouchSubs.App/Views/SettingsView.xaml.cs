@@ -169,17 +169,21 @@ public partial class SettingsView : UserControl
     /// <summary>Remote Play uygulaması seçimi ve ipuçları yalnız seçili görüntü kaynağına göre görünür.</summary>
     private void ShowFrameSource()
     {
-        // Xbox'ta (#853) seçenekler "Xbox (bu uygulama bağlanır)" ve "OBS projektörü veya oyun penceresi"; PS5'inkiler gizli.
+        // Xbox'ta (#853) seçenekler "Xbox (bu uygulama bağlanır)" ve "Pencere ya da OBS"; PS5'inkiler gizli. Her seçenek ayrı
+        // kart (#1649); "Pencere ya da OBS" kartının açıklaması konsola göre.
         var xbox = controller.IsXbox;
         var settings = controller.Settings;
         var selectedTag = xbox ? (settings.XboxFrameSource == XboxFrameSource.CaptureWindow ? "CaptureWindow" : "Xbox") : settings.FrameSource.ToString();
         XboxSourceItem.Visibility = xbox ? Visibility.Visible : Visibility.Collapsed;
         Ps5SourceItem.Visibility = RemotePlaySourceItem.Visibility = xbox ? Visibility.Collapsed : Visibility.Visible;
+        CaptureSourceItem.Description = Localizer.Current[xbox
+            ? "The Xbox app, play.xbox.com or a capture card in OBS. CouchSubs doesn't connect to the Xbox."
+            : "Any game window, or the OBS projector of a capture card. Only the window you choose is read."];
         var wasLoading = loading;
         loading = true;
-        FrameSourceChoice.SelectedItem = FrameSourceChoice.Items.Cast<ComboBoxItem>().First(item => (string)item.Tag == selectedTag);
+        foreach (var option in FrameSourceChoice.Children.OfType<Controls.OptionCard>())
+            option.IsChecked = (string)option.Tag == selectedTag;
         loading = wasLoading;
-        XboxWindowHint.Visibility = xbox ? Visibility.Visible : Visibility.Collapsed;
         XboxPictureSourceCard.Visibility = xbox && !controller.XboxReadsWindow ? Visibility.Visible : Visibility.Collapsed;
         var window = !xbox && settings.FrameSource == FrameSource.RemotePlayWindow;
         var capture = xbox ? controller.XboxReadsWindow : settings.FrameSource == FrameSource.CaptureWindow;
@@ -187,7 +191,6 @@ public partial class SettingsView : UserControl
         WindowSourceHint.Visibility = window ? Visibility.Visible : Visibility.Collapsed;
         CaptureWindowPanel.Visibility = capture ? Visibility.Visible : Visibility.Collapsed;
         if (capture) RefreshCaptureWindows();
-        Ps5SourceHint.Visibility = xbox || window || capture ? Visibility.Collapsed : Visibility.Visible;
         SonyInstallRow.Visibility = ChiakiInstallRow.Visibility = window ? Visibility.Visible : Visibility.Collapsed;
         var sony = controller.RemotePlayInstalled(RemotePlayApp.Sony);
         var chiaki = controller.RemotePlayInstalled(RemotePlayApp.Chiaki);
@@ -286,9 +289,9 @@ public partial class SettingsView : UserControl
         Leave();
     }
 
-    private void OnFrameSource(object sender, SelectionChangedEventArgs e)
+    private void OnFrameSource(object sender, RoutedEventArgs e)
     {
-        if (loading || FrameSourceChoice.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        if (loading || sender is not Controls.OptionCard { Tag: string tag }) return;
         if (controller.IsXbox)
             Update(s => s with { XboxFrameSource = tag == "CaptureWindow" ? XboxFrameSource.CaptureWindow : XboxFrameSource.Xbox });
         else

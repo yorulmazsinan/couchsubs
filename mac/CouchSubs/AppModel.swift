@@ -3940,7 +3940,8 @@ final class AppModel: ObservableObject {
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Windows, iPhone, Android ile aynı).
         if state == .disconnected(.unreachable), !wasUnreachable {
-            server.sendSubtitle(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."), durationMs: Self.unreachableNoteMs)
+            server.sendSubtitle((console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
+                                durationMs: Self.unreachableNoteMs)
         }
     }
 
@@ -4045,8 +4046,10 @@ final class AppModel: ObservableObject {
         if settings.frameSource == .remotePlayWindow {
             return Self.windowStatusText(sessionState, running: isRunning, installed: !remotePlayMissing)
         }
-        return Self.statusText(sessionState, running: isRunning, pairedName: console.map { $0.name.isEmpty ? "PS5" : $0.name },
-                               connectingHint: connectingHint)
+        // PS4 kayıtlıyken metinler "PS5" demez (#1648; iPhone, Windows, Android ile aynı).
+        let kind = console?.kind ?? .ps5
+        return kind.named(Self.statusText(sessionState, running: isRunning, pairedName: console.map { $0.name.isEmpty ? kind.displayName : $0.name },
+                                          connectingHint: connectingHint))
     }
 
     /// Bağlanma 30 sn'yi geçerse nedeni saniyede bir oturumun son adımından hesaplanır (iPhone, Windows, Android aynı).

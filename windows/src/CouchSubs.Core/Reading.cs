@@ -129,11 +129,12 @@ public sealed class Reading
         new(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) }));
 
     /// <summary>
-    /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler düzeltilmiş hali (<see cref="LatinLookalikes.Fold"/>).
+    /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (<see cref="LatinLookalikes.Fold"/>) ve yazı tanımanın
+    /// harf hataları ("Fuck you'", "VVERE", "-r HE", "Y o!"; <see cref="OcrLetters.Repair"/>, #1576) düzeltilmiş hali.
     /// Altyazı hattı okumanın başında uygular (Mac: Reading.withLatinLetters, Android: Reading.withLatinLetters).
     /// </summary>
     public Reading WithLatinLetters() =>
-        new(Lines.Select(line => line with { Text = LatinLookalikes.Fold(line.Text) }));
+        new(Lines.Select(line => line with { Text = OcrLetters.Repair(LatinLookalikes.Fold(line.Text)) }));
 
     /// <summary>
     /// İki kez okunan konuşan adı teke inmiş hali (<see cref="SpeakerPrefix.CollapsingRepeatedName"/>). Renkli ad ayrı parça
@@ -768,8 +769,19 @@ public static class ButtonPrompts
         if (Verbs.Contains(first) && tokens.Count is >= 2 and <= 10 &&
             (Buttons.Contains(tokens[1]) || Lookalikes.Contains(tokens[1])))
             return true;
-        return IsIconPrompt(tokens, line) || IsGlyphPrompt(line) || IsGlyphBar(line);
+        return IsIconPrompt(tokens, line) || IsGlyphPrompt(line) || IsGlyphBar(line) || IsColonGlyphPrompt(line);
     }
+
+    private static readonly System.Text.RegularExpressions.Regex ColonGlyph =
+        new(@"^[^\s:]\s*:\s*\p{Lu}[\p{Lu}'’\-]+(?:\s+\p{Lu}[\p{Lu}'’\-]*){0,5}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Mortal Shell II (#1576, beta.121): "◯ : SPEAK WITH DAISY" ipucunda tuş simgesi tek karakter okunuyor ("O :SPEAK WITH
+    /// DAISY", "e: SPEAK WITH BASIL", "e: LISTEN") ve satır altyazı gibi çevriliyordu. Tek karakterlik simge, iki nokta ve
+    /// en çok altı BÜYÜK HARFLİ sözcük (cümle sonu noktalaması yok) tuş ipucudur. Konuşan adı en az iki harflidir, dokunulmaz
+    /// (Mac: ButtonPrompts.isColonGlyphPrompt, Android: isColonGlyphPrompt).
+    /// </summary>
+    internal static bool IsColonGlyphPrompt(string line) => ColonGlyph.IsMatch(line.Trim());
 
     /// <summary>
     /// Lies of P (#1576, beta.117): tuş çubuğunda simgeler satırın ortasında da durur; yazı tanıma onları ayraçlı harf/rakam

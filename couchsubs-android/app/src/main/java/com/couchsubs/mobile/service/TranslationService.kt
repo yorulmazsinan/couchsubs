@@ -43,6 +43,7 @@ import com.couchsubs.mobile.ocr.RegionPixels
 import com.couchsubs.mobile.ocr.SubtitleReader
 import com.couchsubs.mobile.remoteplay.ConsoleDiscovery
 import com.couchsubs.mobile.remoteplay.ConsoleFinder
+import com.couchsubs.mobile.remoteplay.ConsoleKind
 import com.couchsubs.mobile.remoteplay.DisconnectKind
 import com.couchsubs.mobile.remoteplay.FrameSource
 import com.couchsubs.mobile.remoteplay.FrameSourceFactory
@@ -494,7 +495,23 @@ class TranslationService : Service() {
      * [regionWatcher]'da okunup "game-phone" alanı olarak gönderilir, hazır telefon mesajı alanı ve otomatik ekran yazısı
      * okunmaz (Mac ve Windows ile aynı).
      */
-    private val phoneTracker = com.couchsubs.mobile.core.GamePhoneTracker()
+    private val phoneTracker = com.couchsubs.mobile.core.GamePhoneTracker().apply {
+        // Telefon açıldı/kapandı, arama durumu, ilk aramada bulunamadı: kalıcı günlüğe de ([diag], #1654).
+        onLog = { diag(it) }
+    }
+
+    /** Telefon ve ekran yazısı tanı satırlarının kalıcı günlüğe giden seyreltilmiş kopyası ([diag]). */
+    private val diagnostics = com.couchsubs.mobile.translation.DiagnosticThrottle()
+
+    /**
+     * Telefon ve ekran yazısı tanı satırı (#1654, CS-X8XTQS): logcat'e ve seyreltilerek kalıcı ceviri.log'a
+     * ([com.couchsubs.mobile.translation.DiagnosticThrottle]). Logcat'in halka tamponu yalnız "Günlüğü gönder" anını
+     * kapsıyordu; Mac/iPhone ve Windows'ta bu satırlar zaten altyazi.log'a gidiyor.
+     */
+    private fun diag(line: String) {
+        Log.i(TAG, line)
+        diagnostics.accept(line, com.couchsubs.mobile.core.monotonicClock())?.let { com.couchsubs.mobile.translation.TranslationLog.write(it) }
+    }
     /** Altyazı okumasının gördüğü telefon (ekranındaki satırlar altyazı sayılmaz) ve en son ne zaman arandığı. */
     @Volatile private var subtitlePhone: com.couchsubs.mobile.core.ScreenPhoneCard.Handset? = null
     private var subtitlePhoneAt = Long.MIN_VALUE / 2
@@ -529,8 +546,8 @@ class TranslationService : Service() {
      * birlikte [regionWatcher]'a verilir. Karo örneği kare iş parçacığında alınır, işlenmesi [detectorWork]'te.
      */
     private val detector = com.couchsubs.mobile.core.ScreenTextDetector().apply {
-        // Harita düzeni bulundu/bitti (#1365 tanısı) altyazı günlüğüne.
-        onLog = { Log.i(TAG, it) }
+        // Harita düzeni bulundu/bitti (#1365 tanısı) ve önerilen alan sayısı; kalıcı günlüğe de ([diag]).
+        onLog = { diag(it) }
     }
     @Volatile private var autoAreas: List<com.couchsubs.mobile.core.ExtraArea> = emptyList()
     @Volatile private var fullScreenArea = false
@@ -606,7 +623,7 @@ class TranslationService : Service() {
             null
         }
         if (seen != phoneSeen) {
-            Log.i(TAG, if (seen) "telefon açık: ekran yazısı telefonun dışında aranıyor" else "telefon kapandı: ekran yazısı bütün ekranda aranıyor")
+            diag(if (seen) "telefon açık: ekran yazısı telefonun dışında aranıyor" else "telefon kapandı: ekran yazısı bütün ekranda aranıyor")
         }
         phoneSeen = seen
         phoneBounds = seenBounds
@@ -751,6 +768,7 @@ class TranslationService : Service() {
         demoRequested = false
         val xbox = settings.xbox && !demo
         val console = settings.console
+        psKind = console?.kind ?: ConsoleKind.PS5
         val accountId = settings.accountId
         // Xbox (Beta): Microsoft girişi ve seçili Xbox yeter; PSN ve PS5 eşlemesi gerekmez.
         if (demo) {
@@ -945,7 +963,7 @@ class TranslationService : Service() {
         }
         reader = SubtitleReader(settings.sourceLanguage)
         // Ekranda menü varken altyazı bekletilir; menü kapanınca bekletilen konuşma satırı gönderilir (#1240).
-        val held = com.couchsubs.mobile.core.MenuHeldSender(subtitleServer, { detector.menu }, { Log.i(TAG, it) })
+        val held = com.couchsubs.mobile.core.MenuHeldSender(subtitleServer, { detector.menu }, { diag(it) })
         menuSender = held
         pipeline =SubtitlePipeline(translator, held).apply {
             // GTA 6'nın altyazısı beyazdır: telefon bulunamasa da sohbet balonları (açık zeminde koyu yazı) altyazı olmaz.
@@ -989,7 +1007,7 @@ class TranslationService : Service() {
             // Telefon ayarı kapalıyken GTA 6 telefonunun listesi altyazı yolunda sahne yazısı sayılırsa oturumda bir kez ipucu.
             onSceneTextDropped = { reason ->
                 if (synchronized(gamePhoneHint) { gamePhoneHint.observe(reason, settings.readsGamePhone, playedGame) }) {
-                    Log.i(TAG, "telefon çevirisi kapalı: telefon listesi altyazı sayılmadı ($reason), ipucu gösterildi")
+                    diag("telefon çevirisi kapalı: telefon listesi altyazı sayılmadı ($reason), ipucu gösterildi")
                     LiveState.update { it.copy(gamePhoneHint = true) }
                 }
             }
@@ -1044,8 +1062,9 @@ class TranslationService : Service() {
             subtitleEcho = com.couchsubs.mobile.core.SubtitleEcho.shared
             // Aşama süreleri (okuma, çizim, telefon izleme, bütün kare kopyası) 30 sn'de bir (beta.103 yavaşlık bildirimi).
             onTiming = { Log.i(TAG, it) }
-            // Ek alanda (telefon mesajı, görev, bildirim) okunup çevrilmeyen yazının nedeni altyazı günlüğüne.
-            onLog = { Log.i(TAG, it) }
+            // Ek alanda (telefon mesajı, görev, bildirim) okunup çevrilmeyen yazının nedeni, telefon satırları ve düzeni altyazı
+            // günlüğüne; kalıcı günlüğe de seyreltilerek ([diag], #1654).
+            onLog = { diag(it) }
             // Ayarlar'daki ekran yazısı türleri (telefon, görev, yardım/eylemler, menüler, diğer).
             allows = { kind -> settings.screenTextAllows(kind) }
             // "GTA 6 Telefon Mesajları: Yanda Panel / Balonların Üstünde"; panelin yazısı altyazı boyutuyla (Mac ile aynı).
@@ -1158,7 +1177,7 @@ class TranslationService : Service() {
                         try { com.couchsubs.mobile.core.GamePhoneGeometry.glow(image, it) } catch (error: Exception) { null }
                     }
                     glowing.began?.let { began ->
-                        Log.i(TAG, "telefon karanlıkta ekranının ışığıyla tutuluyor, ekranındaki satırlar altyazı sayılmıyor (ekran " +
+                        diag("telefon karanlıkta ekranının ışığıyla tutuluyor, ekranındaki satırlar altyazı sayılmıyor (ekran " +
                             "${Math.round(began.screen)}/255, çevresi ${Math.round(began.ring)}/255)")
                     }
                     val (next, misses) = com.couchsubs.mobile.core.SubtitlePipeline.heldPhone(looked?.phone, subtitlePhone,
@@ -1171,7 +1190,7 @@ class TranslationService : Service() {
                     subtitlePhoneCandidateSince = since
                     val found = subtitlePhone != null
                     if (synchronized(gamePhoneHint) { gamePhoneHint.observePhone(found, settings.readsGamePhone, playedGame) }) {
-                        Log.i(TAG, "telefon ipucu: telefon çevirisi kapalı, GTA 6 telefonu ekranda bulundu")
+                        diag("telefon ipucu: telefon çevirisi kapalı, GTA 6 telefonu ekranda bulundu")
                         LiveState.update { it.copy(gamePhoneHint = true) }
                     }
                 }
@@ -1251,7 +1270,7 @@ class TranslationService : Service() {
             }
             // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; iPhone, Mac, Windows ile aynı).
             val unreachable = (state as? SessionState.Disconnected)?.kind == DisconnectKind.UNREACHABLE
-            if (unreachable && !wasUnreachable) server?.sendSubtitle(getString(R.string.phase_unreachable), UNREACHABLE_NOTE_MS)
+            if (unreachable && !wasUnreachable) server?.sendSubtitle(psKind.named(getString(R.string.phase_unreachable)), UNREACHABLE_NOTE_MS)
             wasUnreachable = unreachable
             val now = System.currentTimeMillis()
             val gaveUp = synchronized(reconnectOffer) {
@@ -1818,10 +1837,17 @@ class TranslationService : Service() {
         XboxError.SERVER_CLOSED -> R.string.xbox_error_server_closed
     })
 
-    private fun describe(state: SessionState): String =
+    /** Oturumun PlayStation'ı (PS5 ya da PS4): durum metinleri ve TV notu onun adıyla yazılır (#1648). */
+    @Volatile private var psKind = ConsoleKind.PS5
+
+    private fun describe(state: SessionState): String = when {
         // Xbox oturumu nedeni kullanıcının dilinde verir.
-        if (state is SessionState.Disconnected && state.kind == DisconnectKind.OTHER && settings.xbox && state.detail != null) state.detail
-        else describePs(state)
+        state is SessionState.Disconnected && state.kind == DisconnectKind.OTHER && settings.xbox && state.detail != null -> state.detail
+        // Xbox seçiliyken "PS5'e bağlanılıyor…" yazıyordu (#1648); bağlantı Xbox'a kuruluyor.
+        settings.xbox && state == SessionState.Connecting -> getString(ConsoleText.connecting(xbox = true))
+        settings.xbox -> describePs(state)
+        else -> psKind.named(describePs(state))
+    }
 
     /**
      * "Bağlanıyor…"un başladığı an (ms; bağlanmıyorsa 0). 30 sn geçince durum satırında nedeni söylenir
@@ -1850,7 +1876,7 @@ class TranslationService : Service() {
     }
 
     private fun connectingText(): String {
-        val base = getString(R.string.phase_connecting)
+        val base = getString(ConsoleText.connecting(xbox = false))
         val since = connectingSince
         if (since == 0L) return base
         val reason = ConnectingHint.reason(System.currentTimeMillis() - since, session?.connectStep) ?: return base

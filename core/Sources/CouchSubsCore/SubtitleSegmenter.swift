@@ -48,7 +48,6 @@ public enum SubtitleSegmenter {
             separator = "\n"
         }
 
-        var labelled = false
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { continue }
@@ -56,10 +55,7 @@ public enum SubtitleSegmenter {
             // konuşan adı saydığı satır (`SpeakerPrefix`: "JASON : …", "Lucia：…", "DJ Pooh: …") da yeni konuşmadır; aynı
             // anda konuşan iki kişinin satırı tek satıra birleşiyordu (beta.103 bildirimi).
             let named = speakerLabel(in: line) != nil || SpeakerPrefix.split(line) != nil
-            if named || match(dash, in: line) != nil || startsReply(line, after: block, labelled: labelled) {
-                flush()
-                labelled = named
-            }
+            if named || match(dash, in: line) != nil || startsReply(line, after: block) { flush() }
             if !block.isEmpty { block += " " }
             block += line
         }
@@ -67,17 +63,24 @@ public enum SubtitleSegmenter {
         return pieces
     }
 
-    /// Konuşan adıyla başlayan blok cümle sonuyla bitmişken büyük harfle başlayan satır, altındaki başka konuşanın cevabıdır
+    /// Cümle sonuyla (. ! ? …) biten satırın altında büyük harfle başlayan satır, altındaki başka konuşanın cevabıdır
     /// ("Raul: Keep that in, okay?" / "Okay."): oyun aynı anda konuşan iki kişiyi alt alta gösterir, alttakinin renkli adı
-    /// çoğu karede okunmaz. Sarma sayılıp birleşince iki kişinin sözü tek satırda, ilk konuşanın adıyla görünüyordu
-    /// (GitHub #1443, GTA 6). Satır kendi satırında kalır; çevrilen cümleler aynıdır, yalnız satır sonu oyundaki gibidir.
-    /// Adsız blokta ve küçük harfle süren satırda ("…, / we gotta jet") sarma kuralı değişmez. Windows ve Android aynı.
-    static func startsReply(_ line: String, after block: String, labelled: Bool) -> Bool {
-        guard labelled, !block.isEmpty else { return false }
+    /// çoğu karede okunmaz. Sarma sayılıp birleşince iki kişinin sözü tek satırda görünüyordu (GitHub #1443, GTA 6). Üstteki
+    /// satırın adı da ilk karede okunmayabilir: cümle adsız çevrilir, ad sonradan okununca ekrandaki çeviriye eklenir
+    /// (SubtitlePipeline nameRead) ve iki kişinin sözü yine tek satırda kalıyordu ("Roxy: Hayatta olmaz. Jordan'ın kuzenini
+    /// arayacağım. O kim?"; #1576 beta.121). Bu yüzden adsız blokta da satır kendi satırında kalır. Cümleler bu sınırda zaten
+    /// ayrı çevrildiği için çeviri değişmez; yalnız aradaki ayraç boşluk yerine satır sonu olur (oyundaki gibi). Küçük harfle
+    /// süren sarma ("…, / we gotta jet") ve kısaltma ("Mr.") eskisi gibi birleşir. Windows ve Android aynı.
+    static func startsReply(_ line: String, after block: String) -> Bool {
+        guard !block.isEmpty else { return false }
         let closers: Set<Character> = ["\"", "'", "”", "’", ")", "]"]
         var end = block.trimmingCharacters(in: .whitespaces)
         while let last = end.last, closers.contains(last) { end.removeLast() }
-        guard let last = end.last, [".", "!", "?", "…"].contains(last), !endsWithAbbreviation(end) else { return false }
+        // Sözü kesilen konuşma ("Mia: Yeah, maybe we can-" / "Don't fucking move!", "…house?-" / "Because,"; #1576 beta.121):
+        // tireyle biten satırın altında büyük harfle başlayan satır da cevaptır. Küçük harfle süren bölünmüş sözcük
+        // ("rein-fucking-" / "carcerated.") birleşir.
+        let interrupted = end.count >= 2 && ["-", "–", "—"].contains(end.last!) && end.dropLast().last?.isWhitespace == false
+        guard let last = end.last, interrupted || [".", "!", "?", "…"].contains(last), !endsWithAbbreviation(end) else { return false }
         let openers: Set<Character> = ["\"", "'", "“", "‘", "¿", "¡"]
         guard let first = line.first(where: { !openers.contains($0) }) else { return false }
         return first.isUppercase

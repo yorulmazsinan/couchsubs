@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import Foundation
+
+/// Yazı tanımanın harf düzeyindeki okuma hataları; çevirmen bunları olduğu gibi taşıyor, çeviride anlamsız karakter
+/// olarak görünüyordu (#1576, beta.121 Windows günlükleri: GTA 6 ve Mortal Shell II):
+/// - Cümle sonundaki ünlem kesme okunur ("Fuck you'", "Watch your hands'", "Stop honking' You giving me…"): sözcüğe
+///   yapışık son kesme, satır sonunda ya da ardından büyük harfle yeni cümle gelirken "!" olur; "!'", "?'", ".'" kesmesi
+///   atılır. Söyleyiş kesmesi ("somethin'", "gon'", "ol'") ve satırda açılmış alıntı tırnağı varsa dokunulmaz; satırın
+///   ilk sözcüğüne yapışıp ardından cümle süren kesme konuşan adının iki noktasıdır ("Jason' We're…" → "Jason: We're…").
+/// - Büyük harfli yazıda sözcük başındaki "W" "VV" okunur ("OVA VVERE GONE"): "W" olur (İngilizcede "vv" ile başlayan
+///   sözcük yok).
+/// - Büyük harfli yazıda "T" "-r " okunur ("UNTIL -r HE UNDERMETHER ARRIVED", "YET -r HAT WAS"): ardındaki büyük harfli
+///   sözcüğe "T" olarak yapışır.
+/// - Renkli konuşan adının yanındaki "Yo", "Yup", "Y'know" bölünür ("Y o! Put that…", "Y up, he says…", "Y 'know"): satır
+///   başında birleşir.
+/// Windows (OcrLetters.cs) ve Android (OcrLetters.kt) aynı kuralları uygular; ortak deneme ocr-misreads.json "letters".
+public enum OcrLetters {
+    private static let doubleV = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])([Vv])[Vv](?=\p{L})"#)
+    private static let dashedT = try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}])[-–]r (?=\p{Lu}{2,}(?![\p{Ll}]))"#)
+    private static let splitYo = try! NSRegularExpression(pattern: #"^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?![\p{L}]))"#)
+    /// Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").
+    private static let closingMark = try! NSRegularExpression(pattern: #"(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})"#)
+    /// Kesmeyle açılan alıntı ("'Real good.", "'my truck is big"); söyleyiş kesmeleri ("'em", "'cause") sayılmaz.
+    private static let openingQuote = try! NSRegularExpression(pattern: #"(?:^|\s)['‘’](\p{L}+)"#)
+    /// Söyleyişte sözcüğün sonundaki harfin yerine konan kesme ("gon'", "ol'", "wit'", "an'").
+    private static let droppedEndings: Set<String> = ["gon", "ol", "wit", "an", "o", "n", "fo", "lil", "tha", "th", "ya", "y", "mo"]
+    private static let elisions: Set<String> = [
+        "em", "cause", "cuz", "bout", "til", "till", "sup", "round", "kay", "n", "nother", "tis", "twas", "fore", "ere", "ey", "ay",
+    ]
+
+    /// Satırın harf hataları düzeltilmiş hali.
+    public static func repair(_ line: String) -> String {
+        var text = line
+        if text.contains("V") || text.contains("v") { text = replace(doubleV, in: text) { $0 == "V" ? "W" : "w" } }
+        if text.contains("-r ") || text.contains("–r ") { text = replace(dashedT, in: text) { _ in "T" } }
+        if text.hasPrefix("Y ") { text = replace(splitYo, in: text) { _ in "Y" } }
+        if text.contains("'") || text.contains("’") { text = exclamations(text) }
+        return text
+    }
+
+    private static func exclamations(_ line: String) -> String {
+        let all = NSRange(line.startIndex..., in: line)
+        // Satırda alıntı tırnağı açılmışsa sondaki kesme onu kapatıyor olabilir.
+        for match in openingQuote.matches(in: line, range: all) {
+            guard let range = Range(match.range(at: 1), in: line) else { continue }
+            if !elisions.contains(line[range].lowercased()) { return line }
+        }
+        var result = line
+        for match in closingMark.matches(in: line, range: all).reversed() {
+            guard let range = Range(match.range, in: line) else { continue }
+            let before = line[..<range.lowerBound]
+            guard let last = before.last else { continue }
+            if ".!?".contains(last) {
+                result.replaceSubrange(range, with: "")
+                continue
+            }
+            let letters = before.reversed().prefix(while: { $0.isLetter })
+            let word = String(letters.reversed()).lowercased()
+            let wordStart = before.index(before.endIndex, offsetBy: -letters.count)
+            // Kısaltmadan sonra yapışan kesme ("can't'") atılır; satırın ilk sözcüğünden sonraki kesme konuşan adının iki
+            // noktasıdır ("Jason' We're selling…" → "Jason: We're…").
+            if wordStart > line.startIndex, "'’".contains(line[line.index(before: wordStart)]) {
+                result.replaceSubrange(range, with: "")
+                continue
+            }
+            if word.hasSuffix("in") || droppedEndings.contains(word) { continue }
+            let speaker = wordStart == line.startIndex && letters.last?.isUppercase == true && range.upperBound < line.endIndex
+            result.replaceSubrange(range, with: speaker ? ":" : "!")
+        }
+        return result
+    }
+
+    private static func replace(_ regex: NSRegularExpression, in text: String, with make: (String) -> String) -> String {
+        var result = text
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let range = Range(match.range, in: result) else { continue }
+            let group = match.numberOfRanges > 1 ? Range(match.range(at: 1), in: text).map { String(text[$0]) } ?? "" : ""
+            result.replaceSubrange(range, with: make(group))
+        }
+        return result
+    }
+}
