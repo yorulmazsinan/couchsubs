@@ -84,6 +84,14 @@ class Reading(lines: List<TextLine>) {
         /** Menü açıklaması sayılmak için en az sözcük ([isDescription]). */
         internal const val DESCRIPTION_WORDS = 8
 
+        /**
+         * [isCutDescription]: satır kutusunun sağ kenarı okunan alanın sağ kenarına bu kadar yakınsa (alan genişliğine
+         * oranla) satır alanın kenarında kesilmiş sayılır.
+         */
+        internal const val CUT_EDGE = 0.02
+
+        internal const val CUT_REASON = "ortalanmamış, alanın kenarında kesik açıklama paragrafı (menü açıklaması)"
+
         /** [isMenu]: menü satırlarının sol ya da sağ kenarı bu kadar içinde hizalı (okunan alana oranla). */
         const val MENU_EDGE = 0.012
 
@@ -373,6 +381,11 @@ class Reading(lines: List<TextLine>) {
         // sola yaslı görev açıklaması altyazı sanılıp çevriliyordu). Mac ve Windows aynı.
         return candidates.filter { block ->
             if (wordCount(block.text) < 3) return@filter false
+            // Alanın yan kenarında kesilen açıklama paragrafı yükseklikten bağımsız atılır ([isCutDescription], #1411).
+            if (isCutDescription(block, area)) {
+                dropped?.invoke(block, CUT_REASON)
+                return@filter false
+            }
             if (band == null || band.isEmpty || band.contains(block.box!!.placedIn(area)) || !isDescription(block, area)) return@filter true
             dropped?.invoke(block, OFF_BAND_REASON)
             false
@@ -398,6 +411,25 @@ class Reading(lines: List<TextLine>) {
         if (block.lines.size < 2 || isSpoken(block) || wordCount(block.text) < DESCRIPTION_WORDS ||
             SubtitleStabilizer.endsSentence(block.lines.last().text)) return false
         val boxes = block.lines.map { it.box?.placedIn(area) ?: return false }
+        val lefts = boxes.map { it.left }
+        return lefts.max() - lefts.min() <= (boxes[0].bottom - boxes[0].top) / 2
+    }
+
+    /**
+     * Ortalanmamış blok, okunan alanın sağ kenarında kesilmiş açıklama paragrafı mı: en az iki satır, sol kenarları hizalı
+     * (yarım satır boyu), en az [DESCRIPTION_WORDS] sözcük, konuşan adı yok ve bir satırı alanın sağ kenarına ([CUT_EDGE])
+     * dayanıp cümleyi bitirmeden kesiliyor. Paragraf alanın dışına taşıyor: oyunun altyazısı değil, yanındaki panelin
+     * açıklamasıdır. Altyazının okunduğu yüksekliğe ([SubtitleBand]) bakılmaz; uzun yan konuşmalar o yüksekliği yukarı
+     * taşıyınca panel açıklaması ([isDescription]) yükseklikte sayılıyordu. Kullanıcı bildirimi (#1411, Mac beta.122, GTA 6,
+     * "Yalnızca oyun paketi"; alan x 0,14-0,86): Ayarlar › Görüntü'deki açıklama alanın sağ kenarında kesik ("Applies boosted
+     * colors on trails to ass / and colorblindness.") okunuyor, pakette de bulunduğu için altyazı kutusunda çevriliyordu.
+     * Mac/iPhone ve Windows aynı.
+     */
+    internal fun isCutDescription(block: Reading, area: TextBox): Boolean {
+        if (block.lines.size < 2 || isSpoken(block) || wordCount(block.text) < DESCRIPTION_WORDS) return false
+        val own = block.lines.map { it.box ?: return false }
+        if (block.lines.indices.none { own[it].right >= 1 - CUT_EDGE && !SceneText.looksSpoken(block.lines[it].text) }) return false
+        val boxes = own.map { it.placedIn(area) }
         val lefts = boxes.map { it.left }
         return lefts.max() - lefts.min() <= (boxes[0].bottom - boxes[0].top) / 2
     }

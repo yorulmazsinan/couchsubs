@@ -364,6 +364,26 @@ final class PackLookupTests: XCTestCase {
         XCTAssertFalse(PackLookup.isOverlay("Hey, Franklin!"))
     }
 
+    /// Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela pakette olsa da atlanır (#1411, Mac beta.122, GTA 6:
+    /// "GOLIATH / Okay, dude, …"; paketteki "Stop" → "Dur!" altyazının önüne ekleniyordu).
+    func testSignLineFoundInThePackIsSkippedNextToTheSubtitle() {
+        let custom = [PackKey.key("Stop")!: "Dur!", PackKey.key("Bus")!: "Otobüs", PackKey.key("Who is that?")!: "O da kim?",
+                      PackKey.key("Get Down!")!: "Yere yat!", PackKey.key("Mirror Park")!: "Ayna Parkı"]
+        func find(_ text: String) -> PackMatch? { PackLookup.match(text) { PackKey.key($0).flatMap { custom[$0] } } }
+        XCTAssertEqual(find("STOP\nWho is that?")?.text, "O da kim?")
+        XCTAssertEqual(find("Who is that?\nBUS")?.text, "O da kim?")
+        // Pakette olmayan tabela üst satırda iki noktasız etiket sayılıp altyazının önüne eklenmez.
+        XCTAssertEqual(find("GLOBAT\nWho is that?")?.text, "O da kim?")
+        XCTAssertEqual(find("SPLATH BAL\nWho is that?")?.text, "O da kim?")
+        // Bütün satırları büyük harfli altyazı bölünmez, tabela tek başına yine bulunur, büyük-küçük harfli köşe yazısı değişmez.
+        XCTAssertEqual(find("STOP\nGET DOWN!")?.text, "Dur!\nYere yat!")
+        XCTAssertEqual(find("STOP")?.text, "Dur!")
+        XCTAssertEqual(find("Mirror Park\nWho is that?")?.text, "Ayna Parkı\nO da kim?")
+        XCTAssertTrue(PackLookup.isSignOverlay("HB65"))
+        XCTAssertFalse(PackLookup.isSignOverlay("Mirror Park"))
+        XCTAssertFalse(PackLookup.isSignOverlay("RUN!"))
+    }
+
     /// Uzun satırdaki "•" OCR lekesidir: satır köşe yazısı sayılıp atlanmaz, yalnız ikinci satırın Türkçesi gelmez (#245).
     func testLongLineWithStrayBulletIsNotAnOverlay() {
         XCTAssertFalse(PackLookup.isOverlay("I have a business meeting there with a colleague• Not that it's anything to do"))

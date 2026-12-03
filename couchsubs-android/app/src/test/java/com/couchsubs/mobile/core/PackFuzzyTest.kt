@@ -74,6 +74,31 @@ class PackLookupFuzzyTest {
         assertFalse(PackLookup.isOverlay("Hey, Franklin!"))
     }
 
+    /**
+     * Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela pakette olsa da atlanır (#1411, Mac beta.122, GTA 6:
+     * "GOLIATH / Okay, dude, …"; paketteki "Stop" → "Dur!" altyazının önüne ekleniyordu).
+     */
+    @Test
+    fun signLineFoundInThePackIsSkippedNextToTheSubtitle() {
+        val custom = mapOf(
+            PackKey.key("Stop")!! to "Dur!", PackKey.key("Bus")!! to "Otobüs", PackKey.key("Who is that?")!! to "O da kim?",
+            PackKey.key("Get Down!")!! to "Yere yat!", PackKey.key("Mirror Park")!! to "Ayna Parkı",
+        )
+        fun find(text: String) = PackLookup.match(text) { line -> PackKey.key(line)?.let { custom[it] } }
+        assertEquals("O da kim?", find("STOP\nWho is that?")?.text)
+        assertEquals("O da kim?", find("Who is that?\nBUS")?.text)
+        // Pakette olmayan tabela üst satırda iki noktasız etiket sayılıp altyazının önüne eklenmez.
+        assertEquals("O da kim?", find("GLOBAT\nWho is that?")?.text)
+        assertEquals("O da kim?", find("SPLATH BAL\nWho is that?")?.text)
+        // Bütün satırları büyük harfli altyazı bölünmez, tabela tek başına yine bulunur, büyük-küçük harfli köşe yazısı değişmez.
+        assertEquals("Dur!\nYere yat!", find("STOP\nGET DOWN!")?.text)
+        assertEquals("Dur!", find("STOP")?.text)
+        assertEquals("Ayna Parkı\nO da kim?", find("Mirror Park\nWho is that?")?.text)
+        assertTrue(PackLookup.isSignOverlay("HB65"))
+        assertFalse(PackLookup.isSignOverlay("Mirror Park"))
+        assertFalse(PackLookup.isSignOverlay("RUN!"))
+    }
+
     /** Uzun satırdaki "•" OCR lekesidir: satır köşe yazısı sayılıp atlanmaz, yalnız ikinci satırın Türkçesi gelmez (#245). */
     @Test
     fun longLineWithStrayBulletIsNotAnOverlay() {

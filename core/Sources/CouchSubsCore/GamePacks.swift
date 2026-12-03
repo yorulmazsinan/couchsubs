@@ -534,7 +534,10 @@ public enum PackLookup {
             var all = true
             var skipped = false
             var subtitle = false
+            let spoken = lines.contains(where: hasLowercase)
             for line in lines {
+                // Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela satırı pakette olsa da atlanır (`isSignOverlay`).
+                if spoken, isSignOverlay(line) { skipped = true; continue }
                 guard let found = single(line, find: find) else {
                     // Altyazıyla aynı bloğa düşen köşe yazısı ("San Andreas", "First Person • zoom") atlanır.
                     if isOverlay(line) { skipped = true; continue }
@@ -604,6 +607,16 @@ public enum PackLookup {
         }
     }
 
+    /// Küçük harfsiz köşe yazısı satırı (`isOverlay`): tabela, plaka, araç adı ("STOP", "NO PARKING", "BUS", "HB65"). Küçük
+    /// harfli konuşmayla aynı bloktaysa pakette bulunsa da atlanır. Kullanıcı bildirimi (#1411, Mac beta.122, GTA 6,
+    /// "Yalnızca oyun paketi"): kameradaki tabela konuşmanın üstüne aynı bloğa düşüyor ("GOLIATH / Okay, dude, …",
+    /// "SPLATH BAL / Hey, I always wanted a truck."); GTA 6 paketinde "Stop", "Bus", "No parking" gibi kısa satırlar da
+    /// bulunduğundan tabelanın Türkçesi ("Dur!", "Otobüs") altyazının önüne ekleniyordu. Bütün satırları büyük harfli
+    /// altyazı ("LUCIA: GET / DOWN!") ve noktalamalı bağırma ("RUN!") dokunulmaz. Windows ve Android aynı.
+    static func isSignOverlay(_ line: String) -> Bool {
+        isOverlay(line) && !hasLowercase(line) && line.contains(where: \.isLetter)
+    }
+
     /// Satırda küçük harf var mı (altyazı satırı; tabela ve köşe yazısı çoğunlukla büyük harflidir).
     static func hasLowercase(_ line: String) -> Bool {
         line.unicodeScalars.contains { $0.properties.isLowercase }
@@ -647,7 +660,12 @@ public enum PackLookup {
             while end < scalars.count, !isSpace(scalars[end]) { end += 1 }
             guard end < scalars.count, scalars[start].properties.isUppercase,
                   nameLike(Substring(text(start..<end)), minimum: 2) else { break }
-            while end < scalars.count, isSpace(scalars[end]) { end += 1 }
+            // İki noktasız etiket gövdeyle aynı satırdadır: üst satırdaki tabela ("GLOBAT / What's your problem, asshole?")
+            // etiket sayılınca altyazının önüne olduğu gibi ekleniyordu (#1411). Windows ve Android aynı.
+            while end < scalars.count, isSpace(scalars[end]) {
+                if CharacterSet.newlines.contains(scalars[end]) { return nil }
+                end += 1
+            }
             start = end
             if start + 1 < scalars.count, scalars[start].properties.isUppercase, scalars[start + 1].properties.isLowercase {
                 return (text(0..<start).trimmingCharacters(in: trim) + " ", text(start..<scalars.count).trimmingCharacters(in: trim))

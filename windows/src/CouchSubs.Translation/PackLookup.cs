@@ -52,8 +52,11 @@ public static class PackLookup
             var all = true;
             var skipped = false;
             var subtitle = false;
+            var spoken = lines.Any(HasLowercase);
             foreach (var line in lines)
             {
+                // Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela satırı pakette olsa da atlanır (IsSignOverlay).
+                if (spoken && IsSignOverlay(line)) { skipped = true; continue; }
                 if (Single(line, find) is not { } found)
                 {
                     // Altyazıyla aynı bloğa düşen köşe yazısı ("San Andreas", "First Person • zoom") atlanır.
@@ -126,6 +129,17 @@ public static class PackLookup
         });
     }
 
+    /// <summary>
+    /// Küçük harfsiz köşe yazısı satırı (<see cref="IsOverlay"/>): tabela, plaka, araç adı ("STOP", "NO PARKING", "BUS",
+    /// "HB65"). Küçük harfli konuşmayla aynı bloktaysa pakette bulunsa da atlanır. Kullanıcı bildirimi (#1411, Mac beta.122,
+    /// GTA 6, "Yalnızca oyun paketi"): kameradaki tabela konuşmanın üstüne aynı bloğa düşüyor ("GOLIATH / Okay, dude, …");
+    /// GTA 6 paketinde "Stop", "Bus", "No parking" gibi kısa satırlar da bulunduğundan tabelanın Türkçesi ("Dur!", "Otobüs")
+    /// altyazının önüne ekleniyordu. Bütün satırları büyük harfli altyazı ("LUCIA: GET / DOWN!") ve noktalamalı bağırma
+    /// ("RUN!") dokunulmaz. Mac ve Android aynı.
+    /// </summary>
+    internal static bool IsSignOverlay(string line) =>
+        IsOverlay(line) && !HasLowercase(line) && line.EnumerateRunes().Any(Rune.IsLetter);
+
     /// <summary>Satırda küçük harf var mı (altyazı satırı; tabela ve köşe yazısı çoğunlukla büyük harflidir).</summary>
     internal static bool HasLowercase(string line) => line.EnumerateRunes().Any(Rune.IsLower);
 
@@ -167,7 +181,13 @@ public static class PackLookup
             var end = position;
             while (end < runes.Count && !Rune.IsWhiteSpace(runes[end])) end++;
             if (end >= runes.Count || !Rune.IsUpper(runes[position]) || !NameLike(Text(position, end), 2)) break;
-            while (end < runes.Count && Rune.IsWhiteSpace(runes[end])) end++;
+            // İki noktasız etiket gövdeyle aynı satırdadır: üst satırdaki tabela ("GLOBAT / What's your problem, asshole?")
+            // etiket sayılınca altyazının önüne olduğu gibi ekleniyordu (#1411). Mac ve Android aynı.
+            while (end < runes.Count && Rune.IsWhiteSpace(runes[end]))
+            {
+                if (runes[end].Value is '\n' or '\r' or 0x85 or 0x2028 or 0x2029 or 0x0B or 0x0C) return null;
+                end++;
+            }
             position = end;
             if (position + 1 < runes.Count && Rune.IsUpper(runes[position]) && Rune.IsLower(runes[position + 1]))
                 return (Text(0, position).Trim() + " ", Text(position, runes.Count).Trim());

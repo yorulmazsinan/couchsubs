@@ -330,6 +330,11 @@ public struct Reading: Equatable, Sendable {
         // sola yaslı görev açıklaması altyazı sanılıp çevriliyordu). Windows ve Android aynı.
         return candidates.filter { block in
             guard block.text.split(whereSeparator: \.isWhitespace).count >= 3 else { return false }
+            // Alanın yan kenarında kesilen açıklama paragrafı yükseklikten bağımsız atılır (`isCutDescription`, #1411).
+            if Self.isCutDescription(block, in: area) {
+                dropped?(block, Self.cutReason)
+                return false
+            }
             guard !band.isEmpty, let box = block.box?.placed(in: area), !band.contains(box),
                   Self.isDescription(block, in: area) else { return true }
             dropped?(block, Self.offBandReason)
@@ -371,6 +376,33 @@ public struct Reading: Equatable, Sendable {
 
     /// Menü açıklaması sayılmak için en az sözcük (`isDescription`).
     static let descriptionWords = 8
+
+    /// Ortalanmamış blok, okunan alanın sağ kenarında kesilmiş açıklama paragrafı mı: en az iki satır, sol kenarları hizalı
+    /// (yarım satır boyu), en az `descriptionWords` sözcük, konuşan adı yok ve bir satırı alanın sağ kenarına (`cutEdge`)
+    /// dayanıp cümleyi bitirmeden kesiliyor. Paragraf alanın dışına taşıyor: oyunun altyazısı değil, yanındaki panelin
+    /// açıklamasıdır. Altyazının okunduğu yüksekliğe (`SubtitleBand`) bakılmaz; uzun yan konuşmalar o yüksekliği yukarı
+    /// taşıyınca panel açıklaması (`isDescription`) yükseklikte sayılıyordu. Kullanıcı bildirimi (#1411, Mac beta.122,
+    /// GTA 6, "Yalnızca oyun paketi"; alan x 0,14-0,86): Ayarlar › Görüntü'deki açıklama alanın sağ kenarında kesik
+    /// ("Applies boosted colors on trails to ass / and colorblindness.", "The intensity of screen edge hit effec / …")
+    /// okunuyor, pakette de bulunduğu için altyazı kutusunda çevriliyordu. Windows (Reading.IsCutDescription) ve Android
+    /// (isCutDescription) aynı.
+    static func isCutDescription(_ block: Reading, in area: TextBox) -> Bool {
+        guard block.lines.count >= 2, !isSpoken(block), wordCount(block.text) >= descriptionWords,
+              block.lines.allSatisfy({ $0.box != nil }) else { return false }
+        let cut = block.lines.contains { line in
+            line.box!.right >= 1 - cutEdge && !SceneText.looksSpoken(line.text)
+        }
+        guard cut else { return false }
+        let boxes = block.lines.map { $0.box!.placed(in: area) }
+        let lefts = boxes.map(\.left)
+        return lefts.max()! - lefts.min()! <= (boxes[0].bottom - boxes[0].top) / 2
+    }
+
+    /// `isCutDescription`: satır kutusunun sağ kenarı okunan alanın sağ kenarına bu kadar yakınsa (alan genişliğine oranla)
+    /// satır alanın kenarında kesilmiş sayılır.
+    static let cutEdge = 0.02
+
+    static let cutReason = "ortalanmamış, alanın kenarında kesik açıklama paragrafı (menü açıklaması)"
 
     private static func isSpoken(_ block: Reading) -> Bool {
         SpeakerPrefix.split(block.lines[0].text) != nil

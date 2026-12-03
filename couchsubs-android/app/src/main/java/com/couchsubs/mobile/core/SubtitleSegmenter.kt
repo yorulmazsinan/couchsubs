@@ -194,6 +194,9 @@ object SubtitleSegmenter {
  * dayanıklı) aranır.
  */
 object PackLookup {
+    /** Satır sonu kod noktaları ([looseLabel]: iki noktasız etiket gövdeyle aynı satırdadır). */
+    private val NEWLINES = setOf(0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x2028, 0x2029)
+
     /**
      * Kütüphanedeki (açık) paketlerde arar (bulanık arama oynanan oyunun paketinde); sonuçta satırın son bulunan parçasının
      * paketi yazılır. Türkçe satır ([TurkishText.looksTurkish]) aranmaz: anahtarlar İngilizcedir. PS5'in Türkçe menü satırı
@@ -237,7 +240,13 @@ object PackLookup {
             var all = true
             var skipped = false
             var subtitle = false
+            val spoken = lines.any { hasLowercase(it) }
             for (line in lines) {
+                // Küçük harfli konuşmanın bloğuna düşen büyük harfli tabela satırı pakette olsa da atlanır ([isSignOverlay]).
+                if (spoken && isSignOverlay(line)) {
+                    skipped = true
+                    continue
+                }
                 val found = single(line, find)
                 if (found == null) {
                     // Altyazıyla aynı bloğa düşen köşe yazısı ("San Andreas", "First Person • zoom") atlanır.
@@ -308,6 +317,16 @@ object PackLookup {
         return words.all { word -> Character.isUpperCase(word[0]) && word.all { PackFuzzy.isLetter(it) || PackFuzzy.isDigit(it) } }
     }
 
+    /**
+     * Küçük harfsiz köşe yazısı satırı ([isOverlay]): tabela, plaka, araç adı ("STOP", "NO PARKING", "BUS", "HB65"). Küçük
+     * harfli konuşmayla aynı bloktaysa pakette bulunsa da atlanır. Kullanıcı bildirimi (#1411, Mac beta.122, GTA 6,
+     * "Yalnızca oyun paketi"): kameradaki tabela konuşmanın üstüne aynı bloğa düşüyor ("GOLIATH / Okay, dude, …"); GTA 6
+     * paketinde "Stop", "Bus", "No parking" gibi kısa satırlar da bulunduğundan tabelanın Türkçesi ("Dur!", "Otobüs")
+     * altyazının önüne ekleniyordu. Bütün satırları büyük harfli altyazı ("LUCIA: GET / DOWN!") ve noktalamalı bağırma
+     * ("RUN!") dokunulmaz. Mac ve Windows aynı.
+     */
+    fun isSignOverlay(line: String): Boolean = isOverlay(line) && !hasLowercase(line) && line.any { it.isLetter() }
+
     /** Satırda küçük harf var mı (altyazı satırı; tabela ve köşe yazısı çoğunlukla büyük harflidir). */
     fun hasLowercase(line: String): Boolean {
         var index = 0
@@ -352,7 +371,12 @@ object PackLookup {
             var end = position
             while (end < points.size && !PackFuzzy.isSpace(points[end])) end++
             if (end >= points.size || !Character.isUpperCase(points[position]) || !nameLike(points.copyOfRange(position, end), 2)) return null
-            while (end < points.size && PackFuzzy.isSpace(points[end])) end++
+            // İki noktasız etiket gövdeyle aynı satırdadır: üst satırdaki tabela ("GLOBAT / What's your problem, asshole?")
+            // etiket sayılınca altyazının önüne olduğu gibi ekleniyordu (#1411). Mac ve Windows aynı.
+            while (end < points.size && PackFuzzy.isSpace(points[end])) {
+                if (points[end] in NEWLINES) return null
+                end++
+            }
             position = end
             if (position + 1 < points.size && Character.isUpperCase(points[position]) && Character.isLowerCase(points[position + 1])) {
                 return text(0, position).trim() + " " to text(position, points.size).trim()

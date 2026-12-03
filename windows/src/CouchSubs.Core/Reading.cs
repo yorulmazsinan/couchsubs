@@ -325,6 +325,12 @@ public sealed class Reading
         return candidates.Where(reading =>
         {
             if (WordCount(reading.Text) < 3) return false;
+            // Alanın yan kenarında kesilen açıklama paragrafı yükseklikten bağımsız atılır (IsCutDescription, #1411).
+            if (IsCutDescription(reading, area))
+            {
+                dropped?.Invoke(reading, CutReason);
+                return false;
+            }
             if (band is null || band.IsEmpty || band.Contains(reading.Box!.Value.PlacedIn(area))
                 || !IsDescription(reading, area)) return true;
             dropped?.Invoke(reading, OffBandReason);
@@ -631,6 +637,34 @@ public sealed class Reading
 
     /// <summary>Menü açıklaması sayılmak için en az sözcük (<see cref="IsDescription"/>).</summary>
     internal const int DescriptionWords = 8;
+
+    /// <summary>
+    /// Ortalanmamış blok, okunan alanın sağ kenarında kesilmiş açıklama paragrafı mı: en az iki satır, sol kenarları hizalı
+    /// (yarım satır boyu), en az <see cref="DescriptionWords"/> sözcük, konuşan adı yok ve bir satırı alanın sağ kenarına
+    /// (<see cref="CutEdge"/>) dayanıp cümleyi bitirmeden kesiliyor. Paragraf alanın dışına taşıyor: oyunun altyazısı değil,
+    /// yanındaki panelin açıklamasıdır. Altyazının okunduğu yüksekliğe (SubtitleBand) bakılmaz; uzun yan konuşmalar o
+    /// yüksekliği yukarı taşıyınca panel açıklaması (<see cref="IsDescription"/>) yükseklikte sayılıyordu. Kullanıcı
+    /// bildirimi (#1411, Mac beta.122, GTA 6, "Yalnızca oyun paketi"; alan x 0,14-0,86): Ayarlar › Görüntü'deki açıklama
+    /// alanın sağ kenarında kesik ("Applies boosted colors on trails to ass / and colorblindness.") okunuyor, pakette de
+    /// bulunduğu için altyazı kutusunda çevriliyordu. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static bool IsCutDescription(Reading block, TextBox area)
+    {
+        if (block.Lines.Count < 2 || IsSpoken(block) || WordCount(block.Text) < DescriptionWords) return false;
+        if (block.Lines.Any(line => line.Box is null)) return false;
+        if (!block.Lines.Any(line => line.Box!.Value.Right >= 1 - CutEdge && !SceneText.LooksSpoken(line.Text))) return false;
+        var boxes = block.Lines.Select(line => line.Box!.Value.PlacedIn(area)).ToList();
+        var lefts = boxes.Select(box => box.Left).ToList();
+        return lefts.Max() - lefts.Min() <= (boxes[0].Bottom - boxes[0].Top) / 2;
+    }
+
+    /// <summary>
+    /// <see cref="IsCutDescription"/>: satır kutusunun sağ kenarı okunan alanın sağ kenarına bu kadar yakınsa (alan
+    /// genişliğine oranla) satır alanın kenarında kesilmiş sayılır.
+    /// </summary>
+    internal const double CutEdge = 0.02;
+
+    internal const string CutReason = "ortalanmamış, alanın kenarında kesik açıklama paragrafı (menü açıklaması)";
 
     private static bool IsSpoken(Reading block) => SpeakerPrefix.Parse(block.Lines[0].Text) is not null;
 
