@@ -270,6 +270,8 @@ public final class RegionWatcher {
     public var translatesUiCommands = false
     /// Bir alanın haritanın yazısını son okuduğu an (`mapText`).
     private var mapTextAt: Int?
+    /// Son okuması haritanın yazısı olan alanlar (`mapText`); alan başka yazı okuyunca ya da kalkınca çıkar.
+    private var mapAreas = Set<String>()
     public var onLog: ((String) -> Void)?
 
     /// Aşama süreleri (`StageTiming`; okuma, çizim ölçümü, tur, telefon okuması, bütün karenin çizimi); 30 sn'de bir
@@ -467,6 +469,7 @@ public final class RegionWatcher {
             if !state.shown.isEmpty { emit(id, text: "", box: nil, lineHeight: nil) }
             states[id] = nil
         }
+        keepMapAreas(ids)
         consoleLines = consoleLines.filter { ids.contains($0.key) }
         consoleHeld = consoleHeld.filter { ids.contains($0) }
         refreshConsole()
@@ -682,6 +685,7 @@ public final class RegionWatcher {
         let echoed = subtitleEcho?.filter(shielded.kept, place: place, geometry: geometry) ?? shielded.kept
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Windows ve Android aynı.
+        let mapLines = echoed.lines.map(\.text)
         let own = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(echoed) : echoed
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
@@ -690,7 +694,10 @@ public final class RegionWatcher {
         var candidate = Self.candidate(own, in: region, frame: crop, auto: area.auto, menu: area.menu,
                                        styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: writesBeside)
         // Harita düzeninde ikiz kutu yok; kullanıcının kendi alanında da (#1385): harita, okunan yazıdan anlaşılır (`mapText`).
-        let map = area.map || (!area.auto && mapText(candidate.paragraphs))
+        // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
+        // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
+        let mapRead = mapText(candidate.paragraphs + mapLines, area: area.id)
+        let map = area.map || mapRead
         if let blocks = candidate.blocks {
             let before = blocks.map { $0.paint?.mode }
             candidate.blocks = Self.steadyPaints(blocks, texts: Self.blockTexts(candidate).map(\.text), memory: &rowPaints,
@@ -2012,18 +2019,31 @@ public final class RegionWatcher {
     /// Haritanın yazısı okunduktan sonra kendi alanlar bu kadar süre harita sayılır (`mapText`; ms).
     static let mapTextHoldMs = 3000
 
-    /// Kullanıcının kendi alanında harita (#1385): okunan yazı haritanın yazısıysa (`UiCommands.isMapScreen`) ya da son
-    /// `mapTextHoldMs` içinde bir alan haritanın yazısını okuduysa true; ikiz kutu çizilmez, satırın yeri örtülür. Otomatik
-    /// alanın harita düzenini (`ExtraArea.map`) bulan dedektör kendi alanlar için yok (otomatik ekran yazısı kapalıyken hiç
-    /// çalışmıyor). Windows (MapText) ve Android (mapText) aynı.
-    func mapText(_ paragraphs: [String]) -> Bool {
+    /// Haritanın yazısı okundu mu (#1385, #1664): okunan yazı haritanın yazısıysa (`UiCommands.isMapScreen`), son okuması
+    /// haritanın yazısı olan bir alan hâlâ ekrandaysa ya da son `mapTextHoldMs` içinde bir alan haritanın yazısını okuduysa
+    /// true; ikiz kutu çizilmez, satırın yeri örtülür. Harita düzenini (`ExtraArea.map`) bulan dedektör yanda koyu liste
+    /// paneli arar; kendi alanlarda hiç yok, harita yalnız kart ve tuş çubuğuyla açıkken (#1664, beta.121 Windows) otomatik
+    /// alanda da bulunmuyordu; kartlar haritanın üstünde ikiz kutulara, tuş çubuğu satırı arkasındaki koyu denizin ikizine
+    /// çiziliyordu. Tuş çubuğu okunduktan sonra yazısı yerinde durup yeniden okunmasa da harita sürer. `area` verilmezse
+    /// yalnız süre tutulur. Windows (MapText) ve Android (mapText) aynı.
+    func mapText(_ paragraphs: [String], area: String? = nil) -> Bool {
         let time = now()
         if UiCommands.isMapScreen(paragraphs) {
             mapTextAt = time
+            if let area, mapAreas.isEmpty, mapAreas.insert(area).inserted {
+                onLog?("ek alan \(area): haritanın yazısı okundu, harita sayılıyor (ikiz kutu yok)")
+            }
             return true
         }
+        if let area { mapAreas.remove(area) }
+        if !mapAreas.isEmpty { return true }
         guard let at = mapTextAt else { return false }
         return time - at <= Self.mapTextHoldMs
+    }
+
+    /// Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (`mapText`).
+    func keepMapAreas(_ ids: Set<String>) {
+        mapAreas = mapAreas.filter { ids.contains($0) }
     }
 
     /// Satır başına sabit çizim kipi (#1365 beta.105, #1364'ün satır farkının devamı): kip her okumada boş alana bakılarak
@@ -2397,6 +2417,7 @@ public final class RegionWatcher {
         autoSeen.removeAll()
         rowPaints.removeAll()
         mapTextAt = nil
+        mapAreas.removeAll()
         observed.removeAll()
         rejectedKeys.removeAll()
         consoleLines.removeAll()

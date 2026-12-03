@@ -682,6 +682,25 @@ final class RegionWatcherTests: XCTestCase {
         XCTAssertFalse(watcher.mapText(["Take a Vehicle to Moses"]))
     }
 
+    /// #1664 (beta.121 Windows): harita yalnız kart ve tuş çubuğuyla açıkken (yan liste paneli yok) dedektör düzeni
+    /// bulmuyordu; tuş çubuğunu okuyan alan yazısı yerinde kaldıkça (yeniden okunmasa da) harita sürer, öbür alanın kartı
+    /// ikiz kutuya çizilmez. Alan başka yazı okuyunca ya da artık okunmayınca süre dolduktan sonra harita biter. Windows ve
+    /// Android aynı.
+    func testMapKeyBarHoldsTheMapWhileItsAreaStillShowsIt() {
+        var clock = 0
+        let watcher = RegionWatcher(reader: Reader(), translator: Translator(), server: Server(), clock: { clock })
+        XCTAssertTrue(watcher.mapText(["RECENTER L3", "2D VIEW R3", "ADD MARKER"], area: "auto-1"))
+        clock = 60_000
+        XCTAssertTrue(watcher.mapText(["DOWN TOWN PAWN", "Pawn shop that buys collectibles."], area: "auto-2"))
+        watcher.keepMapAreas(["auto-1", "auto-2"])
+        XCTAssertTrue(watcher.mapText(["DOWN TOWN PAWN"], area: "auto-2"))
+        XCTAssertFalse(watcher.mapText(["Take a Vehicle to Moses"], area: "auto-1"))
+        XCTAssertTrue(watcher.mapText(["2D VIEW"], area: "auto-1"))
+        watcher.keepMapAreas(["auto-2"])
+        clock += RegionWatcher.mapTextHoldMs + 1
+        XCTAssertFalse(watcher.mapText(["DOWN TOWN PAWN"], area: "auto-2"))
+    }
+
     /// Görev yazısı arada kaybolup yeniden çıkınca çevirmene yeniden gidilmez.
     func testReappearingTextUsesTheEarlierTranslation() async {
         let reader = Reader(), translator = Translator(), server = Server()

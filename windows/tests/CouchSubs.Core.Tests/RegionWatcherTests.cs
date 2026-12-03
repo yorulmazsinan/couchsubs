@@ -125,6 +125,28 @@ public partial class RegionWatcherTests
         clock = RegionWatcher.MapTextHoldMs + 1;
         Assert.False(watcher.MapText(["Take a Vehicle to Moses"]));
     }
+    /// <summary>
+    /// #1664 (beta.121 Windows): harita yalnız kart ve tuş çubuğuyla açıkken (yan liste paneli yok) dedektör düzeni bulmuyordu;
+    /// tuş çubuğunu okuyan alan yazısı yerinde kaldıkça (yeniden okunmasa da) harita sürer, öbür alanın kartı ikiz kutuya
+    /// çizilmez. Alan başka yazı okuyunca ya da artık okunmayınca süre dolduktan sonra harita biter. Mac/iPhone ve Android aynı.
+    /// </summary>
+    [Fact]
+    public void MapKeyBarHoldsTheMapWhileItsAreaStillShowsIt()
+    {
+        long clock = 0;
+        var watcher = new RegionWatcher(new Reader(), new Translator(), new Server(), clock: () => clock);
+        Assert.True(watcher.MapText(["RECENTER L3", "2D VIEW R3", "ADD MARKER"], "auto-1"));
+        clock = 60_000;
+        Assert.True(watcher.MapText(["DOWN TOWN PAWN", "Pawn shop that buys collectibles."], "auto-2"));
+        watcher.KeepMapAreas(new HashSet<string> { "auto-1", "auto-2" });
+        Assert.True(watcher.MapText(["DOWN TOWN PAWN"], "auto-2"));
+        Assert.False(watcher.MapText(["Take a Vehicle to Moses"], "auto-1"));
+        Assert.True(watcher.MapText(["2D VIEW"], "auto-1"));
+        watcher.KeepMapAreas(new HashSet<string> { "auto-2" });
+        clock += RegionWatcher.MapTextHoldMs + 1;
+        Assert.False(watcher.MapText(["DOWN TOWN PAWN"], "auto-2"));
+    }
+
     private static readonly WatchedArea Phone = new("p", "Phone", ExtraAreaPreset.Phone.Region());
 
     private static TextLine Line(string text, double top = 0.2, double height = 0.1) => new(text, new TextBox(0.1, top, 0.9, top + height));

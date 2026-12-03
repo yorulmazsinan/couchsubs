@@ -551,6 +551,7 @@ public sealed partial class RegionWatcher
             foreach (var id in map.Keys.Where(id => !ids.Contains(id)).ToList()) map.Remove(id);
         }
         foreach (var id in removed) Emit(id, "", null);
+        KeepMapAreas(ids);
         lock (consoleLines)
         {
             foreach (var id in consoleLines.Keys.Where(id => !ids.Contains(id)).ToList()) consoleLines.Remove(id);
@@ -1180,6 +1181,7 @@ public sealed partial class RegionWatcher
         }
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Android aynı.
+        var mapLines = reading.Lines.Select(line => line.Text).ToList();
         if (ScreenTextKinds.DropsButtonBar(area, Allows)) reading = ScreenTextKinds.WithoutButtonBar(reading);
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
@@ -1188,7 +1190,10 @@ public sealed partial class RegionWatcher
         var made = MakeCandidate(reading, area.Region, image, SplitsMenuRows(Game?.Invoke()), auto: area.Auto, menu: area.Menu,
                                  styled: true, kind: ScreenTextKinds.Of(area), screen: frame, beside: WritesBeside);
         // Harita düzeninde ikiz kutu yok; kullanıcının kendi alanında da (#1385): harita, okunan yazıdan anlaşılır (MapText).
-        var map = area.Map || (!area.Auto && MapText(made.Paragraphs));
+        // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
+        // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
+        var mapRead = MapText([.. made.Paragraphs, .. mapLines], area.Id);
+        var map = area.Map || mapRead;
         if (made.Blocks is { } blocks)
         {
             IReadOnlyList<Block> steady;
@@ -2441,24 +2446,44 @@ public sealed partial class RegionWatcher
     /// <summary>Bir alanın haritanın yazısını son okuduğu an (<see cref="MapText"/>).</summary>
     private long? mapTextAt;
 
+    /// <summary>Son okuması haritanın yazısı olan alanlar (<see cref="MapText"/>); alan başka yazı okuyunca ya da kalkınca çıkar.</summary>
+    private readonly HashSet<string> mapAreas = [];
+
     /// <summary>
-    /// Kullanıcının kendi alanında harita (#1385): okunan yazı haritanın yazısıysa (<see cref="UiCommands.IsMapScreen"/>) ya
-    /// da son <see cref="MapTextHoldMs"/> içinde bir alan haritanın yazısını okuduysa true; ikiz kutu çizilmez, satırın yeri
-    /// örtülür. Otomatik alanın harita düzenini (<see cref="WatchedArea.Map"/>) bulan dedektör kendi alanlar için yok
-    /// (otomatik ekran yazısı kapalıyken hiç çalışmıyor). Mac/iPhone (mapText) ve Android (mapText) aynı.
+    /// Haritanın yazısı okundu mu (#1385, #1664): okunan yazı haritanın yazısıysa (<see cref="UiCommands.IsMapScreen"/>), son
+    /// okuması haritanın yazısı olan bir alan hâlâ ekrandaysa ya da son <see cref="MapTextHoldMs"/> içinde bir alan haritanın
+    /// yazısını okuduysa true; ikiz kutu çizilmez, satırın yeri örtülür. Harita düzenini (<see cref="WatchedArea.Map"/>) bulan
+    /// dedektör yanda koyu liste paneli arar; kendi alanlarda hiç yok, harita yalnız kart ve tuş çubuğuyla açıkken (#1664,
+    /// beta.121 Windows: "RECENTER 2D VIEW ADD MARKER" okunuyor, düzen bulunmuyor) otomatik alanda da bulunmuyordu; kartlar
+    /// haritanın üstünde 29×26'lık ikiz kutulara, tuş çubuğu satırı arkasındaki koyu denizin ikizine çiziliyordu.
+    /// Tuş çubuğu okunduktan sonra yazısı yerinde durup yeniden okunmasa da (alan değişmedi) harita sürer.
+    /// <paramref name="area"/> verilmezse yalnız süre tutulur. Mac/iPhone (mapText) ve Android (mapText) aynı.
     /// </summary>
-    internal bool MapText(IEnumerable<string> paragraphs)
+    internal bool MapText(IEnumerable<string> paragraphs, string? area = null)
     {
         var time = now();
+        var started = false;
         lock (rowPaints)
         {
             if (UiCommands.IsMapScreen(paragraphs))
             {
                 mapTextAt = time;
-                return true;
+                started = area is not null && mapAreas.Count == 0 && mapAreas.Add(area);
             }
-            return mapTextAt is { } at && time - at <= MapTextHoldMs;
+            else
+            {
+                if (area is not null) mapAreas.Remove(area);
+                return mapAreas.Count > 0 || (mapTextAt is { } at && time - at <= MapTextHoldMs);
+            }
         }
+        if (started) Log?.Invoke($"ek alan {area}: haritanın yazısı okundu, harita sayılıyor (ikiz kutu yok)");
+        return true;
+    }
+
+    /// <summary>Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (<see cref="MapText"/>).</summary>
+    internal void KeepMapAreas(IReadOnlySet<string> ids)
+    {
+        lock (rowPaints) mapAreas.RemoveWhere(id => !ids.Contains(id));
     }
 
     /// <summary>
@@ -2970,6 +2995,7 @@ public sealed partial class RegionWatcher
         {
             rowPaints.Clear();
             mapTextAt = null;
+            mapAreas.Clear();
         }
         lock (observedBlocks)
         {
