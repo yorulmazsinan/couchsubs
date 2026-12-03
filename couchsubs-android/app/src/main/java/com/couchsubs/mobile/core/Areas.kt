@@ -2118,7 +2118,10 @@ class RegionWatcher(
         if (shielded.dropped > 0 && synchronized(shieldLogged) { shieldLogged.add(area.id) }) {
             onLog?.invoke("telefon açık: ${area.name} yolunun telefonun alanındaki ${shielded.dropped} satırı bastırıldı, telefon önde")
         }
-        val own = subtitleEcho?.filter(shielded.kept, area.region.box, geometry) ?: shielded.kept
+        val echoed = subtitleEcho?.filter(shielded.kept, area.region.box, geometry) ?: shielded.kept
+        // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
+        // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Windows aynı.
+        val own = if (ScreenTextKind.dropsButtonBar(area, allows)) ScreenTextKind.withoutButtonBar(echoed) else echoed
         // Otomatik alanda aynı satırın yan yana okunan parçaları tek satırdır; menüde alanın kenarında kesik satır çevrilmez
         // ([joinedPieces], [cutAtAreaEdge]; Sinan Bey beta.100 3380-3383).
         val pieced = if (!area.auto) own else {

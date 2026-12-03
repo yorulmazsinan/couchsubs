@@ -272,6 +272,35 @@ final class ScreenshotTests: XCTestCase {
         windows.forEach { $0.close() }
     }
 
+    /// Ayarlar › Okuma › Ekran Yazıları (#1662): Görev ve İpuçları seçiliyken "Tuş ipuçlarını da çevir" açık ve kapalı
+    /// (eski "yalnız görev" ayarı), koyu ve açık temada. `COUCHSUBS_TUS_IPUCU` (klasör) verilince çalışır; dosyalar
+    /// `mac-tus-ipucu-<acik|kapali>-<tema>.png`.
+    func testCaptureButtonPromptsSwitch() async throws {
+        guard let path = ProcessInfo.processInfo.environment["COUCHSUBS_TUS_IPUCU"] else { throw XCTSkip("COUCHSUBS_TUS_IPUCU verilmedi") }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let main = try await mainModel()
+        main.isRunning = false
+        let size = CGSize(width: DS.size("windowWidth"), height: DS.size("windowHeight"))
+        for (theme, dark) in [("koyu", true), ("acik", false)] {
+            for (name, help) in [("acik", true), ("kapali", false)] {
+                main.settings.autoScreenText = true
+                main.settings.gameAreaPresets = true
+                main.settings.screenTextMission = true
+                main.settings.screenTextHelp = help
+                main.settings.screenTextMenus = false
+                main.settings.screenTextOther = false
+                main.showHistory = false
+                main.openSettings(.reading)
+                let window = show(AnyView(RootView().environmentObject(main)), size: size, offset: 0, dark: dark)
+                try await Task.sleep(for: .seconds(1.5))
+                try capture(window).write(to: folder.appendingPathComponent("mac-tus-ipucu-\(name)-\(theme).png"))
+                window.close()
+            }
+        }
+        windows.forEach { $0.close() }
+    }
+
     /// Perde'nin boşta süren efektlerinin işlemci maliyeti (hedef ≤ %2): ortam ışığı tek başına (uygulamadaki gerçek boşta
     /// durumu) ve bütün sürekli efektler birden (katalog; en kötü durum), her biri kapı zorla açık / kapalı 15'er sn.
     /// `COUCHSUBS_CPU` verilince çalışır; sonuç konsola `CPU_PERDE` satırıyla yazılır.

@@ -679,7 +679,10 @@ public final class RegionWatcher {
         if shielded.dropped > 0, shieldLogged.insert(area.id).inserted {
             onLog?("telefon açık: \(area.name) yolunun telefonun alanındaki \(shielded.dropped) satırı bastırıldı, telefon önde")
         }
-        let own = subtitleEcho?.filter(shielded.kept, place: place, geometry: geometry) ?? shielded.kept
+        let echoed = subtitleEcho?.filter(shielded.kept, place: place, geometry: geometry) ?? shielded.kept
+        // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
+        // çevrilmez; görev kartı ve açıklaması kalır. Windows ve Android aynı.
+        let own = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(echoed) : echoed
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Windows ve Android aynı.

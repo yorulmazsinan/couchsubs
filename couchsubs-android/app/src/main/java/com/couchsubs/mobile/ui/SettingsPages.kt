@@ -483,6 +483,7 @@ private fun ReadingPage(onOpen: (SettingsPageId) -> Unit) {
         resets++
     }
     var screenText by remember { mutableStateOf(settings.screenTextChoice) }
+    var buttonPrompts by remember { mutableStateOf(settings.translatesButtonPrompts) }
     var phone by remember { mutableStateOf(settings.gamePhoneChoice) }
     val fullScreen = remember(resets) { settings.areaPreset == com.couchsubs.mobile.core.AreaPreset.FULL }
     Tile(Modifier.fillMaxWidth(), spacing = Tokens.Space.unit) {
@@ -493,12 +494,21 @@ private fun ReadingPage(onOpen: (SettingsPageId) -> Unit) {
                 choices.indexOf(screenText)) { index ->
                 settings.setScreenTextChoice(choices[index])
                 screenText = settings.screenTextChoice
+                buttonPrompts = settings.translatesButtonPrompts
             }
             when (screenText) {
                 ScreenTextChoice.OFF -> Caption(stringResource(R.string.ss_st_off_note))
                 ScreenTextChoice.MISSION_AND_HELP -> Caption(stringResource(R.string.ss_st_mission_note))
                 ScreenTextChoice.ALL -> Caption(stringResource(R.string.ss_st_all_note))
                 ScreenTextChoice.CUSTOM -> CustomChoiceNote(stringResource(R.string.ss_st_custom_note))
+            }
+            // Görev ve İpuçları'nın alt anahtarı (#1662; screenTextHelp): kapalıyken tuş çubukları, sekme adları ve yardım
+            // kutuları çevrilmez, görev kartı çevrilir. Mac, Windows ve iPhone'da aynı yerde.
+            if (screenText == ScreenTextChoice.MISSION_AND_HELP) {
+                SwitchRow(stringResource(R.string.ss_st_button_prompts), stringResource(R.string.ss_st_button_prompts_note), buttonPrompts) {
+                    settings.setTranslatesButtonPrompts(it)
+                    buttonPrompts = settings.translatesButtonPrompts
+                }
             }
             // Okuma alanı Tam ekranken otomatik ekran yazısı çalışmaz (TranslationService.offerScreenText; #1385).
             if (screenText != ScreenTextChoice.OFF && fullScreen) Caption(stringResource(R.string.ss_st_full_note), Tokens.Color.accentText)

@@ -1007,6 +1007,14 @@ public partial class SettingsView : UserControl
         Update(s => s.WithScreenTextChoice(choice));
     }
 
+    /// <summary>Görev ve İpuçları › "Tuş ipuçlarını da çevir" (#1662; ScreenTextHelp).</summary>
+    private void OnButtonPrompts(object sender, RoutedEventArgs e)
+    {
+        if (loading) return;
+        var on = ButtonPromptsSwitch.IsChecked == true;
+        Update(s => s.WithButtonPrompts(on));
+    }
+
     /// <summary>GTA 6 telefonu: Kapalı · Yanda Panel · Balonların Üstünde.</summary>
     private void OnGamePhoneChoice(object sender, RoutedEventArgs e)
     {
@@ -1051,6 +1059,8 @@ public partial class SettingsView : UserControl
             ScreenTextChoice.All => "Menus and every other text on the screen are translated too.",
             _ => "Your earlier choice of text types is kept. Pick one above to change it.",
         }];
+        ButtonPromptsSwitch.Visibility = screen == ScreenTextChoice.MissionAndHelp ? Visibility.Visible : Visibility.Collapsed;
+        ButtonPromptsSwitch.IsChecked = settings.TranslatesButtonPrompts();
         ShowAutoScreenFullHint(settings);
 
         var phone = settings.GamePhoneChoiceOf();

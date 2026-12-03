@@ -379,6 +379,12 @@
                                     </UniformGrid>
                                 </Border>
                                 <TextBlock x:Name="ScreenTextHint" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}" />
+                                <!-- Görev ve İpuçları'nın alt anahtarı (#1662; ScreenTextHelp): kapalıyken tuş çubukları, sekme adları ve
+                                     yardım kutuları çevrilmez, görev kartı çevrilir. Mac, iPhone ve Android'de aynı yerde. -->
+                                <c:SwitchRow x:Name="ButtonPromptsSwitch" Margin="{t:Sp '0,s,0,0'}" Visibility="Collapsed" Divider="False"
+                                             Content="{t:T 'Translate button prompts too'}"
+                                             Description="{t:T 'When off, button bars like Add Marker and Set Destination, tab names and help boxes are not translated; objective cards still are.'}"
+                                             Checked="OnButtonPrompts" Unchecked="OnButtonPrompts" />
                                 <!-- Okuma alanı Tam Ekran'ken otomatik ekran yazısı çalışmaz (#1385; Mac, iPhone, Android aynı). -->
                                 <TextBlock x:Name="AutoScreenFullHint" Style="{StaticResource HintText}" Margin="{t:Sp '0,titleBody,0,0'}" Visibility="Collapsed"
                                            Text="{t:T 'Doesn\'t work while the reading area is Full Screen; pick Bottom above to turn it on.'}" />

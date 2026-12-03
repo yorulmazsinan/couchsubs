@@ -976,6 +976,8 @@
     <string name="ss_all">Tümü</string>
     <string name="ss_st_off_note">Yalnız altyazılar çevrilir.</string>
     <string name="ss_st_mission_note">Ekrandaki görev ve yardım kutuları da çevrilir.</string>
+    <string name="ss_st_button_prompts">Tuş ipuçlarını da çevir</string>
+    <string name="ss_st_button_prompts_note">Kapalıyken İşaret Ekle, Hedef Belirle gibi tuş çubukları, sekme adları ve yardım kutuları çevrilmez; görev kartları çevrilir.</string>
     <string name="ss_st_all_note">Menüler ve ekrandaki öteki bütün yazılar da çevrilir.</string>
     <string name="ss_st_custom_note">Eski yazı türü seçiminiz korunuyor. Değiştirmek için yukarıdan birini seçin.</string>
     <string name="ss_st_full_note">Okuma alanı Tam Ekran\'ken çalışmaz; açmak için yukarıdan Alt\'ı seçin.</string>

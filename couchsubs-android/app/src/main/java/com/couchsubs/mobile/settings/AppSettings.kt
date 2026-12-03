@@ -519,6 +519,10 @@ class AppSettings(context: Context) : AreaStore {
     val screenTextChoice: ScreenTextChoice get() = SettingsChoices.screenText(choiceFields)
     fun setScreenTextChoice(choice: ScreenTextChoice) = applyChoiceFields(SettingsChoices.withScreenText(choiceFields, choice))
 
+    /** Görev ve ipuçlarının alt anahtarı "Tuş ipuçlarını da çevir" (#1662; screenTextHelp). */
+    val translatesButtonPrompts: Boolean get() = SettingsChoices.buttonPrompts(choiceFields)
+    fun setTranslatesButtonPrompts(on: Boolean) = applyChoiceFields(SettingsChoices.withButtonPrompts(choiceFields, on))
+
     /** GTA 6 telefonu: Kapalı · Yanda panel · Balonların üstünde. */
     val gamePhoneChoice: GamePhoneChoice get() = SettingsChoices.gamePhone(choiceFields)
     fun setGamePhoneChoice(choice: GamePhoneChoice) = applyChoiceFields(SettingsChoices.withGamePhone(choiceFields, choice))

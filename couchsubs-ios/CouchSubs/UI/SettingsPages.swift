@@ -404,6 +404,13 @@ private struct ReadingPage: View {
                 if choice == .custom {
                     CustomChoiceNote(hint: "Your earlier choice of text types is kept. Pick one above to change it.")
                 }
+                // Görev ve İpuçları'nın alt anahtarı (#1662; `screenTextHelp`): kapalıyken tuş çubukları, sekme adları ve
+                // yardım kutuları çevrilmez, görev kartı çevrilir. Mac, Windows ve Android'de aynı yerde.
+                if choice == .missionAndHelp {
+                    SettingSwitch(title: "Translate button prompts too",
+                                  subtitle: "When off, button bars like Add Marker and Set Destination, tab names and help boxes are not translated; objective cards still are.",
+                                  isOn: $model.settings.translatesButtonPrompts)
+                }
                 // Okuma alanı Tam ekranken otomatik ekran yazısı çalışmaz (`extraAreasPausedByFullScreen`; #1385).
                 if choice != .off, model.settings.extraAreasPausedByFullScreen {
                     Text("Doesn't work while the reading area is Full Screen; pick Bottom above to turn it on.")
