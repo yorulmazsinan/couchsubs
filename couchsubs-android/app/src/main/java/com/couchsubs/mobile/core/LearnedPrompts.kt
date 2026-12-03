@@ -120,7 +120,7 @@ class LearnedPrompts {
          * sözcüklerin harfleri ("Characte", "Investigate").
          */
         internal fun words(line: String): List<String> =
-            line.split(Regex("\\s+")).filter { it.isNotEmpty() }.mapNotNull { token ->
+            ButtonPrompts.withoutColonGlyphs(line).split(Regex("\\s+")).filter { it.isNotEmpty() }.mapNotNull { token ->
                 if (ButtonPrompts.isButtonName(token) || ButtonPrompts.isGlyphRemnant(token)) return@mapNotNull null
                 val letters = token.filter { it.isLetter() }
                 if (letters.length < 2) null else letters

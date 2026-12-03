@@ -676,7 +676,51 @@ object ButtonPrompts {
         if (first == "A" && tokens.size in 2..4 && !SubtitleStabilizer.endsSentence(line) &&
             tokens.drop(1).all { it[0].isUpperCase() } && line.any { it.isLowerCase() }) return true
         if (first.lowercase() in verbs && tokens.size in 2..10 && (isButton(tokens[1]) || tokens[1] in lookalikes)) return true
-        return isIconPrompt(tokens, line) || isGlyphPrompt(line) || isGlyphBar(line) || isColonGlyphPrompt(line)
+        return isIconPrompt(tokens, line) || isGlyphPrompt(line) || isGlyphBar(line) || isColonGlyphPrompt(line) ||
+            isColonActionPrompt(line)
+    }
+
+    /**
+     * Simgenin iki noktaya yapışık okunuşu: satır başında ya da boşluktan sonra en çok iki karakter (satır başında üç),
+     * ardından boşluksuz iki nokta ve büyük harf ("A:Rest", "):Marker", "L :Map", ":Zoom", "Ove :Back").
+     */
+    private val colonMark = Regex("""^[^\s:]{3}\s?:(?=\p{Lu})|(?:^|(?<=\s))(?:[^\s:]{1,2}\s?)?:(?=\p{Lu})""")
+
+    /** Eylemin ilk harfine yapışık okunan simge ("ATouch grace": Xbox Ⓐ). */
+    private val gluedGlyph = Regex("""^[AXYB](?=\p{Lu}\p{Ll}{2,}(?:\s|$))""")
+
+    /**
+     * Elden Ring (#1677): "Ⓐ:Rest at site of grace" ipucunda tuş simgesi tek harf okunup iki noktaya ve eyleme yapışıyor
+     * ("A:Rest at site of grace", "O :Remove", "A:Open"), simge kimi zaman eylemin ilk harfine yapışıyor ("ATouch grace"),
+     * sağ alttaki tuş çubuğu da tek satırda birden çok "simge :Eylem" çifti okunuyordu ("):Marker :Sites of grace L :Map Menu
+     * :Zoom"); satırlar altyazı gibi çevriliyordu. İpucu: iki noktadan hemen sonra (boşluksuz) büyük harf gelen simge izi
+     * satır başındaysa en çok altı sözcüklük eylem, satırda en az iki iz varsa tuş çubuğu; ya da satır başında A/X/Y/B
+     * eylemin büyük harfine yapışık, en çok dört sözcük. Cümle sonu noktalaması, soru/ünlem, tırnak taşıyan satır ve iki
+     * noktadan sonra boşluk bırakan konuşan adı ("O: Listen to me") ipucu değildir (Mac: ButtonPrompts.isColonActionPrompt,
+     * Windows: IsColonActionPrompt).
+     */
+    internal fun isColonActionPrompt(line: String): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.any { it in "!?\"“”" } || SubtitleStabilizer.endsSentence(trimmed)) return false
+        val marks = colonMark.findAll(trimmed).toList()
+        val words = withoutColonGlyphs(trimmed).split(Regex("\\s+")).filter { word -> word.any { it.isLetter() } }
+        // Tuş çubuğunun başında simgenin harf kırıntısı kalabilir ("ck O:Remove A:Switch view").
+        if (marks.size >= 2) return words.size in 1..16
+        if (words.isEmpty() || !words[0][0].isUpperCase()) return false
+        if (marks.size == 1) return marks[0].range.first == 0 && words.size <= 6
+        return gluedGlyph.containsMatchIn(trimmed) && words.size <= 4 && trimmed.none { it in ",;:" }
+    }
+
+    /**
+     * Satırdan iki noktaya yapışık simge izleri ve eyleme yapışık simge harfi atılmış hali ("A:Rest at site of grace" →
+     * "Rest at site of grace", "ATouch grace" → "Touch grace"); öğrenilen ipucunun simgesiz okunuşu bununla tanınır
+     * ([LearnedPrompts]). İz yoksa satır aynen döner (Mac: withoutColonGlyphs, Windows: WithoutColonGlyphs).
+     */
+    internal fun withoutColonGlyphs(line: String): String {
+        val trimmed = line.trim()
+        var text = colonMark.replace(trimmed, " ")
+        if (text == trimmed) text = gluedGlyph.replace(trimmed, "")
+        return text.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
     }
 
     private val colonGlyph = Regex("""^[^\s:]\s*:\s*\p{Lu}[\p{Lu}'’\-]+(?:\s+\p{Lu}[\p{Lu}'’\-]*){0,5}$""")

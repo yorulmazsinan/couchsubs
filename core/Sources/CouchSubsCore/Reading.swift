@@ -719,6 +719,47 @@ public enum ButtonPrompts {
             return true
         }
         return isIconPrompt(tokens, line: line) || isGlyphPrompt(line) || isGlyphBar(line) || isColonGlyphPrompt(line)
+            || isColonActionPrompt(line)
+    }
+
+    /// Simgenin iki noktaya yapışık okunuşu: satır başında ya da boşluktan sonra en çok iki karakter (satır başında üç),
+    /// ardından boşluksuz iki nokta ve büyük harf ("A:Rest", "):Marker", "L :Map", ":Zoom", "Ove :Back").
+    private static let colonMark = try! NSRegularExpression(pattern:
+        #"^[^\s:]{3}\s?:(?=\p{Lu})|(?:^|(?<=\s))(?:[^\s:]{1,2}\s?)?:(?=\p{Lu})"#)
+    /// Eylemin ilk harfine yapışık okunan simge ("ATouch grace": Xbox Ⓐ).
+    private static let gluedGlyph = try! NSRegularExpression(pattern: #"^[AXYB](?=\p{Lu}\p{Ll}{2,}(?:\s|$))"#)
+
+    /// Elden Ring (#1677): "Ⓐ:Rest at site of grace" ipucunda tuş simgesi tek harf okunup iki noktaya ve eyleme yapışıyor
+    /// ("A:Rest at site of grace", "O :Remove", "A:Open"), simge kimi zaman eylemin ilk harfine yapışıyor ("ATouch grace"),
+    /// sağ alttaki tuş çubuğu da tek satırda birden çok "simge :Eylem" çifti okunuyordu ("):Marker :Sites of grace L :Map Menu
+    /// :Zoom"); satırlar altyazı gibi çevrilip "A: Lütfun bulunduğu yerde dinlen", "Bir dokunuşun zarafeti" çıkıyordu. İpucu:
+    /// iki noktadan hemen sonra (boşluksuz) büyük harf gelen simge izi satır başındaysa en çok altı sözcüklük eylem, satırda
+    /// en az iki iz varsa tuş çubuğu; ya da satır başında A/X/Y/B eylemin büyük harfine yapışık, en çok dört sözcük. Cümle
+    /// sonu noktalaması, soru/ünlem, tırnak taşıyan satır ve iki noktadan sonra boşluk bırakan konuşan adı ("O: Listen to
+    /// me", "Daisy: Go on ahead.") ipucu değildir (Windows: ButtonPrompts.IsColonActionPrompt, Android: isColonActionPrompt).
+    static func isColonActionPrompt(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.contains(where: { "!?\"“”".contains($0) }) || SubtitleStabilizer.endsSentence(trimmed) { return false }
+        let range = NSRange(trimmed.startIndex..., in: trimmed)
+        let marks = colonMark.matches(in: trimmed, range: range)
+        let words = withoutColonGlyphs(trimmed).split(whereSeparator: \.isWhitespace).filter { $0.contains(where: \.isLetter) }
+        // Tuş çubuğunun başında simgenin harf kırıntısı kalabilir ("ck O:Remove A:Switch view").
+        if marks.count >= 2 { return !words.isEmpty && words.count <= 16 }
+        guard let first = words.first, first.first?.isUppercase == true else { return false }
+        if let mark = marks.first { return mark.range.location == 0 && words.count <= 6 }
+        return gluedGlyph.firstMatch(in: trimmed, range: range) != nil && words.count <= 4
+            && !trimmed.contains(where: { ",;:".contains($0) })
+    }
+
+    /// Satırdan iki noktaya yapışık simge izleri ve eyleme yapışık simge harfi atılmış hali ("A:Rest at site of grace" →
+    /// "Rest at site of grace", "ATouch grace" → "Touch grace", "):Marker :Zoom" → "Marker Zoom"); öğrenilen ipucunun
+    /// simgesiz okunuşu bununla tanınır (`LearnedPrompts`). İz yoksa satır aynen döner (Windows: WithoutColonGlyphs).
+    static func withoutColonGlyphs(_ line: String) -> String {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let range = NSRange(trimmed.startIndex..., in: trimmed)
+        var text = colonMark.stringByReplacingMatches(in: trimmed, range: range, withTemplate: " ")
+        if text == trimmed { text = gluedGlyph.stringByReplacingMatches(in: trimmed, range: range, withTemplate: "") }
+        return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     private static let colonGlyph = try! NSRegularExpression(pattern:

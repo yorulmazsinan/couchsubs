@@ -36,6 +36,10 @@ public static partial class OcrLetters
     [GeneratedRegex(@"(?<![\p{L}'’])NFW(?= \p{Lu}{2,})")]
     private static partial Regex NfwNew();
 
+    /// <summary>Küçük harfli iki sözcük arasında "of" "ot" okunur ("Rest at site ot grace", #1677; İngilizcede "ot" yok).</summary>
+    [GeneratedRegex(@"(?<=\p{Ll} )ot(?= \p{Ll})")]
+    private static partial Regex OtOf();
+
     /// <summary>Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M").</summary>
     [GeneratedRegex(@"(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])")]
     private static partial Regex SpacedContraction();
@@ -70,7 +74,7 @@ public static partial class OcrLetters
     }
 
     /// <summary>
-    /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE"): ekran yazısında da güvenli (ünlem ve "Y o"
+    /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"
     /// kuralları altyazıya özgü).
     /// </summary>
     public static string RepairCaps(string line)
@@ -80,6 +84,7 @@ public static partial class OcrLetters
         if (text.Contains("-r ") || text.Contains("–r ")) text = DashedT().Replace(text, "T");
         if (text.Contains("I-r", StringComparison.Ordinal)) text = DashedIt().Replace(text, "IT");
         if (text.Contains("NFW", StringComparison.Ordinal)) text = NfwNew().Replace(text, "NEW");
+        if (text.Contains(" ot ", StringComparison.Ordinal)) text = OtOf().Replace(text, "of");
         if (text.Contains(' ')) text = SpacedContraction().Replace(text, m =>
         {
             for (var g = 1; g < m.Groups.Count; g += 2)

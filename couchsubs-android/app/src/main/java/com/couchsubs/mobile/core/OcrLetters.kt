@@ -25,6 +25,9 @@ object OcrLetters {
     private val dashedIt = Regex("""(?<![\p{L}'’])I-r(?=['’][sS](?!\p{L}))""")
     private val nfwNew = Regex("""(?<![\p{L}'’])NFW(?= \p{Lu}{2,})""")
 
+    /** Küçük harfli iki sözcük arasında "of" "ot" okunur ("Rest at site ot grace", #1677; İngilizcede "ot" yok). */
+    private val otOf = Regex("""(?<=\p{Ll} )ot(?= \p{Ll})""")
+
     /** Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M"). */
     private val spacedContraction = Regex("""(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])""")
     private val splitYo = Regex("""^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
@@ -50,7 +53,7 @@ object OcrLetters {
     }
 
     /**
-     * Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE"): ekran yazısında da güvenli (ünlem ve "Y o"
+     * Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"
      * kuralları altyazıya özgü). Mac/iPhone ve Windows aynı.
      */
     fun repairCaps(line: String): String {
@@ -59,6 +62,7 @@ object OcrLetters {
         if ("-r " in text || "–r " in text) text = dashedT.replace(text, "T")
         if ("I-r" in text) text = dashedIt.replace(text, "IT")
         if ("NFW" in text) text = nfwNew.replace(text, "NEW")
+        if (" ot " in text) text = otOf.replace(text, "of")
         if (' ' in text) text = spacedContraction.replace(text) { match ->
             val g = (1 until match.groups.size step 2).firstOrNull { match.groups[it] != null }
             if (g == null) match.value else "${match.groups[g]!!.value}'${match.groups[g + 1]!!.value}"

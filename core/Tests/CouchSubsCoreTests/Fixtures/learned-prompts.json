@@ -56,6 +56,35 @@
         { "text": "O: Listen to me", "drops": false },
         { "text": "NOTE: SAVE OFTEN", "drops": false }
       ]
+    },
+    {
+      "name": "Elden Ring: simge harfi iki noktaya ya da eyleme yapışık, tuş çubuğunda birden çok 'simge :Eylem' (#1677)",
+      "steps": [
+        { "text": "A:Rest at site of grace", "drops": true },
+        { "text": "A:Rest at site ot grace", "drops": true },
+        { "text": "Rest at site of grace", "drops": true },
+        { "text": "ATouch grace", "drops": true },
+        { "text": "Touch grace", "drops": true },
+        { "text": "A:Open", "drops": true },
+        { "text": "O:Open", "drops": true },
+        { "text": "O :Remove", "drops": true },
+        { "text": "A:Read message", "drops": true },
+        { "text": "Read message", "drops": true },
+        { "text": "A:Pillage remains", "drops": true },
+        { "text": ":Switch action", "drops": true },
+        { "text": "):Marker :Sites of grace L :Map Menu :Zoom", "drops": true },
+        { "text": "ck O:Remove A:Switch view (right) (Ra) :Simple view :Heln", "drops": true },
+        { "text": "Ove :Back O :Switch displav (mid) A :Switch view (richt) ):Sort (Aa) :Compare details ]:Heln", "drops": true },
+        { "text": "Whom grace would again bless.", "drops": false },
+        { "text": "Rest at the site of grace, Tarnished.", "drops": false },
+        { "text": "Don't worry Torrent, fortune is on his side.", "drops": false },
+        { "text": "Hoarah Louy, chieftain of the badlands.", "drops": false },
+        { "text": "A Tarnished of no renown.", "drops": false },
+        { "text": "Melina:Go now", "drops": false },
+        { "text": "O: Listen to me", "drops": false },
+        { "text": "Gideon: The Lands Between", "drops": false },
+        { "text": "10:30 PM", "drops": false }
+      ]
     }
   ]
 }

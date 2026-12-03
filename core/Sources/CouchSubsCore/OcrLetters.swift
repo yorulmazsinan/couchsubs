@@ -23,6 +23,8 @@ public enum OcrLetters {
     private static let dashedT = try! NSRegularExpression(pattern: #"(?<![\p{L}\p{N}])[-–]r (?=\p{Lu}{2,}(?![\p{Ll}]))"#)
     private static let dashedIt = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])I-r(?=['’][sS](?![\p{L}]))"#)
     private static let nfwNew = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])NFW(?= \p{Lu}{2,})"#)
+    /// Küçük harfli iki sözcük arasında "of" "ot" okunur ("Rest at site ot grace", #1677; İngilizcede "ot" sözcüğü yok).
+    private static let otOf = try! NSRegularExpression(pattern: #"(?<=\p{Ll} )ot(?= \p{Ll})"#)
     /// Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M").
     private static let spacedContraction = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])"#)
     private static let splitYo = try! NSRegularExpression(pattern: #"^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?![\p{L}]))"#)
@@ -44,7 +46,7 @@ public enum OcrLetters {
         return text
     }
 
-    /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE"): ekran yazısında da güvenli (ünlem ve "Y o"
+    /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"
     /// kuralları altyazıya özgü). Windows ve Android aynı.
     public static func repairCaps(_ line: String) -> String {
         var text = line
@@ -52,6 +54,7 @@ public enum OcrLetters {
         if text.contains("-r ") || text.contains("–r ") { text = replace(dashedT, in: text) { _ in "T" } }
         if text.contains("I-r") { text = replace(dashedIt, in: text) { _ in "IT" } }
         if text.contains("NFW") { text = replace(nfwNew, in: text) { _ in "NEW" } }
+        if text.contains(" ot ") { text = replace(otOf, in: text) { _ in "of" } }
         if text.contains(" ") {
             var result = text
             for match in spacedContraction.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {

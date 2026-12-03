@@ -31,6 +31,9 @@
     { "read": "UNTIL -r HE UNDERMETHER ARRIVED.", "requested": "UNTIL THE UNDERMETHER ARRIVED." }
   ],
   "letters": [
+    { "in": "Rest at site ot grace", "out": "Rest at site of grace" },
+    { "in": "One ot the best.", "out": "One of the best." },
+    { "in": "Elliot ot Ot is here", "out": "Elliot ot Ot is here" },
     { "in": "Shayna: Fuck you'", "out": "Shayna: Fuck you!" },
     { "in": "Watch your hands'", "out": "Watch your hands!" },
     { "in": "In Spanish: Motherfucker'", "out": "In Spanish: Motherfucker!" },

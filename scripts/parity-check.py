@@ -128,6 +128,14 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "LearnedPromptsTests.cs", r"learned-prompts\.json"),
         ("android", _DROID_TESTS + "LearnedPromptsTest.kt", r"learned-prompts\.json"),
     ],
+    "Simge harfi iki noktaya ya da eyleme yapışık tuş ipucu ve 'simge :Eylem' tuş çubuğu çevrilmez (Elden Ring #1677; learned-prompts.json)": [
+        ("mac", _CORE + "Reading.swift", r"static func isColonActionPrompt\(_ line: String\) -> Bool"),
+        ("windows", _WIN + "Reading.cs", r"internal static bool IsColonActionPrompt\(string line\)"),
+        ("android", _DROID + "Reading.kt", r"internal fun isColonActionPrompt\(line: String\): Boolean"),
+        ("mac", _CORE + "LearnedPrompts.swift", r"ButtonPrompts\.withoutColonGlyphs\(line\)"),
+        ("windows", _WIN + "LearnedPrompts.cs", r"ButtonPrompts\.WithoutColonGlyphs\(line\)"),
+        ("android", _DROID + "LearnedPrompts.kt", r"ButtonPrompts\.withoutColonGlyphs\(line\)"),
+    ],
     "PS5'in harfleri düzleşmiş Türkçe menüsü ek alanda çevrilmez, çeviri Türkçe harfler düzleştirilerek aslıyla karşılaştırılır, tek başına okunmuş 1-4 harflik kırıntı çizilmez (TurkishText.isFolded/isUnchanged, StrayWord, #1443; turkish-menu.json)": [
         ("mac", _CORE + "TurkishText.swift", r"public static func isUnchanged\(_ source: String, _ translation: String\) -> Bool"),
         ("windows", _WIN + "TurkishText.cs", r"public static bool IsUnchanged\(string source, string translation\)"),

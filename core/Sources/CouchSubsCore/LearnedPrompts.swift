@@ -112,7 +112,7 @@ public struct LearnedPrompts: Sendable {
     /// İpucunun sözcükleri: tuş simgesi kalıntısı ("(8)", "X'"), düğme adı ("R3"), tek harf ve harfsiz parça dışındaki
     /// sözcüklerin harfleri ("Characte", "Investigate").
     static func words(_ line: String) -> [String] {
-        line.split(whereSeparator: \.isWhitespace).map(String.init).compactMap { token in
+        ButtonPrompts.withoutColonGlyphs(line).split(whereSeparator: \.isWhitespace).map(String.init).compactMap { token in
             if ButtonPrompts.isButtonName(token) || ButtonPrompts.isGlyphRemnant(token) { return nil }
             let letters = String(token.filter(\.isLetter))
             return letters.count < 2 ? nil : letters

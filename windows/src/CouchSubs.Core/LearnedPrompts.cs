@@ -120,7 +120,7 @@ public sealed class LearnedPrompts
     internal static List<string> Words(string line)
     {
         var result = new List<string>();
-        foreach (var token in line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var token in ButtonPrompts.WithoutColonGlyphs(line).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             if (ButtonPrompts.IsButtonName(token) || ButtonPrompts.IsGlyphRemnant(token)) continue;
             var letters = new string(token.Where(char.IsLetter).ToArray());
