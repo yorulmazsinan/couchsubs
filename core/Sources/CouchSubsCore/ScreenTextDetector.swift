@@ -291,7 +291,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
     }
 
     /// Örnek noktalarının parlaklığı (RGB'den, tam aralık) ve histogramı.
-    private static func lumas(_ pixels: GamePhonePixels) -> ([UInt8], [Int]) {
+    static func lumas(_ pixels: GamePhonePixels) -> ([UInt8], [Int]) {
         let count = pixels.width * pixels.height
         var lumas = [UInt8](repeating: 0, count: count)
         var histogram = [Int](repeating: 0, count: 256)

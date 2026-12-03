@@ -59,11 +59,16 @@ final class DimToneTests: XCTestCase {
     func testNormalFramesAreNeverOpenedUp() throws {
         let names = try FileManager.default.contentsOfDirectory(atPath: Self.frames.path).filter { $0.hasSuffix(".jpg") }.sorted()
         XCTAssertGreaterThan(names.count, 50)
+        // Bulucunun okuduğu noktaların histogramı doğrudan verilir (aynı kare her örnekte aynı histogramı verir; bütün
+        // bulucuyu 77 karede koşmak CI'de dakikalar sürüyordu).
+        let width = ScreenTextDetector.columns * ScreenTextDetector.samples
+        let height = ScreenTextDetector.rows * ScreenTextDetector.samples
         for name in names {
-            let frame = Self.shrunk(try Self.load(name))
-            let detector = ScreenTextDetector()
-            for i in 0...(DimTone.run + 5) { detector.sample(frame, now: i * 100, excluded: []) }
-            XCTAssertFalse(detector.dim, name)
+            let pixels = try XCTUnwrap(GamePhonePixels(try Self.load(name), width: width, height: height), name)
+            let (lumas, histogram) = ScreenTextDetector.lumas(pixels)
+            var tone = DimTone.full()
+            for _ in 0...(DimTone.run + 5) { _ = tone.observe(histogram, total: lumas.count) }
+            XCTAssertNil(tone.table, name)
         }
     }
 
