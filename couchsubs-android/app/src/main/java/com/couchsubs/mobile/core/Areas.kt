@@ -536,7 +536,8 @@ class RegionWatcher(
             // Otomatik alanda etiketin sonuna tuş simgesinden okunan tek harf ("RADIO CONTROLS f") çeviriye girmez (#1362).
             val all = (if (keepPrompts) marked else marked.withoutButtonPrompts()).withoutOcrNoise().lines
                 // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365).
-                .map { if (screenText) ScreenTranslation.withoutBadge(it) else it }
+                // Kullanıcının kendi ek alanında da (#1606: "Kk Find The Effigies" → "Kk Ağaç Heykelleri Arama", simge örtülüyordu).
+                .map { if (screenText || stylish) ScreenTranslation.withoutBadge(it) else it }
                 .flatMap { ScreenTranslation.menuPieces(it, aspect, frame) }
                 // Bölünmeyen sekme şeridi arayüz sözlüğüyle bölünür ("JASON LUCIA MAP BRIEF PROGRESS", #1375).
                 .flatMap { if (auto) ScreenTranslation.glossaryPieces(it) else listOf(it) }

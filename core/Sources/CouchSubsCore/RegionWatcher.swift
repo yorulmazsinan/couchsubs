@@ -997,9 +997,10 @@ public final class RegionWatcher {
         // Kartın yanındaki harita işaretinin uzaklığı yazı tanımada kartın satırına katılmışsa ayrılır (#1391 beta.115).
         let joined: [TextLine] = auto
             ? joinedPieces(cleaned.map { withoutEdgeDistance($0, aspect: aspect) }, aspect: aspect) : cleaned
-        // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365).
+        // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365). Kullanıcının kendi
+        // ek alanında da (#1606: harita görev listesinde "Kk Find The Effigies" → "Kk Ağaç Heykelleri Arama", simge örtülüyordu).
         let unbadged: [TextLine] = joined.map { (line: TextLine) -> TextLine in
-            screenText ? ScreenTranslation.withoutBadge(line) : line
+            screenText || styled ? ScreenTranslation.withoutBadge(line) : line
         }
         let pieces: [TextLine] = unbadged.flatMap { (line: TextLine) -> [TextLine] in
             ScreenTranslation.menuPieces(line, aspect: aspect, frame: frame)
