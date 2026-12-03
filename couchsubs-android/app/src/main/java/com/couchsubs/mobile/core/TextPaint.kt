@@ -1197,6 +1197,14 @@ object TextPainter {
                 break
             }
         }
+        // Liste tek yerleşimle çizilir (#1606): bir satırına hiçbir yanda yer bulunamazsa (o satır örtülecekse) listenin
+        // bütün satırları örtülür. Eskiden GTA 6 istem sütununda "TAUNT" ve "LOCALS" yanına yazılıyor, yanında yer
+        // bulunamayan "GREET" yerinde örtülüyordu. Mac (TextPaint.swift) ve Windows (TextPaint.cs) aynı.
+        for (list in lists) {
+            val members = list.first.filter { rooms[it] != null && it !in boxed }
+            if (members.size < 2 || members.all { result[it].mode == TextPaint.MODE_BESIDE }) continue
+            for (m in members) result[m] = result[m].copy(mode = TextPaint.MODE_COVER, spot = null, spotRoom = null)
+        }
         // Çakışma: yanına yazılan Türkçenin uzayabileceği alan (spotRoom) başka bir Türkçenin alanına ya da ikiz kutuya
         // binerse alan aradaki çizgide kesilir (Türkçeler birbirine yaslanmaz). Türkçenin kendi yeri binerse (yerleşim
         // çakışmayı önlediği için seyrek) listede olmayan yazı örtmeye döner; menü/liste satırı hiç örtülmez (#1339).

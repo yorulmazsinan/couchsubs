@@ -291,6 +291,19 @@ class CoverInPlaceTest {
     }
 
     /**
+     * #1606: kullanıcının kendi ek alanında (sabit yer) "TAUNT", "LOCALS" gibi tek sözcüklük istemler "diğer" sayılıyor,
+     * "Menülerde Türkçeyi yanına yaz" kapalıyken de yanına yazılıyordu. Sabit alanda hepsi yerinde örtülür; ayar açıkken
+     * türler korunur, otomatik alandaki sahne yazısı (#1300) değişmez.
+     */
+    @Test
+    fun ownAreaLabelsAreCoveredInPlaceWhenBesideIsOff() {
+        val others = listOf(ScreenTextKind.OTHER, ScreenTextKind.OTHER, ScreenTextKind.OTHER)
+        assertEquals(listOf(null, null, null), RegionWatcher.inPlaceKinds(others, false, fixed = true))
+        assertEquals(others, RegionWatcher.inPlaceKinds(others, true, fixed = true))
+        assertEquals(others, RegionWatcher.inPlaceKinds(others, false, fixed = false))
+    }
+
+    /**
      * #1391: satırın saklı kipi yan iken yeni ölçüm onu yerinde örtüyorsa (yanına yazma kapalı) örtü kazanır; önceden eski
      * yan geri taşınıyordu, aynı satır başka alanda da ("Help: 1 satırın çizim kipi korundu", sonra "yan") yanına çiziliyordu.
      */

@@ -240,6 +240,22 @@ public class CoverInPlaceTests
     }
 
     /// <summary>
+    /// #1606: kullanıcının kendi ek alanında (sabit yer) "TAUNT", "LOCALS" gibi tek sözcüklük istemler "diğer" sayılıyor,
+    /// "Menülerde Türkçeyi yanına yaz" kapalıyken de yanına yazılıyordu. Sabit alanda hepsi yerinde örtülür; ayar açıkken
+    /// türler korunur, otomatik alandaki sahne yazısı (#1300) değişmez.
+    /// </summary>
+    [Fact]
+    public void OwnAreaLabelsAreCoveredInPlaceWhenBesideIsOff()
+    {
+        ScreenTextKind[] others = [ScreenTextKind.Other, ScreenTextKind.Other, ScreenTextKind.Other];
+        Assert.Equal([null, null, null], RegionWatcher.InPlaceKinds(others, false, fixedArea: true));
+        Assert.Equal([ScreenTextKind.Other, ScreenTextKind.Other, ScreenTextKind.Other],
+                     RegionWatcher.InPlaceKinds(others, true, fixedArea: true));
+        Assert.Equal([ScreenTextKind.Other, ScreenTextKind.Other, ScreenTextKind.Other],
+                     RegionWatcher.InPlaceKinds(others, false, fixedArea: false));
+    }
+
+    /// <summary>
     /// #1391: satırın saklı kipi yan iken yeni ölçüm onu yerinde örtüyorsa (yanına yazma kapalı) örtü kazanır; önceden eski
     /// yan geri taşınıyordu, aynı satır başka alanda da ("Help: 1 satırın çizim kipi korundu", sonra "yan") yanına çiziliyordu.
     /// </summary>

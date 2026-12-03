@@ -1283,6 +1283,15 @@ public static class TextPainter
                 break;
             }
         }
+        // Liste tek yerleşimle çizilir (#1606): bir satırına hiçbir yanda yer bulunamazsa (o satır örtülecekse) listenin bütün
+        // satırları örtülür. Eskiden GTA 6 istem sütununda "TAUNT" ve "LOCALS" yanına yazılıyor, yanında yer bulunamayan
+        // "GREET" yerinde örtülüyordu. Mac (TextPaint.swift) ve Android (TextPaint.kt) aynı.
+        foreach (var list in lists)
+        {
+            var members = list.Members.Where(m => rooms[m] != null && !boxed.Contains(m)).ToList();
+            if (members.Count < 2 || members.All(m => result[m].Mode == PaintMode.Beside)) continue;
+            foreach (var m in members) result[m] = result[m] with { Mode = PaintMode.Cover, Spot = null, SpotRoom = null };
+        }
         // Çakışma: yanına yazılan Türkçenin uzayabileceği alan (spotRoom) başka bir Türkçenin alanına ya da ikiz kutuya binerse
         // alan aradaki çizgide kesilir (Türkçeler birbirine yaslanmaz). Türkçenin kendi yeri binerse (yerleşim çakışmayı
         // önlediği için seyrek) listede olmayan yazı örtmeye döner; menü/liste satırı hiç örtülmez (#1339).

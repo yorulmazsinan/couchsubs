@@ -1385,7 +1385,7 @@ public sealed partial class RegionWatcher
             {
                 var measured = screen ?? frame;
                 var painted = Enumerable.Range(0, list.Count).Where(i => list[i].Style is not null && list[i].Look is not null).ToList();
-                var kinds = InPlaceKinds([.. painted.Select(i => PaintKind(groups[i], lines, cards, kind))], beside);
+                var kinds = InPlaceKinds([.. painted.Select(i => PaintKind(groups[i], lines, cards, kind))], beside, fixedArea: !auto);
                 var targets = painted.Select((i, n) =>
                 {
                     var group = groups[i];
@@ -2044,9 +2044,14 @@ public sealed partial class RegionWatcher
     /// harita menü sayılmayınca kartın başlığı ve açıklaması örtülüyor, "MEDIUM", "TAKE VALUE" gibi kısa etiketleri ve
     /// sekmeler yanına yazılıyordu). Yalnız "diğer" yazı taşıyan okuma (oyun dünyasındaki tabela, #1300) türünü korur.
     /// Mac/iPhone (inPlaceKinds) ve Android aynı.
+    /// <paramref name="fixedArea"/>: kullanıcının kendi ek alanı ya da oyunun hazır alanı (otomatik bulunmamış, ekranda sabit
+    /// yer): orada okunan her yazı arayüzdür, yanına yazma kapalıyken hepsi yerinde örtülür (#1606: kendi "Ek alan"ındaki
+    /// "TAUNT", "LOCALS" gibi tek sözcüklük istemler "diğer" sayılıp ayar kapalıyken de yanına yazılıyordu).
     /// </summary>
-    internal static IReadOnlyList<ScreenTextKind?> InPlaceKinds(IReadOnlyList<ScreenTextKind> kinds, bool beside)
+    internal static IReadOnlyList<ScreenTextKind?> InPlaceKinds(IReadOnlyList<ScreenTextKind> kinds, bool beside,
+                                                                bool fixedArea = false)
     {
+        if (!beside && fixedArea) return [.. kinds.Select(_ => (ScreenTextKind?)null)];
         var ui = !beside && kinds.Any(kind => InPlaceKind(kind, false) is null);
         return [.. kinds.Select(kind => ui ? null : InPlaceKind(kind, beside))];
     }

@@ -1102,7 +1102,7 @@ public final class RegionWatcher {
                 let whole = screen
                 let painted = list.indices.filter { list[$0].style != nil && list[$0].look != nil }
                 let kinds = Self.inPlaceKinds(painted.map { Self.paintKind(groups[$0], lines: lines, cards: cards, area: kind) },
-                                              beside: beside)
+                                              beside: beside, fixed: !auto)
                 let targets = painted.enumerated().map { n, i -> TextPainter.Target in
                     let group = groups[i], block = list[i]
                     let rows = group.paragraphs.count > 1 ? max(2, group.rows) : group.rows
@@ -1242,7 +1242,11 @@ public final class RegionWatcher {
     /// sayılmayınca kartın başlığı ve açıklaması örtülüyor, "MEDIUM", "TAKE VALUE" gibi kısa etiketleri ve sekmeler yanına
     /// yazılıyordu). Yalnız "diğer" yazı taşıyan okuma (oyun dünyasındaki tabela, #1300) türünü korur. Windows
     /// (RegionWatcher.InPlaceKinds) ve Android aynı.
-    static func inPlaceKinds(_ kinds: [ScreenTextKind], beside: Bool) -> [ScreenTextKind?] {
+    /// `fixed`: kullanıcının kendi ek alanı ya da oyunun hazır alanı (otomatik bulunmamış, ekranda sabit yer): orada okunan
+    /// her yazı arayüzdür, yanına yazma kapalıyken hepsi yerinde örtülür (#1606: kendi "Ek alan"ındaki "TAUNT", "LOCALS"
+    /// gibi tek sözcüklük istemler "diğer" sayılıp ayar kapalıyken de yanına yazılıyordu).
+    static func inPlaceKinds(_ kinds: [ScreenTextKind], beside: Bool, fixed: Bool = false) -> [ScreenTextKind?] {
+        if !beside && fixed { return kinds.map { _ in nil } }
         let ui = !beside && kinds.contains { inPlaceKind($0, beside: false) == nil }
         return kinds.map { ui ? nil : inPlaceKind($0, beside: beside) }
     }

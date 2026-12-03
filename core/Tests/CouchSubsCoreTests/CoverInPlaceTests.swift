@@ -237,6 +237,15 @@ final class CoverInPlaceTests: XCTestCase {
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.mission, .other], beside: true), [.mission, .other])
     }
 
+    /// #1606: kullanıcının kendi ek alanında (sabit yer) "TAUNT", "LOCALS" gibi tek sözcüklük istemler "diğer" sayılıyor,
+    /// "Menülerde Türkçeyi yanına yaz" kapalıyken de yanına yazılıyordu. Sabit alanda hepsi yerinde örtülür; ayar açıkken
+    /// türler korunur, otomatik alandaki sahne yazısı (#1300) değişmez.
+    func testOwnAreaLabelsAreCoveredInPlaceWhenBesideIsOff() {
+        XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other, .other], beside: false, fixed: true), [nil, nil, nil])
+        XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other], beside: true, fixed: true), [.other, .other])
+        XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other], beside: false, fixed: false), [.other, .other])
+    }
+
     /// #1391: satırın saklı kipi yan iken yeni ölçüm onu yerinde örtüyorsa (yanına yazma kapalı) örtü kazanır; önceden eski
     /// yan geri taşınıyordu, aynı satır başka alanda da ("Help: 1 satırın çizim kipi korundu", sonra "yan") yanına çiziliyordu.
     func testCoverInPlaceWinsOverRememberedBeside() {

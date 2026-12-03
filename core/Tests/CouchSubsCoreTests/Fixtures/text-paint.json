@@ -3450,6 +3450,150 @@
           ]
         }
       ]
+    },
+    {
+      "id": "liste-bir-satira-yer-yok-hepsi-ortulur",
+      "width": 400,
+      "height": 200,
+      "background": {
+        "kind": "solid",
+        "from": "#806A30"
+      },
+      "rects": [
+        {
+          "box": [
+            300,
+            1,
+            356,
+            21
+          ],
+          "color": "#2A3A80"
+        },
+        {
+          "box": [
+            280,
+            4,
+            296,
+            18
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            306,
+            4,
+            350,
+            18
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            358,
+            4,
+            372,
+            18
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            306,
+            24,
+            350,
+            38
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            358,
+            24,
+            372,
+            38
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            296,
+            44,
+            350,
+            58
+          ],
+          "color": "#FFFFFF"
+        },
+        {
+          "box": [
+            358,
+            44,
+            372,
+            58
+          ],
+          "color": "#FFFFFF"
+        }
+      ],
+      "targets": [
+        {
+          "box": [
+            306,
+            4,
+            350,
+            18
+          ],
+          "line": 14,
+          "rows": 1,
+          "bg": "#2A3A80",
+          "fg": "#FFFFFF",
+          "upper": true,
+          "align": "right",
+          "kind": "menu",
+          "prompt": true
+        },
+        {
+          "box": [
+            306,
+            24,
+            350,
+            38
+          ],
+          "line": 14,
+          "rows": 1,
+          "bg": "#806A30",
+          "fg": "#FFFFFF",
+          "upper": true,
+          "align": "right",
+          "kind": "menu",
+          "prompt": true
+        },
+        {
+          "box": [
+            296,
+            44,
+            350,
+            58
+          ],
+          "line": 14,
+          "rows": 1,
+          "bg": "#806A30",
+          "fg": "#FFFFFF",
+          "upper": true,
+          "align": "right",
+          "kind": "menu",
+          "prompt": true
+        }
+      ],
+      "expect": [
+        {
+          "mode": "cover"
+        },
+        {
+          "mode": "cover"
+        },
+        {
+          "mode": "cover"
+        }
+      ]
     }
   ]
 }
