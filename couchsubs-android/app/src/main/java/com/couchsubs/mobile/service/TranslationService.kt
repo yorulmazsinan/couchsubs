@@ -1163,6 +1163,9 @@ class TranslationService : Service() {
             // #1240). Eskiden menüde altyazı hiç okunmuyordu; menü sanılan anlarda konuşma satırları kayboluyordu.
             // Menüdeki kareler sessizlik özetinde sayılır (bkz. SubtitlePipeline.skipForMenu).
             if (menuSender?.poll() == true) pipeline?.skipForMenu()
+            // Telefon izleyicisi altyazı okumasından önce bakar: telefon açık değilken onun bu aralıktaki araması altyazı
+            // hattının da sonucudur, telefon kare iş parçacığında ikinci kez aranmaz ([GamePhoneTracker.unaided], CS-5KWE5M).
+            offerGamePhone(frame)
             // Okuma saniyede en çok 5 kez, telefon ısınınca daha seyrek (ReadPace; iPhone ile aynı).
             if (!reading.get() && com.couchsubs.mobile.core.ReadPace.waitMs(now, lastRead.takeIf { it > 0 }, thermal) == 0L) {
                 val area = region
@@ -1184,13 +1187,20 @@ class TranslationService : Service() {
                     subtitlePhoneAt = now
                     // Doğrulanmamış adayın yerinde de gevşek doğrulama denenir (#1251).
                     val near = subtitlePhone ?: subtitlePhoneCandidate
-                    val started = System.nanoTime()
-                    val looked = try {
-                        com.couchsubs.mobile.core.ScreenPhoneCard.search(com.couchsubs.mobile.ocr.LivePhoneImage(frame), near)
-                    } catch (error: Exception) {
-                        null
+                    // Telefon ve aday yokken izleyicinin bu aralıktaki near'sız araması kullanılır (aynı kare, aynı arama).
+                    val unaided = if (near == null) phoneTracker.unaided(com.couchsubs.mobile.core.monotonicClock(),
+                        com.couchsubs.mobile.core.GamePhoneTracker.INTERVAL_MS * memoryGuard.phoneFactor(now))
+                        ?.takeIf { it.width == frame.width && it.height == frame.height } else null
+                    val looked = if (unaided != null) {
+                        com.couchsubs.mobile.core.ScreenPhoneCard.search(unaided.search, unaided.width, unaided.height)
+                    } else {
+                        val started = System.nanoTime()
+                        try {
+                            com.couchsubs.mobile.core.ScreenPhoneCard.search(com.couchsubs.mobile.ocr.LivePhoneImage(frame), near)
+                        } catch (error: Exception) {
+                            null
+                        }.also { regionWatcher?.timing?.add(com.couchsubs.mobile.core.RegionWatcher.STAGE_TRACK, System.nanoTime() - started) }
                     }
-                    regionWatcher?.timing?.add(com.couchsubs.mobile.core.RegionWatcher.STAGE_TRACK, System.nanoTime() - started)
                     // Karanlıkta arama ıskalarsa son yerinde ekranın ışığına bakılır (izleyiciyle aynı eşikler ve süre, #1443).
                     val image = com.couchsubs.mobile.ocr.LivePhoneImage(frame)
                     val glowing = subtitlePhoneGlow.observe(looked?.phone?.pose, subtitlePhone?.pose, now) {
@@ -1235,7 +1245,6 @@ class TranslationService : Service() {
                     ocr.execute { read(pixels, area, capturedAt, phone, unconfirmed, cards) }
                 }
             }
-            offerGamePhone(frame)
             offerScreenText(frame)
             // Ek alanlar saniyede bir, kendi iş parçacığında okunur; altyazı okumasını beklemez, onu bekletmez.
             // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz (telefon çevirisi
