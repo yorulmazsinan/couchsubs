@@ -2667,14 +2667,20 @@
     placeItems(host, items);
     clearTimeout(screenTimer);
     screenTimer = setTimeout(hideScreen, duration || 20000);
+    // Ekran yazısı da ek alanlar gibi çakışma çözücüden geçer: hem kendisi altyazıdan/ek alanlardan uzağa kayar
+    // hem de kısmen örtüştüğü alan kaydırılır (hideRegion ile aynı; eskiden yalnız gizleme yapılıyordu).
     resolveLayers();
+    avoidRegions();
   }
 
   function hideScreen() {
     clearTimeout(screenTimer);
     $('screen').className = 'hidden';
     $('screen').innerHTML = '';
+    // Ekranın altında gizlenen ek alan yeniden görünür: altyazıdan kaçmak için kayması gerekir (hideRegions ile aynı;
+    // eskiden yalnız gizleme çözülüyor, kutu bir sonraki altyazı olayına dek altyazının üstünde kalıyordu).
     resolveLayers();
+    avoidRegions();
   }
 
   // --- Ek alanlar ---
