@@ -919,6 +919,24 @@
     regions = {};
   }
 
+  /// Yeniden bağlanan izleyiciye gönderici o an gösterdiği alanların kimliklerini yollar ("region-sync"): listede
+  /// olmayan alan kaldırılır (TV: syncRegions). Bağlantı kopup geri gelince kaçan temizleme olayları yüzünden
+  /// eski çeviri kutusu OBS yayınında asılı kalıyordu.
+  function syncRegions(data) {
+    var ids = data && Array.isArray(data.ids) ? data.ids : [];
+    var removed = false;
+    for (var id in regions) {
+      if (!Object.prototype.hasOwnProperty.call(regions, id) || ids.indexOf(id) >= 0) continue;
+      regionsBox.removeChild(regions[id]);
+      delete regions[id];
+      removed = true;
+    }
+    // Alan kalkınca katman sırası ve altyazının yeri yeniden hesaplanır (telefon kalkınca altyazı eski yerine döner).
+    if (!removed) return;
+    resolveLayers();
+    avoidRegions();
+  }
+
   // Kalkarken yalnız "on" gider; "cover" ve metin solma bitene kadar yerinde kalır. "cover" gidince opak kutu
   // kapın içinde tam yüksekliğe uzayıp OBS'te kısa süre siyah pencere olarak görünürdü.
   function hide() {
@@ -1146,6 +1164,9 @@
     try { var d = JSON.parse(e.data); showRegion(d.id, d.text, d.box, d.blocks); } catch (err) {}
   });
   events.addEventListener('region-clear', clearRegions);
+  events.addEventListener('region-sync', function (e) {
+    try { syncRegions(JSON.parse(e.data)); } catch (err) {}
+  });
 })();
 </script>
 </body>
