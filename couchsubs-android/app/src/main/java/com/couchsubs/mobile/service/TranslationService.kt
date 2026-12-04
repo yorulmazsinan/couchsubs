@@ -1831,7 +1831,9 @@ class TranslationService : Service() {
                 AiTranslator(provider, key, model, free, cache = cache(AiTranslator.engineId(provider, model)),
                     // Kararlı oyun (GameSense.current), son eşleşen paket değil: tek satır adı başka oyuna geçirmez (#27).
                     playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction },
-                    paidTier = provider == AiProvider.GEMINI && settings.geminiPaidTier)
+                    paidTier = provider == AiProvider.GEMINI && settings.geminiPaidTier,
+                    // Altyazı, ek alan ve ekran çevirmenleri kota beklemesini paylaşır (CS-5KWE5M).
+                    quotaHold = com.couchsubs.mobile.translation.QuotaHold.shared(provider, key))
             }
         }
     }

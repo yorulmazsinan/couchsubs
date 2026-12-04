@@ -2148,7 +2148,9 @@ final class PhoneModel: ObservableObject {
             online = AITranslator(provider: provider, key: key, model: model, fallback: local,
                                   cache: Self.translationCache(engine: provider.engineID(model: model), source: source, target: target),
                                   game: { sense.current?.name }, instruction: settings.aiInstruction,
-                                  paidTier: provider == .gemini && settings.geminiPaidTier)
+                                  paidTier: provider == .gemini && settings.geminiPaidTier,
+                                  // Altyazı ve ek alan çevirmenleri kota beklemesini paylaşır (CS-5KWE5M).
+                                  quotaHold: QuotaHold.shared(provider: provider, apiKey: key))
         } else if let key = store.load(String.self, for: storeKey) {
             online = DeepLTranslator(key: key, fallback: local,
                                      cache: Self.translationCache(engine: DeepLTranslator.engineID, source: source, target: target))
