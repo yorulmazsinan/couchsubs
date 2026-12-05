@@ -377,7 +377,30 @@ public sealed class Reading
         // üstteki bloktur; görev uzun diye konuşmayı yutmaz.
         if (above.Lines[^1].Box is { } upperBox && upperBox.PlacedIn(area) is var upper
             && IsSmallerObjective(lowest.Text, height, upper.Bottom - upper.Top, above.Lines[^1].Text)) return above;
+        // Konuşma cümleyi bitiremeyen sözcükle bitiyorsa (EndsMidSentence) alttaki satır görev değil cümlenin devamıdır.
+        if (EndsMidSentence(above.Lines[^1].Text) && SpeakerPrefix.Parse(lowest.Text) is null)
+            return new Reading([.. above.Lines, .. lowest.Lines]);
         return Letters(lowest.Text) <= StickyRows.JoinedShare * Letters(above.Text) ? above : null;
+    }
+
+    /// <summary>Cümleyi bitiremeyen satır sonu sözcükleri (tanımlık, iyelik, bağlaç, ilgeç; <see cref="EndsMidSentence"/>).</summary>
+    internal static readonly HashSet<string> DanglingWords =
+    [
+        "the", "a", "an", "of", "my", "your", "our", "their", "its", "thy", "thine", "and", "or", "with", "from", "into",
+    ];
+
+    /// <summary>
+    /// Satır cümleyi bitiremeyen küçük harfli sözcükle (<see cref="DanglingWords"/>: "…the fate of the") bitiyor: altındaki
+    /// satır, büyük harfle başlasa ve yazı boyu biraz farklı olsa da cümlenin devamıdır, görev satırı değil
+    /// (<see cref="ObjectiveBelow"/>). Kullanıcı bildirimi (GitHub #1713, Dark Souls Remastered, mobil): iki satırlı altyazının
+    /// yalnız üst satırı (".When thou ringeth the Bell of Awakening, the fate of the") çevrildi, cümle yarım kaldı. Blok
+    /// bölmesi (Blocks) değişmez: telefon sohbeti gibi sahne yazısı bloklarına dokunulmaz. Mac/iPhone
+    /// (Reading.endsMidSentence) ve Android (Reading.endsMidSentence) aynı.
+    /// </summary>
+    internal static bool EndsMidSentence(string line)
+    {
+        var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 0 && DanglingWords.Contains(words[^1]);
     }
 
     /// <summary>

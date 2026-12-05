@@ -43,8 +43,14 @@ public enum OcrLetters {
         var text = repairCaps(line)
         if text.hasPrefix("Y ") { text = replace(splitYo, in: text) { _ in "Y" } }
         if text.contains("'") || text.contains("’") { text = exclamations(text) }
+        if text.contains("..") { text = replace(twoDots, in: text) { _ in "..." } }
         return text
     }
+
+    /// İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir
+    /// okunuşta "..." bir okunuşta ".." olunca çeviri belleği tutmuyor, tekrar eden replik yeniden ve başka türlü
+    /// çevriliyordu (GitHub #1713, Dark Souls Remastered). Üç nokta olur; dört ve daha çok nokta dokunulmaz.
+    private static let twoDots = try! NSRegularExpression(pattern: #"(?<!\.)\.\.(?!\.)"#)
 
     /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"
     /// kuralları altyazıya özgü). Windows ve Android aynı.

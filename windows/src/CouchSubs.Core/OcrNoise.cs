@@ -20,6 +20,9 @@ public static partial class OcrNoise
 
     internal static string Clean(string line, bool keepIdentifiers)
     {
+        // Eşya alma bildirimi (WithoutPickupNotice) baştaki sayı aşağıda atılmadan ayrılır; sayısız ad ("Estus Flask")
+        // cümleye yapışık kalıyordu (#1713).
+        if (!keepIdentifiers && WithoutPickupNotice(line) is { } spoken) return Clean(spoken, false);
         var kept = new List<string>();
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         for (var index = 0; index < tokens.Length; index++)
@@ -108,6 +111,7 @@ public static partial class OcrNoise
     /// </summary>
     public static string WithoutLeadingMark(string line)
     {
+        if (WithoutPickupNotice(line) is { } spoken) return spoken;
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if (tokens.Length > 1 && IsBracketedLabel(tokens[0])) return string.Join(' ', [tokens[0][1..], .. tokens[1..]]);
@@ -130,6 +134,31 @@ public static partial class OcrNoise
         if (rest.Length > 1 && !speaker && !rest.Skip(1).Any(word => word.FirstOrDefault(char.IsLetter) is var c && char.IsLower(c))) return line;
         if (digit && !SubtitleStabilizer.EndsSentence(line)) return line;
         return string.Join(' ', rest);
+    }
+
+    /// <summary>
+    /// Eşya alma bildirimi ("5 Estus Flask", "2 Undead Asylum F2 East Key"): sayı ve büyük harfle başlayan en çok altı
+    /// sözcüklük ad, hemen ardından üç noktayla başlayan konuşma cümlesi. Bildirim altyazıyla aynı satırda okununca cümlenin
+    /// başına yapışıyordu. Kullanıcı bildirimi (GitHub #1713, Dark Souls Remastered, mobil): "5 Estus Flask..I would hate to
+    /// harm you af ter death...So, go now.." diye çevrilip TV'de "5 Estus Şişesi... Ölümden sonra…" görünüyordu. Yalnız
+    /// ardından üç nokta ve büyük harfle süren, küçük harf taşıyan en az üç sözcüklük cümle varsa bildirim atılır; cümle
+    /// olduğu gibi kalır. Tek başına okunan bildirim ("5 Estus Flask") dokunulmaz.
+    /// </summary>
+    [GeneratedRegex(@"^\d{1,3}\s+\p{Lu}[\p{L}\p{N}'’\-]*(?:\s+(?:of|the|\p{Lu}[\p{L}\p{N}'’\-]*)){0,5}\s*(?=(?:\.{2,}|…)\s*[""'“]?\p{Lu})")]
+    private static partial Regex PickupNotice();
+
+    /// <summary>
+    /// Satır başındaki eşya alma bildirimi atılmış konuşma (<see cref="PickupNotice"/>); bildirim yoksa null. Mac/iPhone
+    /// (OcrNoise.withoutPickupNotice) ve Android (OcrNoise.withoutPickupNotice) aynı.
+    /// </summary>
+    internal static string? WithoutPickupNotice(string line)
+    {
+        if (line.Length == 0 || line[0] is < '0' or > '9') return null;
+        var match = PickupNotice().Match(line);
+        if (!match.Success) return null;
+        var rest = line[(match.Index + match.Length)..];
+        if (rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length < 3 || !rest.Any(char.IsLower)) return null;
+        return rest;
     }
 
     /// <summary>Parça konuşma işaretinin okunuşu mu: null değil; true ise rakam ya da daire ("0", "O", "1").</summary>

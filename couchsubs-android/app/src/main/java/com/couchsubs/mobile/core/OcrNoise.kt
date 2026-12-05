@@ -16,6 +16,9 @@ object OcrNoise {
 
     /** [keepIdentifiers]: oyun telefonundaki kullanıcı adı ve etiketler ("@vice.305", "#NightRide", "2gether") çöp sayılmaz. */
     fun clean(line: String, keepIdentifiers: Boolean = false): String {
+        // Eşya alma bildirimi (withoutPickupNotice) baştaki sayı aşağıda atılmadan ayrılır; sayısız ad ("Estus Flask")
+        // cümleye yapışık kalıyordu (#1713).
+        if (!keepIdentifiers) withoutPickupNotice(line)?.let { return clean(it) }
         val kept = mutableListOf<String>()
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
         for ((index, token) in tokens.withIndex()) {
@@ -95,6 +98,7 @@ object OcrNoise {
      * Mac/iPhone (OcrNoise.withoutLeadingMark) ve Windows (OcrNoise.WithoutLeadingMark) aynı kuralı uygular.
      */
     fun withoutLeadingMark(line: String): String {
+        withoutPickupNotice(line)?.let { return it }
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if (tokens.size > 1 && isBracketedLabel(tokens[0])) return (listOf(tokens[0].drop(1)) + tokens.drop(1)).joinToString(" ")
@@ -117,6 +121,29 @@ object OcrNoise {
         if (rest.size > 1 && !speaker && rest.drop(1).none { word -> word.firstOrNull { it.isLetter() }?.isLowerCase() == true }) return line
         if (digit && !SubtitleStabilizer.endsSentence(line)) return line
         return rest.joinToString(" ")
+    }
+
+    /**
+     * Eşya alma bildirimi ("5 Estus Flask", "2 Undead Asylum F2 East Key"): sayı ve büyük harfle başlayan en çok altı
+     * sözcüklük ad, hemen ardından üç noktayla başlayan konuşma cümlesi. Bildirim altyazıyla aynı satırda okununca cümlenin
+     * başına yapışıyordu. Kullanıcı bildirimi (GitHub #1713, Dark Souls Remastered, mobil): "5 Estus Flask..I would hate to
+     * harm you af ter death...So, go now.." diye çevrilip TV'de "5 Estus Şişesi... Ölümden sonra…" görünüyordu. Yalnız
+     * ardından üç nokta ve büyük harfle süren, küçük harf taşıyan en az üç sözcüklük cümle varsa bildirim atılır; cümle
+     * olduğu gibi kalır. Tek başına okunan bildirim ("5 Estus Flask") dokunulmaz.
+     */
+    private val pickupNotice =
+        Regex("""^\d{1,3}\s+\p{Lu}[\p{L}\p{N}'’\-]*(?:\s+(?:of|the|\p{Lu}[\p{L}\p{N}'’\-]*)){0,5}\s*(?=(?:\.{2,}|…)\s*["'“]?\p{Lu})""")
+
+    /**
+     * Satır başındaki eşya alma bildirimi atılmış konuşma ([pickupNotice]); bildirim yoksa null. Mac/iPhone
+     * (OcrNoise.withoutPickupNotice) ve Windows (OcrNoise.WithoutPickupNotice) aynı.
+     */
+    internal fun withoutPickupNotice(line: String): String? {
+        if (line.isEmpty() || line[0] !in '0'..'9') return null
+        val match = pickupNotice.find(line) ?: return null
+        val rest = line.substring(match.range.last + 1)
+        if (rest.split(Regex("\\s+")).count { it.isNotEmpty() } < 3 || rest.none { it.isLowerCase() }) return null
+        return rest
     }
 
     /** Parça konuşma işaretinin okunuşu mu: null değil; true ise rakam ya da daire ("0", "O", "1"). */

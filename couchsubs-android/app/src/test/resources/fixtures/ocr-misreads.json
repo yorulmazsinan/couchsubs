@@ -28,9 +28,15 @@
     { "read": "Cop: С'mon, move it!", "requested": "C'mon, move it!" },
     { "read": "You Fucking tree hugger'", "requested": "You Fucking tree hugger!" },
     { "read": "SHE FEARED ALL HER OVA VVERE GONE.", "requested": "SHE FEARED ALL HER OVA WERE GONE." },
-    { "read": "UNTIL -r HE UNDERMETHER ARRIVED.", "requested": "UNTIL THE UNDERMETHER ARRIVED." }
+    { "read": "UNTIL -r HE UNDERMETHER ARRIVED.", "requested": "UNTIL THE UNDERMETHER ARRIVED." },
+    { "read": "5 Estus Flask..I would hate to harm you af ter death...So, go now..", "requested": "...I would hate to harm you af ter death...So, go now..." },
+    { "read": "..Now I must bid farewell..", "requested": "...Now I must bid farewell..." }
   ],
   "letters": [
+    { "in": "..Now I must bid farewell..", "out": "...Now I must bid farewell..." },
+    { "in": "...So, go now...", "out": "...So, go now..." },
+    { "in": "Wait.... what?", "out": "Wait.... what?" },
+    { "in": "Hey…", "out": "Hey…" },
     { "in": "Rest at site ot grace", "out": "Rest at site of grace" },
     { "in": "One ot the best.", "out": "One of the best." },
     { "in": "Elliot ot Ot is here", "out": "Elliot ot Ot is here" },

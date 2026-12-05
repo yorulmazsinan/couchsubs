@@ -13,6 +13,9 @@ public enum OcrNoise {
         .union(CharacterSet(charactersIn: "\"'“”‘’«»()[]"))
 
     public static func clean(_ line: String, keepIdentifiers: Bool = false) -> String {
+        // Eşya alma bildirimi (`withoutPickupNotice`) baştaki sayı aşağıda atılmadan ayrılır; sayısız ad ("Estus Flask")
+        // cümleye yapışık kalıyordu (#1713).
+        if !keepIdentifiers, let spoken = withoutPickupNotice(line) { return clean(spoken) }
         var kept: [String] = []
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
         for (index, token) in tokens.enumerated() {
@@ -95,6 +98,7 @@ public enum OcrNoise {
     /// işaret parçası cümleye satır birleşince yapışır; altyazı hattı birleşmiş satırda da uygular (`Reading.withoutLeadingMarks`).
     /// Windows (OcrNoise.WithoutLeadingMark) ve Android (OcrNoise.withoutLeadingMark) aynı kuralı uygular.
     public static func withoutLeadingMark(_ line: String) -> String {
+        if let spoken = withoutPickupNotice(line) { return spoken }
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if tokens.count > 1, isBracketedLabel(tokens[0]) { return ([String(tokens[0].dropFirst())] + tokens.dropFirst()).joined(separator: " ") }
@@ -118,6 +122,26 @@ public enum OcrNoise {
         }
         if digit && !SubtitleStabilizer.endsSentence(line) { return line }
         return rest.joined(separator: " ")
+    }
+
+    /// Eşya alma bildirimi ("5 Estus Flask", "2 Undead Asylum F2 East Key"): sayı ve büyük harfle başlayan en çok altı
+    /// sözcüklük ad, hemen ardından üç noktayla başlayan konuşma cümlesi. Bildirim altyazıyla aynı satırda okununca cümlenin
+    /// başına yapışıyordu. Kullanıcı bildirimi (GitHub #1713, Dark Souls Remastered, mobil): "5 Estus Flask..I would hate to
+    /// harm you af ter death...So, go now.." diye çevrilip TV'de "5 Estus Şişesi... Ölümden sonra…" görünüyordu. Yalnız
+    /// ardından üç nokta ve büyük harfle süren, küçük harf taşıyan en az üç sözcüklük cümle varsa bildirim atılır; cümle
+    /// olduğu gibi kalır. Tek başına okunan bildirim ("5 Estus Flask") dokunulmaz.
+    private static let pickupNotice = try! NSRegularExpression(pattern:
+        #"^\d{1,3}\s+\p{Lu}[\p{L}\p{N}'’\-]*(?:\s+(?:of|the|\p{Lu}[\p{L}\p{N}'’\-]*)){0,5}\s*(?=(?:\.{2,}|…)\s*["'“]?\p{Lu})"#)
+
+    /// Satır başındaki eşya alma bildirimi atılmış konuşma (`pickupNotice`); bildirim yoksa nil. Windows
+    /// (OcrNoise.WithoutPickupNotice) ve Android (OcrNoise.withoutPickupNotice) aynı.
+    static func withoutPickupNotice(_ line: String) -> String? {
+        guard let first = line.first, first.isASCII, first.isNumber,
+              let match = pickupNotice.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let range = Range(match.range, in: line) else { return nil }
+        let rest = String(line[range.upperBound...])
+        guard rest.split(whereSeparator: \.isWhitespace).count >= 3, rest.contains(where: \.isLowercase) else { return nil }
+        return rest
     }
 
     /// Parça konuşma işaretinin okunuşu mu: nil değil; true ise rakam ya da daire ("0", "O", "1").

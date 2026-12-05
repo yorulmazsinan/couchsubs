@@ -70,8 +70,17 @@ public static partial class OcrLetters
         var text = RepairCaps(line);
         if (text.StartsWith("Y ", StringComparison.Ordinal)) text = SplitYo().Replace(text, "Y");
         if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
+        if (text.Contains("..", StringComparison.Ordinal)) text = TwoDots().Replace(text, "...");
         return text;
     }
+
+    /// <summary>
+    /// İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir
+    /// okunuşta "..." bir okunuşta ".." olunca çeviri belleği tutmuyor, tekrar eden replik yeniden ve başka türlü
+    /// çevriliyordu (GitHub #1713, Dark Souls Remastered). Üç nokta olur; dört ve daha çok nokta dokunulmaz.
+    /// </summary>
+    [GeneratedRegex(@"(?<!\.)\.\.(?!\.)")]
+    private static partial Regex TwoDots();
 
     /// <summary>
     /// Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"

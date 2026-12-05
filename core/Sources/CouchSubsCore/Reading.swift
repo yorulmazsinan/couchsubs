@@ -453,7 +453,28 @@ public struct Reading: Equatable, Sendable {
         // üstteki bloktur; görev uzun diye konuşmayı yutmaz.
         if let upper = above.lines.last?.box?.placed(in: area),
            isSmallerObjective(lowest.text, height: height, below: upper.bottom - upper.top, under: above.lines.last!.text) { return above }
+        // Konuşma cümleyi bitiremeyen sözcükle bitiyorsa (`endsMidSentence`) alttaki satır görev değil cümlenin devamıdır.
+        if endsMidSentence(above.lines.last!.text), SpeakerPrefix.split(lowest.text) == nil {
+            return Reading(lines: above.lines + lowest.lines)
+        }
         return Double(letters(lowest.text)) <= StickyRows.joinedShare * Double(letters(above.text)) ? above : nil
+    }
+
+    /// Cümleyi bitiremeyen satır sonu sözcükleri (tanımlık, iyelik, bağlaç, ilgeç; `endsMidSentence`).
+    static let danglingWords: Set<String> = [
+        "the", "a", "an", "of", "my", "your", "our", "their", "its", "thy", "thine", "and", "or", "with", "from", "into",
+    ]
+
+    /// Satır cümleyi bitiremeyen küçük harfli sözcükle (`danglingWords`: "…the fate of the") bitiyor: altındaki satır, büyük
+    /// harfle başlasa ve yazı boyu biraz farklı olsa da cümlenin devamıdır, görev satırı değil (`objectiveBelow`). Kullanıcı
+    /// bildirimi (GitHub #1713, Dark Souls Remastered, mobil): iki satırlı altyazının yalnız üst satırı (".When thou ringeth
+    /// the Bell of Awakening, the fate of the") çevrildi, cümle yarım kaldı; büyük harfle başlayan, üç sözcükten uzun ikinci
+    /// satır devam sayılmayınca (`continues`) yazı boyu farkıyla ayrı blok olup üstteki konuşmadan kısa diye görev satırı
+    /// gibi atılabiliyordu. Blok bölmesi (`blocks`) değişmez: telefon sohbeti gibi sahne yazısı bloklarına dokunulmaz.
+    /// Windows (Reading.EndsMidSentence) ve Android (Reading.endsMidSentence) aynı.
+    static func endsMidSentence(_ line: String) -> Bool {
+        guard let last = line.split(whereSeparator: \.isWhitespace).last else { return false }
+        return danglingWords.contains(String(last))
     }
 
     /// Konuşma satırı, altındaki görev/hedef satırının yazısından en az bu kat büyükse görev ayrı bloktur

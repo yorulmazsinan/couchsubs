@@ -49,8 +49,16 @@ object OcrLetters {
         var text = repairCaps(line)
         if (text.startsWith("Y ")) text = splitYo.replace(text, "Y")
         if ('\'' in text || '’' in text) text = exclamations(text)
+        if (".." in text) text = twoDots.replace(text, "...")
         return text
     }
+
+    /**
+     * İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir
+     * okunuşta "..." bir okunuşta ".." olunca çeviri belleği tutmuyor, tekrar eden replik yeniden ve başka türlü
+     * çevriliyordu (GitHub #1713, Dark Souls Remastered). Üç nokta olur; dört ve daha çok nokta dokunulmaz.
+     */
+    private val twoDots = Regex("""(?<!\.)\.\.(?!\.)""")
 
     /**
      * Yalnız harf karışmaları ("VV", "-r HE", "I-r's", "NFW", "YOU RE", "site ot grace"): ekran yazısında da güvenli (ünlem ve "Y o"
