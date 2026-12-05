@@ -1822,7 +1822,8 @@ class TranslationService : Service() {
             val server = settings.localAiServer ?: return null
             val model = AiModel(server.model, server.model)
             return AiTranslator(AiProvider.LOCAL, settings.apiKey(engine).orEmpty(), model, free, cache = cache(server.engineId),
-                playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction }, server = server)
+                playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction }, server = server,
+                glossary = glossaryInUse)
         }
         val key = settings.apiKey(engine)?.takeIf { it.isNotBlank() } ?: return null
         return when (engine) {
@@ -1843,7 +1844,9 @@ class TranslationService : Service() {
                     playedGame = { PlayedGame.sense.current?.name }, instruction = { settings.aiInstruction },
                     paidTier = provider == AiProvider.GEMINI && settings.geminiPaidTier,
                     // Altyazı, ek alan ve ekran çevirmenleri kota beklemesini paylaşır (CS-5KWE5M).
-                    quotaHold = com.couchsubs.mobile.translation.QuotaHold.shared(provider, key))
+                    quotaHold = com.couchsubs.mobile.translation.QuotaHold.shared(provider, key),
+                    // Tam satır karşılıkları ücretsiz çeviri ve DeepL ile aynı (#1713).
+                    glossary = glossaryInUse)
             }
         }
     }
