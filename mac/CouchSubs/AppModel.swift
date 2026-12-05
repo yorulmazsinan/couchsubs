@@ -2926,6 +2926,7 @@ final class AppModel: ObservableObject {
         let server = self.server
         keeperGeneration += 1
         hostPcDrift = nil
+        lgDevModeExpired = false
         let generation = keeperGeneration
         let keeper = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
                                          appConnected: { server.tvConnectedOrPairing }, onMoved: { [weak self] moved in
@@ -2950,6 +2951,29 @@ final class AppModel: ObservableObject {
         guard isRunning, tvClients == 0 else { tvOpenProblem = nil; return }
         tvOpenProblem = TVOpenProblem.shown(problem, brand: brand, hasKey: !(store.load(String.self, for: StoreKey.tvKey) ?? "").isEmpty)
         if tvOpenProblem != nil, brand == .samsung { checkHostPcDrift() }
+        if tvOpenProblem != nil, brand == .lg { checkLGDevMode() }
+    }
+
+    /// LG'de TV uygulaması açılmadıysa TV yanıt verdiği hâlde geliştirici modu kapalı mı (bkz. `LGDevModeExpiry`; Developer
+    /// Mode süresi dolunca TV uygulaması silinir, #1725). Bekçi başına bir kez yoklanır; ana ekran genel neden yerine süreyi
+    /// uzatıp yeniden kurmayı söyler (Windows, iPhone ve Android ile aynı).
+    @Published private(set) var lgDevModeExpired = false
+    private var lgDevModeChecked = -1
+
+    private func checkLGDevMode() {
+        guard let tv, tv.brand == .lg, !tv.host.isEmpty, lgDevModeChecked != keeperGeneration else { return }
+        let generation = keeperGeneration
+        lgDevModeChecked = generation
+        let services = services
+        Task { [weak self] in
+            let devModeOn = await services.isDevModeOn(host: tv.host)
+            var responds = true
+            if !devModeOn { responds = await services.tvResponds(host: tv.host, brand: .lg) }
+            guard let self, self.keeperGeneration == generation else { return }
+            let expired = LGDevModeExpiry.detect(tvResponds: responds, devModeOn: devModeOn)
+            if expired { SubtitleLog.write(LGDevModeExpiry.logLine(host: tv.host)) }
+            self.lgDevModeExpired = expired
+        }
     }
 
     /// Samsung'da TV uygulaması açılmadıysa TV'deki Host PC IP bu Mac'in şimdiki adresi mi (bkz. `SamsungHostPcDrift`); bekçi
@@ -2976,6 +3000,8 @@ final class AppModel: ObservableObject {
         tvOpenProblem = nil
         hostPcDrift = nil
         hostPcDriftChecked = -1
+        lgDevModeExpired = false
+        lgDevModeChecked = -1
         guard isRunning else { return }
         if let keeper { keeper.reconnect() } else { startKeeper() }
     }

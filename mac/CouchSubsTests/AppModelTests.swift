@@ -977,6 +977,28 @@ final class AppModelRunTests: XCTestCase {
         model.stop()
     }
 
+    /// #1725 (LG OLED55B7V-Z, beta.123): TV yanıt veriyor ama 9922 kapalı; Developer Mode süresi dolunca TV uygulaması
+    /// silinir. Ana ekran genel neden yerine süreyi uzatıp yeniden kurmayı söyler.
+    func testLGOpenFailureFindsExpiredDeveloperMode() async throws {
+        let services = FakeServices()
+        services.devMode = false
+        let model = readyModel(services)
+        model.settings.output = .tv
+        await model.start()
+        services.onOpenResult?(.unreachable)
+        for _ in 0..<100 where !model.lgDevModeExpired { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNotNil(model.tvOpenProblem)
+        XCTAssertTrue(model.lgDevModeExpired)
+        model.retryTVOpen()
+        XCTAssertFalse(model.lgDevModeExpired)
+        // TV hiç yanıt vermiyorsa (kapalı) süre dolmuş sayılmaz.
+        services.silentHosts.insert("127.0.0.1")
+        services.onOpenResult?(.unreachable)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(model.lgDevModeExpired)
+        model.stop()
+    }
+
     /// Bekçi TV'yi yeni adreste bulunca (onMoved) açma sonucu yine ana ekrana gelir; yalnız yerine yenisi kurulan
     /// bekçinin geç sonucu yok sayılır (#985).
     func testOpenResultOfAMovedKeeperIsStillShown() async throws {

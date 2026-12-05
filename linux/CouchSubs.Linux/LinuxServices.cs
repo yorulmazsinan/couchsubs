@@ -144,6 +144,9 @@ public sealed class LinuxServices : IAppServices
 
     public Task<bool> IsDevModeOnAsync(string host) => DevModeInstaller.IsDevModeOnAsync(host);
 
+    /// <summary>Kayıtlı TV adresinde bir şey yanıt veriyor mu (Windows ile aynı; LG Developer Mode süresi uyarısı #1725 buna bakar).</summary>
+    public Task<bool> TvRespondsAsync(string host, TvBrand brand) => TvReach.RespondsAsync(host, brand);
+
     public Task<string> FetchDevKeyAsync(string host, string passphrase) =>
         DevModeInstaller.FetchKeyAsync(host, passphrase, new ProcessRunner(), DevModeTools.ForThisSystem());
 

@@ -771,8 +771,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public string TvOpenHintText => tv is { } target ? text[TvOpenText.OpenOnTv(target.Brand)] : "";
     /// <summary>Bekçinin son açma denemesi neden olmadı; bilinmiyorsa ya da açıldıysa boş.</summary>
     /// Samsung'da Host PC IP bu bilgisayarın şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
+    /// LG'de TV yanıt verdiği hâlde geliştirici modu kapalıysa Developer Mode süresinin dolduğu söylenir (#1725).
     public string TvOpenReasonText => tvOpenProblem is not null && hostPcDrift is { } drift
         ? text.Format(TvOpenText.HostPcChangedReason, drift.Device, drift.HostPcIp)
+        : tvOpenProblem is not null && lgDevModeExpired ? text[TvOpenText.LgDevModeExpiredReason]
         : TvOpenText.Reason(tvOpenProblem) is { } key ? text[key] : "";
     public bool HasTvOpenReason => tvOpenProblem is not null;
     private TvOpenProblem? tvOpenProblem;
@@ -792,6 +794,33 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         OpenProblem = isRunning && tvClients == 0
             ? TvOpenText.Shown(problem, brand, !string.IsNullOrEmpty(store.Load<string>(StoreKeys.TvKey))) : null;
         if (OpenProblem is not null && brand == TvBrand.Samsung) _ = CheckHostPcDriftAsync();
+        if (OpenProblem is not null && brand == TvBrand.Lg) _ = CheckLgDevModeAsync();
+    }
+
+    /// <summary>LG'de açma olmayınca TV yanıt veriyor ama geliştirici modu kapalı (bkz. <see cref="LgDevModeExpiry"/>).</summary>
+    private bool lgDevModeExpired;
+    /// <summary>Geliştirici modunun hangi bekçi için yoklandığı (bekçi başına bir kez).</summary>
+    private IKeeper? lgDevModeKeeper;
+
+    /// <summary>
+    /// LG'de TV uygulaması açılmadıysa TV yanıt verdiği hâlde geliştirici modu kapalı mı (Developer Mode süresi dolunca TV
+    /// uygulaması silinir, #1725); bekçi başına bir kez yoklanır (Mac, iPhone ve Android ile aynı).
+    /// </summary>
+    private async Task CheckLgDevModeAsync()
+    {
+        if (tv is not { Brand: TvBrand.Lg } target || target.Host.Length == 0 || keeper is null || ReferenceEquals(lgDevModeKeeper, keeper)) return;
+        var asked = keeper;
+        lgDevModeKeeper = asked;
+        lgDevModeExpired = false;
+        var devModeOn = await services.IsDevModeOnAsync(target.Host);
+        var expired = LgDevModeExpiry.Detect(!devModeOn && await services.TvRespondsAsync(target.Host, TvBrand.Lg), devModeOn);
+        post(() =>
+        {
+            if (!ReferenceEquals(keeper, asked)) return;
+            lgDevModeExpired = expired;
+            if (expired) SubtitleLog.Write(LgDevModeExpiry.LogLine(target.Host));
+            Changed(nameof(TvOpenReasonText));
+        });
     }
 
     /// <summary>
@@ -820,6 +849,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         OpenProblem = null;
         hostPcDrift = null;
         hostPcDriftKeeper = null;
+        lgDevModeExpired = false;
+        lgDevModeKeeper = null;
         if (!isRunning) return;
         if (keeper is null) StartKeeper();
         else keeper.Reconnect();

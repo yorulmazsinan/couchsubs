@@ -54,4 +54,15 @@ final class TVReachTests: XCTestCase {
         XCTAssertEqual(TVReach.movedLine(from: "192.168.1.238", to: "192.168.1.156"),
                        "TV'nin adresi değişmiş: 192.168.1.238 → 192.168.1.156")
     }
+
+    /// #1725 (LG OLED55B7V-Z, beta.123): TV yanıt veriyor ama geliştirici modu kapıları kapalı → Developer Mode süresi dolmuş.
+    func testLGDevModeExpiryNeedsAnAnsweringTVWithDevModeOff() async {
+        XCTAssertTrue(LGDevModeExpiry.detect(tvResponds: true, devModeOn: false))
+        XCTAssertFalse(LGDevModeExpiry.detect(tvResponds: true, devModeOn: true))
+        XCTAssertFalse(LGDevModeExpiry.detect(tvResponds: false, devModeOn: false))
+        XCTAssertTrue(LGDevModeExpiry.logLine(host: "192.168.0.4").contains("192.168.0.4"))
+        XCTAssertTrue(TVOpenText.lgDevModeExpiredReason.contains("Extend"))
+        let empty = await LGDevModeExpiry.check(host: "")
+        XCTAssertFalse(empty)
+    }
 }

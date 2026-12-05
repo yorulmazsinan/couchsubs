@@ -1691,6 +1691,45 @@ public class AppControllerRunTests
         controller.Dispose();
     }
 
+    /// #1725 (LG OLED55B7V-Z, beta.123): TV yanıt veriyor ama 9922 kapalı; Developer Mode süresi dolunca TV uygulaması
+    /// silinir. Ana ekran genel "TV yanıt vermedi" yerine süreyi uzatıp yeniden kurmayı söyler, günlüğe satır düşer.
+    [Fact]
+    public async Task LgOpenFailureSaysDeveloperModeExpiredWhenTvAnswersButDevPortIsClosed()
+    {
+        var (controller, services, _) = Ready();
+        services.DevMode = false;
+        await controller.StartAsync();
+        services.OnOpenResult!(TvOpenProblem.Unreachable);
+        Assert.True(controller.HasTvOpenReason);
+        Assert.Contains("Developer Mode may have expired", controller.TvOpenReasonText);
+        Assert.Contains("Extend", Localizer.ForLanguage("tr")[TvOpenText.LgDevModeExpiredReason]);
+        Assert.Contains("süresi dolmuş", Localizer.ForLanguage("tr")[TvOpenText.LgDevModeExpiredReason]);
+
+        // Geliştirici modu açıksa genel neden kalır.
+        controller.RetryTvOpen();
+        services.DevMode = true;
+        services.OnOpenResult!(TvOpenProblem.Unreachable);
+        Assert.Contains("didn't answer", controller.TvOpenReasonText);
+
+        // TV hiç yanıt vermiyorsa (kapalı ya da başka ağda) da genel neden kalır.
+        controller.RetryTvOpen();
+        services.DevMode = false;
+        services.SilentHosts.Add("127.0.0.1");
+        services.OnOpenResult!(TvOpenProblem.Unreachable);
+        Assert.Contains("didn't answer", controller.TvOpenReasonText);
+        controller.Stop();
+        controller.Dispose();
+    }
+
+    [Fact]
+    public void LgDevModeExpiryNeedsAnAnsweringTvWithDevModeOff()
+    {
+        Assert.True(LgDevModeExpiry.Detect(tvResponds: true, devModeOn: false));
+        Assert.False(LgDevModeExpiry.Detect(tvResponds: true, devModeOn: true));
+        Assert.False(LgDevModeExpiry.Detect(tvResponds: false, devModeOn: false));
+        Assert.Contains("192.168.0.4", LgDevModeExpiry.LogLine("192.168.0.4"));
+    }
+
     [Fact]
     public void SamsungHostPcDriftNeedsTwoDifferentAddresses()
     {

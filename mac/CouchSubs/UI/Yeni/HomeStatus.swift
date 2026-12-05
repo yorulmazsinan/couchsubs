@@ -113,7 +113,10 @@ struct ProblemCard: View {
             let open = model.tv.map { String(localized: String.LocalizationValue(TVOpenText.openOnTV($0.brand))) } ?? ""
             // Samsung'da Host PC IP bu Mac'in şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
             let drift = model.tvOpenProblem == nil ? nil : model.hostPcDrift
+            // LG'de TV yanıt verdiği hâlde geliştirici modu kapalıysa Developer Mode süresinin dolduğu söylenir (#1725).
+            let expired = model.tvOpenProblem != nil && model.lgDevModeExpired
             let reason = drift.map { String(format: String(localized: String.LocalizationValue(TVOpenText.hostPcChangedReason)), $0.device, $0.hostPcIp) }
+                ?? (expired ? String(localized: String.LocalizationValue(TVOpenText.lgDevModeExpiredReason)) : nil)
                 ?? TVOpenText.reason(model.tvOpenProblem).map { String(localized: String.LocalizationValue($0)) }
             return [open, reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n").replacingOccurrences(of: "**", with: "")
         }

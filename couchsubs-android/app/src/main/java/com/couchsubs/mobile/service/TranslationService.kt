@@ -396,9 +396,12 @@ class TranslationService : Service() {
             val shown = if (tv == null || connected() || !active()) null else com.couchsubs.mobile.tv.TvOpenProblem.shown(problem, tv.brand,
                 hasKey = settings.secrets.get("tv.control.${tv.brand}.${tv.host}") != null)
             val before = LiveState.status.value.tvOpenProblem
-            if (before != shown) LiveState.update { it.copy(tvOpenProblem = shown, hostPcDrift = if (shown == null) null else it.hostPcDrift) }
+            if (before != shown) LiveState.update { it.copy(tvOpenProblem = shown, hostPcDrift = if (shown == null) null else it.hostPcDrift,
+                lgDevModeExpired = shown != null && it.lgDevModeExpired) }
             // Samsung'da açma ilk kez olmayınca (ya da "Otomatik açmayı dene"den sonra) TV'deki Host PC IP'ye bakılır.
             if (before == null && shown != null && tv?.brand == com.couchsubs.mobile.tv.TvBrand.SAMSUNG) checkHostPcDrift(tv.host, active)
+            // LG'de açma ilk kez olmayınca TV yanıt verdiği hâlde geliştirici modu kapalı mı (Developer Mode süresi, #1725).
+            if (before == null && shown != null && tv?.brand == com.couchsubs.mobile.tv.TvBrand.LG) checkLgDevMode(tv.host, active)
         }
         // Samsung: önce geliştirici bağlantısı (sdb `was_execute`); sdb portu kapalıysa beklemeden uzaktan kumandaya geçilir.
         // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
@@ -450,6 +453,21 @@ class TranslationService : Service() {
                 LiveState.update { it.copy(hostPcDrift = drift) }
             }
         }, "CouchSubs Host PC IP").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * LG'de TV uygulaması açılmadı: TV yanıt verdiği hâlde geliştirici modu kapalı mı (bkz. LgDevModeExpiry; Mac, iPhone ve
+     * Windows ile aynı). Öyleyse ana ekran genel neden yerine süreyi uzatıp TV uygulamasını yeniden kurmayı söyler.
+     */
+    private fun checkLgDevMode(host: String, active: () -> Boolean) {
+        Thread({
+            runCatching {
+                val expired = com.couchsubs.mobile.tv.LgDevModeExpiry.check(host)
+                if (!active() || LiveState.status.value.tvOpenProblem == null) return@runCatching
+                if (expired) com.couchsubs.mobile.translation.TranslationLog.write(com.couchsubs.mobile.tv.LgDevModeExpiry.logLine(host))
+                LiveState.update { it.copy(lgDevModeExpired = expired) }
+            }
+        }, "CouchSubs LG Developer Mode").apply { isDaemon = true }.start()
     }
     private lateinit var settings: AppSettings
     @Volatile private var tvReconnectTimer: java.util.concurrent.ScheduledFuture<*>? = null
