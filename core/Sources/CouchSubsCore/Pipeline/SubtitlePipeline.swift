@@ -226,6 +226,8 @@ public final class SubtitlePipeline {
     private var loggedOwn: String?
     /// Günlüğe yazılmış son telefon yazısı (her karede yeniden yazılmasın).
     private var loggedPhone: String?
+    /// Satır yeri vermeyen yedekte telefonun yerinin kapatıldığı günlüğe yazıldı (oturumda bir kez, #1704).
+    private var loggedPhoneMask = false
     /// Sessizlik bekçisi (`watchSilence`).
     private var silence = SilenceWatch()
     /// Günlüğe yazılmış son "altyazı sayılmadı" kümesi (`logLeftOut`).
@@ -438,11 +440,23 @@ public final class SubtitlePipeline {
         let plan = scheduler.plan(signature: signature)
         if case .read(let deep) = plan {
             let started = now()
+            // Asıl okuyucu kilitli, okumalar satır yeri vermeyen yedekte (Canlı Metin): telefonun satırları yerine bakılarak
+            // ayıklanamaz, telefonun yeri okumadan önce kapatılır (#1704; CS-F85PQA'da mesaj listesi altyazıya karışıyordu).
+            var input = area
+            if let phone = handset, readQueue.readsWithoutPlaces,
+               let mask = Self.phoneMask(phone, in: TextBox(left: region.left, top: region.top, right: region.right, bottom: region.bottom)) {
+                input = RegionCropper.masking(area, out: mask)
+                if !loggedPhoneMask {
+                    loggedPhoneMask = true
+                    log("telefon yedek okuyucuda: okuma satır yeri vermiyor, telefonun yeri okumadan önce kapatıldı")
+                }
+            }
+            let readImage = input
             // Okuma kendi sırasında (`ReadQueue`) yapılır, Swift havuzunu tutmaz; takılırsa süre dolunca kare atlanır (#507).
             let result: Result<Reading, Error>
             do {
                 result = .success(try await readQueue.run(priority: .subtitle, detail: ReadQueue.detail("altyazı", area, deep: deep)) {
-                    try reader.readLines(area, deep: deep)
+                    try reader.readLines(readImage, deep: deep)
                 })
             } catch {
                 result = .failure(error)
@@ -1425,6 +1439,23 @@ public final class SubtitlePipeline {
         return (weak, same && now >= since ? since : now)
     }
 
+    /// Satır yeri vermeyen yedekte (#1704) altyazı alanında kapatılacak telefon kutusu, alana oranla (0–1); telefon alana
+    /// değmiyorsa nil. Telefonun gövdesi (`Handset.bounds`) yanlardan `phoneMaskPad` kadar genişletilir; alttan kesik
+    /// telefonun ekranı alanın altına dek sürer.
+    nonisolated static func phoneMask(_ phone: ScreenPhoneCard.Handset, in area: TextBox) -> TextBox? {
+        let width = area.right - area.left, height = area.bottom - area.top
+        guard width > 0, height > 0 else { return nil }
+        let body = phone.bounds
+        let box = TextBox(left: max(0, (body.left - phoneMaskPad - area.left) / width),
+                          top: max(0, (body.top - phoneMaskPad - area.top) / height),
+                          right: min(1, (body.right + phoneMaskPad - area.left) / width),
+                          bottom: min(1, (body.bottom + phoneMaskPad - area.top) / height))
+        return box.right > box.left && box.bottom > box.top ? box : nil
+    }
+
+    /// Telefon kutusunun kapatılırken genişletildiği pay (karenin eni/boyuna oranla).
+    nonisolated static let phoneMaskPad = 0.01
+
     /// Doğrulanmamış adayın satırları hâlâ bekletilir mi (`candidateHoldMs`).
     static func holdsCandidate(_ candidate: ScreenPhoneCard.Handset?, since: Int, now: Int) -> Bool {
         candidate != nil && now >= since && now - since < candidateHoldMs
@@ -1469,6 +1500,7 @@ public final class SubtitlePipeline {
         loggedLeftOut = ""
         loggedStale = ""
         loggedPhone = nil
+        loggedPhoneMask = false
         silence = SilenceWatch()
         session += 1
         lineOnScreen = nil

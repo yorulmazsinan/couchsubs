@@ -950,6 +950,8 @@ final class AppModel: ObservableObject {
     /// Yazı tanıma takıldı, altyazılar yedek okuyucudan (ayrı süreç) geliyor. Asıl okuyucu kilitli kaldıysa ve yedek
     /// isabetli düzeyde okuyorsa yedek kalıcı okuyucudur; uyarı gösterilmez (`ReadQueue.showsRescueNotice`, #1307).
     @Published var readingRescued = false
+    /// Satır yeri vermeyen yedekte okunduğu TV'de söylendi (bu oturumda bir kez; `noteReadingWithoutPlaces`).
+    private var notedReadingWithoutPlaces = false
     private var readFailures = 0
     /// Son PS5 karesi (Ayarlar'daki bölge önizlemesi). Her karede değiştiği için modelin kendi yayınına girmez; yalnız
     /// önizlemeyi gösteren görünüm `framePreview`'u izler, öbür ekranlar her karede yeniden çizilmez.
@@ -3522,6 +3524,9 @@ final class AppModel: ObservableObject {
         onlineIssue = nil
         pipeline.warmUp()
         self.pipeline = pipeline
+        // Kilit süreç geneli: Durdur/Başlat düzeltmez; yeni oturumda yine söylenir (#1704, iPhone ile aynı).
+        notedReadingWithoutPlaces = false
+        noteReadingWithoutPlaces()
         // Ek alan okuyucusu yeni dil ve motorla, ilk ek alan karesinde yeniden kurulur.
         regionWatcher?.reset()
         regionWatcher = nil
@@ -4026,6 +4031,22 @@ final class AppModel: ObservableObject {
         let rescued = ReadQueue.shared.showsRescueNotice
         if readingRescued != rescued { readingRescued = rescued }
         if ReadQueue.shared.stalledMs == nil, readingStuck { readingStuck = false }
+        noteReadingWithoutPlaces()
+    }
+
+    /// Asıl okuyucu kilitli ve ayrı süreçteki yedek de takılıp okumalar satır yeri vermeyen Canlı Metin'de sürüyor (#1704):
+    /// telefon çevrilemez, altyazıya HUD ve telefon yazısı karışabilir; yalnız uygulamayı kapatıp açmak düzeltir. Oyuncu
+    /// ekrana bakmadığı için TV'de de kısa not çıkar (iPhone ile aynı).
+    private func noteReadingWithoutPlaces() {
+        guard ReadQueue.shared.readsWithoutPlaces else {
+            notedReadingWithoutPlaces = false
+            return
+        }
+        guard !notedReadingWithoutPlaces, pipeline != nil else { return }
+        notedReadingWithoutPlaces = true
+        SubtitleLog.write("okuma satır yeri vermeyen yedekte: telefon çevrilemiyor, altyazı ayıklaması kısıtlı; TV'de 'uygulamayı kapatıp açın' notu")
+        server.sendSubtitle(String(localized: "Text reading got stuck. Subtitles continue in a limited mode and the phone isn't translated. Close CouchSubs and open it again."),
+                            durationMs: 10000)
     }
 
     /// Uygulamayı kapatıp yeniden açar (okuma düzelmediğinde tek tuşla).

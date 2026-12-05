@@ -174,6 +174,8 @@ final class PhoneModel: ObservableObject {
     /// süreçteki yedekte isabetli sürerken görünmez, #1503). Takılma
     /// `ReadQueue.defaultAbandonStallAfterMs`'i aşarsa ya da çeviri yeniden başlatılırsa takılan okuma bırakılır (`abandonStalledRead`).
     @Published private(set) var readingStuck = false
+    /// Satır yeri vermeyen yedekte okunduğu TV'de söylendi (bu oturumda bir kez; `noteReadingWithoutPlaces`).
+    private var notedReadingWithoutPlaces = false
     @Published private(set) var onlineIssue: OnlineKeyState?
     /// Son altyazı oyun paketinden mi geldi (ana ekrandaki "paket kullanılıyor" göstergesi).
     @Published private(set) var lastFromPack = false
@@ -1755,6 +1757,7 @@ final class PhoneModel: ObservableObject {
             Task { @MainActor in
                 let stuck = Self.readingLooksStuck
                 if self?.readingStuck != stuck { self?.readingStuck = stuck }
+                self?.noteReadingWithoutPlaces()
             }
         }
         // Çevrimiçi motor açıkken yerel yedeğin bu iPhone'da olmaması (iOS 26 öncesi) gösterilmez; motorun gerçek hatası
@@ -1772,6 +1775,25 @@ final class PhoneModel: ObservableObject {
         pipeline.warmUp()
         self.pipeline = pipeline
         configureGamePhone()
+        // Kilit süreç geneli: Durdur/Başlat düzeltmez (CS-F85PQA'da yeni oturumda da sürdü); yeni oturumda yine söylenir.
+        notedReadingWithoutPlaces = false
+        noteReadingWithoutPlaces()
+    }
+
+    /// Asıl okuyucu kilitli, okumalar satır yeri vermeyen yedekte (Canlı Metin) sürüyor (#1704): telefon çevrilemez,
+    /// altyazıya HUD ve telefon yazısı karışabilir; yalnız uygulamayı kapatıp açmak düzeltir. Oyuncu iPhone'a bakmadığı
+    /// için ana ekrandaki not yetmiyordu (CS-F85PQA: 40 dk böyle sürdü, "10-15 dk sonra telefon çevrilmiyor, altyazılar
+    /// karışıyor"); TV'de de kısa not çıkar (Mac ile aynı).
+    private func noteReadingWithoutPlaces() {
+        guard ReadQueue.shared.readsWithoutPlaces else {
+            notedReadingWithoutPlaces = false
+            return
+        }
+        guard !notedReadingWithoutPlaces, pipeline != nil else { return }
+        notedReadingWithoutPlaces = true
+        SubtitleLog.write("okuma satır yeri vermeyen yedekte: telefon çevrilemiyor, altyazı ayıklaması kısıtlı; TV'de 'uygulamayı kapatıp açın' notu")
+        server.sendSubtitle(String(localized: "Text reading got stuck. Subtitles continue in a limited mode and the phone isn't translated. Close CouchSubs and open it again."),
+                            durationMs: 10000)
     }
 
     /// Ana ekrandaki "yazı okuması takıldı" notu: asıl okuyucu takılı ve okumalar yedekte isabetli düzeyde sürmüyor.

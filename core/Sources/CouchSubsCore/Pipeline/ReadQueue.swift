@@ -400,6 +400,17 @@ public final class ReadQueue: @unchecked Sendable {
     /// kilit serbest kalınca dönülür (#1307).
     public var isPrimaryParked: Bool { lock.withLock { parked } }
 
+    /// Asıl okuyucu kilitli ve okumalar satır yeri vermeyen yedekte (iPhone'da Canlı Metin) sürüyor (#1704): satırların
+    /// yeri bilinmez, telefonun ve HUD'un satırları altyazıdan yerine bakılarak ayıklanamaz, telefon çevrilemez.
+    public var readsWithoutPlaces: Bool {
+        lock.lock()
+        let usable = parked && rescueUsable
+        let rescuer = _rescuer
+        lock.unlock()
+        guard usable, let rescuer else { return false }
+        return !rescuer.isFullQuality
+    }
+
     /// Kullanıcıya "yazı okuması yanıt vermiyor, yedekten sürüyor" uyarısı gösterilmeli mi. Asıl okuyucu kilitli ve yedek
     /// isabetli düzeyde okuyorsa (Mac: ayrı süreç) yedek kalıcı okuyucudur; altyazı tam kalitede gelir, uyarı gösterilmez.
     /// Uygulamayı yeniden açmak gerekmez: yedek takılırsa öldürülüp yenisi açılır (#1307).

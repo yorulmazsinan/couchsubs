@@ -829,8 +829,11 @@ final class ReadQueueTests: XCTestCase {
 
         // Uyarı gerçek duruma uyar: yedek hızlı düzeyde okurken uyarı var; isabetli okuyorsa kalıcı okuyucudur, uyarı yok.
         XCTAssertTrue(queue.showsRescueNotice)
+        // Satır yeri vermeyen yedekte (Canlı Metin) okunuyor: telefonun yeri kapatılır, TV'de not (#1704).
+        XCTAssertTrue(queue.readsWithoutPlaces)
         rescuer.isFullQuality = true
         XCTAssertFalse(queue.showsRescueNotice)
+        XCTAssertFalse(queue.readsWithoutPlaces)
         XCTAssertTrue(queue.isRescuing)
 
         // Kilit serbest: bırakılan okuma ve takılı kopya biter; asıl okuyucuya dönülür, yedek kapatılır.
@@ -838,6 +841,7 @@ final class ReadQueueTests: XCTestCase {
         for _ in 0..<200 where queue.isRescuing { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(queue.isRescuing)
         XCTAssertFalse(queue.isPrimaryParked)
+        XCTAssertFalse(queue.readsWithoutPlaces)
         XCTAssertNil(queue.stalledMs)
         // Olaylar durum değiştikten sonra yazılır; iki okuma (bırakılan ve takılı kopya) aynı anda biter.
         for _ in 0..<100 where !events.all.contains(.abandonedFinished(stillStuck: 0)) || Self.count(events, Self.isRecovered) == 0 {

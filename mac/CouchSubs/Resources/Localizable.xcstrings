@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Text reading got stuck. Subtitles continue in a limited mode and the phone isn't translated. Close CouchSubs and open it again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Text reading got stuck. Subtitles continue in a limited mode and the phone isn't translated. Close CouchSubs and open it again."}}, "tr": {"stringUnit": {"state": "translated", "value": "Yazı okuması takıldı. Altyazı kısıtlı modda sürüyor, telefon çevrilmiyor. CouchSubs'ı kapatıp yeniden açın."}}}},
     "Console Type": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Console Type"}}, "tr": {"stringUnit": {"state": "translated", "value": "Konsol Türü"}}}},
     "With Automatic the address is asked first; if it doesn't answer, both PS5 and PS4 are tried.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "With Automatic the address is asked first; if it doesn't answer, both PS5 and PS4 are tried."}}, "tr": {"stringUnit": {"state": "translated", "value": "Otomatik'te önce adres sorulur; yanıt gelmezse PS5 ve PS4 ikisi de denenir."}}}},
     "Show in-place translations over the game window": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Show in-place translations over the game window"}}, "tr": {"stringUnit": {"state": "translated", "value": "Yerinde çevirileri oyun penceresinin üstünde göster"}}}},
