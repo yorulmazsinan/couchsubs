@@ -26,7 +26,14 @@
     "headshot": "kafa atışı",
     "sniper rifle": "keskin nişancı tüfeği",
     "assault rifle": "taarruz tüfeği",
-    "ammo crate": "cephane sandığı"
+    "ammo crate": "cephane sandığı",
+    "Ashen One": "Küllü Olan",
+    "Chosen Undead": "Seçilmiş Ölümsüz",
+    "Estus Flask": "Estus Şişesi",
+    "Estus Flasks": "Estus Şişeleri",
+    "Tarnished": "Lekelenmiş",
+    "site of grace": "lütuf noktası",
+    "sites of grace": "lütuf noktaları"
   },
   "keep": [],
   "keepExact": ["Soul", "Arthur", "Dutch", "Hosea", "Micah", "Sadie", "Javier", "Lenny", "Abigail", "Kieran", "Tilly", "Strauss", "Pearson", "Swanson", "Grimshaw", "Trelawny", "Bill", "Charles", "Marston", "Van der Linde"],

@@ -578,8 +578,19 @@ final class GameTermsTests: XCTestCase {
         XCTAssertEqual(FreeTranslation.cacheKey("I smell it.", context: nil, glossary: glossary), "I smell it.")
     }
 
+    /// Souls oyunlarının kimlik adları ve terimleri hep aynı Türkçeyle (#1713: "Ashen one" bir "Küllü olan", bir "Soluk
+    /// tenli olan", bir "Kül Rengi Olan" çevriliyordu); DeepL'e etiketli gider.
+    func testSoulsTermsStayConsistent() {
+        let glossary = Glossary.builtIn
+        XCTAssertEqual(glossary.turkish("ashen one"), "Küllü Olan")
+        XCTAssertEqual(glossary.turkish("Tarnished"), "Lekelenmiş")
+        XCTAssertEqual(glossary.turkish("Estus Flask"), "Estus Şişesi")
+        XCTAssertEqual(DeepLMarkup.wrap("Farewell, ashen one.", glossary: glossary), "Farewell, <x>Küllü Olan</x>.")
+        XCTAssertEqual(DeepLMarkup.wrap("Rest at a site of grace.", glossary: glossary), "Rest at a <x>lütuf noktası</x>.")
+    }
+
     /// Windows ve Android'le aynı iz: üç platformun önbellek anahtarları aynı kalır.
     func testFingerprintMatchesTheOtherPlatforms() {
-        XCTAssertEqual(Glossary.builtIn.fingerprint, "g596d6ac2")
+        XCTAssertEqual(Glossary.builtIn.fingerprint, "gedaf014e")
     }
 }

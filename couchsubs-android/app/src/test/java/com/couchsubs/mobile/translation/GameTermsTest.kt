@@ -105,6 +105,6 @@ class GameTermsTest {
     }
 
     private companion object {
-        const val EXPECTED_FINGERPRINT = "g596d6ac2"
+        const val EXPECTED_FINGERPRINT = "gedaf014e"
     }
 }
