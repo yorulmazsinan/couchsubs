@@ -127,3 +127,8 @@ yeniden yüklendi. v13 ve eski `index.json` yerelde yedekte.
 5 Aralık 2026: `gta-6` v15 yayınlandı (#1606): César'ın "In Spanish: What the hell?" satırı "Ne cehennem bu?" değil
 "Ne oluyor lan?", "The party's over!" "Parti bitti mi?" değil "Parti bitti!". Anahtarlar değişmedi; kanıt yeniden
 yüklendi. v14 ve eski `index.json` yerelde yedekte.
+
+5 Aralık 2026: `gta-6` v16 yayınlandı (#1606): Lucia'nın "Don't be too long." satırı "Çok oyalanmayın." değil "Çok
+oyalanma.", "Okay, great." "Tamam... harika." değil "Tamam, harika."; kaynakta bitişik yazılan otel adı "theY"
+çevirilerde "theY'ı/theY'a" kalmıştı, 18 satırda "Y'ı/Y'a/Y Hotel" yapıldı (etiketler `#zenithattheY` aynen). Anahtarlar
+değişmedi; kanıt yeniden yüklendi. v15 ve eski `index.json` yerelde yedekte.
