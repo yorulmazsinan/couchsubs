@@ -1348,7 +1348,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private string WithLogHint(string message) =>
         $"{message} {text.Format("If this keeps happening, send us this file: %@", RemotePlayLog.DisplayPath)}";
 
-    public Task<IReadOnlyList<LgTv>> DiscoverTvsAsync() => services.DiscoverTvsAsync();
+    /// <summary>TV adımındaki arama; sonuç tvinstall.log'a yazılır (#1725).</summary>
+    public async Task<IReadOnlyList<LgTv>> DiscoverTvsAsync()
+    {
+        var found = await services.DiscoverTvsAsync();
+        services.WriteTvInstallLog(TvReach.SearchLine(found));
+        return found;
+    }
 
     /// <summary>
     /// Sihirbazdaki "TV'm yok": TV aranmaz ve kurulmaz, altyazı bilgisayar ekranında gösterilir; sonraki adıma geçilir.
@@ -1411,7 +1417,18 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         await StartServerAsync();
         var savedKey = store.Load<string>(StoreKeys.TvKey);
-        var pairing = await services.PairTvAsync(target, savedKey, ServerAddress(target), server.AccessKey);
+        // Eşleşmenin her adımı tvinstall.log'a (#1725: LG'de TV'nin izin sorusunu gösterip göstermediği günlükte yoktu).
+        services.WriteTvInstallLog(TvReach.PairStartLine(target));
+        TvPairing pairing;
+        try { pairing = await services.PairTvAsync(target, savedKey, ServerAddress(target), server.AccessKey); }
+        catch (Exception error)
+        {
+            services.WriteTvInstallLog(error is SsapException ssap
+                ? TvReach.PairFailedLine(target, ssap.Reason, ssap.Detail)
+                : TvReach.PairFailedLine(target, $"{error.GetType().Name}: {error.Message}"));
+            throw;
+        }
+        services.WriteTvInstallLog(TvReach.PairDoneLine(target, pairing.Launched));
         if (tv?.Brand != target.Brand || (target.Brand != TvBrand.AndroidTv && tv?.Host != target.Host))
             store.Remove(StoreKeys.TvAppVersion);
         tv = target;

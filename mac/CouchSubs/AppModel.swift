@@ -326,7 +326,12 @@ final class LiveServices: AppServices {
         }
         let client = SSAPClient(tv: tv, clientKey: key)
         defer { client.close() }
-        let newKey = try await client.connect()
+        let newKey: String
+        do { newKey = try await client.connect() } catch {
+            // Her adresin neden bağlanmadığı (#1725; Windows'ta "TV eşleşmedi" satırının sonunda).
+            if let line = TVReach.connectFailuresLine(client.connectFailures) { TVInstallLog.write(line) }
+            throw error
+        }
         let launched = (try? await client.launch(appId: AppIdentity.tvAppId, params: ["server": server, "key": accessKey])) != nil
         return TVPairing(key: newKey, launched: launched)
     }
@@ -1808,7 +1813,12 @@ final class AppModel: ObservableObject {
         PSNAccount.accountId(fromBase64: value)
     }
 
-    func discoverTVs() async -> [LGTV] { await services.discoverTVs() }
+    /// TV adımındaki arama; sonuç tvinstall.log'a yazılır (#1725).
+    func discoverTVs() async -> [LGTV] {
+        let found = await services.discoverTVs()
+        TVInstallLog.write(TVReach.searchLine(found))
+        return found
+    }
 
     /// Eşleşmiş bir TV var. Anahtarın varlığı saklanır; ana ekran her çizimde Anahtarlık'a sormasın.
     var hasTV: Bool { tv != nil && tvKeySaved }
@@ -1848,7 +1858,14 @@ final class AppModel: ObservableObject {
     func pair(_ tv: LGTV) async throws {
         try await startServer()
         let savedKey = store.load(String.self, for: StoreKey.tvKey)
-        let pairing = try await services.pairTV(tv, key: savedKey, server: serverAddress(for: tv), accessKey: server.accessKey)
+        // Eşleşmenin her adımı tvinstall.log'a (#1725: LG'de TV'nin izin sorusunu gösterip göstermediği günlükte yoktu).
+        TVInstallLog.write(TVReach.pairStartLine(tv))
+        let pairing: TVPairing
+        do { pairing = try await services.pairTV(tv, key: savedKey, server: serverAddress(for: tv), accessKey: server.accessKey) } catch {
+            TVInstallLog.write(TVReach.pairFailedLine(tv, error: error))
+            throw error
+        }
+        TVInstallLog.write(TVReach.pairDoneLine(tv, launched: pairing.launched))
         if self.tv?.brand != tv.brand || (tv.brand != .androidTV && self.tv?.host != tv.host) {
             store.remove(StoreKey.tvAppVersion)
         }
