@@ -771,7 +771,7 @@ private struct GamePhoneCard: View {
         case .off: "Phone messages are not translated."
         case .panel: "The chat is shown next to the phone: the other person on the left, you on the right."
         case .bubbles: "Each message is translated over its own bubble."
-        case .inPlace: "The original text is erased and the Turkish is drawn on the phone in the game window. Works when the picture is read from a window on this Mac."
+        case .inPlace: "The original text is erased and the Turkish is drawn on the phone in the game window. When reading from the PS5, the TV draws each message on its own bubble, moving and tilting with the phone."
         }
     }
 }

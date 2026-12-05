@@ -21,6 +21,8 @@ public enum ScreenTranslation {
         var phone: ScreenPhoneCard.Placement? = nil
         /// Özgün yazının satır sayısı; çeviri de bu kadar satıra sığdırılır (TV satır aralığını buna göre seçer).
         public var rows = 1
+        /// Telefona yapışık çeviride balonun eğik yeri, `box`'a oranla (`Item.quad`); nil ise düz kutu.
+        var quad: [Double]? = nil
     }
 
     public struct Item: Equatable, Sendable {
@@ -56,6 +58,11 @@ public enum ScreenTranslation {
         /// Yerinde birebir çizim için kareden ölçülenler (örtü kutusu, zemin/degrade, satır aralığı, boş alan, grup;
         /// `TextPainter`); nil ise eski çizim.
         public var paint: TextPaint?
+        /// Telefona yapışık çeviride balonun eğik yeri (`PhoneRegionSession`): balonun (iç boşluğuyla, `GamePhoneSurface`)
+        /// dört köşesi (sol üst, sağ üst, sağ alt, sol alt; x, y sırayla) `box`'a oranla. Telefon elde eğikken balon
+        /// dikdörtgen değil, perspektifli bir dörtgendir; TV çeviriyi bu dörtgene oturtur (JSON `quad`). Kutu kayarsa
+        /// (`PhoneSteady`) şekil onunla gider. Eski TV yok sayar; nil ise düz kutu.
+        public var quad: [Double]?
 
         public init(source: String, translation: String, box: TextBox, lineHeight: Double, icons: [IconPlacement]? = nil) {
             self.source = source
@@ -401,6 +408,7 @@ public enum ScreenTranslation {
         item.unchanged = !changed
         item.phone = group.phone
         item.rows = group.rows
+        item.quad = group.quad
         return item
     }
 
