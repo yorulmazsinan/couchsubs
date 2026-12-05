@@ -4,6 +4,20 @@ import XCTest
 @testable import CouchSubsCore
 
 final class SubtitleServerTests: XCTestCase {
+    /// #1709: eşleştirme onayını bekleyen TV, Samsung bekçisine bağlı görünür (kapatılıp açılmaz); onay ya da ret
+    /// sonrası akış açılmadıysa bağlı sayılmaz.
+    func testTVWaitingForPairingApprovalCountsAsConnected() {
+        let pairing = SubtitlePairing()
+        let server = SubtitleServer(port: 0, pairing: pairing)
+        XCTAssertFalse(server.tvConnectedOrPairing)
+        pairing.setSession(true)
+        let ticket = pairing.begin(host: "192.168.68.109")
+        XCTAssertNotNil(ticket)
+        XCTAssertTrue(server.tvConnectedOrPairing)
+        XCTAssertTrue(pairing.resolve(ticket?.id ?? "", accept: true))
+        XCTAssertFalse(server.tvConnectedOrPairing)
+    }
+
     private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {

@@ -1292,7 +1292,7 @@ final class PhoneModel: ObservableObject {
         hostPcDrift = nil
         let generation = keeperGeneration
         let keeper = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
-                                         appConnected: { server.connectedClients > 0 }, onMoved: { [weak self] moved in
+                                         appConnected: { server.tvConnectedOrPairing }, onMoved: { [weak self] moved in
             Task { @MainActor in self?.tvMoved(to: moved) }
         }, onKey: { [weak self] key in
             Task { @MainActor in self?.store.save(key, for: StoreKey.tvKey) }

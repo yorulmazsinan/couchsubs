@@ -2591,7 +2591,7 @@ final class AppModel: ObservableObject {
         } else {
             let server = self.server
             let made = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
-                                           appConnected: { server.connectedClients > 0 }, onMoved: { [weak self] moved in
+                                           appConnected: { server.tvConnectedOrPairing }, onMoved: { [weak self] moved in
                 // Bekçinin yeniden bulucusu satırı kendisi yazdı (kimlikle mi, adla mı).
                 Task { @MainActor in self?.tvMoved(to: moved, logged: true) }
             }, onKey: { [weak self] key in
@@ -2928,7 +2928,7 @@ final class AppModel: ObservableObject {
         hostPcDrift = nil
         let generation = keeperGeneration
         let keeper = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
-                                         appConnected: { server.connectedClients > 0 }, onMoved: { [weak self] moved in
+                                         appConnected: { server.tvConnectedOrPairing }, onMoved: { [weak self] moved in
             // Bekçinin yeniden bulucusu satırı kendisi yazdı (kimlikle mi, adla mı).
             Task { @MainActor in self?.tvMoved(to: moved, logged: true) }
         }, onKey: { [weak self] key in

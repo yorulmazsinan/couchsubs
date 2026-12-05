@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.134';
+  var APP_VERSION = '0.9.135';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -4299,8 +4299,13 @@
         for (var host = 1; host <= 254; host++) addresses.push('http://' + subnets[s] + '.' + host + ':' + SERVER_PORT);
       }
       var next = 0, active = 0, done = false, found = [];
-      // Tahmin edilen ağlar birer birer taranır: CouchSubs bulunan ağda durulur (bilinen ağlar hep birlikte).
-      var stop = guessed ? Math.min(254, addresses.length) : addresses.length;
+      // Ağlar /24 blok blok taranır (TV'nin kendi bloğu önce). Tahmin edilen ağlarda CouchSubs bulunan blokta durulur.
+      // Bilinen ağlarda da kayıtlı kimlik yoksa (ilk açılış, uygulama yeniden kuruldu) bulunan blokta durulur: #1709
+      // (Samsung Q70, Deco /22 ağ, TV uygulaması yeniden kuruldu) TV kimliksiz olduğu için /22'nin dört bloğunu (1016
+      // adres, ~50 sn) bitirmeden seçim yapmıyordu; bilgisayar "açık ama bağlanmadı" diye uygulamayı 20-45 sn'de bir
+      // kapatıp açtığı için tarama hiç bitmiyor, TV bekleme ekranında ("Demoyu izle") kalıyordu. Kayıtlı kimlik varsa
+      // eskisi gibi bütün ağ taranır (o kimlik bulununca hemen biter; #425 başka evin CouchSubs'ı seçilmesin).
+      var stop = Math.min(254, addresses.length);
       function pump() {
         // Tahminli tarama uzun sürer; bu arada CouchSubs adresini kendisi verip bağlantı açıldıysa tarama bırakılır.
         if (guessed && !done && !fallback && !idleServer && eventSource && eventSource.readyState === 1) {
@@ -4313,7 +4318,7 @@
           tryAddress(addresses[next++]);
         }
         if (done || active || next < stop) return;
-        if (found.length || stop >= addresses.length) return finish(pickServer(found, serverId, server));
+        if (stop >= addresses.length || (found.length && (guessed || !serverId))) return finish(pickServer(found, serverId, server));
         stop = Math.min(stop + 254, addresses.length);
         pump();
       }

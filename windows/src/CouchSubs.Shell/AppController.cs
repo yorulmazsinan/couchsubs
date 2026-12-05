@@ -2351,7 +2351,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         {
             var running = server;
             temporary = services.MakeKeeper(target, store.Load<string>(StoreKeys.TvKey),
-                new Dictionary<string, string> { ["server"] = ServerAddress(target), ["key"] = running.AccessKey }, () => running.ConnectedClients > 0,
+                new Dictionary<string, string> { ["server"] = ServerAddress(target), ["key"] = running.AccessKey }, () => running.TvConnectedOrPairing,
                 moved => post(() => TvMoved(moved)), key => post(() => store.Save(StoreKeys.TvKey, key)), () => server.ConsolePort);
             temporary.Start(TimeSpan.FromSeconds(5));
         }
@@ -2871,7 +2871,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var running = server;
         IKeeper? tvKeeper = null;
         tvKeeper = services.MakeKeeper(target, store.Load<string>(StoreKeys.TvKey), new Dictionary<string, string> { ["server"] = ServerAddress(target), ["key"] = server.AccessKey },
-            () => running.ConnectedClients > 0, moved => post(() => TvMoved(moved)), key => post(() => store.Save(StoreKeys.TvKey, key)), () => server.ConsolePort,
+            () => running.TvConnectedOrPairing, moved => post(() => TvMoved(moved)), key => post(() => store.Save(StoreKeys.TvKey, key)), () => server.ConsolePort,
             problem => post(() =>
             {
                 // Yerine yenisi kurulan (eski adresteki) bekçinin geç gelen sonucu yok sayılır.

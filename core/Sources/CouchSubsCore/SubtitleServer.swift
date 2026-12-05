@@ -395,6 +395,13 @@ public final class SubtitleServer: @unchecked Sendable {
         queue.sync { clients.count - viewers.count }
     }
 
+    /// TV uygulaması bağlı ya da eşleştirme onayını bekliyor (bir TV eşleştirme istedi, onay ya da süre dolması bekleniyor). Samsung bekçisi buna bakar: eşleşme sürerken uygulama kapatılıp açılmasın (#1709).
+    /// Kapatılıp açılan uygulama yeni bir eşleştirme isteği gönderiyor, ekrandaki kod geçersiz kalıyordu. Windows ve
+    /// Android ile aynı.
+    public var tvConnectedOrPairing: Bool {
+        connectedClients > 0 || pairing.pending != nil
+    }
+
     private var reportedPort: Int?
 
     /// TV uygulamasının gösterdiği HDMI girişi (1-4): altyazı akışına bağlanırken `/events?hdmi=2` ile bildirir. Bağlantı

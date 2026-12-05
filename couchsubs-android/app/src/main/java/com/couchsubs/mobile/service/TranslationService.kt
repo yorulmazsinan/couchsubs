@@ -387,7 +387,8 @@ class TranslationService : Service() {
         val active = { !destroyed && server?.accessKey == key && tvLaunchGeneration.get() == generation }
         // Arka plan bekçileri TV'ye bağlanamayınca TV ağda yeniden aranır, kayıt güncellenir (bkz. TvRelocation).
         val relocate = { com.couchsubs.mobile.tv.TvRelocation.relocateForKeeper(this) }
-        val connected = { (server?.connectedClients ?: 0) > 0 }
+        // Eşleştirme onayı bekleyen TV de bağlı sayılır: Samsung bekçisi onu kapatıp açmasın (#1709).
+        val connected = { server?.tvConnectedOrPairing ?: false }
         com.couchsubs.mobile.tv.TvOpenRetry.clear()
         // Açma denemesinin sonucu ana ekrana gider (TV uygulaması bağlı değilken nedeni söylenir).
         val report: (com.couchsubs.mobile.tv.TvOpenProblem?) -> Unit = { problem ->

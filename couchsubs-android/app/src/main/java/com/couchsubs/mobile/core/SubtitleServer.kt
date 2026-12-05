@@ -583,6 +583,9 @@ class SubtitleServer(
 
     val connectedClients: Int get() = synchronized(lock) { clients.count { !it.viewer } }
 
+    /** TV uygulaması bağlı ya da eşleştirme onayını bekliyor (bir TV eşleştirme istedi, onay ya da süre dolması bekleniyor). Samsung bekçisi buna bakar: eşleşme sürerken uygulama kapatılıp açılmasın (#1709). Windows, Mac ve iPhone ile aynı. */
+    val tvConnectedOrPairing: Boolean get() = connectedClients > 0 || pairing.pending != null
+
     /**
      * TV uygulamasının gösterdiği HDMI girişi (1-4): altyazı akışına bağlanırken `/events?hdmi=2` ile bildirir. Bağlantı
      * kopsa da son bildirilen akılda kalır. LG bekçisi PS tuşunun TV'yi konsol girişine geçirmesini kullanıcının başka

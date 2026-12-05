@@ -363,6 +363,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         get { lock (gate) return TvCount(); }
     }
 
+    /// <summary>TV uygulaması bağlı ya da eşleştirme onayını bekliyor (bir TV eşleştirme istedi, onay ya da süre dolması bekleniyor). Samsung bekçisi buna bakar: eşleşme sürerken uygulama kapatılıp açılmasın (#1709). Mac, iPhone ve Android ile aynı.</summary>
+    public bool TvConnectedOrPairing => ConnectedClients > 0 || Pairing.Pending is not null;
+
     private int TvCount() => clients.Count(c => !c.Viewer);
 
     private int? consolePort;
