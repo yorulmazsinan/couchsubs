@@ -10,7 +10,7 @@ public class SubtitleServerTests
 {
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    private static async Task WaitUntil(Func<bool> condition, int timeoutMs = 3000)
+    private static async Task WaitUntil(Func<bool> condition, int timeoutMs = 30000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (!condition())
@@ -685,10 +685,12 @@ public class SubtitleServerTests
 
     /// <summary>Alındı gönderip susan TV (LG'de uygulama arka planda askıya alındı) kopmuş sayılır ve kapatılır; hiç alındı
     /// göndermeyen eski TV uygulamasına dokunulmaz.</summary>
+    /// <para>Ping turları elle sürülür (<see cref="SubtitleServer.DropSilentTvs"/>; zamanlayıcı bir saatte bir): 100 ms'lik
+    /// gerçek zamanlayıcıyla CI'de iş parçacığı havuzu tıkanınca dört tur 3 sn'de dönmüyor, test rastgele düşüyordu.</para>
     [Fact]
     public async Task TvThatStopsAckingIsDroppedButOldTvStays()
     {
-        using var server = new SubtitleServer(0, TimeSpan.FromMilliseconds(100));
+        using var server = new SubtitleServer(0, TimeSpan.FromHours(1));
         var stale = 0;
         server.TvStale += () => Interlocked.Increment(ref stale);
         var port = await server.StartAsync();
@@ -697,15 +699,19 @@ public class SubtitleServerTests
         await ReadLines(reader, "event: link");
         var id = JsonDocument.Parse((await reader.ReadLineAsync())!["data: ".Length..]).RootElement.GetProperty("id").GetString()!;
         using var old = await Http.GetAsync($"http://127.0.0.1:{port}/events", HttpCompletionOption.ResponseHeadersRead);
-        await WaitUntil(() => server.ConnectedClients == 2);
+        Assert.Equal(2, server.ConnectedClients);
 
         using var ack = await Http.GetAsync($"http://127.0.0.1:{port}/ack?c={id}");
         Assert.Equal(HttpStatusCode.NoContent, ack.StatusCode);
-        // Alındı kesildi: 3 ping turu sonra bağlantı düşer.
-        await WaitUntil(() => server.ConnectedClients == 1);
+        // Alındı kesildi: 3 ping turu boyunca bağlantı durur, 4. turda düşer.
+        for (var turn = 0; turn < SubtitleServer.AckMissLimit; turn++) Assert.False(server.DropSilentTvs());
+        Assert.Equal(2, server.ConnectedClients);
+        Assert.True(server.DropSilentTvs());
+        Assert.Equal(1, server.ConnectedClients);
         using var again = await Http.GetAsync($"http://127.0.0.1:{port}/ack?c={id}");
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
-        await Task.Delay(500);
+        // Hiç alındı göndermeyen eski TV turlar sürdükçe kalır.
+        for (var turn = 0; turn < 10; turn++) Assert.False(server.DropSilentTvs());
         Assert.Equal(1, server.ConnectedClients);
         // #1055: TV'nin başka bağlantısı açıkken bekçi yenilenmez (yenilenen bekçi LG'de uygulamayı yeniden başlatıyordu).
         Assert.Equal(0, Volatile.Read(ref stale));
@@ -716,7 +722,9 @@ public class SubtitleServerTests
     [Fact]
     public async Task OnlyTheLastSilentTvConnectionRenewsTheKeeper()
     {
-        using var server = new SubtitleServer(0, TimeSpan.FromMilliseconds(100));
+        // Ping turları elle sürülür (zamanlayıcı bir saatte bir): gerçek 100 ms'lik zamanlayıcıyla CI'de sonuç havuzun
+        // ne kadar tıkandığına bağlıydı.
+        using var server = new SubtitleServer(0, TimeSpan.FromHours(1));
         var stale = 0;
         server.TvStale += () => Interlocked.Increment(ref stale);
         var port = await server.StartAsync();
@@ -724,18 +732,21 @@ public class SubtitleServerTests
         using var reader = new StreamReader(await acking.Content.ReadAsStreamAsync());
         await ReadLines(reader, "event: link");
         var id = JsonDocument.Parse((await reader.ReadLineAsync())!["data: ".Length..]).RootElement.GetProperty("id").GetString()!;
-        await WaitUntil(() => server.ConnectedClients == 1);
+        Assert.Equal(1, server.ConnectedClients);
         for (var i = 0; i < 10; i++)
         {
+            // Her ping turunun ardından alındı gelir: TV düşmez.
+            Assert.False(server.DropSilentTvs());
             using var ack = await Http.GetAsync($"http://127.0.0.1:{port}/ack?c={id}");
             Assert.Equal(HttpStatusCode.NoContent, ack.StatusCode);
-            await Task.Delay(80);
         }
         Assert.Equal(1, server.ConnectedClients);
         Assert.Equal(0, Volatile.Read(ref stale));
-        await WaitUntil(() => server.ConnectedClients == 0);
-        await WaitUntil(() => Volatile.Read(ref stale) == 1);
-        await Task.Delay(400);
+        for (var turn = 0; turn < SubtitleServer.AckMissLimit; turn++) Assert.False(server.DropSilentTvs());
+        Assert.True(server.DropSilentTvs());
+        Assert.Equal(0, server.ConnectedClients);
+        Assert.Equal(1, Volatile.Read(ref stale));
+        for (var turn = 0; turn < 5; turn++) Assert.False(server.DropSilentTvs());
         Assert.Equal(1, Volatile.Read(ref stale));
     }
 
