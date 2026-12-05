@@ -258,6 +258,10 @@ object KeyCheck {
                 status = retry.first
                 body = retry.second
             }
+            // Sınır, kota ya da red (4xx): HTTP kodu ve hata gövdesinin özeti günlüğe (anahtar yazılmaz). Mac/iPhone ve
+            // Windows'ta deneme çeviri hattından geçtiği için zaten yazılıyordu; Android'de "API anahtarı testi sonucu:
+            // gemini QUOTA_EXCEEDED"ın 402 mi 429 mu, hangi kota mı olduğu görünmüyordu (CS-HKNMZ6).
+            if (status in 400..499) TranslationLog.note("çeviri: ${provider.id} hizmet yanıtı (anahtar denemesi): ${AiRequest.errorSummary(status, body, key)}")
             // Dakikalık sınıra takıldıysa anahtar geçerlidir, hizmet şu an yoğundur (bakiye bitmedi).
             if (status !in 200..299) return (if (AiRequest.rateLimit(status, body, provider) != null) OnlineKeyState.BUSY else AiRequest.failure(status, body, provider)) to null
             OnlineKeyState.VALID to AiRequest.translations(AiRequest.text(provider, body), 1).first()
