@@ -14,7 +14,12 @@ import com.couchsubs.mobile.core.SubtitleSegmenter
 object GlossaryLines {
     /** Her parçanın hazır Türkçesi; çevrilmeyen parçada (etiket, ayraç) ya da karşılığı olmayan cümlede null. */
     fun ready(pieces: List<SubtitleSegmenter.Piece>, glossary: Glossary): List<String?> =
-        pieces.map { piece -> if (piece.translate) glossary.line(piece.text)?.let { TurkishPostEdit.apply(piece.text, it) } else null }
+        pieces.map { piece ->
+            if (piece.translate) glossary.line(piece.text)?.let {
+                com.couchsubs.mobile.core.TranslationProbe.current?.noteGlossary()
+                TurkishPostEdit.apply(piece.text, it)
+            } else null
+        }
 
     /** Metnin çevrilecek bütün cümlelerinin karşılığı varsa birleşik çevirisi (konuşan etiketi ve ayraçlar olduğu gibi); yoksa null. */
     fun whole(text: String, glossary: Glossary): String? {

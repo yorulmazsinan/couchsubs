@@ -1036,6 +1036,9 @@ class TranslationService : Service() {
             onLog = { Log.i(TAG, it) }
             // Altyazının gecikme dökümü 30 sn'de bir tek satır (kare aralığı, yazı tanıma, kararlılık, bekletme, sıra, çeviri).
             onTiming = { Log.i(TAG, it) }
+            // Satırların kaynağı (paket/önbellek/sözlük/motor) 30 sn'de bir kalıcı günlüğe (CS-UPX35S: ceviri.log altyazı
+            // satırı yazmadığı için "paket varken çeviri bozuk" bildirimi günlükten çözülemiyordu).
+            onSourceSummary = { line -> com.couchsubs.mobile.translation.TranslationLog.write(line) }
             onPairShown = { pair ->
                 LiveState.shown(pair, pair.packId?.let { packTitles?.get(it) ?: it })
                 // Türkçe dublaj (iPhone ve masaüstüyle aynı): yeni altyazının cümleleri telefonun Türkçe sesiyle okunur. Aslıyla

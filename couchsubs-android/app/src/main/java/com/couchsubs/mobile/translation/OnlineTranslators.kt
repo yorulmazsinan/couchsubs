@@ -462,6 +462,7 @@ abstract class SentenceTranslator<C>(
             else repairedEncoding(request(sources, context, game, present).also {
                 time(logName, requested)
                 recovered()
+                com.couchsubs.mobile.core.TranslationProbe.current?.noteFresh(logName)
             }, sources, game, present)
         } catch (error: AiRateLimitedException) {
             time("$logName hata", requested)

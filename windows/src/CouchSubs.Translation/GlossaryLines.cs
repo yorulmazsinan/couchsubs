@@ -16,7 +16,14 @@ internal static class GlossaryLines
 {
     /// <summary>Her parçanın hazır Türkçesi; çevrilmeyen parçada (etiket, ayraç) ya da karşılığı olmayan cümlede null.</summary>
     public static List<string?> Ready(IReadOnlyList<SubtitleSegmenter.Piece> pieces, Glossary glossary) =>
-        [.. pieces.Select(piece => piece.Translate && glossary.Line(piece.Text) is { } line ? TurkishPostEdit.Apply(piece.Text, line) : null)];
+        [.. pieces.Select(piece => piece.Translate && glossary.Line(piece.Text) is { } line ? Noted(TurkishPostEdit.Apply(piece.Text, line)) : null)];
+
+    /// <summary>Sözlükten gelen karşılık altyazı kaynak özetinde "sözlük" sayılır (<see cref="TranslationProbe"/>).</summary>
+    private static string Noted(string translation)
+    {
+        TranslationProbe.Current?.NoteGlossary();
+        return translation;
+    }
 
     /// <summary>
     /// Metnin çevrilecek bütün cümlelerinin karşılığı varsa birleşik çevirisi (konuşan etiketi ve ayraçlar olduğu gibi);

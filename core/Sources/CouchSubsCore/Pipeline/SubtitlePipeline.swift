@@ -1143,6 +1143,14 @@ public final class SubtitlePipeline {
     }
 
     /// Paketteki Türkçe hemen gösterilir; süren çevirinin sonucu (eski satır) artık gösterilmez.
+    /// Satırların kaynağı (paket, önbellek, sözlük, aslı, motor) 30 sn'de bir tek satır (`TranslationSources`; CS-UPX35S).
+    private let sources = TranslationSources()
+
+    /// Gösterilen satırı kaynak özetine sayar; pencere dolduysa özet satırı günlüğe yazılır.
+    private func countSource(_ origin: String, engine: String? = nil, source: String) {
+        if let line = sources.record(origin: origin, engine: engine, source: source, at: now()) { log(line) }
+    }
+
     private func showPacked(_ request: Request, _ packed: PackMatch) {
         for old in waiting { log(old, "atıldı: sonraki satır paketten geldi (#\(request.number))") }
         waiting.removeAll()
@@ -1159,6 +1167,7 @@ public final class SubtitlePipeline {
         }
         let metrics = measure(request, translation: nil, origin: .pack)
         log(request, "\(SubtitleLog.excerpt(source)) → \(pack)")
+        countSource(TranslationSources.pack, source: source)
         lastShown = request.number
         send(translated, source: source, durationMs: 15000, box: request.box, replaces: revisesShown(source))
         lastPair = (source, translated)
@@ -1182,6 +1191,7 @@ public final class SubtitlePipeline {
         settled.settle(source, box: request.box, target: false, shown: true, at: now())
         let metrics = measure(request, translation: nil, origin: .pack)
         log(request, "\(SubtitleLog.excerpt(source)) → ünlem, aslı gösterildi")
+        countSource(TranslationSources.original, source: source)
         lastShown = request.number
         send(shown, source: source, durationMs: 15000, box: request.box, replaces: revisesShown(source))
         lastPair = (source, shown)
@@ -1299,6 +1309,8 @@ public final class SubtitlePipeline {
             }
             let metrics = measure(request, translation: (started, finished), origin: .engine)
             log(request, "\(result), gösterildi\(onScreen ? "" : " (satır kalkmıştı)")")
+            let origin = probe.origin()
+            countSource(origin.origin, engine: origin.engine, source: source)
             settled.settle(source, box: request.box, target: false, shown: true, at: now())
             lastShown = request.number
             // Satır hâlâ ekrandaysa kalkınca silinir; kalktıysa okunacak kadar gösterilir.

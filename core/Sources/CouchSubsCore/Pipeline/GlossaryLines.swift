@@ -13,6 +13,7 @@ public enum GlossaryLines {
     public static func ready(_ pieces: [SubtitleSegmenter.Piece], glossary: Glossary) -> [String?] {
         pieces.map { piece in
             guard piece.translate, let fixed = glossary.line(piece.text) else { return nil }
+            TranslationProbe.current?.noteGlossary()
             return TurkishPostEdit.apply(source: piece.text, translation: fixed)
         }
     }

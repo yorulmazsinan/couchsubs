@@ -383,6 +383,18 @@ class SubtitlePipeline(
     val timing = StageTiming()
     /** [timing] satırı (uygulama altyazı günlüğüne yazar; [onLog]'dan ayrı). */
     @Volatile var onTiming: ((String) -> Unit)? = null
+
+    /**
+     * Altyazı satırlarının kaynağı (paket, önbellek, sözlük, aslı, motor) 30 sn'de bir tek satır ([TranslationSources];
+     * CS-UPX35S). Uygulama kalıcı günlüğe yazar. Mac/iPhone ve Windows'ta aynı satır altyazı günlüğüne gider.
+     */
+    @Volatile var onSourceSummary: ((String) -> Unit)? = null
+    private val sources = TranslationSources()
+
+    /** Gösterilen satırı kaynak özetine sayar; pencere dolduysa özet satırı yazılır. */
+    private fun countSource(origin: String, engine: String?, source: String) {
+        sources.record(origin, engine, source, now())?.let { line -> onSourceSummary?.invoke(line) }
+    }
     /** Kararlayıcının son adayının başladığı an ve o adayın ilk okunduğu karenin geldiği an. */
     private var stabilizerSince = Long.MIN_VALUE
     private var candidateSeenAt = 0L
@@ -1108,6 +1120,7 @@ class SubtitlePipeline(
         val shown = onPairShown
         val total = totalMs(request)
         measureStages(request, null, null)
+        countSource(TranslationSources.PACK, null, source)
         return { shown?.invoke(ShownPair(source, translated, "paket", packed.packId, request.ocrMs, null, total)) }
     }
 
@@ -1129,6 +1142,7 @@ class SubtitlePipeline(
         val shown = onPairShown
         val total = totalMs(request)
         measureStages(request, null, null)
+        countSource(TranslationSources.ORIGINAL, null, source)
         return { shown?.invoke(ShownPair(source, shownText, ORIGINAL, null, request.ocrMs, null, total)) }
     }
 
@@ -1192,9 +1206,13 @@ class SubtitlePipeline(
         request.prefix?.let { translator.noteSpeaker(it.name) }
         val started = now()
         request.startedAt = started
+        // Önbellekten mi, sözlükten mi geldi, hangi motor çevirdi: yalnız kaynak özeti için ([TranslationProbe]).
+        val probe = TranslationProbe()
+        TranslationProbe.current = probe
         val sentence = try {
             translator.translate(input)
         } catch (error: Exception) {
+            TranslationProbe.current = null
             synchronized(lock) {
                 // Yerine uzamış okuması gelen ya da bırakılan satırın çevirisi hata sayılmaz.
                 if (request.session != session || request.superseded || request.abandoned) return
@@ -1208,6 +1226,7 @@ class SubtitlePipeline(
             onTranslationResult?.invoke(error)
             return
         }
+        TranslationProbe.current = null
         if (request.abandoned) return
         onTranslationResult?.invoke(null)
         var translated: String
@@ -1236,6 +1255,8 @@ class SubtitlePipeline(
             total = totalMs(request)
             measureStages(request, started, started + translationMs)
         }
+        val (origin, engine) = probe.origin()
+        countSource(origin, engine, source)
         onPairShown?.invoke(ShownPair(source, translated, "motor", null, request.ocrMs, translationMs, total))
     }
 

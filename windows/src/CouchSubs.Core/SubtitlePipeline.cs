@@ -387,6 +387,15 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
 
     private void Write(string message) => Log?.Invoke(message);
 
+    /// <summary>Satırların kaynağı (paket, önbellek, sözlük, aslı, motor) 30 sn'de bir tek satır (<see cref="TranslationSources"/>; CS-UPX35S).</summary>
+    private readonly TranslationSources sources = new();
+
+    /// <summary>Gösterilen satırı kaynak özetine sayar; pencere dolduysa özet satırı günlüğe yazılır.</summary>
+    private void CountSource(string origin, string? engine, string source)
+    {
+        if (sources.Record(origin, engine, source, now()) is { } line) Write(line);
+    }
+
     /// <summary>
     /// Sahne yazısı sayılıp atılan blok günlüğe nedeniyle bir kez yazılır (GitHub #822). Her eleme nedeniyle sayılır
     /// (<see cref="RejectTally"/>): satır sonunda o nedenin sayısı, dakikada bir neden başına özet.
@@ -1488,6 +1497,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             return null;
         }
         Write(request, $"{SubtitleLog.Excerpt(source)} → {pack}");
+        CountSource(TranslationSources.Pack, null, source);
         lastShown = request.Number;
         Send(translated, source, 15000, request.Box, replaces: RevisesShown(source));
         LastPair = (source, translated);
@@ -1522,6 +1532,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         Remember(request.Number, source, shownText);
         settled.Settle(source, request.Box, target: false, shown: true, now());
         Write(request, $"{SubtitleLog.Excerpt(source)} → ünlem, aslı gösterildi");
+        CountSource(TranslationSources.Original, null, source);
         lastShown = request.Number;
         Send(shownText, source, 15000, request.Box, replaces: RevisesShown(source));
         LastPair = (source, shownText);
@@ -1733,6 +1744,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 return;
             }
             Write(request, $"{result}, gösterildi{(onScreen ? "" : " (satır kalkmıştı)")}");
+            var (origin, engine) = probe.Origin();
+            CountSource(origin, engine, source);
             settled.Settle(source, request.Box, target: false, shown: true, now());
             lastShown = request.Number;
             // Satır hâlâ ekrandaysa kalkınca silinir; kalktıysa okunacak kadar gösterilir.
