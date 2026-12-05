@@ -132,3 +132,8 @@ yüklendi. v14 ve eski `index.json` yerelde yedekte.
 oyalanma.", "Okay, great." "Tamam... harika." değil "Tamam, harika."; kaynakta bitişik yazılan otel adı "theY"
 çevirilerde "theY'ı/theY'a" kalmıştı, 18 satırda "Y'ı/Y'a/Y Hotel" yapıldı (etiketler `#zenithattheY` aynen). Anahtarlar
 değişmedi; kanıt yeniden yüklendi. v15 ve eski `index.json` yerelde yedekte.
+
+5 Aralık 2026: `gta-6` v17 yayınlandı (#1606): Jason'ın Lucia'ya söylediği "I'm outside. Come back to the dock." satırı
+"Dışarıdayım. İskeleye dönün." değil "Dışarıdayım. İskeleye dön."; aynı cümlenin parça çevirisi ("Come back to the
+dock.") de tekil yapıldı. Anahtarlar değişmedi; kanıt yeniden yüklendi, paket dosyasına `sha256` üst verisi yazıldı
+(`x-pack-sha256` başlığı yeniden geliyor). v16 ve eski `index.json` yerelde yedekte.
