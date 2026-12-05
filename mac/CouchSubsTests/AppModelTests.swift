@@ -2185,6 +2185,14 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertEqual(generic, TVStep.pairingMessage(for: SamsungClient.SamsungError.cannotConnect, brand: .lg))
     }
 
+    /// #1725: LG'de SSAP kapıları bağlanmayınca LG Connect Apps ayarı söylenir; başka hatalarda genel ileti.
+    func testLGPairingThatCannotConnectPointsToLGConnectApps() {
+        let connectApps = TVStep.pairingMessage(for: SSAPClient.SSAPError.cannotConnect, brand: .lg)
+        XCTAssertTrue(connectApps.contains("LG Connect Apps"))
+        XCTAssertFalse(TVStep.pairingMessage(for: SSAPClient.SSAPError.rejected("timeout"), brand: .lg).contains("LG Connect Apps"))
+        XCTAssertFalse(TVStep.pairingMessage(for: SSAPClient.SSAPError.cannotConnect, brand: .samsung).contains("LG Connect Apps"))
+    }
+
     func testHelperErrorKeepsItsReason() {
         let line = #"{"event":"error","code":"CertificateFailed","message":"Samsung sertifika sunucusu /apis/v3/distributors: 401 Unauthorized"}"#
         XCTAssertEqual(TVHelper.parse(line), .failed(DevModeFailure(.certificateFailed,

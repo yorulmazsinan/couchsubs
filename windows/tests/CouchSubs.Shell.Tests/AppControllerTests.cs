@@ -3060,6 +3060,17 @@ public class TvAppInstallTests
         Assert.EndsWith("(timeout)", TvAppMessages.PairingProblem(new SsapException("timeout"), TvBrand.Lg, Localizer.ForLanguage("en")));
     }
 
+    /// <summary>#1725 (LG webOS 3.5): kumanda kapıları bağlanmayınca LG Connect Apps ayarı söylenir (tr+en).</summary>
+    [Fact]
+    public void LgPairingThatCannotConnectPointsToLgConnectApps()
+    {
+        var tr = TvAppMessages.PairingProblem(new SsapException("cannot connect"), TvBrand.Lg, Localizer.ForLanguage("tr"));
+        Assert.StartsWith("TV bağlantıyı kabul etmedi.", tr);
+        Assert.Contains("LG Connect Apps", tr);
+        Assert.Contains("LG Connect Apps", TvAppMessages.PairingProblem(new SsapException("cannot connect"), TvBrand.Lg, Localizer.ForLanguage("en")));
+        Assert.DoesNotContain("LG Connect Apps", TvAppMessages.PairingProblem(new System.Net.WebSockets.WebSocketException(), TvBrand.Lg, Localizer.ForLanguage("tr")));
+    }
+
     /// LG ve Android TV hatasında da gönderilecek günlük dosyası yazar (önceden yalnız Samsung'da); Samsung'a özgü
     /// ipuçları eklenmez.
     [Theory]
