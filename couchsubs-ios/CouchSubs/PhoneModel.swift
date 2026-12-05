@@ -744,13 +744,24 @@ final class PhoneModel: ObservableObject {
         }
     }
 
-    func discoverTVs() async -> [LGTV] { await services.discoverTVs() }
+    /// TV adımındaki arama; sonuç tvinstall.log'a yazılır (#1725; Mac ve Windows ile aynı satır).
+    func discoverTVs() async -> [LGTV] {
+        let found = await services.discoverTVs()
+        InstallLog.shared.write(TVReach.searchLine(found))
+        return found
+    }
 
-    /// TV ile eşleşir ve TV uygulamasını telefonun adresiyle açmayı dener.
+    /// TV ile eşleşir ve TV uygulamasını telefonun adresiyle açmayı dener. Her adım tvinstall.log'a (#1725).
     func pair(_ tv: LGTV) async throws {
         try await startServer()
         let savedKey = store.load(String.self, for: StoreKey.tvKey)
-        let pairing = try await services.pairTV(tv, key: savedKey, server: serverAddress(for: tv), accessKey: server.accessKey)
+        InstallLog.shared.write(TVReach.pairStartLine(tv))
+        let pairing: TVPairing
+        do { pairing = try await services.pairTV(tv, key: savedKey, server: serverAddress(for: tv), accessKey: server.accessKey) } catch {
+            InstallLog.shared.write(TVReach.pairFailedLine(tv, error: error))
+            throw error
+        }
+        InstallLog.shared.write(TVReach.pairDoneLine(tv, launched: pairing.launched))
         self.tv = tv
         store.save(tv, for: StoreKey.tv)
         // Samsung jetonla gelen bağlantıda jetonu yeniden göndermeyebilir; boş jeton saklı olanı silmez (#40).
