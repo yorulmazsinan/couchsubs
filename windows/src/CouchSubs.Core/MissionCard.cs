@@ -68,50 +68,84 @@ internal static class MissionCard
             // arasına girip kartı bölüyordu (X: chiaki, harita kartı tanınmıyor, çevirisi sola kayıyordu).
             bool InColumn(int i) => B(i).Right > B(start).Left && B(i).Left < B(start).Left + MaxWidth;
             var rest = new Queue<int>(order.Skip(position + 1).Where(i => !used.Contains(i) && InColumn(i)));
+            // Kartın yanındaki yazı: kartın şimdiye dek bulunan satırlarının tümüyle sağında başlayan satır (haritada kartın
+            // sağındaki yer adı "Vice Beach", "Ocean") karta ait değildir; kartın satırları arasına girip kartı bölüyordu
+            // (#1717, Xbox: kart tanınmıyor, başlık açıklamayla tek örtü). Böyle satır atlanır, kartı bitirmez.
+            var reach = B(start).Right;
+            bool Beside(int i) => B(i).Left > reach + Height(start) * 9 / 16;
+            bool Front(out int next)
+            {
+                while (rest.TryPeek(out next) && Beside(next)) rest.Dequeue();
+                return rest.TryPeek(out next);
+            }
+            void Take(int i)
+            {
+                reach = Math.Max(reach, B(i).Right);
+                rest.Dequeue();
+            }
             // Açıklamanın ilk satırı: cümle satırı ya da sözcükleri cümle gibi yazılmış kısa satır ("Nautical-themed
             // souvenir") ki altında küçük harfle süren cümle satırı var; böyle satır alt başlık değildir.
             bool OpensBody(int i, int? after)
             {
                 // Fiyatla başlayan kısa satır ("$150 - Collectibles to sell") alt başlıktır: açıklamaya katılıp cümleyi bozuyordu (#1391).
                 if (StartsWithPrice(lines[i].Text) && Words(lines[i].Text) <= DetailWords) return false;
+                // "ⓘ Safe code: 1680" bilgi satırıdır, açıklamayı açmaz (#1717).
+                if (IsInfoLine(lines[i].Text)) return false;
                 if (IsSentence(lines[i].Text)) return true;
                 return SentenceCased(lines[i].Text, 2) && after is { } next && Aligned(next, i, Height(i))
                        && lines[next].Text.Length > 0 && char.IsLower(lines[next].Text[0]) && IsSentence(lines[next].Text)
                        && Math.Abs(Height(next) - Height(i)) <= Height(i) * 0.3
                        && B(next).Top - B(i).Bottom <= Height(i) * LineGap;
             }
-            int? Second() => rest.Count > 1 ? rest.ElementAt(1) : null;
+            int? Second() => rest.Skip(1).Where(i => !Beside(i)).Select(i => (int?)i).FirstOrDefault();
             // Başlık iki satıra sarılmış olabilir.
-            if (rest.TryPeek(out var wrapped) && IsTitle(lines[wrapped].Text) && Aligned(wrapped, start, Height(start))
+            if (Front(out var wrapped) && IsTitle(lines[wrapped].Text) && Aligned(wrapped, start, Height(start))
                 && B(wrapped).Top - B(start).Bottom <= Height(start) * 0.6)
-                title.Add(rest.Dequeue());
+            {
+                title.Add(wrapped);
+                Take(wrapped);
+            }
             var last = title[^1];
             var titleHeight = Height(start);
-            while (rest.TryPeek(out var next) && !OpensBody(next, Second()) && Words(lines[next].Text) <= DetailWords
-                   && !IsTitle(lines[next].Text) && Aligned(next, start, titleHeight)
+            // Başlığın solunda görev resmi (portre) olabilir: açıklama resmin altından, başlıktan daha solda başlar (#856).
+            bool UnderTitle(int i) => Aligned(i, start, titleHeight)
+                || (B(i).Left < B(start).Left && B(start).Left - B(i).Left <= titleHeight * PictureWidth * 9 / 16);
+            // Alt başlık başlıkla hizalı; portreli kartta "ⓘ Safe code: 1680" bilgi satırı portrenin altından başlar (#1717).
+            while (Front(out var next) && !OpensBody(next, Second()) && Words(lines[next].Text) <= DetailWords
+                   && !IsTitle(lines[next].Text)
+                   && (Aligned(next, start, titleHeight) || (IsInfoLine(lines[next].Text) && UnderTitle(next)))
                    && B(next).Top - B(last).Bottom <= titleHeight * TitleGap)
             {
                 subtitles.Add(next);
                 last = next;
-                rest.Dequeue();
+                Take(next);
             }
-            // Başlığın solunda görev resmi (portre) olabilir: açıklama resmin altından, başlıktan daha solda başlar (#856).
-            bool UnderTitle(int i) => Aligned(i, start, titleHeight)
-                || (B(i).Left < B(start).Left && B(start).Left - B(i).Left <= titleHeight * PictureWidth * 9 / 16);
-            if (!rest.TryPeek(out var first) || !OpensBody(first, Second()) || !UnderTitle(first)
-                || B(first).Top - B(last).Bottom > titleHeight * TitleGap || Height(first) > titleHeight * 1.1) continue;
-            var line = Height(first);
+            // Yazı tanıma açıklamanın ilk satırının kutusunu bazen alttaki satıra binecek kadar uzun ölçüyor (#1717, Vision:
+            // 0,054 boyunda satır, altındaki 0,023): satırın boyu o zaman kutusu binen, hizalı devam satırınınkidir.
+            double? LineHeight(int i)
+            {
+                if (Height(i) <= titleHeight * 1.1) return Height(i);
+                return Second() is { } next && B(next).Top < B(i).Bottom && Aligned(next, i, Height(next))
+                       && Height(next) <= titleHeight * 1.1 ? Height(next) : null;
+            }
+            if (!Front(out var first) || !OpensBody(first, Second()) || !UnderTitle(first)
+                || B(first).Top - B(last).Bottom > titleHeight * TitleGap || LineHeight(first) is not { } line) continue;
             var body = new List<int> { first };
             last = first;
-            rest.Dequeue();
+            Take(first);
             // Alt satır cümlenin devamı: yazı boyu benzer; küçük harfle başlayan kısa son satır ("treasure.") harfleri kısa
             // diye daha alçak okunabilir. Sıradaki görevin BÜYÜK HARFLİ başlığı açıklamaya katılmaz (görev listesi).
             // Bitmemiş cümlenin altındaki bir iki sözcüklük kısa satır ("No", "and") harfleri kısa diye daha alçak okunsa da
             // cümlenin devamıdır: ayrıntı sanılıp tek başına çevriliyordu ("Hayır!", #1391).
             bool ShortTail(int next) => Words(lines[next].Text) <= TailWords && Height(next) >= line * 0.5
                                         && Height(next) <= line * 1.5 && !SubtitleStabilizer.EndsSentence(lines[last].Text.Trim());
-            while (rest.TryPeek(out var next) && Aligned(next, first, line) && !IsTitle(lines[next].Text)
-                   && (Math.Abs(Height(next) - line) <= line * 0.3 || ShortTail(next)
+            // Yazı tanıma cümlenin sonraki iki üç satırını tek satır kutusunda okuyabiliyor (#1717, Xbox: "Dimez perform their
+            // new track at the / Jack of Hearts." 2,9 satır boyunda): bitmemiş cümlenin altındaki, MultiRows satıra kadar
+            // uzun cümle satırı da devamdır; açıklama ilk satırında kesilip kalanı ayrı çevriliyordu.
+            bool MultiRow(int next) => Height(next) <= line * MultiRows && IsSentence(lines[next].Text)
+                                       && !SubtitleStabilizer.EndsSentence(lines[last].Text.Trim());
+            while (Front(out var next) && Aligned(next, first, line) && !IsTitle(lines[next].Text)
+                   && (Math.Abs(Height(next) - line) <= line * 0.3 || ShortTail(next) || MultiRow(next)
                        || (lines[next].Text.Length > 0 && char.IsLower(lines[next].Text[0]) && Height(next) <= line * 1.5
                            && !SubtitleStabilizer.EndsSentence(lines[last].Text.Trim()))))
             {
@@ -123,7 +157,7 @@ internal static class MissionCard
                 if (!(gap <= line * LineGap || paragraph)) break;
                 body.Add(next);
                 last = next;
-                rest.Dequeue();
+                Take(next);
             }
             var right = body.Max(i => B(i).Right);
             // Altında cümle olan BÜYÜK HARFLİ satır ayrıntı değil, sıradaki görevin başlığıdır.
@@ -133,13 +167,13 @@ internal static class MissionCard
                 var after = order.Where(j => B(j).Top > B(i).Bottom - 1e-9 && j != i).Select(j => (int?)j).FirstOrDefault();
                 return after is { } a && IsSentence(lines[a].Text) && B(a).Top - B(i).Bottom <= Height(i) * TitleGap;
             }
-            while (rest.TryPeek(out var next) && !NextTitle(next) && Words(lines[next].Text) <= DetailWords && Height(next) <= line * 1.3
+            while (Front(out var next) && !NextTitle(next) && Words(lines[next].Text) <= DetailWords && Height(next) <= line * 1.3
                    && B(next).Top - B(last).Bottom <= line * DetailGap
                    && (Aligned(next, first, line) || Math.Abs(B(next).Right - right) <= line * Alignment * 9 / 16))
             {
                 details.Add(next);
                 last = next;
-                rest.Dequeue();
+                Take(next);
             }
             var card = new Card(title, subtitles, body, details,
                 IsPlaceTitle(string.Join(' ', title.Select(i => lines[i].Text))));
@@ -151,13 +185,40 @@ internal static class MissionCard
         return cards;
     }
 
-    /// <summary>Başlık: en az üç harf, harflerinin çoğu büyük, en çok <see cref="TitleWords"/> sözcük, nokta ile bitmez.</summary>
+    /// <summary>
+    /// Bilgi satırı (#1717, GTA 6 haritasında portreli görev kartı: "ⓘ Safe code: 1680"): başında simge kırıntısı olabilen
+    /// (yazı tanıma ⓘ'yi "i", "®", "(i)" okuyor ya da hiç okumuyor) kısa "Etiket: değer" satırı. Açıklamayı açmaz, alt
+    /// başlıktır: açıklamaya katılıp başlıkla birlikte tek örtüde çiziliyordu. Etiket bir üç sözcük, satır en çok
+    /// <see cref="DetailWords"/> sözcük. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static bool IsInfoLine(string text)
+    {
+        var parts = IconText.Plain(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (parts.Count > 1 && (InfoIcons.Contains(parts[0]) || !parts[0].Any(char.IsLetter))) parts.RemoveAt(0);
+        var joined = string.Join(' ', parts);
+        var colon = joined.IndexOf(':');
+        if (parts.Count > DetailWords || colon < 0) return false;
+        var label = joined[..colon].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var value = joined[(colon + 1)..];
+        return label.Length is >= 1 and <= 3 && label.All(word => word.All(char.IsLetter)) && value.Any(char.IsLetterOrDigit);
+    }
+
+    /// <summary>Bilgi simgesinin (ⓘ) okunuşları.</summary>
+    internal static readonly HashSet<string> InfoIcons = ["i", "I", "(i)", "ⓘ", "®", "©", "@", "0", "O", "o"];
+
+    /// <summary>
+    /// Başlık: en az üç harf, harflerinin çoğu büyük, en çok <see cref="TitleWords"/> sözcük, nokta ile bitmez; noktalı
+    /// kısaltmayla biten işletme adı ("HIT DONOVAN BANKS &amp; CO.", #1717) başlıktır.
+    /// </summary>
     internal static bool IsTitle(string text)
     {
         var plain = IconText.Plain(text).Trim();
         return plain.Count(char.IsLetter) >= 3 && TextStyleSampler.IsUpper(plain) && Words(plain) is >= 1 and <= TitleWords
-               && !plain.EndsWith('.');
+               && (!plain.EndsWith('.') || TitleAbbreviations.Contains(plain.Split(' ')[^1].ToUpperInvariant()));
     }
+
+    /// <summary>Başlığın sonundaki noktalı kısaltmalar (işletme adı).</summary>
+    internal static readonly HashSet<string> TitleAbbreviations = ["CO.", "INC.", "LTD.", "CORP.", "BROS.", "JR.", "SR."];
 
     /// <summary>
     /// Cümle satırı: en az üç sözcük, harflerinin en az %40'ı küçük ve ilkinden sonra küçük harfle başlayan bir sözcüğü
@@ -178,6 +239,9 @@ internal static class MissionCard
 
     /// <summary>Açıklamanın sonuna katılan kısa satır en çok bu kadar sözcük.</summary>
     internal const int TailWords = 2;
+
+    /// <summary>Tek kutuda okunan birkaç satırlık açıklama devamı en çok satır yüksekliğinin bu katı boydadır.</summary>
+    internal const double MultiRows = 4.5;
 
     /// <summary>Satır fiyatla başlıyor ("$150 - Collectibles to sell", "150$").</summary>
     internal static bool StartsWithPrice(string text)

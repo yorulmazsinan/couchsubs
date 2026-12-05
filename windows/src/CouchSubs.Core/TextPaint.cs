@@ -163,6 +163,8 @@ public static class TextPainter
     /// <summary>Simge parçasının genişliği satır yüksekliğinin bu katları arasında ("I" harfi gibi ince parça simge sayılmaz).</summary>
     public const double IconMinWide = 0.45;
     public const double IconMaxWide = 1.6;
+    /// <summary>Kutunun ucuna değen kırıntı (<see cref="IconSpans"/>) en çok satır yüksekliğinin bu katı genişliktedir.</summary>
+    public const double CrumbWide = 0.2;
     /// <summary>Simge sanılıp yazı olarak okunan karakterler (GTA 6 menü simgesi "I", "II"; tuş simgeleri).</summary>
     private const string IconGlyphs = "I|l![]()©®@○◯●□■△▲✕✖×◎⊗⊙";
 
@@ -207,6 +209,12 @@ public static class TextPainter
         }
         if (start is { } open) spans.Add((open, last + 1));
         if (spans.Count < 2 || spans.Count <= words) return (null, null, l, r);
+        // Kutunun ucuna değen ince kırıntı (#1717, Xbox: portreli kartın başlığının kutusu kişi resminin son birkaç
+        // sütununu da alıyordu; örtü resmin kenarına biniyordu): harf değil komşu nesnenin kenarı. Yazı ondan sonra başlar;
+        // kırıntı çıkınca parçalar sözcüklerden çok değilse. Tek sözcükte ("I Map": "I" simgedir) yapılmaz (Mac ile aynı).
+        bool Crumb((int L, int R) span) => words >= 2 && spans.Count - 1 <= words && span.R - span.L <= CrumbWide * line;
+        if (Crumb(spans[0]) && spans[0].L - l <= 1) return (null, null, spans[1].L, r);
+        if (Crumb(spans[^1]) && r - spans[^1].R <= 1) return (null, null, l, spans[^2].R);
         bool IsIcon((int L, int R) span)
         {
             double wide = span.R - span.L;

@@ -577,6 +577,8 @@ object TextPainter {
     /** Simge parçasının genişliği satır yüksekliğinin bu katları arasında ("I" harfi gibi ince parça simge sayılmaz). */
     const val ICON_MIN_WIDE = 0.45
     const val ICON_MAX_WIDE = 1.6
+    /** Kutunun ucuna değen kırıntı ([iconSpans]) en çok satır yüksekliğinin bu katı genişliktedir. */
+    const val CRUMB_WIDE = 0.2
     /** Simge sanılıp yazı olarak okunan karakterler (GTA 6 menü simgesi "I", "II"; tuş simgeleri). */
     private const val ICON_GLYPHS = "I|l![]()©®@○◯●□■△▲✕✖×◎⊗⊙"
 
@@ -626,6 +628,12 @@ object TextPainter {
         }
         start?.let { spans.add(Span(it, last + 1)) }
         if (spans.size < 2 || spans.size <= words) return none
+        // Kutunun ucuna değen ince kırıntı (#1717, Xbox: portreli kartın başlığının kutusu kişi resminin son birkaç
+        // sütununu da alıyordu; örtü resmin kenarına biniyordu): harf değil komşu nesnenin kenarı. Yazı ondan sonra başlar;
+        // kırıntı çıkınca parçalar sözcüklerden çok değilse. Tek sözcükte ("I Map": "I" simgedir) yapılmaz (Mac ile aynı).
+        fun crumb(span: Span) = words >= 2 && spans.size - 1 <= words && span.r - span.l <= CRUMB_WIDE * line
+        if (crumb(spans.first()) && spans.first().l - l <= 1) return Icons(null, null, spans[1].l, r)
+        if (crumb(spans.last()) && r - spans.last().r <= 1) return Icons(null, null, l, spans[spans.size - 2].r)
         fun isIcon(span: Span): Boolean {
             val wide = (span.r - span.l).toDouble()
             return wide >= ICON_MIN_WIDE * line && wide <= ICON_MAX_WIDE * line

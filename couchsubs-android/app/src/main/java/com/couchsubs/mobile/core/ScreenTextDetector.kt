@@ -1029,16 +1029,13 @@ object AutoText {
     private fun isLatin(c: Char) = c in 'A'..'Z' || c in 'a'..'z' || c in "ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝàáâãäåçèéêëìíîïñòóôõöùúûüýÿĞğİıŞş"
 
     private fun line(line: TextLine, menu: Boolean): TextLine? {
-        // Eğik ya da perspektifli satır (sözcüklerin dikey ortaları kayıyor) oyun dünyasındadır (poster, tabela). Menüde
-        // aranmaz (Mac ve Windows gibi): menü arayüzdür, yazı tanıma uzun satırın sözcük kutularını biraz oynatır (GTA 6
-        // haritasındaki görev açıklamasının orta satırı eğik sayılıp atılıyordu).
-        val words = line.words
-        if (!menu && words != null && words.size >= 2) {
-            val first = words.minBy { it.box.left }.box
-            val last = words.maxBy { it.box.right }.box
-            val height = words.map { it.box.bottom - it.box.top }.sorted()[words.size / 2]
-            if (height > 0 && kotlin.math.abs((first.top + first.bottom) / 2 - (last.top + last.bottom) / 2) > 0.15 * height) return null
-        }
+        // Eğik ya da perspektifli satır (sözcüklerin dikey ortaları tek yöne kayıyor) oyun dünyasındadır (poster, tabela).
+        // Menüde aranmaz: menü arayüzdür, yazı tanıma uzun satırın sözcük kutularını biraz oynatır (GTA 6 haritasındaki görev
+        // açıklamasının orta satırı eğik sayılıp atılıyordu). Ölçüt Mac/iPhone'daki ambalaj yazısının eğiklik ölçütü
+        // ([PackageText.isTilted], kayma sözcük boyunun 0,35'i): önceki 0,15 sınırı düz kartın satırlarını da atıyordu
+        // (#1717, GTA 6 portreli harita kartı: başlık ve açıklamanın ikinci satırı sözcük kutuları %17-21 kaydığı için
+        // çevrilmiyordu; Mac'te çevriliyordu).
+        if (!menu && PackageText.isTilted(line.words)) return null
         var text = LatinLookalikes.latin(line.text)
         val letters = text.filter { it.isLetter() }
         if (letters.isNotEmpty() && letters.count { !isLatin(it) } > 0.3 * letters.length) return null
@@ -1067,11 +1064,20 @@ object AutoText {
         // Güveni düşük okuma çevrilmez; arayüz sözlüğünde birebir olan kısa etiket ("1 Мар" → "Map") yine de kalır.
         if ((line.confidence ?: 1f) < 0.5f && UiCommands.translateLabelLoosely(cleaned) == null) return null
         if (before == 0 && after == 0) return line.copy(text = text)
-        // Kutunun atılan kısmı karakter oranıyla daraltılır (stil örneklemesi simgeyi yazı saymasın).
+        // Kutunun atılan kısmı daraltılır (stil örneklemesi simgeyi yazı saymasın): sözcük kutuları biliniyorsa kalan ilk ve
+        // son sözcüğün kenarına, yoksa karakter oranıyla. Karakter oranı geniş simgede kutuyu simgenin içinde bırakıyordu
+        // (#1717: portreli kartın başlığı "* HIT CASA DE EMPEÑO" okununca örtü kişi resmine biniyordu).
+        val words = line.words?.sortedBy { it.box.left }
+        val count = text.split(' ').count { it.isNotEmpty() }
         val box = line.box?.let { b ->
-            val total = text.length.coerceAtLeast(1)
-            val w = b.right - b.left
-            TextBox(b.left + w * before / total, b.top, b.right - w * after / total, b.bottom)
+            if (words != null && words.size == count && count >= 2) {
+                TextBox(if (before > 0) words[1].box.left else b.left, b.top,
+                    if (after > 0) words[words.size - 2].box.right else b.right, b.bottom)
+            } else {
+                val total = text.length.coerceAtLeast(1)
+                val w = b.right - b.left
+                TextBox(b.left + w * before / total, b.top, b.right - w * after / total, b.bottom)
+            }
         }
         text = cleaned
         return line.copy(text = text, box = box, words = null, icons = null)

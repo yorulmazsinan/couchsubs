@@ -155,6 +155,8 @@ public enum TextPainter {
     /// Simge parçasının genişliği satır yüksekliğinin bu katları arasında ("I" harfi gibi ince parça simge sayılmaz).
     public static let iconMinWide = 0.45
     public static let iconMaxWide = 1.6
+    /// Kutunun ucuna değen kırıntı (`iconSpans`) en çok satır yüksekliğinin bu katı genişliktedir.
+    public static let crumbWide = 0.2
     /// Simge sanılıp yazı olarak okunan karakterler (GTA 6 menü simgesi "I", "II"; tuş simgeleri).
     static let iconGlyphs: Set<Character> = ["I", "|", "l", "!", "[", "]", "(", ")", "©", "®", "@", "○", "◯", "●", "□",
                                              "■", "△", "▲", "✕", "✖", "×", "◎", "⊗", "⊙"]
@@ -193,6 +195,14 @@ public enum TextPainter {
         }
         if let s = start { spans.append((s, last + 1)) }
         guard spans.count >= 2, spans.count > words else { return (nil, nil, l, r) }
+        // Kutunun ucuna değen ince kırıntı (#1717, Xbox: portreli kartın başlığının kutusu kişi resminin son birkaç
+        // sütununu da alıyordu; örtü resmin kenarına biniyordu): harf değil komşu nesnenin kenarı. Yazı ondan sonra başlar;
+        // kırıntı çıkınca parçalar sözcüklerden çok değilse. Tek sözcükte ("I Map": "I" simgedir) yapılmaz.
+        func crumb(_ span: (l: Int, r: Int)) -> Bool {
+            words >= 2 && spans.count - 1 <= words && Double(span.r - span.l) <= crumbWide * line
+        }
+        if crumb(spans[0]), spans[0].l - l <= 1 { return (nil, nil, spans[1].l, r) }
+        if crumb(spans[spans.count - 1]), r - spans[spans.count - 1].r <= 1 { return (nil, nil, l, spans[spans.count - 2].r) }
         func isIcon(_ span: (l: Int, r: Int)) -> Bool {
             let wide = Double(span.r - span.l)
             return wide >= iconMinWide * line && wide <= iconMaxWide * line
