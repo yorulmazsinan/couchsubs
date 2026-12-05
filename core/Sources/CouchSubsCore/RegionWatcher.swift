@@ -176,6 +176,8 @@ public final class RegionWatcher {
         var missionCard = false
         /// Menüde güveni düşük okunduğu için çeviriye gönderilmeyen satırlar (`ScreenTextNoise.isUnsure`; günlük için).
         var unsure: [String] = []
+        /// Harita kartının tanı satırı (`MissionCard.trace`, #1717); kart ya da kart adayı yoksa nil.
+        var cardTrace: String? = nil
     }
 
     /// Sadeleştirilmiş yazı; tuş simgeleri `ButtonIcons.marker` olarak kalır. Simgesi sonradan bulunan okuma
@@ -1162,7 +1164,8 @@ public final class RegionWatcher {
             return !MissionCard.inHelpCorner(own.dropFirst().reduce(own[0]) { $0.union($1) }.placed(in: place))
         }
         return Candidate(paragraphs: paragraphs, box: box, lineHeight: lineHeight, key: key, icons: cut, blocks: blocks,
-                         text: textKey(paragraphs), missionCard: missionCard, unsure: unsure)
+                         text: textKey(paragraphs), missionCard: missionCard, unsure: unsure,
+                         cardTrace: MissionCard.trace(lines, cards: cards, groups: groups, place: place))
     }
 
     /// Günlük için blokların çizim kipi ve boyu (kareye oranla yüzde, genişlik×yükseklik): "ikiz 43.8×33.9 (yazı 9.1×3.9)",
@@ -1955,6 +1958,7 @@ public final class RegionWatcher {
         let origin = cached != nil || readyCount == candidate.paragraphs.count ? "hazır çeviri" : readyCount > 0 ? "hazır çeviri+motor" : "motor"
         onLog?("ek alan \(area.name): \(SubtitleLog.excerpt(IconText.plain(candidate.paragraphs.joined(separator: " ")))) → \(origin)")
         if let layout = candidate.blocks, let summary = Self.paintSummary(layout) { onLog?("ek alan \(area.name): çizim \(summary)") }
+        if let trace = candidate.cardTrace, cardTraceDue(area.name, trace) { onLog?("ek alan \(area.name): \(trace)") }
         let rendered = IconText.render(text.joined(separator: "\n"), slots: slots)
         let icons = rendered.icons.isEmpty ? nil : rendered.icons
         var blocks = candidate.blocks.map { Self.renderBlocks(candidate, layout: $0, text: text, similar: similar, slots: slots) }
@@ -2383,6 +2387,25 @@ public final class RegionWatcher {
         }
         let readyCount = parts.filter { list in list.allSatisfy { !pending.contains($0.core.trimmingCharacters(in: .whitespaces)) } }.count
         return Translation(result: result, readyCount: readyCount)
+    }
+
+    /// Aynı alanın aynı kartı için `Candidate.cardTrace` satırı en çok bu kadar ms'de bir yazılır (#1717).
+    static let cardTraceMs = 15_000
+    private var cardTraces: [String: Int] = [:]
+    private let cardTraceLock = NSLock()
+
+    /// Kart tanı satırı (`Candidate.cardTrace`) yazılsın mı: anahtar alan ve kartın başlığı (satırın ilk iki noktasına
+    /// kadar), her anahtar `cardTraceMs`'de bir. Windows ve Android aynı.
+    private func cardTraceDue(_ area: String, _ trace: String) -> Bool {
+        let head = trace.range(of: "\": ").map { String(trace[..<$0.lowerBound]) } ?? trace
+        let key = area + "|" + head
+        let time = now()
+        cardTraceLock.lock()
+        defer { cardTraceLock.unlock() }
+        if let last = cardTraces[key], time >= last, time - last < Self.cardTraceMs { return false }
+        if cardTraces.count > 128 { cardTraces.removeAll() }
+        cardTraces[key] = time
+        return true
     }
 
     /// Parça yazı tanımada bozulmuş mu (`ReadPlausibility`); öyleyse günlüğe seyreltilmiş tek satır yazılır.

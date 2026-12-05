@@ -615,8 +615,11 @@ class RegionWatcher(
                 !MissionCard.inHelpCorner(card.all.map { lines[it].box!! }.reduce { a, b -> a.union(b) }.placedIn(region.box))
             }
             return Candidate(paragraphs, box, lineHeight, key, cut, blocks, textKey(paragraphs), missionCard = missionCard,
-                unsure = unsure)
+                unsure = unsure, cardTrace = MissionCard.trace(lines, cards, groups, region.box))
         }
+
+        /** Aynı alanın aynı kartı için [Candidate.cardTrace] satırı en çok bu kadar ms'de bir yazılır (#1717). */
+        const val CARD_TRACE_MS = 15_000L
 
         /** Kısa etiket satırı: en çok bu kadar sözcük. */
         private const val LABEL_WORDS = 5
@@ -1566,6 +1569,8 @@ class RegionWatcher(
         val missionCard: Boolean = false,
         /** Menüde güveni düşük okunduğu için çeviriye gönderilmeyen satırlar ([ScreenTextNoise.isUnsure]; günlük için). */
         val unsure: List<String> = emptyList(),
+        /** Harita kartının tanı satırı ([MissionCard.trace], #1717); kart ya da kart adayı yoksa null. */
+        val cardTrace: String? = null,
     )
 
     private class State {
@@ -1687,6 +1692,26 @@ class RegionWatcher(
     private val drops = DropLog(clock)
     /** Bozuk okunduğu için çeviriye gönderilmeyen parçaların günlüğü, seyreltilmiş ([ReadPlausibility]; GitHub #1293). */
     private val implausibleLog = ReadPlausibility.Log(clock)
+    /** Kart tanı satırlarının son yazıldığı an, anahtar alan ve kartın başlığı ([cardTraceDue]). */
+    private val cardTraces = HashMap<String, Long>()
+
+    /**
+     * Kart tanı satırı ([Candidate.cardTrace], #1717) yazılsın mı: anahtar alan ve kartın başlığı (satırın ilk iki
+     * noktasına kadar), her anahtar [CARD_TRACE_MS]'de bir. Windows ve Mac/iPhone aynı; kalıcı ceviri.log'a
+     * [com.couchsubs.mobile.translation.DiagnosticThrottle] üstünden gider.
+     */
+    private fun cardTraceDue(area: String, trace: String): Boolean {
+        val colon = trace.indexOf("\": ")
+        val key = area + "|" + (if (colon < 0) trace else trace.substring(0, colon))
+        val time = clock()
+        synchronized(cardTraces) {
+            val last = cardTraces[key]
+            if (last != null && time >= last && time - last < CARD_TRACE_MS) return false
+            if (cardTraces.size > 128) cardTraces.clear()
+            cardTraces[key] = time
+            return true
+        }
+    }
     /** Telefonun sessiz yolları ([PhoneTrace]): ayrı sınır, telefon her açılışta yeniden başlamaz. */
     private val phoneTrace = DropLog(clock)
 
@@ -2622,6 +2647,7 @@ class RegionWatcher(
             val icons = rendered.icons.takeIf { it.isNotEmpty() }
             var blocks = candidate.blocks?.let { renderBlocks(candidate, it, text, similar, slots) }
             candidate.blocks?.let { paintSummary(it) }?.let { onLog?.invoke("ek alan ${area.name}: çizim $it") }
+            candidate.cardTrace?.takeIf { cardTraceDue(area.name, it) }?.let { onLog?.invoke("ek alan ${area.name}: $it") }
             // Satır farkıyla yerinde tutulan, bu okumada da okunamayan satır (seçili satırın soluk yazısı, #1359) kalkmaz:
             // ekran durunca doğrulanan okumada o satır yoktu, çevirisi kayboluyordu. Yalnız satır farkından hemen sonraki
             // çizimde ([State.renderedKey] null) ve yerinde başka yazı yoksa.

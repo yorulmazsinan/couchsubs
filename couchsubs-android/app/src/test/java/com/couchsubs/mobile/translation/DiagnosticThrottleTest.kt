@@ -38,4 +38,15 @@ class DiagnosticThrottleTest {
         assertEquals(DiagnosticThrottle.MAX_LENGTH + 1, line.length)
         assertTrue(line.endsWith("…"))
     }
+
+    /** Harita kartının tanı satırı (#1717) uzun olabilir ve dakikalık sınıra takılmaz; aynı kart 15 sn'de bir. */
+    @Test
+    fun cardTraceIsLongerAndNotCapped() {
+        val throttle = DiagnosticThrottle()
+        repeat(DiagnosticThrottle.PER_MINUTE) { throttle.accept("ek alan $it: çizim kip ${"x".repeat(it + 1)}", 1_000L + it) }
+        val trace = "ek alan Screen text: kart izi \"STEAL THE CAR FOR RA\": kart tanınmadı; satırlar 4: " + "- \"a\" 0.350,0.270 0.166×0.042 | ".repeat(12)
+        val written = throttle.accept(trace, 2_000)!!
+        assertTrue(written.startsWith(trace.take(DiagnosticThrottle.MAX_LENGTH + 10)))
+        assertNull(throttle.accept(trace, 3_000))
+    }
 }

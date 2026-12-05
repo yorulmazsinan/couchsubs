@@ -203,6 +203,8 @@ public sealed partial class RegionWatcher
         public bool MissionCard { get; init; }
         /// <summary>Menüde güveni düşük okunduğu için çeviriye gönderilmeyen satırlar (<see cref="ScreenTextNoise.IsUnsure"/>; günlük için).</summary>
         public IReadOnlyList<string> Unsure { get; init; } = [];
+        /// <summary>Harita kartının tanı satırı (<see cref="CouchSubs.Core.MissionCard.Trace"/>, #1717); kart ya da kart adayı yoksa null.</summary>
+        public string? CardTrace { get; init; }
     }
 
     /// <summary>
@@ -1450,6 +1452,7 @@ public sealed partial class RegionWatcher
         return new Candidate(paragraphs, box, lineHeight, key, cut, blocks)
         {
             Text = TextKey(paragraphs), MissionCard = missionCard, Unsure = unsure,
+            CardTrace = phone ? null : CouchSubs.Core.MissionCard.Trace(lines, cards, groups, place),
         };
     }
 
@@ -2681,6 +2684,7 @@ public sealed partial class RegionWatcher
         var origin = cached || readyCount == translatedCount ? "hazır çeviri" : readyCount > 0 ? "hazır çeviri+motor" : "motor";
         Log?.Invoke($"ek alan {area.Name}: {SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)))} → {origin}");
         if (candidate.Blocks is { } painted && PaintSummary(painted) is { } summary) Log?.Invoke($"ek alan {area.Name}: çizim {summary}");
+        if (candidate.CardTrace is { } trace && CardTraceDue(area.Name, trace)) Log?.Invoke($"ek alan {area.Name}: {trace}");
         var (shown, icons) = IconText.Render(string.Join('\n', text), slots);
         var blocks = candidate.Blocks is { } layout ? RenderBlocks(candidate, layout, text, similar, slots, keepUnchanged, partialPhone ? result : null) : null;
         // Satır farkıyla yerinde tutulan, bu okumada da okunamayan satır (seçili satırın soluk yazısı, #1359) kalkmaz: ekran
@@ -2908,6 +2912,28 @@ public sealed partial class RegionWatcher
     /// olduğu gibi kalır. Parçalar önce oturum terim sözlüğünden, arayüz sözlüğünden ve paketten; kalanların hepsi tek
     /// toplu istekte motordan çevrilir ve terim sözlüğüne yazılır (aynı ekrana dönüşte anında, aynı etiket hep aynı).
     /// </summary>
+    /// <summary>Aynı alanın aynı kartı için <see cref="CardTrace"/> satırı en çok bu kadar ms'de bir yazılır (#1717).</summary>
+    internal const long CardTraceMs = 15_000;
+    private readonly Dictionary<string, long> cardTraces = [];
+
+    /// <summary>
+    /// Kart tanı satırı (<see cref="Candidate.CardTrace"/>) yazılsın mı: anahtar alan ve kartın başlığı (satırın ilk
+    /// iki noktasına kadar), her anahtar <see cref="CardTraceMs"/>'de bir. Mac/iPhone ve Android aynı.
+    /// </summary>
+    private bool CardTraceDue(string area, string trace)
+    {
+        var colon = trace.IndexOf("\": ", StringComparison.Ordinal);
+        var key = area + "|" + (colon < 0 ? trace : trace[..colon]);
+        var time = now();
+        lock (cardTraces)
+        {
+            if (cardTraces.TryGetValue(key, out var last) && time >= last && time - last < CardTraceMs) return false;
+            if (cardTraces.Count > 128) cardTraces.Clear();
+            cardTraces[key] = time;
+            return true;
+        }
+    }
+
     /// <summary>Parça yazı tanımada bozulmuş mu (<see cref="ReadPlausibility"/>); öyleyse günlüğe seyreltilmiş tek satır yazılır.</summary>
     private bool Implausible(string text)
     {

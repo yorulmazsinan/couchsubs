@@ -203,6 +203,49 @@ enum MissionCard {
                                           "AUTOS", "TATTOO", "BARBER", "CAFE", "RESTAURANT", "NIGHTCLUB", "THEATER",
                                           "THEATRE", "ARCADE", "AMMU-NATION", "SPRAY", "BOWLING", "LIQUOR", "PHARMACY"]
 
+    /// `trace`: en çok bu kadar satır ve blok yazılır; satırın metni en çok `traceText` karakter.
+    static let traceRows = 10, traceText = 20
+
+    /// Harita kartının tanı satırı (#1717, Windows beta.123, Xbox): kart satırlarının karedeki kutuları (oranla x,y g×y),
+    /// her satırın kartta ne olduğu (B başlık, A alt başlık, G açıklama, Y ayrıntı, - kart dışı), kartın tanınıp
+    /// tanınmadığı ve çizilen blokların kutuları. Günlükte yalnız çizilen kutuların boyu vardı; açıklamanın örtüsü kartın
+    /// solundan haritaya taşıyor, portreli başlık açıklamanın üstüne biniyordu, satırların yeri bilinmediği için neden
+    /// bulunamıyordu. Kart bulunmadığında da başlık ve cümle satırı birlikteyse (kart adayı) yazılır; öbür okumalarda nil.
+    /// Satır metninin yalnız ilk `traceText` karakteri. Kutular `place` verilirse önce kareye taşınır. Windows
+    /// (MissionCard.Trace) ve Android (MissionCard.trace) aynı biçim.
+    static func trace(_ lines: [TextLine], cards: [Card], groups: [ScreenTranslation.Group], place: TextBox? = nil) -> String? {
+        guard !lines.isEmpty, lines.allSatisfy({ $0.box != nil }) else { return nil }
+        if cards.isEmpty && !(lines.contains { isTitle($0.text) } && lines.contains { isSentence($0.text) }) { return nil }
+        func n(_ value: Double) -> String { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value) }
+        func placed(_ box: TextBox) -> TextBox { place.map(box.placed) ?? box }
+        func box(_ b: TextBox) -> String { "\(n(b.left)),\(n(b.top)) \(n(b.right - b.left))×\(n(b.bottom - b.top))" }
+        func short(_ text: String) -> String {
+            let plain = IconText.plain(text).replacingOccurrences(of: "\"", with: "'").trimmingCharacters(in: .whitespaces)
+            guard plain.count > traceText else { return plain }
+            var cut = String(plain.prefix(traceText))
+            while cut.last == " " { cut.removeLast() }
+            return cut
+        }
+        var roles = Array(repeating: "-", count: lines.count)
+        for card in cards {
+            for i in card.title { roles[i] = "B" }
+            for i in card.subtitles { roles[i] = "A" }
+            for i in card.body { roles[i] = "G" }
+            for i in card.details { roles[i] = "Y" }
+        }
+        let order = lines.indices.sorted { lines[$0].box!.top < lines[$1].box!.top }
+        let head = cards.first.map { lines[$0.title[0]].text }
+            ?? order.map { lines[$0].text }.first(where: isTitle) ?? lines[order[0]].text
+        let state = cards.isEmpty ? "kart tanınmadı"
+            : "kart tanındı ×\(cards.count)\(cards.contains { $0.place } ? " (konum kartı)" : "")"
+        let rows = order.prefix(traceRows).map { "\(roles[$0]) \"\(short(lines[$0].text))\" \(box(placed(lines[$0].box!)))" }
+            .joined(separator: " | ")
+        let more = order.count > traceRows ? " | +\(order.count - traceRows)" : ""
+        let blocks = groups.isEmpty ? "" : ": " + groups.prefix(traceRows).map { box(placed($0.box)) }.joined(separator: " | ")
+            + (groups.count > traceRows ? " | +\(groups.count - traceRows)" : "")
+        return "kart izi \"\(short(head))\": \(state); satırlar \(lines.count): \(rows)\(more); bloklar \(groups.count)\(blocks)"
+    }
+
     /// Kartın kutusu yardım kutularının durduğu sol üst köşede mi (oradaki başlıklı kutu bir ipucudur, görev kartı değil).
     static func inHelpCorner(_ box: TextBox) -> Bool { box.left < 0.25 && box.top < 0.3 }
 

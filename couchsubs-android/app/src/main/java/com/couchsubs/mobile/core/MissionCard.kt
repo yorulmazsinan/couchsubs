@@ -217,6 +217,49 @@ object MissionCard {
         "LIQUOR", "PHARMACY",
     )
 
+    /** [trace]: en çok bu kadar satır ve blok yazılır. */
+    const val TRACE_ROWS = 10
+    /** [trace]: satırın metni en çok bu kadar karakter. */
+    const val TRACE_TEXT = 20
+
+    /**
+     * Harita kartının tanı satırı (#1717, Windows beta.123, Xbox): kart satırlarının karedeki kutuları (oranla x,y g×y),
+     * her satırın kartta ne olduğu (B başlık, A alt başlık, G açıklama, Y ayrıntı, - kart dışı), kartın tanınıp
+     * tanınmadığı ve çizilen blokların kutuları. Günlükte yalnız çizilen kutuların boyu vardı; açıklamanın örtüsü kartın
+     * solundan haritaya taşıyor, portreli başlık açıklamanın üstüne biniyordu, satırların yeri bilinmediği için neden
+     * bulunamıyordu. Kart bulunmadığında da başlık ve cümle satırı birlikteyse (kart adayı) yazılır; öbür okumalarda null.
+     * Satır metninin yalnız ilk [TRACE_TEXT] karakteri. Kutular [place] verilirse önce kareye taşınır. Windows
+     * (MissionCard.Trace) ve Mac/iPhone (MissionCard.trace) aynı biçim.
+     */
+    fun trace(lines: List<TextLine>, cards: List<Card>, groups: List<ScreenTranslation.Group>, place: TextBox? = null): String? {
+        if (lines.isEmpty() || lines.any { it.box == null }) return null
+        if (cards.isEmpty() && !(lines.any { isTitle(it.text) } && lines.any { isSentence(it.text) })) return null
+        fun n(value: Double) = String.format(java.util.Locale.ROOT, "%.3f", value)
+        fun placed(box: TextBox) = if (place != null) box.placedIn(place) else box
+        fun box(b: TextBox) = "${n(b.left)},${n(b.top)} ${n(b.right - b.left)}×${n(b.bottom - b.top)}"
+        fun short(text: String): String {
+            val plain = IconText.plain(text).replace('"', '\'').trim()
+            return if (plain.length <= TRACE_TEXT) plain else plain.take(TRACE_TEXT).trimEnd()
+        }
+        val roles = Array(lines.size) { "-" }
+        for (card in cards) {
+            card.title.forEach { roles[it] = "B" }
+            card.subtitles.forEach { roles[it] = "A" }
+            card.body.forEach { roles[it] = "G" }
+            card.details.forEach { roles[it] = "Y" }
+        }
+        val order = lines.indices.sortedBy { lines[it].box!!.top }
+        val head = cards.firstOrNull()?.let { lines[it.title[0]].text }
+            ?: order.map { lines[it].text }.firstOrNull { isTitle(it) } ?: lines[order[0]].text
+        val state = if (cards.isEmpty()) "kart tanınmadı"
+            else "kart tanındı ×${cards.size}${if (cards.any { it.place }) " (konum kartı)" else ""}"
+        val rows = order.take(TRACE_ROWS).joinToString(" | ") { "${roles[it]} \"${short(lines[it].text)}\" ${box(placed(lines[it].box!!))}" }
+        val more = if (order.size > TRACE_ROWS) " | +${order.size - TRACE_ROWS}" else ""
+        val blocks = if (groups.isEmpty()) "" else ": " + groups.take(TRACE_ROWS).joinToString(" | ") { box(placed(it.box)) } +
+            (if (groups.size > TRACE_ROWS) " | +${groups.size - TRACE_ROWS}" else "")
+        return "kart izi \"${short(head)}\": $state; satırlar ${lines.size}: $rows$more; bloklar ${groups.size}$blocks"
+    }
+
     /** Kartın kutusu yardım kutularının durduğu sol üst köşede mi (oradaki başlıklı kutu bir ipucudur, görev kartı değil). */
     fun inHelpCorner(box: TextBox): Boolean = box.left < 0.25 && box.top < 0.3
 

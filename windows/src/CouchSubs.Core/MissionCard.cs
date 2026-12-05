@@ -221,6 +221,51 @@ internal static class MissionCard
         "LIQUOR", "PHARMACY",
     ];
 
+    /// <summary><see cref="Trace"/>: en çok bu kadar satır ve blok yazılır; satırın metni en çok <see cref="TraceText"/> karakter.</summary>
+    internal const int TraceRows = 10, TraceText = 20;
+
+    /// <summary>
+    /// Harita kartının tanı satırı (#1717, Windows beta.123, Xbox): kart satırlarının karedeki kutuları (oranla x,y g×y),
+    /// her satırın kartta ne olduğu (B başlık, A alt başlık, G açıklama, Y ayrıntı, - kart dışı), kartın tanınıp tanınmadığı
+    /// ve çizilen blokların kutuları. Günlükte yalnız çizilen kutuların boyu vardı; açıklamanın örtüsü kartın solundan
+    /// haritaya taşıyor, portreli başlık açıklamanın üstüne biniyordu, satırların yeri bilinmediği için neden bulunamıyordu.
+    /// Kart bulunmadığında da başlık ve cümle satırı birlikteyse (kart adayı) yazılır; öbür okumalarda null. Satır metninin
+    /// yalnız ilk <see cref="TraceText"/> karakteri. Kutular <paramref name="place"/> verilirse önce kareye taşınır. Mac/iPhone
+    /// (MissionCard.trace) ve Android (MissionCard.trace) aynı biçim.
+    /// </summary>
+    internal static string? Trace(IReadOnlyList<TextLine> lines, IReadOnlyList<Card> cards,
+                                  IReadOnlyList<ScreenTranslation.Group> groups, TextBox? place = null)
+    {
+        if (lines.Count == 0 || lines.Any(line => line.Box is null)) return null;
+        if (cards.Count == 0 && !(lines.Any(line => IsTitle(line.Text)) && lines.Any(line => IsSentence(line.Text)))) return null;
+        static string N(double value) => value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        TextBox Placed(TextBox box) => place is { } p ? box.PlacedIn(p) : box;
+        static string Box(TextBox b) => $"{N(b.Left)},{N(b.Top)} {N(b.Right - b.Left)}×{N(b.Bottom - b.Top)}";
+        static string Short(string text)
+        {
+            var plain = IconText.Plain(text).Replace('"', '\'').Trim();
+            return plain.Length <= TraceText ? plain : plain[..TraceText].TrimEnd();
+        }
+        var roles = new string[lines.Count];
+        Array.Fill(roles, "-");
+        foreach (var card in cards)
+        {
+            foreach (var i in card.Title) roles[i] = "B";
+            foreach (var i in card.Subtitles) roles[i] = "A";
+            foreach (var i in card.Body) roles[i] = "G";
+            foreach (var i in card.Details) roles[i] = "Y";
+        }
+        var order = Enumerable.Range(0, lines.Count).OrderBy(i => lines[i].Box!.Value.Top).ToList();
+        var head = cards.Count > 0 ? lines[cards[0].Title[0]].Text : (order.Select(i => lines[i].Text).FirstOrDefault(IsTitle) ?? lines[order[0]].Text);
+        var state = cards.Count == 0 ? "kart tanınmadı"
+            : $"kart tanındı ×{cards.Count}{(cards.Any(card => card.Place) ? " (konum kartı)" : "")}";
+        var rows = string.Join(" | ", order.Take(TraceRows).Select(i => $"{roles[i]} \"{Short(lines[i].Text)}\" {Box(Placed(lines[i].Box!.Value))}"));
+        var more = order.Count > TraceRows ? $" | +{order.Count - TraceRows}" : "";
+        var blocks = groups.Count == 0 ? "" : ": " + string.Join(" | ", groups.Take(TraceRows).Select(group => Box(Placed(group.Box))))
+            + (groups.Count > TraceRows ? $" | +{groups.Count - TraceRows}" : "");
+        return $"kart izi \"{Short(head)}\": {state}; satırlar {lines.Count}: {rows}{more}; bloklar {groups.Count}{blocks}";
+    }
+
     /// <summary>Kartın kutusu yardım kutularının durduğu sol üst köşede mi (oradaki başlıklı kutu bir ipucudur, görev kartı değil).</summary>
     internal static bool InHelpCorner(TextBox box) => box.Left < 0.25 && box.Top < 0.3;
 
