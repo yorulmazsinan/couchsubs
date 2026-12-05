@@ -123,3 +123,7 @@ yeniden yüklendi. v12 ve eski `index.json` yerelde yedekte.
 "Local" "Mahallede kal!" değil "Bölge sakini", "ATM" "Hmm." değil "ATM"; Jason'ın "Yeah, let me just figure out where.
 I'll text you." satırı "Tamam, önce neresi olacağına bir bakayım. Sana mesaj atarım." Anahtarlar değişmedi; kanıt
 yeniden yüklendi. v13 ve eski `index.json` yerelde yedekte.
+
+5 Aralık 2026: `gta-6` v15 yayınlandı (#1606): César'ın "In Spanish: What the hell?" satırı "Ne cehennem bu?" değil
+"Ne oluyor lan?", "The party's over!" "Parti bitti mi?" değil "Parti bitti!". Anahtarlar değişmedi; kanıt yeniden
+yüklendi. v14 ve eski `index.json` yerelde yedekte.
