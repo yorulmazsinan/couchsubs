@@ -702,9 +702,8 @@ final class PhoneModel: ObservableObject {
     func completePSNLogin(redirect: URL) async throws {
         do {
             let id = try await services.accountId(fromRedirect: redirect)
-            accountId = id
-            store.save(id, for: StoreKey.accountId)
             RemotePlayLog.write("PSN girişi tamam")
+            adoptAccountId(id)
         } catch let error as PSNAccount.PSNError {
             RemotePlayLog.write("PSN girişi başarısız: \(error)")
             throw PhoneFailure(error: PhoneError(error), detail: nil)
@@ -719,9 +718,24 @@ final class PhoneModel: ObservableObject {
     func useManualAccountId(_ value: String) -> Bool {
         guard let id = PSNAccount.accountId(fromBase64: value) else { return false }
         RemotePlayLog.write("PSN hesap kimliği elle girildi")
+        adoptAccountId(id)
+        return true
+    }
+
+    /// Girişten gelen hesap kimliği kaydedilir. Başka bir hesapla girildiyse eski hesabın PS5 eşleşmesi ve giriş şifresi
+    /// silinir: kayıt anahtarı PS5'te onu eşleyen hesaba bağlıdır; eskiden "Yeniden Giriş Yap"tan sonra da bağlantı eski
+    /// (ör. yanlışlıkla girilen ana) hesabın eşleşmesiyle sürüyordu. PS5 yeni hesapla yeniden eşlenir (Mac, Windows,
+    /// Android ile aynı).
+    func adoptAccountId(_ id: Data) {
+        if let previous = accountId, previous != id, console != nil || hasLoginPasscode {
+            stop()
+            [StoreKey.console, StoreKey.loginPasscode].forEach(store.remove)
+            console = nil
+            hasLoginPasscode = false
+            RemotePlayLog.write("PSN hesabı değişti; eski hesabın PS5 eşleşmesi silindi, PS5 yeni hesapla yeniden eşlenmeli")
+        }
         accountId = id
         store.save(id, for: StoreKey.accountId)
-        return true
     }
 
     func discoverConsoles() async -> [ConsoleInfo] { await services.discoverConsoles() }

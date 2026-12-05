@@ -1198,9 +1198,28 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             throw new AppException(AppError.InvalidLogin, WithLogHint($"{AppException.Describe(AppError.InvalidLogin, text)} ({error.Message})"));
         }
         RemotePlayLog.Note("PSN girişi tamam");
+        AdoptAccountId(id);
+    }
+
+    /// <summary>
+    /// Girişten gelen hesap kimliği kaydedilir. Başka bir hesapla girildiyse eski hesabın PS5 eşleşmesi ve giriş şifresi
+    /// silinir: kayıt anahtarı PS5'te onu eşleyen hesaba bağlıdır; eskiden yeniden girişten sonra da bağlantı eski hesabın
+    /// eşleşmesiyle sürüyordu. PS5 yeni hesapla yeniden eşlenir (Mac, iPhone, Android ile aynı).
+    /// </summary>
+    private void AdoptAccountId(byte[] id)
+    {
+        if (accountId is { } previous && !previous.AsSpan().SequenceEqual(id) && (console is not null || HasLoginPasscode))
+        {
+            Stop();
+            store.Remove(StoreKeys.Console);
+            store.Remove(StoreKeys.LoginPasscode);
+            console = null;
+            RemotePlayLog.Note("PSN hesabı değişti; eski hesabın PS5 eşleşmesi silindi, PS5 yeni hesapla yeniden eşlenmeli");
+        }
         accountId = id;
         store.Save(StoreKeys.AccountId, id);
-        Changed(nameof(HasAccount), nameof(CanAdvance));
+        Changed(nameof(HasAccount), nameof(Console), nameof(CanSignOutPsn), nameof(NeedsPs5Link), nameof(CanStart), nameof(CanAdvance),
+            nameof(Ps5StatusText), nameof(HasLoginPasscode));
     }
 
     /// <summary>Sony'nin giriş sayfası sistem tarayıcısında açılır. Uygulama içi pencerede Sony "Can't connect to the
@@ -1271,9 +1290,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if (ParseAccountId(value) is not { } id) return false;
         RemotePlayLog.Note("PSN hesap kimliği elle girildi");
-        accountId = id;
-        store.Save(StoreKeys.AccountId, id);
-        Changed(nameof(HasAccount), nameof(CanAdvance));
+        AdoptAccountId(id);
         return true;
     }
 

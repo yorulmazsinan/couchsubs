@@ -852,6 +852,21 @@ class AppSettings(context: Context) : AreaStore {
         get() = secrets.get("console")?.let(RegisteredConsole::fromJson)
         set(value) = secrets.put("console", value?.toJson())
 
+    /**
+     * Girişten gelen hesap kimliği kaydedilir. Başka bir hesapla girildiyse eski hesabın PS5 eşleşmesi ve giriş şifresi
+     * silinir ([PsnAccountSwitch]); dönen true: eşleşme silindi, çağıran çeviriyi durdurur ve PS5 yeniden eşlenir
+     * (iPhone/Mac adoptAccountId, Windows AdoptAccountId ile aynı).
+     */
+    fun adoptAccountId(id: ByteArray): Boolean {
+        val drops = PsnAccountSwitch.dropsPairing(accountId, id, console != null, loginPasscode != null)
+        if (drops) {
+            console = null
+            loginPasscode = null
+        }
+        accountId = id
+        return drops
+    }
+
     /** Konsol türü; seçilmediyse null (kurulumda sorulur). Eski kurulumlar PlayStation sayılır. */
     var platformChoice: ConsolePlatform?
         get() = prefs.getString("platform", null)?.let { name -> ConsolePlatform.entries.firstOrNull { it.name == name } }

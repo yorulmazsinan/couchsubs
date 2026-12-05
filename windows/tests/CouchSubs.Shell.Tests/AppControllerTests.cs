@@ -833,6 +833,33 @@ public class AppControllerTests
         Assert.Equal(id, store.Load<byte[]>(StoreKeys.AccountId));
     }
 
+    /// <summary>
+    /// Başka bir PSN hesabıyla yeniden girilince eski hesabın PS5 eşleşmesi (kayıt anahtarı o hesaba bağlı) ve giriş şifresi
+    /// silinir, PS5 yeni hesapla yeniden eşlenir; aynı hesapla yeniden girişte eşleşme kalır (Mac, iPhone, Android ile aynı).
+    /// </summary>
+    [Fact]
+    public async Task SigningInWithAnotherAccountDropsOldPs5Pairing()
+    {
+        var store = new MemoryStore();
+        var main = Enumerable.Repeat((byte)9, 8).ToArray();
+        store.Save(StoreKeys.AccountId, main);
+        store.Save(StoreKeys.Console, new RegisteredConsole("192.168.1.253", "PS5", Enumerable.Repeat((byte)0x31, 16).ToArray(), Enumerable.Repeat((byte)2, 16).ToArray()));
+        var controller = Make(store: store);
+        Assert.True(controller.SetLoginPasscode("4321"));
+
+        Assert.True(controller.UseManualAccountId(Convert.ToBase64String(main)));
+        Assert.NotNull(controller.Console);
+        Assert.True(controller.HasLoginPasscode);
+
+        await controller.CompletePsnLoginAsync(new Uri("https://example.com"));
+        Assert.Equal(Enumerable.Repeat((byte)1, 8).ToArray(), store.Load<byte[]>(StoreKeys.AccountId));
+        Assert.Null(controller.Console);
+        Assert.False(controller.HasLoginPasscode);
+        Assert.Null(store.Load<RegisteredConsole>(StoreKeys.Console));
+        Assert.True(controller.NeedsPs5Link);
+        controller.Dispose();
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("AQIDBAUGBw==")] // 7 bayt

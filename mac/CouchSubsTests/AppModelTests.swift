@@ -479,6 +479,29 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(store.load(Data.self, for: StoreKey.accountId), id)
     }
 
+    /// Başka bir PSN hesabıyla yeniden girilince eski hesabın PS5 eşleşmesi (kayıt anahtarı o hesaba bağlı) ve giriş şifresi
+    /// silinir, PS5 yeni hesapla yeniden eşlenir; aynı hesapla yeniden girişte eşleşme kalır (iPhone, Windows, Android ile aynı).
+    func testSigningInWithAnotherAccountDropsOldPS5Pairing() async throws {
+        let store = MemoryStore()
+        let main = Data(repeating: 9, count: 8)
+        store.save(main, for: StoreKey.accountId)
+        store.save(RegisteredConsole(host: "192.168.1.253", name: "PS5", registKey: Data(repeating: 0x31, count: 16), morning: Data(repeating: 2, count: 16)), for: StoreKey.console)
+        let model = AppModel(services: FakeServices(), store: store, defaults: .isolated())
+        XCTAssertTrue(model.setLoginPasscode("4321"))
+
+        XCTAssertTrue(model.useManualAccountId(main.base64EncodedString()))
+        XCTAssertNotNil(model.console, "aynı hesap: eşleşme kalır")
+        XCTAssertTrue(model.hasLoginPasscode)
+
+        try await model.completePSNLogin(redirect: URL(string: "https://example.com")!)
+        XCTAssertEqual(model.accountId, Data(repeating: 1, count: 8))
+        XCTAssertNil(model.console)
+        XCTAssertFalse(model.hasLoginPasscode)
+        XCTAssertNil(store.load(RegisteredConsole.self, for: StoreKey.console))
+        XCTAssertNil(store.load(String.self, for: StoreKey.loginPasscode))
+        XCTAssertTrue(model.needsPS5Link)
+    }
+
     func testInvalidManualAccountIdIsRejected() {
         for value in ["", "AQIDBAUGBw==", "AQIDBAUGBwgJ", "AQIDBAUGBw!=", "1234567890"] {
             let store = MemoryStore()

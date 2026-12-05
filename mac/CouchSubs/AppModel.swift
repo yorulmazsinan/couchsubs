@@ -1743,6 +1743,20 @@ final class AppModel: ObservableObject {
             throw DetailedError(error: .invalidLogin, detail: error.localizedDescription)
         }
         RemotePlayLog.write("PSN girişi tamam")
+        adoptAccountId(id)
+    }
+
+    /// Girişten gelen hesap kimliği kaydedilir. Başka bir hesapla girildiyse eski hesabın PS5 eşleşmesi ve giriş şifresi
+    /// silinir: kayıt anahtarı PS5'te onu eşleyen hesaba bağlıdır; eskiden yeniden girişten sonra da bağlantı eski hesabın
+    /// eşleşmesiyle sürüyordu. PS5 yeni hesapla yeniden eşlenir (iPhone, Windows, Android ile aynı).
+    func adoptAccountId(_ id: Data) {
+        if let previous = accountId, previous != id, console != nil || hasLoginPasscode {
+            stop()
+            [StoreKey.console, StoreKey.loginPasscode].forEach(store.remove)
+            console = nil
+            hasLoginPasscode = false
+            RemotePlayLog.write("PSN hesabı değişti; eski hesabın PS5 eşleşmesi silindi, PS5 yeni hesapla yeniden eşlenmeli")
+        }
         accountId = id
         store.save(id, for: StoreKey.accountId)
     }
@@ -1798,8 +1812,7 @@ final class AppModel: ObservableObject {
     func useManualAccountId(_ value: String) -> Bool {
         guard let id = Self.accountId(fromBase64: value) else { return false }
         RemotePlayLog.write("PSN hesap kimliği elle girildi")
-        accountId = id
-        store.save(id, for: StoreKey.accountId)
+        adoptAccountId(id)
         return true
     }
 
