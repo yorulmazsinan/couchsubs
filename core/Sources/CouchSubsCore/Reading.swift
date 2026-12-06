@@ -113,6 +113,11 @@ public struct Reading: Equatable, Sendable {
 
     public var text: String { lines.map(\.text).joined(separator: "\n") }
 
+    /// Yazı okundu ama hiçbir satırın yeri bilinmiyor: okuma satır yeri vermeyen yedekten geldi (iPhone'da Vision
+    /// kilitlenince sistemin Canlı Metin hizmeti, `LiveTextRescuer`). "Ekranı çevir" ve ekran yazısı satırları kendi
+    /// yerlerine çizer; yersiz okumada çizecek yer yoktur (#1731).
+    public var lacksPlaces: Bool { !lines.isEmpty && lines.allSatisfy { $0.box == nil } }
+
     /// Bütün satırları içine alan kutu; hiçbir satırın yeri bilinmiyorsa nil.
     public var box: TextBox? {
         lines.compactMap(\.box).reduce(nil) { total, box in total?.union(box) ?? box }

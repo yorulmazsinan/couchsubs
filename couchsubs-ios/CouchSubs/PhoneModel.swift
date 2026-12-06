@@ -2497,6 +2497,23 @@ final class PhoneModel: ObservableObject {
                 let read = try await ReadQueue.shared.run(priority: .background, detail: ReadQueue.detail("ekranı çevir", frame), droppable: false) {
                     try reader.readLines(frame, deep: false)
                 }
+                // Yazı tanıma kilitli, okuma satır yeri vermeyen yedekte (Canlı Metin): ekran çevirisi yazıyı kendi yerine
+                // çizer, yersiz satırların hepsi atılıyor, ekranda yazı varken "Ekranda yazı bulunamadı" çıkıyordu (#1731).
+                // Gerçek neden söylenir; kilit süreç geneli olduğu için yalnız uygulamayı kapatıp açmak düzeltir. Mac ile aynı.
+                if read.lacksPlaces {
+                    guard !Task.isCancelled else { return }
+                    SubtitleLog.write("ekranı çevir: yazı tanıma kilitli, okuma satır yeri vermeyen yedekte; ekran çevrilemedi")
+                    if refresh {
+                        self?.hideScreen()
+                    } else {
+                        server.clear()
+                        server.sendSubtitle(String(localized: "Text reading got stuck, so the screen can't be translated. Close CouchSubs and open it again."),
+                                            durationMs: 6000)
+                    }
+                    self?.screenState = .idle
+                    self?.screenTask = nil
+                    return
+                }
                 // Altyazı zaten kendi yerinde çevriliyor: ekran çevirisinde ikinci kez çizilmez (bkz. SubtitleEcho).
                 let echo = SubtitleEcho.shared
                 let reading = echo.filter(read, geometry: echo.hasRecent)

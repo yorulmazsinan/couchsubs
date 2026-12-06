@@ -210,6 +210,14 @@ public final class RegionWatcher {
     var phoneShield: CropRegion?
     /// Telefonun bu açılışında satırları bastırıldığı günlüğe yazılan alanlar.
     private var shieldLogged = Set<String>()
+    /// Yersiz okuma (`Reading.lacksPlaces`) günlüğe alan başına bir kez yazılır.
+    private var placelessLogged = Set<String>()
+
+    /// Satırları yalnız kendi yerlerinde çizilebilen alan: otomatik ekran yazısı ve oyunun hazır alanları (#1731).
+    /// Kullanıcının kendi ek alanı yersiz okumada da tek kutuda gösterilir (eski okuyucularla olduğu gibi).
+    static func needsPlaces(_ area: ExtraArea) -> Bool {
+        area.auto || GameAreaPresets.isPreset(area.id)
+    }
     /// Telefonun açılışları arasında kalan çeviriler ve panelin yazı boyu (`PhoneMemory`); `reset` unutturur.
     private let phoneMemory = PhoneMemory()
     public var englishPhoneMessages = false
@@ -652,11 +660,17 @@ public final class RegionWatcher {
         state.panelMisses = 0
         let started = now()
         let reader = self.reader
-        let reading = try? await ReadQueue.shared.run(priority: .background, detail: ReadQueue.detail(area.auto ? "ekran yazısı" : "ek alan", crop)) {
+        let read = try? await ReadQueue.shared.run(priority: .background, detail: ReadQueue.detail(area.auto ? "ekran yazısı" : "ek alan", crop)) {
             try reader.readLines(crop, deep: false)
         }
         guard session == self.session else { return }
-        guard let reading else {
+        // Satır yeri vermeyen yedek okuyucu (iPhone'da Vision kilitlenince Canlı Metin, #1731): ekran yazısı ve hazır alan
+        // satırları kendi yerlerinde çizilir; yersiz okumada bütün yazı alanın köşesine tek yığın olarak çiziliyor, alanlar
+        // (görev listesi, harita kartı, tuş çubuğu) üst üste biniyordu. Bu alanlar o sırada boş okunmuş sayılır.
+        if let placeless = read, placeless.lacksPlaces, Self.needsPlaces(area), placelessLogged.insert(area.id).inserted {
+            onLog?("ek alan \(area.name): okuma satır yeri vermiyor (yedek okuyucu), alan çizilmiyor")
+        }
+        guard let reading = read.map({ $0.lacksPlaces && Self.needsPlaces(area) ? Reading.empty : $0 }) else {
             // OCR hatası boş alan değildir. Eski kutuyu koru; aynı kareyi sonraki normal turda yeniden oku.
             // Başarısız kare, önceki adayın kararlılığını da doğrulayamaz.
             state.signature = nil
@@ -2434,6 +2448,7 @@ public final class RegionWatcher {
     public func reset() {
         closePhone()
         session += 1
+        placelessLogged.removeAll()
         running?.cancel()
         running = nil
         lastPass = nil
