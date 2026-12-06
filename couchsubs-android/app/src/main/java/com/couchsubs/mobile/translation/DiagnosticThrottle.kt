@@ -43,7 +43,11 @@ class DiagnosticThrottle {
             seen.entries.removeAll { nowMs - it.value >= REPEAT_MS }
             if (seen.size > MEMORY) seen.clear()
         }
-        val max = if (line.contains(CARD_TRACE)) CARD_TRACE_LENGTH else MAX_LENGTH
+        val max = when {
+            line.contains(CARD_TRACE) -> CARD_TRACE_LENGTH
+            PHONE_LINES.any { line.startsWith(it) } -> PHONE_LENGTH
+            else -> MAX_LENGTH
+        }
         var out = if (line.length > max) line.take(max) + "…" else line
         if (suppressed > 0) {
             out += " (+$suppressed tanı satırı sınır yüzünden yazılmadı)"
@@ -63,6 +67,12 @@ class DiagnosticThrottle {
          */
         const val CARD_TRACE = ": kart izi \""
         const val CARD_TRACE_LENGTH = 1200
+        /**
+         * Telefonun okunan satırları ve gönderilen düzeni en alttaki grubun tam metnini taşır (X @ErgencMehdi, CS-Q4QVHN):
+         * 300 karakterde kesilmesin.
+         */
+        val PHONE_LINES = listOf("telefon satırları:", "telefon düzeni (")
+        const val PHONE_LENGTH = 900
         private const val MEMORY = 256
         private val digits = Regex("""\d+""")
         /** Dakikalık sınıra takılmayan satırların başı. */

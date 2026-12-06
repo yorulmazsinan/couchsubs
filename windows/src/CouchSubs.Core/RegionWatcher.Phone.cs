@@ -206,7 +206,7 @@ public sealed partial class RegionWatcher
         reading = GamePhoneText.ForTranslation(reading);
         // Okunan satırların türü ve ilk sözcükleri (PhoneRowsLog: özet değişince, en çok 5 sn'de bir; Mac ve Android ile aynı).
         if (area.PhonePose.HasValue
-            && (state.PhoneRowsLog ??= new()).Line(GamePhoneText.Groups(reading), now()) is { } rows) Log?.Invoke(rows);
+            && (state.PhoneRowsLog ??= new()).Line(GamePhoneText.Groups(reading), now(), reading.Lines) is { } rows) Log?.Invoke(rows);
         var candidate = MakeCandidate(reading, area.Region, crop, phone: true);
         return candidate.Key.Length > 0
             ? candidate with { PhonePage = new GamePhonePage(frame, area.Region, reading) }
@@ -476,7 +476,8 @@ public sealed partial class RegionWatcher
                         state.RenderedBlocks = retained;
                         if (visible.Count == 0) state.RenderedPhoneParagraphs = null;
                         previousShown = "";
-                        SendCurrent(area, state, started, state.RenderedText, state.RenderedBox, candidate.LineHeight, blocks: visible.Count == 0 ? null : visible);
+                        SendCurrent(area, state, started, state.RenderedText, state.RenderedBox, candidate.LineHeight, blocks: visible.Count == 0 ? null : visible,
+                            pendingPhone: Math.Max(1, (candidate.Blocks?.Count ?? 0) - retained.Count));
                     }
                 }
                 bool showFirstBubble = false;
