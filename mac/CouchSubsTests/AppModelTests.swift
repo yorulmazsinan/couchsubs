@@ -885,6 +885,25 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(model.usesFreeGemini)
     }
 
+    /// Kota hatası alan anahtar kaydedilir ama altında hizmete göre not çıkar (X @rithimfall: Gemini 429 uyarısız
+    /// kaydediliyordu). Gemini'de Google AI Studio'daki proje, diğerlerinde bakiye; model reddi ve dakikalık sınırın da notu var.
+    func testQuotaExceededKeyIsSavedWithANote() async {
+        let services = FakeServices()
+        services.aiResult = .failure(.quotaExceeded)
+        let model = AppModel(services: services, store: MemoryStore(), defaults: .isolated())
+        _ = await model.setAIKey("AIza-quota", for: .gemini)
+        XCTAssertTrue(model.hasKey(.gemini))
+        XCTAssertTrue(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .gemini)?.contains("Google AI Studio") == true)
+        XCTAssertNotEqual(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .deepSeek),
+                          OnlineIssueText.keySavedNote(.quotaExceeded, engine: .gemini))
+        XCTAssertNotNil(OnlineIssueText.keySavedNote(.modelRejected, engine: .openAI))
+        XCTAssertNotNil(OnlineIssueText.keySavedNote(.busy, engine: .claude))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.valid, engine: .gemini))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.invalid, engine: .gemini))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .deepL))
+        XCTAssertNil(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .local))
+    }
+
     /// Ayarlardaki "Ücretsiz anahtar al" Gemini'yi seçer; anahtar gelene dek ücretsiz çeviri sürer.
     func testChooseFreeGeminiSelectsGeminiWithoutAKey() {
         let model = AppModel(services: FakeServices(), store: MemoryStore(), defaults: .isolated())

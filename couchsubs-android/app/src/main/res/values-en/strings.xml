@@ -611,6 +611,10 @@
     <string name="settings_key_remove">Remove key</string>
     <string name="settings_key_rejected">The key did not work. Check it and try again.</string>
     <string name="settings_key_not_stored">The API key could not be saved to this phone\'s secure storage.</string>
+    <string name="settings_key_note_quota_gemini">Google returned a quota error for this key. The daily free limit may be used up, or free use may not be enabled for this project; check the key\'s project in Google AI Studio.</string>
+    <string name="settings_key_note_quota">The account has no credit left or has reached its limit.</string>
+    <string name="settings_key_note_model">The selected model can\'t be used with this key; try the other model.</string>
+    <string name="settings_key_note_busy">The service is busy right now; it will be tried again shortly.</string>
     <string name="deepl_usage">This month: %1$s of %2$s characters used.</string>
     <string name="deepl_quota_used_up">This month\'s DeepL limit is used up. Until it renews, the free translation on this phone translates.</string>
     <string name="deepl_key_not_accepted">DeepL did not accept this key. Copy it again from your DeepL account page.</string>

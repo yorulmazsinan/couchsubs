@@ -620,6 +620,10 @@
     <string name="settings_key_remove">Anahtarı kaldır</string>
     <string name="settings_key_rejected">Anahtar çalışmadı. Kontrol edip yeniden deneyin.</string>
     <string name="settings_key_not_stored">API anahtarı telefonun güvenli deposuna kaydedilemedi.</string>
+    <string name="settings_key_note_quota_gemini">Google bu anahtar için kota hatası verdi. Günlük ücretsiz sınır dolmuş olabilir ya da bu projede ücretsiz kullanım açık değil; Google AI Studio\'da anahtarın projesini kontrol edin.</string>
+    <string name="settings_key_note_quota">Hesapta bakiye yok ya da sınıra ulaşıldı.</string>
+    <string name="settings_key_note_model">Seçili model bu anahtarla kullanılamıyor; diğer modeli deneyin.</string>
+    <string name="settings_key_note_busy">Hizmet şu an meşgul, birazdan yeniden denenecek.</string>
     <string name="deepl_usage">Bu ay: %2$s karakterin %1$s kadarı kullanıldı.</string>
     <string name="deepl_quota_used_up">Bu ayın DeepL sınırı doldu. Sınır yenilenene kadar bu telefondaki ücretsiz çeviri çevirir.</string>
     <string name="deepl_key_not_accepted">DeepL bu anahtarı kabul etmedi. Anahtarı DeepL hesap sayfanızdan yeniden kopyalayın.</string>

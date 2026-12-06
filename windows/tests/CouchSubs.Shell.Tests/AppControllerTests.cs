@@ -1246,6 +1246,32 @@ public class AppControllerTests
         Assert.Equal(OnlineKeyState.Unreachable.DescribeLocal(null, en), OnlineKeyState.Busy.DescribeLocal(null, en));
     }
 
+    /// <summary>
+    /// Gemini 429 kota hatası alan anahtar yine kaydedilir, ama anahtarın altında Google AI Studio'daki projeye bakılması
+    /// gerektiği söylenir (X @rithimfall); diğer hizmetlerde bakiye, model reddinde diğer model, sınırda meşgul notu.
+    /// </summary>
+    [Fact]
+    public async Task QuotaExceededKeyIsSavedWithANote()
+    {
+        var services = new FakeServices { AiTest = new AiTestResult(OnlineKeyState.QuotaExceeded) };
+        var store = new MemoryStore();
+        var controller = Make(services, store);
+        Assert.Equal(OnlineKeyState.QuotaExceeded, (await controller.SetAiKeyAsync(AiProvider.Gemini, "AIza-quota")).State);
+        Assert.Equal("AIza-quota", store.Load<string>(StoreKeys.GeminiKey));
+
+        var tr = Localizer.ForLanguage("tr");
+        Assert.Contains("Google AI Studio", OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.Gemini, tr));
+        Assert.Contains("kota", OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.Gemini, tr));
+        Assert.Equal("Hesapta bakiye yok ya da sınıra ulaşıldı.", OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.DeepSeek, tr));
+        Assert.Equal("Seçili model bu anahtarla kullanılamıyor; diğer modeli deneyin.", OnlineKeyState.ModelRejected.KeySavedNote(TranslationEngine.OpenAi, tr));
+        Assert.Equal("Hizmet şu an meşgul, birazdan yeniden denenecek.", OnlineKeyState.Busy.KeySavedNote(TranslationEngine.Claude, tr));
+        Assert.Null(OnlineKeyState.Valid.KeySavedNote(TranslationEngine.Gemini, tr));
+        Assert.Null(OnlineKeyState.Invalid.KeySavedNote(TranslationEngine.Gemini, tr));
+        Assert.Null(OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.Local, tr));
+        Assert.Null(OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.DeepL, tr));
+        Assert.StartsWith("Google returned a quota error", OnlineKeyState.QuotaExceeded.KeySavedNote(TranslationEngine.Gemini, Localizer.ForLanguage("en")));
+    }
+
     /// <summary>Ayarlardaki "Ücretsiz anahtar al" Gemini'yi seçer; anahtar gelene dek ücretsiz çeviri sürer.</summary>
     [Fact]
     public void ChooseFreeGeminiSelectsGeminiWithoutAKey()
