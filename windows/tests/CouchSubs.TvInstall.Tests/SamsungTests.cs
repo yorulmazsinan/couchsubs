@@ -102,6 +102,19 @@ public class SamsungTests
         Assert.Equal(new SamsungAccount("tok6", "u6", "a@b.c"), await signIn);
     }
 
+    [Fact]
+    public async Task LinuxServerKeepsListeningOnAllInterfaces()
+    {
+        // Linux sunucusunda panel başka cihazdan açılıyor; eski (tüm arayüzler) dinleme korunur.
+        IReadOnlyList<EndPoint>? endpoints = null;
+        using var stop = new CancellationTokenSource();
+        var signIn = SamsungLogin.SignInAsync((_, bound) => endpoints = bound, TimeSpan.FromSeconds(10), stop.Token, loopbackOnly: false);
+        while (endpoints is null) await Task.Delay(20);
+        Assert.Contains(endpoints, ep => ((IPEndPoint)ep).Address.Equals(IPAddress.IPv6Any));
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<Exception>(() => signIn);
+    }
+
     [Theory]
     [InlineData("Content-Length: 2000000000")]
     [InlineData("Content-Length: -1")]

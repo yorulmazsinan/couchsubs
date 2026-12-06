@@ -30,16 +30,17 @@ public static class SamsungLogin
         $"&redirect_uri={Uri.EscapeDataString($"http://localhost:{CallbackPort}{CallbackPath}")}" +
         $"&state={State}&tokenType=TOKEN";
 
-    /// <summary>Dinleyiciyi açar, <paramref name="openBrowser"/> ile sayfayı açtırır ve girişi bekler.</summary>
+    /// <summary>Dinleyiciyi açar, <paramref name="openBrowser"/> ile sayfayı açtırır ve girişi bekler.
+    /// <paramref name="loopbackOnly"/>: tarayıcı aynı bilgisayardaysa (Windows, Mac) yalnız 127.0.0.1 ve ::1 dinlenir.
+    /// Linux sunucusunda panel başka bir cihazdan açıldığı için eski davranış (tüm arayüzler) korunur.</summary>
     public static Task<SamsungAccount> SignInAsync(Action<string> openBrowser, TimeSpan timeout,
-        CancellationToken cancellationToken = default) =>
-        SignInAsync((url, _) => openBrowser(url), timeout, cancellationToken);
+        CancellationToken cancellationToken = default, bool loopbackOnly = true) =>
+        SignInAsync((url, _) => openBrowser(url), timeout, cancellationToken, loopbackOnly);
 
     internal static async Task<SamsungAccount> SignInAsync(Action<string, IReadOnlyList<EndPoint>> onListening, TimeSpan timeout,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool loopbackOnly = true)
     {
-        // Yalnız bu bilgisayarın loopback arayüzlerini dinle (127.0.0.1 ve destekleniyorsa ::1); LAN'a açılma.
-        var listeners = StartListeners();
+        var listeners = loopbackOnly ? StartListeners() : StartAnyListener();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
         // Samsung geri döndü ama jeton yoksa (ör. hesap doğrulanmamış) zaman aşımında bu da söylenir.
@@ -78,6 +79,21 @@ public static class SamsungLogin
         }
     }
 
+    /// <summary>Tüm arayüzler (eski davranış; Linux sunucusu). Tarayıcı localhost'u ::1'e çözebilir; iki yığın da dinlenir.</summary>
+    private static List<TcpListener> StartAnyListener()
+    {
+        var listener = new TcpListener(IPAddress.IPv6Any, CallbackPort);
+        listener.Server.DualMode = true;
+        try { listener.Start(); }
+        catch (SocketException error)
+        {
+            throw new SamsungInstallException(SamsungInstallError.LoginFailed,
+                $"giriş dönüşü için localhost:{CallbackPort} açılamadı (başka bir CouchSubs kurulumu açık olabilir): {error.Message}");
+        }
+        return [listener];
+    }
+
+    /// <summary>Yalnız bu bilgisayarın loopback arayüzleri (127.0.0.1 ve destekleniyorsa ::1); LAN'a açılmaz.</summary>
     private static List<TcpListener> StartListeners()
     {
         var listeners = new List<TcpListener>(2);
