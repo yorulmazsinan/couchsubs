@@ -100,9 +100,16 @@ public struct ScreenNotices: Sendable {
             if let current = tracks[index].region, Self.close(current, next) { continue }
             tracks[index].region = next
         }
-        let next = tracks.compactMap { track in
+        // Yuvalar en güncel bildirimlere verilir: ekrandan kalkan eski iz (`forgetMs` dolmadan) yuvayı tutup yeni gelen
+        // bildirimi hiç çevirtmesin. Sonuç yine eskiden yeniye sıralı ki kutu kimlikleri ve değişiklik algısı kararlı kalsın.
+        var ready = tracks.filter { $0.region != nil }
+        if ready.count > Self.maxCount {
+            ready = Array(Array(ready.sorted { ($0.lastSeen, $0.number) > ($1.lastSeen, $1.number) }
+                .prefix(Self.maxCount)).sorted { $0.number < $1.number })
+        }
+        let next = ready.compactMap { track in
             track.region.map { ExtraArea(id: Self.idPrefix + String(track.number), name: "Notice", region: $0, auto: true) }
-        }.prefix(Self.maxCount)
+        }
         guard Array(next) != areas else { return false }
         areas = Array(next)
         return true

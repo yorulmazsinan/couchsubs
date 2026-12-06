@@ -130,9 +130,16 @@ class ScreenNotices {
             if (current != null && close(current, next)) continue
             track.region = next
         }
-        val next = tracks.mapNotNull { track ->
+        // Yuvalar en güncel bildirimlere verilir: ekrandan kalkan eski iz ([FORGET_MS] dolmadan) yuvayı tutup yeni gelen
+        // bildirimi hiç çevirtmesin. Sonuç yine eskiden yeniye sıralı ki kutu kimlikleri ve değişiklik algısı kararlı kalsın.
+        var ready = tracks.filter { it.region != null }
+        if (ready.size > MAX_COUNT) {
+            ready = ready.sortedWith(compareByDescending<Track> { it.lastSeen }.thenByDescending { it.number })
+                .take(MAX_COUNT).sortedBy { it.number }
+        }
+        val next = ready.mapNotNull { track ->
             track.region?.let { ExtraArea(id = ID_PREFIX + track.number, name = "Notice", region = it, auto = true) }
-        }.take(MAX_COUNT)
+        }
         if (next == areas) return false
         areas = next
         return true

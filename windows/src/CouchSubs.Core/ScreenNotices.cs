@@ -111,8 +111,12 @@ public sealed class ScreenNotices
             if (track.Region is { } current && Close(current, next)) continue;
             track.Region = next;
         }
-        var areas = tracks.Where(t => t.Region is not null).Take(MaxCount)
-            .Select(t => new WatchedArea(IdPrefix + t.Number, "Notice", t.Region!) { Auto = true }).ToList();
+        // Yuvalar en güncel bildirimlere verilir: ekrandan kalkan eski iz (ForgetMs dolmadan) yuvayı tutup yeni gelen
+        // bildirimi hiç çevirtmesin. Sonuç yine eskiden yeniye sıralı ki kutu kimlikleri ve değişiklik algısı kararlı kalsın.
+        var ready = tracks.Where(t => t.Region is not null).ToList();
+        if (ready.Count > MaxCount)
+            ready = [.. ready.OrderByDescending(t => t.LastSeen).ThenByDescending(t => t.Number).Take(MaxCount).OrderBy(t => t.Number)];
+        var areas = ready.Select(t => new WatchedArea(IdPrefix + t.Number, "Notice", t.Region!) { Auto = true }).ToList();
         if (areas.SequenceEqual(Areas)) return false;
         Areas = areas;
         return true;
