@@ -111,6 +111,48 @@ final class ScreenAnchorPhoneTests: XCTestCase {
         XCTAssertEqual(rebased.reference, far)
     }
 
+    /// Uyum uzun süre düşük kalınca (yayının sıkıştırması, ışık; şablon hiç güncellenmez) sonraki okuma çapayı o kareyle
+    /// tazeler: yeni kuşak kurulur, kayıp bildirilmez (TV balonları gizlemez).
+    func testWeakFitRefreshesAnchorWithoutLosingIt() {
+        let session = PhoneAnchorSession(clock: { 0 })
+        var changes: [PhoneAnchorSession.Change] = []
+        var lines: [String] = []
+        session.onChange = { changes.append($0) }
+        session.onLog = { lines.append($0) }
+        _ = session.place(gray: frame(.identity), region: region, at: 0)
+        for k in 1...PhoneAnchorSession.refreshFrames {
+            var pixels = frame(.identity, k: k).pixels
+            // Telefonun ekranının sol üçte biri başka görünüyor: izleme sürer ama uyumu düşük.
+            for y in Int(rect.y)..<Int(rect.y + rect.height) {
+                for x in Int(rect.x)..<Int(rect.x + rect.width * 0.3) { pixels[y * width + x] = 128 }
+            }
+            session.feed(gray: ScreenAnchor.Gray(width: width, height: height, pixels: pixels), at: k * 33)
+        }
+        XCTAssertTrue(session.isActive, lines.joined(separator: "\n"))
+        let refreshed = session.place(gray: frame(.identity, k: 99), region: region, at: 600)
+        XCTAssertEqual(refreshed.generation, 2)
+        XCTAssertFalse(changes.contains { if case .lost = $0 { return true } else { return false } })
+        XCTAssertTrue(lines.contains { $0.hasPrefix("çapa tazelendi (kuşak 1") }, lines.joined(separator: "\n"))
+        // Tazelenen çapa iyi uyumla izler; sonraki okuma aynı kuşakta kalır.
+        session.feed(gray: frame(.identity, k: 100), at: 633)
+        XCTAssertEqual(session.place(gray: frame(.identity, k: 100), region: region, at: 633).generation, 2)
+    }
+
+    /// Okuma okuma balonun eğik yeri bir iki piksel oynarsa eskisi kalır (TV'de balon büyüyüp küçülmez); belirgin
+    /// değişimde yeni şekil geçer.
+    func testBubbleQuadStaysWhileReadingJitters() {
+        var before = ScreenTranslation.Item(source: "Good luck", translation: "Bol şans.", box: TextBox(left: 0.5, top: 0.4,
+                                                                                                        right: 0.55, bottom: 0.43),
+                                            lineHeight: 0.02)
+        before.quad = [0, 0, 1, 0.3, 1, 1.1, 0, 0.8]
+        var jitter = before
+        jitter.quad = [0.02, 0.01, 0.98, 0.32, 1.03, 1.08, 0.01, 0.79]
+        XCTAssertEqual(PhoneRegionSession.stableBlocks([jitter], previous: [before]).first?.quad, before.quad)
+        var reshaped = before
+        reshaped.quad = [0, 0, 1, -0.2, 1, 0.6, 0, 1.0]
+        XCTAssertEqual(PhoneRegionSession.stableBlocks([reshaped], previous: [before]).first?.quad, reshaped.quad)
+    }
+
     /// Kuruldu/kayboldu satırları dakikada sınırlı; özet 10 sn'de bir.
     func testLogIsBounded() {
         var now = 0
@@ -142,6 +184,65 @@ final class ScreenAnchorPhoneTests: XCTestCase {
         let lost = SubtitleServer.json(.lost(generation: 4, reason: "x"))
         XCTAssertEqual(lost["lost"] as? Bool, true)
         XCTAssertEqual(lost["gen"] as? Int, 4)
+    }
+
+    /// Eğik telefonda balonun yeri perspektifli bir dörtgendir (`PhoneRegionSession.quad`): düz ekrandaki yazı kutusunun
+    /// köşeleri telefonun duruşuyla kareye, çapanın tersiyle başvuruya taşınır ve başvurudaki kutuya oranlanır; TV'ye
+    /// yalnız telefon bloğunda ve sonlu değerlerle gider.
+    func testBubbleQuadFollowsPhoneTilt() throws {
+        let handset = ScreenPhoneCard.Handset(pose: .init(topX: 0.62, topY: 0.18, bottomX: 0.70, bottomY: 0.86), aspect: 16.0 / 9)
+        let placement = AnchorPose(generation: 2, reference: CropRegion(top: 0.15, bottom: 0.9, left: 0.5, right: 0.85),
+                                   motion: ScreenAnchor.Motion(a: 1.02, b: 0.03, c: -0.02, d: 0.99, dx: 0.01, dy: -0.005,
+                                                               g: 0.03, h: -0.02))
+        let spot = TextBox(left: 0.12, top: 0.30, right: 0.82, bottom: 0.38)
+        let box = placement.toReference(handset.frameBox(spot))
+        let quad = try XCTUnwrap(PhoneRegionSession.quad(spot, handset: handset, placement: placement, box: box))
+        XCTAssertEqual(quad.count, 8)
+        let corners = [(spot.left, spot.top), (spot.right, spot.top), (spot.right, spot.bottom), (spot.left, spot.bottom)]
+        for (index, corner) in corners.enumerated() {
+            let frame = handset.point(corner.0, corner.1)
+            let reference = try XCTUnwrap(placement.unmap(frame.x, frame.y))
+            XCTAssertEqual(box.left + quad[index * 2] * (box.right - box.left), reference.x, accuracy: 1e-9)
+            XCTAssertEqual(box.top + quad[index * 2 + 1] * (box.bottom - box.top), reference.y, accuracy: 1e-9)
+            XCTAssertTrue((-0.01...1.01).contains(quad[index * 2]) && (-0.01...1.01).contains(quad[index * 2 + 1]), "\(quad)")
+        }
+        // Eğik: üst kenar yatay değil, kutu dikdörtgen değil.
+        XCTAssertGreaterThan(abs(quad[1] - quad[3]), 0.05)
+        var item = ScreenTranslation.Item(source: "Hey", translation: "Selam", box: box, lineHeight: 0.02)
+        item.quad = quad
+        XCTAssertEqual((SubtitleServer.json(item, phone: true)["quad"] as? [Decimal])?.count, 8)
+        XCTAssertNil(SubtitleServer.json(item)["quad"])
+        item.quad = [0, 0, 1, 0, 1, .nan, 0, 1]
+        XCTAssertNil(SubtitleServer.json(item, phone: true)["quad"])
+        XCTAssertNil(PhoneRegionSession.quad(spot, handset: handset, placement: placement,
+                                             box: TextBox(left: 0.5, top: 0.5, right: 0.5, bottom: 0.6)))
+    }
+
+    /// Balonun kendisi ve zemin rengi düz ekrandan (`GamePhoneSurface`): yazının zemin rengi sürdükçe balonun içi; renk
+    /// yazının dışındaki iç boşluktan (harfler karışmaz). Yazı rengi zemine göre okunur seçilir.
+    func testBubbleBoundsAndColorComeFromTheFlatScreen() {
+        let width = 100, height = 100
+        var rgba = Data(count: width * height * 4)
+        func fill(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int, _ color: (UInt8, UInt8, UInt8)) {
+            for y in y0..<y1 { for x in x0..<x1 {
+                let i = (y * width + x) * 4
+                rgba[i] = color.0; rgba[i + 1] = color.1; rgba[i + 2] = color.2; rgba[i + 3] = 255
+            } }
+        }
+        fill(0, 0, width, height, (40, 40, 48))          // sohbetin koyu zemini
+        fill(20, 30, 80, 50, (220, 220, 228))            // açık renk balon
+        for x in stride(from: 30, to: 70, by: 4) { fill(x, 36, x + 2, 44, (10, 10, 10)) }   // harfler
+        let surface = GamePhoneSurface(rgba: rgba, width: width, height: height)
+        let text = TextBox(left: 0.30, top: 0.36, right: 0.70, bottom: 0.44)
+        let bubble = surface.bubble(around: text, lineHeight: 0.08)
+        XCTAssertEqual(bubble.left, 0.20, accuracy: 0.02)
+        XCTAssertEqual(bubble.right, 0.80, accuracy: 0.02)
+        XCTAssertEqual(bubble.top, 0.30, accuracy: 0.02)
+        XCTAssertEqual(bubble.bottom, 0.50, accuracy: 0.02)
+        XCTAssertEqual(surface.background(bubble, text: text), "#DCDCE4")
+        XCTAssertEqual(PhoneRegionSession.ink(on: "#DCDCE4"), "#000000")
+        XCTAssertEqual(PhoneRegionSession.ink(on: "#2060C0"), "#FFFFFF")
+        XCTAssertEqual(PhoneRegionSession.ink(on: "bad"), "#FFFFFF")
     }
 
     /// NaN ya da sonsuz dönüşüm uygulamayı çökertmez (eskiden `Int(...)` çöküyordu; yalnız deneysel "yerinde çizim").

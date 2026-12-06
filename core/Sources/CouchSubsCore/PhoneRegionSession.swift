@@ -124,6 +124,11 @@ final class PhoneRegionSession {
     /// Gönderilen balonların çapası (kuşak ve başvuru dörtgeni).
     private var sentAnchor: AnchorPose?
     /// Son okumanın çapa kuşağı; değişince ekrandaki düzen baştan kurulur (koordinat değişti).
+    /// TV'de telefon çevirisi gösteriliyor (son gönderi boş değildi). Çapa tazelenince (yeni kuşak) `rendered` ve
+    /// `sentShown` sıfırlanır ama TV eski kuşağın balonlarını göstermeye sürer; telefon o arada kapanırsa boş gönderi
+    /// bunlara bakılarak atlanıyor, balon TV'de asılı kalıyordu (6 Ara: altyazı yanlış bulunan telefonun balonu olarak
+    /// kaldı, altyazı da ondan kaçmak için yana itildi).
+    private var shownOnTV = false
     private var layoutKey: Int?
     private var bubblesAnchored: Bool { anchor != nil }
     /// Altyazı günlüğü: mesaj çevrilmediğinde ya da bekletildiğinde nedeni (`DropLog`; Windows ve Android ile aynı).
@@ -200,9 +205,17 @@ final class PhoneRegionSession {
         absences = 0
         task?.cancel()
         publish([])
+        clearTV()
         anchor?.reset()
         sentAnchor = nil
         layoutKey = nil
+    }
+
+    /// Telefonun çevirisi TV'de duruyorsa kaldırılır (`shownOnTV`).
+    private func clearTV() {
+        guard shownOnTV else { return }
+        shownOnTV = false
+        server.sendRegion(id: "game-phone", text: "", box: nil, lineHeight: nil, icons: nil, blocks: nil)
     }
 
     func visit(packLookup: ((String) -> PackMatch?)?, skipsTurkish: Bool, english: Bool) async {
@@ -219,7 +232,8 @@ final class PhoneRegionSession {
         let reader = self.reader, retry = self.retry, anchor = self.anchor, anchored = bubblesAnchored
         let page = try await ReadQueue.shared.run(priority: .background, detail: ReadQueue.detail("telefon", capture.frame)) {
             let region = capture.region
-            let raw = try GamePhoneReader.read(capture.frame, region: region, pose: capture.pose, reader: reader, retry: retry)
+            let (raw, surface) = try GamePhoneReader.readSurface(capture.frame, region: region, pose: capture.pose, reader: reader,
+                                                                 retry: retry)
             let reading = GamePhoneText.forTranslation(raw)
             let crop = RegionCropper.crop(capture.frame, to: region)
             let place = TextBox(left: region.left, top: region.top, right: region.right, bottom: region.bottom)
@@ -230,14 +244,25 @@ final class PhoneRegionSession {
                     .flatMap { $0.isClose(to: region, tolerance: 0.035) ? $0 : nil } ?? region
                 return anchor.place(capture.frame, region: exact, at: capture.time)
             }
+            let handset = ScreenPhoneCard.Handset(pose: capture.pose,
+                                                  aspect: Double(capture.frame.width) / Double(max(1, capture.frame.height)))
             let bubbles = ScreenTranslation.withImages(GamePhoneText.groups(reading), from: crop).map { group in
-                let style = GamePhonePalette.sample(crop, box: group.box)
+                var style = GamePhonePalette.sample(crop, box: group.box)
                 var placed = group
                 placed.box = group.box.placed(in: place)
                 placed.lineHeight *= region.bottom - region.top
                 if anchored, let placement {
                     placed.box = placement.toReference(placed.box)
                     placed.lineHeight /= max(0.25, placement.scale)
+                    // Balonun kendisi (iç boşluğuyla) ve zemin rengi düz ekrandan: çeviri balonun boyunda ve renginde.
+                    if let spot = group.phone?.spot {
+                        let line = (spot.bottom - spot.top) / Double(max(1, group.rows))
+                        let bubble = surface?.bubble(around: spot, lineHeight: line) ?? spot
+                        placed.quad = Self.quad(bubble, handset: handset, placement: placement, box: placed.box)
+                        if let background = surface?.background(bubble, text: spot) {
+                            style = PhoneTextStyle(background: background, foreground: Self.ink(on: background))
+                        }
+                    }
                 }
                 return Bubble(group: placed, style: style)
             }
@@ -517,6 +542,9 @@ final class PhoneRegionSession {
     /// renk örneklemesi zemini sürekli değiştirmesin. Esas alınan, son çizilendir (Windows ile aynı). Aynı balon
     /// (`PhoneSteady.match`: aynı çeviri, OCR'la biraz farklı okunsa da aynı mesaj) ilk okunuşunu korur: yazının bir harfi
     /// oynadı diye gönderi yenilenmez.
+    /// Balonun eğik yerinin (`Item.quad`, kutuya oranla) okuma gürültüsü sayılan değişimi.
+    nonisolated static let quadSlack = 0.25
+
     nonisolated static func stableBlocks(_ items: [ScreenTranslation.Item], previous: [ScreenTranslation.Item]) -> [ScreenTranslation.Item] {
         items.map { item in
             guard let match = PhoneSteady.match(item, in: previous) else { return item }
@@ -540,6 +568,12 @@ final class PhoneRegionSession {
             if oldWidth > 0, abs(width - oldWidth) <= oldWidth * 0.05 { stable.box.right = min(1, item.box.left + oldWidth) }
             if oldHeight > 0, abs(height - oldHeight) <= oldHeight * 0.10 { stable.box.bottom = min(1, item.box.top + oldHeight) }
             if abs(item.lineHeight - match.lineHeight) <= match.lineHeight * 0.15 { stable.lineHeight = match.lineHeight }
+            // Yapışık çeviride balonun eğik yeri de okuma okuma oynamaz: balonun kenarı her okumada bir iki piksel başka
+            // bulunuyor, TV'de balon telefona dokunulmadan büyüyüp küçülüyordu. Belirgin değişimde yeni şekil geçer.
+            if let kept = match.quad, let quad = item.quad, kept.count == quad.count,
+               zip(kept, quad).allSatisfy({ abs($0 - $1) <= Self.quadSlack }) {
+                stable.quad = kept
+            }
             // Örnek alınamayan turda balonun son ölçülen rengi korunur: önceden yedek renge (turuncu) düşüyordu (X, 28 Kas,
             // beta.107).
             if let before = match.style, before != GamePhonePalette.neutral,
@@ -620,6 +654,7 @@ final class PhoneRegionSession {
         empties = 0
         needsWork = false
         publish([])
+        clearTV()
     }
 
     private func remember(_ source: String, _ translation: String) -> String {
@@ -830,10 +865,41 @@ final class PhoneRegionSession {
         let boxes = shown.map(\.box)
         let box = boxes.dropFirst().reduce(boxes.first) { $0?.union($1) }
         let heights = shown.map(\.lineHeight).sorted()
+        shownOnTV = !shown.isEmpty
         server.sendRegion(id: "game-phone", text: shown.filter { !ScreenPhoneCard.isBackdrop($0) }.map(\.translation)
                             .joined(separator: "\n"), box: box,
                           lineHeight: heights.isEmpty ? nil : heights[heights.count / 2], icons: nil,
                           blocks: shown.isEmpty ? nil : shown, anchor: shown.isEmpty ? nil : sentAnchor)
+    }
+
+    /// Balonun eğik yeri (`Item.quad`): düz ekrandaki balonun (`spot`) dört köşesi (sol üst, sağ üst, sağ alt, sol alt)
+    /// okuma karesindeki telefonun duruşuyla kareye, çapanın tersiyle başvuruya taşınır ve başvurudaki `box`'a oranlanır.
+    /// Telefon elde eğikken balon perspektifli bir dörtgendir; dikdörtgen kutu onu tam örtmüyordu. Köşe başvuruya
+    /// taşınamazsa nil.
+    nonisolated static func quad(_ spot: TextBox, handset: ScreenPhoneCard.Handset, placement: AnchorPose,
+                                 box: TextBox) -> [Double]? {
+        let width = box.right - box.left, height = box.bottom - box.top
+        guard width > 0, height > 0 else { return nil }
+        var quad: [Double] = []
+        for (u, v) in [(spot.left, spot.top), (spot.right, spot.top), (spot.right, spot.bottom), (spot.left, spot.bottom)] {
+            let frame = handset.point(u, v)
+            guard let reference = placement.unmap(frame.x, frame.y) else { return nil }
+            quad += [(reference.x - box.left) / width, (reference.y - box.top) / height]
+        }
+        return quad.allSatisfy(\.isFinite) ? quad : nil
+    }
+
+    /// Zeminin üstünde okunur yazı rengi: açık zeminde siyah, koyu zeminde beyaz (göreli parlaklık, WCAG).
+    nonisolated static func ink(on background: String) -> String {
+        let hex = background.dropFirst()
+        guard hex.count == 6, let value = Int(hex, radix: 16) else { return "#FFFFFF" }
+        func linear(_ channel: Int) -> Double {
+            let c = Double(channel) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(value >> 16 & 255) + 0.7152 * linear(value >> 8 & 255) + 0.0722 * linear(value & 255)
+        // Siyah ve beyazla karşıtlık oranı eşitliği (L ≈ 0,179): üstü açık zemindir.
+        return luminance > 0.179 ? "#000000" : "#FFFFFF"
     }
 
     /// Gönderilecek düzen: Yanda Panel'de telefonun mesajları yanındaki sohbet panelinde (`ScreenPhoneCard.layout`; ana

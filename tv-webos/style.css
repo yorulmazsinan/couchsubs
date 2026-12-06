@@ -128,6 +128,19 @@ body.zoom-test #subtitle-cover { opacity: 0; }
    mesajlar (karşı taraf solda krem, oyuncu sağda amber balon). Yazı boyu, köşe ve renkler app.js placePanel'den. */
 /* Telefonun yazıları gerçekten yer değiştirince (sohbet kaydı, telefon kıpırdadı) bir kerede yumuşakça kayar; bilgisayar
    küçük titremeyi göndermez (PhoneSteady). */
+/* Telefona yapışık balon (app.js placeQuads): balonun kendi boyunda, iç boşluğuyla; yazı balonun içinde dikeyde ortada. */
+#regions .region-blocks .item.phone.quad {
+  padding: 0.25em 0.5em;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
 #regions .region-blocks .item.phone, .phone-panel {
   -webkit-transition: left 0.2s ease-out, top 0.2s ease-out;
   transition: left 0.2s ease-out, top 0.2s ease-out;

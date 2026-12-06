@@ -3608,9 +3608,12 @@ final class AppModel: ObservableObject {
         } else {
             gamePhoneTracker = nil
         }
-        // Telefona yapışık çeviri: yalnız oyun görüntüsü bu Mac'teki bir pencereden okunurken (çeviri oyunun üstünde,
-        // kendi yerinde çizilebilir). PS5'ten doğrudan okurken eski davranış (Sinan Bey kararı, 24 Kas: önce Mac).
-        setPhoneAnchor(gamePhoneTracker != nil && settings.readsGamePhone && settings.drawScreenInPlace && capturedWindow != nil
+        // Telefona yapışık çeviri ("Yerinde çiz"; önce Mac, Sinan Bey kararı 24 Kas): oyun görüntüsü bu Mac'teki bir
+        // pencereden okunurken çeviri oyunun üstünde, kendi yerinde çizilir. PS5'ten doğrudan okurken çeviriyi TV çizer:
+        // balonlar telefonla birlikte kayar ve eğilir, her balon kendi eğik dörtgenine oturur (TV `anchor` olayını ve
+        // blokların `quad`'ını okur; docs/ekran-capasi.md).
+        setPhoneAnchor(gamePhoneTracker != nil && settings.readsGamePhone && settings.drawScreenInPlace
+                       && (capturedWindow != nil || sessionIsConsole)
                        ? PhoneAnchorSession() : nil)
         // Altyazı hattı telefonu yalnız GTA 6'da arar: başka oyunda ya da karanlık sahnede yanlış bulunan telefon alt şeritteki
         // altyazıyı silmesin. Telefon ayarı kapalıyken de arar (#1282): telefonun mesaj listesi altyazı olarak çevrilip
