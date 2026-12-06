@@ -487,16 +487,33 @@ public sealed partial class RegionWatcher
     /// yazıları menü alanlarında okunuyor; hazır yardım/mesaj alanı aynı ekranı yeniden okuyup listenin satırlarını
     /// haritanın üstünde yüzen ikiz kutulara, kartın üstüne yarım örtülere yazıyordu.
     /// </para>
+    /// <para>
+    /// Kenar bildirimi (<see cref="ScreenNotices"/>) kullanıcının kendi ek alanının içinde kalıyorsa (alanının en az
+    /// <see cref="PresetInsideShare"/>'i) okunmaz; kartı kendi alan okur (CS-6KK497, Mac beta.123: GTA 6 sağ alttaki mesaj
+    /// kartı hem kullanıcının "Telefon" alanında hem kenar bildirimi alanında çevrilip aynı yere farklı boyda iki ikiz kutu
+    /// çiziliyordu).
+    /// </para>
     /// </summary>
     internal static IReadOnlyList<WatchedArea> YieldingPresets(IReadOnlyList<WatchedArea> areas)
     {
         static bool IsPreset(WatchedArea a) => a.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId;
-        var presets = areas.Where(IsPreset).Select(a => a.Region).ToList();
-        if (presets.Count == 0) return areas;
-        if (areas.Any(a => a.Auto && a.Menu)) return [.. areas.Where(a => !IsPreset(a))];
         static (double Width, double Height) Overlap(CropRegion a, CropRegion b) =>
             (Math.Max(0, Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left)),
              Math.Max(0, Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top)));
+        static bool Inside(CropRegion r, List<CropRegion> others)
+        {
+            var size = Math.Max(1e-9, (r.Right - r.Left) * (r.Bottom - r.Top));
+            return others.Any(o =>
+            {
+                var v = Overlap(r, o);
+                return v.Width * v.Height >= PresetInsideShare * size;
+            });
+        }
+        var owns = areas.Where(IsOwnArea).Select(a => a.Region).ToList();
+        if (owns.Count > 0) areas = [.. areas.Where(a => !(ScreenNotices.IsNotice(a.Id) && Inside(a.Region, owns)))];
+        var presets = areas.Where(IsPreset).Select(a => a.Region).ToList();
+        if (presets.Count == 0) return areas;
+        if (areas.Any(a => a.Auto && a.Menu)) return [.. areas.Where(a => !IsPreset(a))];
         bool InsidePreset(WatchedArea area)
         {
             var r = area.Region;
@@ -524,6 +541,11 @@ public sealed partial class RegionWatcher
     /// <summary>Otomatik alanın en az bu kadarı hazır alanın içindeyse hazır alan okur (<see cref="YieldingPresets"/>).</summary>
     internal const double PresetInsideShare = 0.8;
 
+    /// <summary>Kullanıcının kendi ek alanı: otomatik bulunmamış, hazır alan ve görev satırı değil.</summary>
+    internal static bool IsOwnArea(WatchedArea area) =>
+        !area.Auto && area.Id is not (GameAreaPresets.HelpId or GameAreaPresets.PhoneId)
+        && area.Id != MissionLine.AreaId && !ScreenNotices.IsNotice(area.Id);
+
     /// <summary>Son turda öbürüne yol verdiği için okunmayan alanlar (<see cref="YieldingPresets"/>; günlüğe değişince yazılır).</summary>
     private HashSet<string> yieldLogged = [];
 
@@ -541,6 +563,8 @@ public sealed partial class RegionWatcher
             foreach (var area in offered.Where(area => yielded.Contains(area.Id) && !yieldLogged.Contains(area.Id)))
                 Log?.Invoke(area.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId
                     ? $"ek alan {area.Name}: ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
+                    : ScreenNotices.IsNotice(area.Id) && !offered.Any(a => a.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId)
+                    ? $"ek alan {area.Name}: kart kendi ek alanınızın içinde, o alan okuyor"
                     : $"ek alan {area.Name}: yazı hazır alanın içinde, hazır alan okuyor");
             yieldLogged = yielded;
         }

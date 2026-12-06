@@ -463,6 +463,8 @@ public final class RegionWatcher {
             for area in offered where yielded.contains(area.id) && !yieldLogged.contains(area.id) {
                 onLog?(GameAreaPresets.isPreset(area.id)
                        ? "ek alan \(area.name): ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
+                       : ScreenNotices.isNotice(id: area.id) && !offered.contains(where: { GameAreaPresets.isPreset($0.id) })
+                       ? "ek alan \(area.name): kart kendi ek alanınızın içinde, o alan okuyor"
                        : "ek alan \(area.name): yazı hazır alanın içinde, hazır alan okuyor")
             }
             yieldLogged = yielded
@@ -1199,13 +1201,26 @@ public final class RegionWatcher {
     /// Menü ya da harita düzeni sürerken (menüde otomatik alan varken) hazır alanlar hiç okunmaz (#1365 beta.105): ekranın
     /// yazıları menü alanlarında okunuyor; hazır yardım/mesaj alanı aynı ekranı yeniden okuyup listenin satırlarını
     /// haritanın üstünde yüzen ikiz kutulara, kartın üstüne yarım örtülere yazıyordu.
+    ///
+    /// Kenar bildirimi (`ScreenNotices`) kullanıcının kendi ek alanının içinde kalıyorsa (alanının en az
+    /// `presetInsideShare`'i) okunmaz; kartı kendi alan okur (CS-6KK497, Mac beta.123: GTA 6 sağ alttaki mesaj kartı hem
+    /// kullanıcının "Telefon" alanında hem kenar bildirimi alanında çevrilip aynı yere farklı boyda iki ikiz kutu çiziliyordu).
     static func yieldingPresets(_ areas: [ExtraArea]) -> [ExtraArea] {
-        let presets = areas.filter { GameAreaPresets.isPreset($0.id) }.map(\.region)
-        guard !presets.isEmpty else { return areas }
-        if areas.contains(where: { $0.auto && $0.menu }) { return areas.filter { !GameAreaPresets.isPreset($0.id) } }
         func overlap(_ a: CropRegion, _ b: CropRegion) -> (width: Double, height: Double) {
             (max(0, min(a.right, b.right) - max(a.left, b.left)), max(0, min(a.bottom, b.bottom) - max(a.top, b.top)))
         }
+        func inside(_ r: CropRegion, _ others: [CropRegion]) -> Bool {
+            let size = max(1e-9, (r.right - r.left) * (r.bottom - r.top))
+            return others.contains { o in
+                let v = overlap(r, o)
+                return v.width * v.height >= presetInsideShare * size
+            }
+        }
+        let owns = areas.filter { Self.isOwnArea($0) }.map(\.region)
+        let areas = owns.isEmpty ? areas : areas.filter { !(ScreenNotices.isNotice(id: $0.id) && inside($0.region, owns)) }
+        let presets = areas.filter { GameAreaPresets.isPreset($0.id) }.map(\.region)
+        guard !presets.isEmpty else { return areas }
+        if areas.contains(where: { $0.auto && $0.menu }) { return areas.filter { !GameAreaPresets.isPreset($0.id) } }
         func insidePreset(_ area: ExtraArea) -> Bool {
             let r = area.region
             let size = max(1e-9, (r.right - r.left) * (r.bottom - r.top))
@@ -1229,6 +1244,11 @@ public final class RegionWatcher {
 
     /// Otomatik alanın en az bu kadarı hazır alanın içindeyse hazır alan okur (`yieldingPresets`).
     static let presetInsideShare = 0.8
+
+    /// Kullanıcının kendi ek alanı: otomatik bulunmamış, hazır alan ve görev satırı değil.
+    static func isOwnArea(_ area: ExtraArea) -> Bool {
+        !area.auto && !GameAreaPresets.isPreset(area.id) && area.id != MissionLine.areaId && !ScreenNotices.isNotice(id: area.id)
+    }
 
     /// Otomatik alandaki grubun çizim kipini seçen türü (`TextPainter.Target.kind`): alanın yerinden belli türü (menü,
     /// telefon, yardım köşesi, görev satırı), haritanın görev kartının parçası görev/hedef, kalanı okunan yazıdan
