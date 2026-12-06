@@ -118,7 +118,9 @@ struct ProblemCard: View {
             let reason = drift.map { String(format: String(localized: String.LocalizationValue(TVOpenText.hostPcChangedReason)), $0.device, $0.hostPcIp) }
                 ?? (expired ? String(localized: String.LocalizationValue(TVOpenText.lgDevModeExpiredReason)) : nil)
                 ?? TVOpenText.reason(model.tvOpenProblem).map { String(localized: String.LocalizationValue($0)) }
-            return [open, reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n").replacingOccurrences(of: "**", with: "")
+            // 8787 başka bir uygulamadaysa TV bu Mac'i adres verilmeden bulamayabilir (#1709).
+            let port = model.serverPortBusy ? String(localized: String.LocalizationValue(TVOpenText.serverPortBusyReason)) : nil
+            return [port, open, reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n").replacingOccurrences(of: "**", with: "")
         }
     }
 

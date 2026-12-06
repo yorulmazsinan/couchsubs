@@ -852,6 +852,8 @@ final class PhoneModel: ObservableObject {
         // Konuşan renkleri oturum başına: yeni oturumda kişiler yeniden sıralanır.
         server.speakerBook.reset()
         makePipeline()
+        // Dinlenen port her oturumda günlüğe (#1709; Mac, Windows ve Android ile aynı).
+        SubtitleLog.write(SubtitleServer.portLogLine(listening: Int(serverPort), busy: serverPortBusy ? Int(AppIdentity.serverPort) : nil))
         // Mac'teki gibi: altyazı günlüğünde oturumun dili, motoru ve alanı (günlükten teşhis için).
         SubtitleLog.write("oturum başladı: CouchSubs iOS \(AppIdentity.version), \(settings.sourceLanguage)→\(settings.targetLanguage), "
             + "motor: \(onlineTranslationActive ? settings.onlineEngine.rawValue : "ücretsiz"), "
@@ -3059,15 +3061,20 @@ final class PhoneModel: ObservableObject {
         shareLatestTVAppVersion()
         guard !serverStarted else { return }
         do {
+            // 8787 doluysa sunucu kendisi sabit yedek portlara (8790, 8791) geçer; TV uygulaması onları da arar (#1709).
             serverPort = try await server.start()
         } catch {
-            RemotePlayLog.write("Altyazı sunucusu \(AppIdentity.serverPort) portunu alamadı (\(error)); rastgele port deneniyor")
+            RemotePlayLog.write("Altyazı sunucusu \(AppIdentity.serverPort) ve yedek portları alamadı (\(error)); rastgele port deneniyor")
             server = SubtitleServer(port: 0, key: server.accessKey, pairing: server.pairing)
             attachServer()
             serverPort = try await server.start()
         }
         serverStarted = true
     }
+
+    /// 8787 başka bir uygulamada, sunucu başka bir portta (#1709): TV uygulaması adres verilmeden ararken bu telefonu
+    /// bulamayabilir. Ana ekranda TV bağlı değilken uyarı gösterilir (Mac, Windows ve Android ile aynı).
+    var serverPortBusy: Bool { serverPort != AppIdentity.serverPort }
 
     /// Android TV kurulumunda uygulama açılırken verilecek başlatma parametreleri (sunucu açılamazsa nil).
     func androidLaunchParams(host: String) async -> String? {

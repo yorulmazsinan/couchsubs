@@ -45,6 +45,7 @@
     <string name="error_not_paired">Sign in to PSN and pair your PS5 first.</string>
     <string name="error_native">The Remote Play library could not be loaded on this device.</string>
     <string name="error_port">The subtitle server could not start (port 8787 is in use).</string>
+    <string name="server_port_busy">Port 8787 is being used by another app (the TV may not find you); close that app and reopen CouchSubs.</string>
     <string name="error_translation">Translation is unavailable right now; retrying.</string>
     <string name="error_model">The free translation model could not be downloaded. Try again and share the error log if it persists.</string>
     <string name="error_model_network">The translation model download failed due to a network issue. Check your connection and DNS/VPN settings, then try again.</string>

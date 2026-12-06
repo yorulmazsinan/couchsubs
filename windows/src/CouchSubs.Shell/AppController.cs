@@ -2869,6 +2869,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 + $"yalnızca oyun paketi: {(!demoMode && settings.UsesPackOnlySubtitles() ? "açık" : "kapalı")}, "
                 + $"görüntü: {(demoMode ? "deneme modu" : readsCapture ? IsXbox ? "seçilen pencere (Xbox, bağlanılmaz)" : "seçilen pencere" : IsXbox ? "Xbox" : readsWindow ? "Remote Play penceresi" : "PS5")}"
                 + $", {SessionSummary.ScreenText(settings)}, {SessionSummary.ScreenTextKinds(settings)}");
+            // Dinlenen port her oturumda günlüğe (#1709: 8787 başka uygulamadaydı, günlükte görünmüyordu).
+            SubtitleLog.Write(serverStarted ? PortLogLine() : "Altyazı sunucusu açılamadı; TV bağlanamaz");
 
             IStreamSession stream;
             if (demoMode)
@@ -4864,20 +4866,39 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             server = new SubtitleServer(preferred, key: server.AccessKey, pairing: server.Pairing);
             AttachServer();
         }
+        var requested = services.PreferredServerPort ?? DefaultServerPort;
         try
         {
+            // 8787 doluysa sunucu kendisi sabit yedek portlara (8790, 8791) geçer; TV uygulaması onları da arar (#1709).
             ServerPort = await server.StartAsync();
         }
-        catch (SocketException)
+        catch (SocketException error)
         {
-            // 8787 başka bir uygulamada; TV'ye adres her seferinde bildirildiği için herhangi bir boş port olur.
+            // 8787 ve yedekleri başka uygulamalarda; TV'ye adres her seferinde bildirildiği için herhangi bir boş port olur.
+            SubtitleLog.Write($"Altyazı sunucusu {requested} ve yedek portları alamadı ({error.SocketErrorCode}); rastgele port deneniyor");
             DetachServer();
             server = new SubtitleServer(0, key: server.AccessKey, pairing: server.Pairing);
             AttachServer();
             ServerPort = await server.StartAsync();
         }
+        requestedServerPort = requested;
+        // Uyarı yalnız TV'nin aradığı 8787 için (Linux'ta elle seçilen port doluysa günlükte görünür).
+        ServerPortBusy = requested == DefaultServerPort && ServerPort != requested;
         serverStarted = true;
     }
+
+    /// <summary>
+    /// İstenen port (8787) başka bir uygulamada, sunucu başka bir portta (#1709): TV uygulaması adres verilmeden ararken
+    /// bu bilgisayarı bulamayabilir. Ana ekranda TV bağlı değilken uyarı gösterilir (Mac, iPhone ve Android ile aynı).
+    /// </summary>
+    public bool ServerPortBusy { get => serverPortBusy; private set => Set(ref serverPortBusy, value); }
+    private bool serverPortBusy;
+    public string ServerPortBusyText => text[TvOpenText.ServerPortBusyReason];
+
+    /// <summary>Her oturumda günlüğe yazılan port satırı (#1709).</summary>
+    private string PortLogLine() =>
+        SubtitleServer.PortLogLine(ServerPort, ServerPort != requestedServerPort ? requestedServerPort : null);
+    private int requestedServerPort = DefaultServerPort;
 
     /// <summary>
     /// Samsung'da TV uygulamasının kurulu olduğu bilgisi yüklenir: uygulama o TV'den daha önce bağlandıysa

@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.139';
+  var APP_VERSION = '0.9.140';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -4235,6 +4235,11 @@
   // en çok /22 (4 x 254 adres) ile sınırlıdır, daha geniş ağlarda TV'nin çevresindeki /22 taranır.
 
   var SERVER_PORT = 8787;
+  // 8787 başka bir uygulamadaysa CouchSubs sırayla bu yedek portlara geçer (#1709: Mac'te python3 -m http.server 8787;
+  // eskiden rastgele porta düşüyor, adres verilmeden açılan TV onu hiç bulamıyordu). Bilinen ağlarda 8787 taramasından
+  // sonra TV'nin kendi bloğunda bunlar da sorulur (tahminli ağlarda sorulmaz, tarama çok uzardı). Mac/iPhone, Windows ve
+  // Android'deki listeyle aynı. 8788 Linux sunucusunun panel portu olduğu için atlanır.
+  var FALLBACK_PORTS = [8790, 8791];
   var SCAN_PARALLEL = 24;
   var SCAN_TIMEOUT_MS = 1200;
   var SCAN_PAUSE_MS = 30000;
@@ -4467,6 +4472,12 @@
       var addresses = [];
       for (var s = 0; s < subnets.length; s++) {
         for (var host = 1; host <= 254; host++) addresses.push('http://' + subnets[s] + '.' + host + ':' + SERVER_PORT);
+      }
+      // Yedek portlar 8787'deki bütün bloklardan sonra, yalnız ilk blokta (TV'nin kendi bloğu; bilinmiyorsa kayıtlı adresinki).
+      if (!guessed && subnets.length) {
+        for (var p = 0; p < FALLBACK_PORTS.length; p++) {
+          for (var fh = 1; fh <= 254; fh++) addresses.push('http://' + subnets[0] + '.' + fh + ':' + FALLBACK_PORTS[p]);
+        }
       }
       var next = 0, active = 0, done = false, found = [];
       // Ağlar /24 blok blok taranır (TV'nin kendi bloğu önce). Tahmin edilen ağlarda CouchSubs bulunan blokta durulur.

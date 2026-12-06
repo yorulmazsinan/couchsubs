@@ -74,6 +74,12 @@ public static class TvOpenText
     public const string FixedAddressHint = "If this device's address keeps changing, give it a fixed IP in the modem (DHCP reservation); on a phone, also turn off the private (random) Wi-Fi address for this network. Then Host PC IP doesn't need changing again.";
 
     /// <summary>
+    /// Altyazı sunucusu 8787'yi alamadı (başka bir uygulama tutuyor, #1709); TV uygulaması adres verilmeden ararken bu
+    /// cihazı bulamayabilir. Ana ekranda TV bağlı değilken gösterilir (Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    public const string ServerPortBusyReason = "Port 8787 is being used by another app (the TV may not find you); close that app and reopen CouchSubs.";
+
+    /// <summary>
     /// LG: TV uygulaması kendiliğinden açılmadı, TV yanıt veriyor ama geliştirici modu kapalı (bkz. <see cref="LgDevModeExpiry"/>).
     /// </summary>
     public const string LgDevModeExpiredReason = "Couldn't open it automatically: the TV answers, but its Developer Mode is off. LG Developer Mode may have expired; when it expires, the TV removes the CouchSubs TV app. On the TV, open the Developer Mode app and sign in (turn Dev Mode Status on if it's off), press Extend to extend the session, then reinstall the TV app.";

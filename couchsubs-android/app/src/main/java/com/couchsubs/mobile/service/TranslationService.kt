@@ -971,7 +971,12 @@ class TranslationService : Service() {
             refreshPresetAreas()
         }
         try {
+            // 8787 doluysa sunucu kendisi sabit yedek portlara (8790, 8791) geçer; TV uygulaması onları da arar (#1709).
             subtitlePort = subtitleServer.start()
+            val busy = subtitleServer.busyPort
+            // Dinlenen port her oturumda kalıcı günlüğe; 8787 doluysa ana ekranda uyarı (Mac, iPhone ve Windows ile aynı).
+            com.couchsubs.mobile.translation.TranslationLog.write(SubtitleServer.portLogLine(subtitlePort, busy))
+            LiveState.update { it.copy(serverPortBusy = busy == SubtitleServer.DEFAULT_PORT) }
             subtitleServer.sendStyle(settings.style)
             liveServer = subtitleServer
             launchTv(subtitleServer.accessKey)

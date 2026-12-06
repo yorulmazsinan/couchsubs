@@ -73,6 +73,10 @@ public enum TVOpenText {
     /// geliyor; telefonun rastgele (özel) Wi-Fi adresi de modemin her seferinde başka IP vermesine yol açıyor.
     public static let fixedAddressHint = "If this device's address keeps changing, give it a fixed IP in the modem (DHCP reservation); on a phone, also turn off the private (random) Wi-Fi address for this network. Then Host PC IP doesn't need changing again."
 
+    /// Altyazı sunucusu 8787'yi alamadı (başka bir uygulama tutuyor, #1709); TV uygulaması adres verilmeden ararken bu
+    /// cihazı bulamayabilir. Ana ekranda TV bağlı değilken gösterilir.
+    public static let serverPortBusyReason = "Port 8787 is being used by another app (the TV may not find you); close that app and reopen CouchSubs."
+
     /// LG: TV uygulaması kendiliğinden açılmadı, TV yanıt veriyor ama geliştirici modu kapalı (bkz. `LGDevModeExpiry`).
     public static let lgDevModeExpiredReason = "Couldn't open it automatically: the TV answers, but its Developer Mode is off. LG Developer Mode may have expired; when it expires, the TV removes the CouchSubs TV app. On the TV, open the Developer Mode app and sign in (turn Dev Mode Status on if it's off), press Extend to extend the session, then reinstall the TV app."
 }
