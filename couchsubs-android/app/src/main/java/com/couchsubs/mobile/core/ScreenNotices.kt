@@ -43,6 +43,19 @@ class ScreenNotices {
         /** Ek alan bir bildirim bölgesi mi. */
         fun isNotice(id: String) = id.startsWith(ID_PREFIX)
 
+        /**
+         * Bu karede okunacak bildirim alanları. Telefon yoksa hepsi okunur; varsa yalnız (paylı) dikdörtgeniyle
+         * kesişen alan düşer ([ScreenTextDetector.outsidePhone]): önceden toptan kesiliyordu ve telefon elde/ekranda
+         * dururken gelen kenar bildirimi hiç çevrilmiyordu; otomatik ekran yazısı ise #1379'dan beri böyle davranıyor.
+         * Telefon var ama yeri henüz bilinmiyorsa hiçbiri okunmaz: bilinmeyen yere çizilmesindense okunmaması yeğdir.
+         * Windows (ScreenNotices.AreasToRead) ve Mac/iPhone aynı kuralı uygular.
+         */
+        fun areasToRead(areas: List<ExtraArea>, phonePresent: Boolean, phone: CropRegion?): List<ExtraArea> = when {
+            !phonePresent -> areas
+            phone == null -> emptyList()
+            else -> ScreenTextDetector.outsidePhone(areas, phone)
+        }
+
         /** Bölge: kutu ve her yanında pay (dikeyde satır boyunun %35'i, yatayda karenin %1'i), 0…1'e kırpılmış. */
         internal fun region(box: TextBox, line: Double) = CropRegion(
             top = max(0.0, box.top - 0.35 * line), bottom = min(1.0, box.bottom + 0.35 * line),

@@ -4218,9 +4218,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         presetAreas = presetRunning ? settings.PresetAreas(gameSense.Current?.Name, phoneArea is not null) : [];
         // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz. Telefon görünüyorsa
         // (phoneSeen; telefon çevirisi kapalıyken de) otomatik ekran yazısı ve kenar bildirimi telefona çizilmez; telefonun
-        // dışındaki ekran yazısı (tuş çubuğu) yine çevrilir (ScreenTextDetector.OutsidePhone).
+        // dışındaki ekran yazısı (tuş çubuğu) yine çevrilir (ScreenTextDetector.OutsidePhone). Kenar bildirimi de toptan
+        // kesilmez: yalnız telefona değen düşer, öbür yandaki çevrilir (ScreenNotices.AreasToRead; OutsidePhone eşitliği #1379).
         watchedAreas = [.. savedWatchedAreas, .. presetAreas, .. ScreenTextDetector.OutsidePhone(autoAreas, phoneSeen ? phoneBounds : null),
-                        .. missionArea is null ? [] : new[] { missionArea }, .. phoneSeen || phoneArea is not null ? [] : noticeAreas,
+                        .. missionArea is null ? [] : new[] { missionArea },
+                        .. ScreenNotices.AreasToRead(noticeAreas, phoneSeen || phoneArea is not null, phoneBounds ?? phoneArea?.Region),
                         .. phoneArea is null ? [] : new[] { phoneArea }];
     }
 

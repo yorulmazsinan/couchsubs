@@ -42,6 +42,17 @@ public sealed class ScreenNotices
     /// <summary>Ek alan bir bildirim bölgesi mi.</summary>
     public static bool IsNotice(string id) => id.StartsWith(IdPrefix, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Bu karede okunacak bildirim alanları. Telefon yoksa hepsi okunur; varsa yalnız (paylı) dikdörtgeniyle
+    /// kesişen alan düşer (<see cref="ScreenTextDetector.OutsidePhone"/>): önceden toptan kesiliyordu ve telefon
+    /// elde/ekranda dururken gelen kenar bildirimi hiç çevrilmiyordu; otomatik ekran yazısı ise #1379'dan beri
+    /// böyle davranıyor. Telefon var ama yeri henüz bilinmiyorsa hiçbiri okunmaz — bilinmeyen yere çizilmesindense
+    /// okunmaması yeğdir. Mac/iPhone (areasToRead) ve Android aynı kuralı uygular.
+    /// </summary>
+    public static IReadOnlyList<WatchedArea> AreasToRead(IReadOnlyList<WatchedArea> areas, bool phonePresent,
+                                                        CropRegion? phone) =>
+        !phonePresent ? areas : phone is { } bounds ? ScreenTextDetector.OutsidePhone(areas, bounds) : [];
+
     private sealed class Track(int number, TextBox box, double line, long time)
     {
         public int Number { get; } = number;

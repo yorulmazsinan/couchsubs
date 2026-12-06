@@ -42,6 +42,17 @@ public struct ScreenNotices: Sendable {
     /// Ek alan bir bildirim bölgesi mi.
     public static func isNotice(id: String) -> Bool { id.hasPrefix(idPrefix) }
 
+    /// Bu karede okunacak bildirim alanları. Telefon yoksa hepsi okunur; varsa yalnız (paylı) dikdörtgeniyle
+    /// kesişen alan düşer (`ScreenTextDetector.outsidePhone`): önceden toptan kesiliyordu ve telefon elde/ekranda
+    /// dururken gelen kenar bildirimi hiç çevrilmiyordu; otomatik ekran yazısı ise #1379'dan beri böyle davranıyor.
+    /// Telefon var ama yeri henüz bilinmiyorsa hiçbiri okunmaz: bilinmeyen yere çizilmesindense okunmaması yeğdir.
+    /// Windows (`ScreenNotices.AreasToRead`) ve Android aynı kuralı uygular.
+    public static func areasToRead(_ areas: [ExtraArea], phonePresent: Bool, phone: CropRegion?) -> [ExtraArea] {
+        guard phonePresent else { return areas }
+        guard let phone else { return [] }
+        return ScreenTextDetector.outsidePhone(areas, phone: phone)
+    }
+
     private struct Track: Sendable {
         var number: Int
         var box: TextBox
