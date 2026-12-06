@@ -651,6 +651,9 @@ public partial class MainView : UserControl
 
     private void OnDontAskGame(object sender, RoutedEventArgs e) => controller.DismissGame();
 
+    /// <summary>"Seçimi Kaldır": seçilen oyun bırakılır, oyun paketten ya da konsoldan tanınır (#1731).</summary>
+    private void OnClearGame(object sender, RoutedEventArgs e) => controller.ClearGame();
+
     private void OnGameSearch(object sender, TextChangedEventArgs e) => ShowGameSuggestions();
 
     private void OnGameSearchKey(object sender, System.Windows.Input.KeyEventArgs e)

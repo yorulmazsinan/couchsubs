@@ -325,6 +325,7 @@
     <string name="game_ask_search">Oyun ara</string>
     <string name="game_ask_not_listed">Listede yok: “%1$s” olarak kaydet</string>
     <string name="game_ask_dont_ask">Sorma</string>
+    <string name="game_ask_clear">Seçimi kaldır (oyun otomatik tanınır)</string>
     <string name="game_played">Oynanan oyun</string>
     <string name="game_unknown">Bilinmiyor</string>
     <string name="game_xbox_unknown_note">Xbox oynanan oyunu bildirmiyor; oyunu seçerseniz oyuna özel çeviri ve GTA 6 telefonu açılır.</string>

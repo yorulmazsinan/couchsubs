@@ -547,6 +547,9 @@ class AppSettings(context: Context) : AreaStore {
 
     fun rememberGame(console: String, name: String) = prefs.edit().putString("lastGame.$console", name).apply()
 
+    /** Bu konsolda hatırlanan oyun silinir ("Seçimi kaldır", #1731). */
+    fun forgetGame(console: String) = prefs.edit().remove("lastGame.$console").apply()
+
     var keepScreenOn: Boolean
         get() = prefs.getBoolean("keepScreenOn", true)
         set(value) = prefs.edit().putBoolean("keepScreenOn", value).apply()

@@ -3478,6 +3478,24 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         PublishGame();
     }
 
+    /// <summary>
+    /// "Seçimi Kaldır": elle seçilen oyun bırakılır, bu konsolda hatırlanan oyun da silinir; oyun yine paketten ya da
+    /// konsolun bildirdiğinden tanınır (#1731: seçim kaldırılamıyordu, Xbox'ta hatırlanan oyun her oturumda kendiliğinden
+    /// kullanılıyordu). Mac, iPhone ve Android aynı.
+    /// </summary>
+    public void ClearGame()
+    {
+        gameSense.Choose(null);
+        if (GameConsoleName is { } consoleName && store.Load<Dictionary<string, string>>(StoreKeys.LastGames) is { } saved
+            && saved.Remove(consoleName))
+        {
+            store.Save(StoreKeys.LastGames, saved);
+        }
+        if (session is not null && !demoMode) SubtitleLog.Write(GameSense.ClearedLog);
+        AskingGame = false;
+        PublishGame();
+    }
+
     /// <summary>"Değiştir": kart elle açılır.</summary>
     public void AskGame()
     {

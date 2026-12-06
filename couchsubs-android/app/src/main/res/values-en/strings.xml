@@ -318,6 +318,7 @@
     <string name="game_ask_search">Search games</string>
     <string name="game_ask_not_listed">Not listed: use “%1$s”</string>
     <string name="game_ask_dont_ask">Don\'t ask</string>
+    <string name="game_ask_clear">Clear selection (game is detected automatically)</string>
     <string name="game_played">Played game</string>
     <string name="game_unknown">Not known</string>
     <string name="game_xbox_unknown_note">Xbox doesn\'t report the game being played; choose the game to turn on game-specific translation and the GTA 6 phone.</string>
