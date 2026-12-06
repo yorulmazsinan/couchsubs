@@ -267,4 +267,138 @@ public sealed class PanelTests
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void ErisimAnahtariIlkAcilistaUretilipSaklanirVeIstegeBagliKapatilir()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "couchsubs-panel-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new FileAppStore(Path.Combine(folder, "secure.json"));
+            var first = Panel.ResolveToken(store, null);
+            Assert.False(string.IsNullOrWhiteSpace(first));
+            Assert.Equal(first, Panel.ResolveToken(store, null));
+            Assert.Equal("ozel-anahtar", Panel.ResolveToken(store, " ozel-anahtar "));
+            Assert.Null(Panel.ResolveToken(store, "none"));
+            Assert.Null(Panel.ResolveToken(store, "OFF"));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("abc123", "abc123")]
+    [InlineData("  http://192.168.1.10:8788/?k=abc123  ", "abc123")]
+    [InlineData("/?k=abc123&other=1", "abc123")]
+    [InlineData("?k=abc%2B123", "abc+123")]
+    [InlineData("k=xyz", "xyz")]
+    [InlineData("   ", "")]
+    public void GirisAnahtariMetindenVeBaglantidanCikarilir(string input, string expected) =>
+        Assert.Equal(expected, Panel.ExtractKey(input));
+
+    [Theory]
+    [InlineData("http://localhost:8788", "localhost:8788", true)]
+    [InlineData("https://panel.example.com", "panel.example.com", true)]
+    [InlineData("http://evil.example", "localhost:8788", false)]
+    [InlineData("http://localhost:9999", "localhost:8788", false)]
+    [InlineData("http://localhost:8788/path", "localhost:8788", false)]
+    public void KokenYalnizKendiSunucusuylaEslesir(string origin, string host, bool expected) =>
+        Assert.Equal(expected, Panel.OriginMatchesHost(origin, host));
+
+    [Fact]
+    public void ApiYetkiVeCsrfKurallariDogrulanir()
+    {
+        const string token = "gizli-belirtec";
+        // Anahtarsız ve çerezsiz istek 401 döner.
+        Assert.Equal(401, Panel.CheckApiAccess("GET", "/api/state", "same-origin", null, "localhost:8788", null, null, "1", token));
+        // Geçerli çerezle GET geçer, POST için özel başlık gerekir (CSRF koruması).
+        Assert.Equal(200, Panel.CheckApiAccess("GET", "/api/state", "same-origin", null, "localhost:8788", null, token, null, token));
+        Assert.Equal(403, Panel.CheckApiAccess("POST", "/api/advance", "same-origin", "http://localhost:8788", "localhost:8788", null, token, null, token));
+        Assert.Equal(200, Panel.CheckApiAccess("POST", "/api/advance", "same-origin", "http://localhost:8788", "localhost:8788", null, token, "1", token));
+        // Çapraz site / farklı Origin reddedilir.
+        Assert.Equal(403, Panel.CheckApiAccess("GET", "/api/state", "cross-site", null, "localhost:8788", $"Bearer {token}", null, "1", token));
+        Assert.Equal(403, Panel.CheckApiAccess("POST", "/api/auth", "same-site", "https://saldirgan.example", "localhost:8788", null, null, "1", token));
+        // Bearer ile betik çağrısı geçer; yanlış belirteç 401.
+        Assert.Equal(200, Panel.CheckApiAccess("POST", "/api/advance", null, null, "localhost:8788", $"Bearer {token}", null, null, token));
+        Assert.Equal(401, Panel.CheckApiAccess("GET", "/api/state", null, null, "localhost:8788", "Bearer yanlis", null, null, token));
+        // Anahtar kapatıldığında bile çapraz kök ve başlığı eksik POST reddedilir.
+        Assert.Equal(200, Panel.CheckApiAccess("GET", "/api/state", null, null, "localhost:8788", null, null, null, null));
+        Assert.Equal(403, Panel.CheckApiAccess("POST", "/api/advance", null, null, "localhost:8788", null, null, null, null));
+        Assert.Equal(200, Panel.CheckApiAccess("POST", "/api/advance", null, "http://localhost:8788", "localhost:8788", null, null, "1", null));
+    }
+
+    [Fact]
+    public async Task PanelHttpUcuCerezVeBasliklariUygular()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "couchsubs-panel-http-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new FileAppStore(Path.Combine(folder, "secure.json"));
+            var ui = new UiThread();
+            var services = new LinuxServices();
+            using var controller = await ui.Run(() => new AppController(services, store, new MemorySettingsStore(), new NoSleepGuard(),
+                Localizer.ForLanguage("tr"), action => ui.Post(action)));
+            const string token = "test-erisim-anahtari";
+            var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+            Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
+            await using var app = builder.Build();
+            Panel.Map(app, controller, services, ui, token);
+            await app.StartAsync();
+            try
+            {
+                var baseAddress = new Uri(app.Urls.Single());
+                using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+                using var client = new HttpClient(handler) { BaseAddress = baseAddress };
+
+                // Anahtarsız /api/state -> 401 ve güvenlik başlıkları
+                var unauth = await client.GetAsync("/api/state");
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, unauth.StatusCode);
+                Assert.Equal("nosniff", unauth.Headers.GetValues("X-Content-Type-Options").Single());
+                Assert.Equal("DENY", unauth.Headers.GetValues("X-Frame-Options").Single());
+
+                // Yanlış anahtar /api/auth -> 401
+                using var badAuth = new HttpRequestMessage(HttpMethod.Post, "/api/auth")
+                {
+                    Content = new StringContent("{\"key\":\"yanlis\"}", System.Text.Encoding.UTF8, "application/json"),
+                };
+                badAuth.Headers.Add(Panel.PanelHeader, "1");
+                var badReply = await client.SendAsync(badAuth);
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, badReply.StatusCode);
+
+                // /?k= bağlantısı HttpOnly + SameSite=Strict çerez verir ve / adresine yönlendirir
+                var login = await client.GetAsync($"/?k={token}");
+                Assert.Equal(System.Net.HttpStatusCode.Redirect, login.StatusCode);
+                Assert.Equal("/", login.Headers.Location?.OriginalString);
+                var setCookie = login.Headers.GetValues("Set-Cookie").Single();
+                Assert.Contains($"{Panel.CookieName}={token}", setCookie);
+                Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("samesite=strict", setCookie, StringComparison.OrdinalIgnoreCase);
+
+                // CookieContainer ile sonraki /api/state -> 200
+                var ok = await client.GetAsync("/api/state");
+                Assert.Equal(System.Net.HttpStatusCode.OK, ok.StatusCode);
+
+                // Özel başlık olmadan POST /api/advance -> 403
+                var noCsrf = await client.PostAsync("/api/advance", null);
+                Assert.Equal(System.Net.HttpStatusCode.Forbidden, noCsrf.StatusCode);
+
+                // Özel başlıkla POST /api/advance -> 200
+                using var withCsrf = new HttpRequestMessage(HttpMethod.Post, "/api/advance");
+                withCsrf.Headers.Add(Panel.PanelHeader, "1");
+                var advanced = await client.SendAsync(withCsrf);
+                Assert.Equal(System.Net.HttpStatusCode.OK, advanced.StatusCode);
+            }
+            finally
+            {
+                await ui.Run(controller.Dispose);
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
 }

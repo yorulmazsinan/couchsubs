@@ -3,6 +3,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 using CouchSubs.Core;
 using CouchSubs.Core.LgTv;
@@ -40,15 +42,24 @@ public static class Program
             Text, action => ui.Post(action)));
 
         var port = int.TryParse(Environment.GetEnvironmentVariable("COUCHSUBS_PANEL_PORT"), out var custom) ? custom : DefaultPanelPort;
+        var host = Environment.GetEnvironmentVariable("COUCHSUBS_PANEL_HOST") is { Length: > 0 } customHost ? customHost.Trim() : "0.0.0.0";
+        var listenHost = host.Contains(':') && !host.StartsWith('[') ? $"[{host}]" : host;
+        var panelToken = Panel.ResolveToken(FileAppStore.Default, Environment.GetEnvironmentVariable("COUCHSUBS_PANEL_TOKEN"));
         var builder = WebApplication.CreateSlimBuilder(args);
-        builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+        builder.WebHost.UseUrls($"http://{listenHost}:{port}");
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         var app = builder.Build();
-        Panel.Map(app, controller, services, ui);
+        Panel.Map(app, controller, services, ui, panelToken);
         app.Lifetime.ApplicationStopping.Register(() => ui.Run(controller.Dispose).Wait(TimeSpan.FromSeconds(5)));
 
-        Log.Write("panel", $"CouchSubs {Version} hazır. Panel: http://{AppController.LocalAddress("192.168.1.1") ?? "localhost"}:{port}");
+        var shownHost = host is "0.0.0.0" or "::" or "[::]"
+            ? AppController.LocalAddress("192.168.1.1") ?? "localhost"
+            : host;
+        Log.Write("panel", $"CouchSubs {Version} hazır. Panel: http://{shownHost}:{port}");
+        // Giriş belirteci yalnızca standart çıktıya (docker logs) yazılır; /api/log uçundan dönen günlüğe konmaz.
+        if (panelToken is not null)
+            Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] [panel] Giriş bağlantısı / Sign-in URL: http://{shownHost}:{port}/?k={Uri.EscapeDataString(panelToken)}");
         Log.Write("panel", $"Veri klasörü: {AppPaths.Data} · PS5 kütüphanesi: {(Diagnostics.NativeAvailable ? "var" : "YOK")} · " +
                            $"yazı tanıma: {(TesseractReader.HasLanguage("en") ? "var" : "YOK")} · LG paketi: {services.BundledTvAppVersion ?? "YOK"} · " +
                            $"Android TV paketi: {services.BundledApp(TvBrand.AndroidTv)?.Version ?? "YOK"}");
@@ -69,6 +80,11 @@ public static class Program
 /// <summary>Panelin HTTP uçları. Her istek denetleyiciye <see cref="UiThread"/> üzerinden ulaşır.</summary>
 internal static class Panel
 {
+    internal const string PanelTokenStoreKey = "panelToken";
+    internal const string CookieName = "couchsubs_panel";
+    internal const string PanelHeader = "X-CouchSubs-Panel";
+
+    private sealed record AuthRequest(string? Key);
     private sealed record PsnRequest(string Redirect);
     private sealed record ManualAccountRequest(string AccountId);
     /// <summary><c>Kind</c>: elle eklemede konsol türü ("PS5", "PS4"; boş ya da yoksa Otomatik, #1672).</summary>
@@ -81,11 +97,149 @@ internal static class Panel
     private sealed record SettingsRequest(CropRegion? Region, SubtitleStyle? Style, bool? OnlineTranslation);
     private sealed record TvPairingRequest(string Code, bool Accept);
 
-    public static void Map(WebApplication app, AppController controller, LinuxServices services, UiThread ui)
+    /// <summary>
+    /// Panel erişim anahtarı: ortam değişkeni "none"/"off" ise kimlik doğrulama kapalı (null), başka değer verilmişse o,
+    /// yoksa ilk açılışta üretilip <see cref="FileAppStore"/>'a kaydedilen kalıcı rastgele anahtar.
+    /// </summary>
+    internal static string? ResolveToken(IAppStore store, string? configured)
+    {
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            var trimmed = configured.Trim();
+            if (string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase))
+                return null;
+            return trimmed;
+        }
+        if (store.Load<string>(PanelTokenStoreKey) is { Length: > 0 } existing && !string.IsNullOrWhiteSpace(existing))
+            return existing;
+        var created = SubtitleAccess.CreateKey();
+        store.Save(PanelTokenStoreKey, created);
+        return created;
+    }
+
+    internal static bool TokenMatches(string? candidate, string expected) =>
+        !string.IsNullOrEmpty(candidate)
+        && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(candidate), Encoding.UTF8.GetBytes(expected));
+
+    /// <summary>Kullanıcı düz anahtarı ya da sunucu çıktısındaki tam <c>http://.../?k=…</c> adresini yapıştırabilir.</summary>
+    internal static string ExtractKey(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return "";
+        var trimmed = input.Trim();
+        string? query = null;
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+            query = uri.Query;
+        else if (trimmed.StartsWith("/?", StringComparison.Ordinal))
+            query = trimmed[1..];
+        else if (trimmed.StartsWith('?') || trimmed.StartsWith("k=", StringComparison.Ordinal))
+            query = trimmed;
+        if (query is null) return trimmed;
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length == 2 && parts[0] == "k") return Uri.UnescapeDataString(parts[1]).Trim();
+        }
+        return trimmed;
+    }
+
+    internal static bool OriginMatchesHost(string origin, string hostHeader)
+    {
+        if (string.IsNullOrWhiteSpace(hostHeader)
+            || !Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var originUri)
+            || (originUri.Scheme != Uri.UriSchemeHttp && originUri.Scheme != Uri.UriSchemeHttps)
+            || originUri.UserInfo.Length != 0 || originUri.AbsolutePath != "/"
+            || originUri.Query.Length != 0 || originUri.Fragment.Length != 0)
+            return false;
+        return Uri.TryCreate($"{originUri.Scheme}://{hostHeader.Trim()}", UriKind.Absolute, out var local)
+            && local.UserInfo.Length == 0 && local.AbsolutePath == "/"
+            && local.Query.Length == 0 && local.Fragment.Length == 0
+            && originUri.Host.Equals(local.Host, StringComparison.OrdinalIgnoreCase)
+            && originUri.Port == local.Port;
+    }
+
+    internal static int CheckApiAccess(string method, string path, string? secFetchSite, string? origin, string? host,
+                                      string? authorization, string? cookieToken, string? panelHeader, string? expectedToken)
+    {
+        if (string.Equals(secFetchSite?.Trim(), "cross-site", StringComparison.OrdinalIgnoreCase)) return 403;
+        if (origin is not null && !OriginMatchesHost(origin, host ?? "")) return 403;
+        var hasValidBearer = expectedToken is not null && authorization is { Length: > 7 }
+            && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            && TokenMatches(authorization[7..].Trim(), expectedToken);
+        // Tarayıcı üzerinden durum değiştiren istekler aynı kök + özel başlık taşımalı (CSRF koruması).
+        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !hasValidBearer && panelHeader?.Trim() != "1")
+            return 403;
+        if (path == "/api/auth" || expectedToken is null) return 200;
+        if (hasValidBearer || TokenMatches(cookieToken, expectedToken)) return 200;
+        return 401;
+    }
+
+    public static void Map(WebApplication app, AppController controller, LinuxServices services, UiThread ui, string? accessToken = null)
     {
         var pairing = new TvPairingPrompt(controller);
+        app.Use(async (context, next) =>
+        {
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["X-Frame-Options"] = "DENY";
+            context.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+
+            if (accessToken is not null && HttpMethods.IsGet(context.Request.Method) && context.Request.Path == "/"
+                && context.Request.Query.TryGetValue("k", out var queryKey)
+                && TokenMatches(queryKey.ToString(), accessToken))
+            {
+                AppendAuthCookie(context.Response, accessToken);
+                context.Response.Redirect("/", permanent: false);
+                return;
+            }
+
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                var status = CheckApiAccess(
+                    context.Request.Method,
+                    context.Request.Path.Value ?? "",
+                    context.Request.Headers["Sec-Fetch-Site"].FirstOrDefault(),
+                    context.Request.Headers.Origin.FirstOrDefault(),
+                    context.Request.Headers.Host.FirstOrDefault(),
+                    context.Request.Headers.Authorization.FirstOrDefault(),
+                    context.Request.Cookies[CookieName],
+                    context.Request.Headers[PanelHeader].FirstOrDefault(),
+                    accessToken);
+                if (status != 200)
+                {
+                    context.Response.StatusCode = status;
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        error = status == 403
+                            ? (Program.Text.Language == "tr" ? "Kaynak doğrulanamadı." : "Origin check failed.")
+                            : (Program.Text.Language == "tr" ? "Erişim anahtarı gerekli." : "Access key required."),
+                    });
+                    return;
+                }
+            }
+
+            await next();
+        });
+
         app.MapGet("/", () => Results.Content(Resource("panel.html"), "text/html; charset=utf-8"));
         app.MapGet("/logo.svg", () => Results.Content(Resource("logo.svg"), "image/svg+xml"));
+        app.MapPost("/api/auth", (AuthRequest body, HttpResponse response) =>
+        {
+            if (accessToken is null) return Results.Ok(new { ok = true });
+            if (!TokenMatches(ExtractKey(body.Key), accessToken))
+                return Results.Json(new { error = Program.Text.Language == "tr" ? "Erişim anahtarı geçersiz." : "Invalid access key." }, statusCode: 401);
+            AppendAuthCookie(response, accessToken);
+            return Results.Ok(new { ok = true });
+        });
+
+        static void AppendAuthCookie(HttpResponse response, string token) =>
+            response.Cookies.Append(CookieName, token, new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Strict,
+                Path = "/",
+                MaxAge = TimeSpan.FromDays(365),
+            });
 
         app.MapGet("/api/state", () => ui.Run(() => State(controller, services, pairing)));
         app.MapGet("/api/log", () => new { lines = Log.Tail() });

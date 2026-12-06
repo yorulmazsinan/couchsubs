@@ -24,18 +24,18 @@ Docker kurulu bir Ubuntu makinede, depo kökünde:
 docker compose -f linux/compose.yml up -d
 ```
 
-Sonra aynı ağdaki bir cihazdan `http://<sunucu adresi>:8788` adresini açıp sihirbazı izleyin. Sunucu ev ağına
+Sonra aynı ağdaki bir cihazdan sunucu çıktısında (`docker compose -f linux/compose.yml logs`) yazan giriş bağlantısını açıp sihirbazı izleyin. Sunucu ev ağına
 doğrudan bağlı çalışır (`network_mode: host`): PS5 araması UDP yayınıyla, TV araması SSDP ile yapılır.
 
-- 8788: panel. Parola yoktur; yalnız ev ağınızda açık tutun.
+- 8788: panel. İlk açılışta üretilen erişim anahtarıyla korunur (`COUCHSUBS_PANEL_TOKEN` ile değiştirilebilir, `none` ile kapatılabilir; `COUCHSUBS_PANEL_HOST=127.0.0.1` ile yalnız yerelden erişilebilir).
 - 8787: TV uygulamasının bağlandığı altyazı sunucusu. Güncel TV uygulaması (ve Android TV) ilk bağlantıda
   eşleştirme ister: istek panelin üstünde TV'deki kodla görünür, kod aynıysa **Onayla**'ya basın. Çeviri kapalıyken
-  panelde **Eşleştirmeyi aç** iki dakikalığına istek kabul eder. Panelin parolası olmadığından panele ulaşan herkes
-  bu onayı verebilir; bu da panelin yalnız ev ağında açık kalması için bir neden.
+  panelde **Eşleştirmeyi aç** iki dakikalığına istek kabul eder. Erişim anahtarıyla panele giren kullanıcı bu
+  onayı verebilir; yine de paneli yalnızca ev ağınızda veya ters vekil arkasında açık tutun.
 - Veriler (hesap kimliği, PS5 ve TV anahtarları, ~530 MB çeviri modeli, `remoteplay.log`) `couchsubs-data` biriminde durur.
 
-Ortam değişkenleri: `COUCHSUBS_LANG` (`tr`/`en`, sunucunun hata iletileri), `COUCHSUBS_PANEL_PORT`,
-`COUCHSUBS_SERVER_PORT` (altyazı sunucusunun portu; 8787 sunucuda başka bir serviste kullanılıyorsa),
+Ortam değişkenleri: `COUCHSUBS_LANG` (`tr`/`en`, sunucunun hata iletileri), `COUCHSUBS_PANEL_HOST`, `COUCHSUBS_PANEL_PORT`,
+`COUCHSUBS_PANEL_TOKEN`, `COUCHSUBS_SERVER_PORT` (altyazı sunucusunun portu; 8787 sunucuda başka bir serviste kullanılıyorsa),
 `COUCHSUBS_AUTOSTART=1` (sunucu yeniden başlayınca çeviri kendiliğinden sürer; dinlenme modundaki PS5'i de
 uyandırdığı için varsayılan kapalıdır).
 

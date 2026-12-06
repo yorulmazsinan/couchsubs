@@ -46,7 +46,7 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .row.end { justify-content: space-between; margin-top: 24px; }
   label { display: block; font-size: 14px; color: var(--text2); margin: 12px 0 4px; }
-  input[type=text], select { font: inherit; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border);
+  input[type=text], input[type=password], select { font: inherit; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border);
     background: var(--background); color: var(--text); }
   input.code { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 2px; }
   input.mono { font-family: ui-monospace, Consolas, monospace; }
@@ -91,8 +91,22 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 var state = null, lastRendered = '', form = {}, lists = {}, busy = {}, errors = {}, extra = {}, frameStamp = 0;
 
 function api(method, path, body) {
-  return fetch(path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
-    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+  var headers = { 'X-CouchSubs-Panel': '1' };
+  if (body) headers['Content-Type'] = 'application/json';
+  return fetch(path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined })
+    .then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401 && path !== '/api/auth') {
+          state = { locked: true, version: (state && state.version) || '' };
+          render(true);
+          var err401 = new Error(j.error || 'HTTP 401');
+          err401.auth = true;
+          throw err401;
+        }
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
 }
 // Her eylem: düğme beklerken döner, hata eylemin yanında gösterilir, sonra durum yenilenir.
 function run(name, method, path, body, then) {
@@ -104,7 +118,7 @@ function run(name, method, path, body, then) {
 }
 function refresh(force) {
   return api('GET', '/api/state').then(function (s) { state = s; render(force); })
-    .catch(function () { document.getElementById('meta').textContent = t('Sunucuya ulaşılamıyor', 'Server unreachable'); });
+    .catch(function (e) { if (!e || !e.auth) document.getElementById('meta').textContent = t('Sunucuya ulaşılamıyor', 'Server unreachable'); });
 }
 function btn(name, label, cls, attrs) {
   return '<button data-act="' + name + '" class="' + (cls || '') + (busy[name] ? ' busy' : '') + '"' + (busy[name] ? ' disabled' : '') + ' ' + (attrs || '') + '>' + esc(label) + '</button>';
@@ -359,11 +373,22 @@ function range(side, label, value) {
   return '<label for="r-' + side + '">' + esc(label) + ' <span id="v-' + side + '">' + Math.round(value * 100) + '%</span></label><input type="range" id="r-' + side + '" data-region="' + side + '" min="0" max="100" step="1" value="' + Math.round(value * 100) + '">';
 }
 
+function lockedView() {
+  return '<h1>' + t('Erişim anahtarı', 'Access key') + '</h1>' +
+    '<p>' + t('Bu paneli açmak için sunucu günlüğünde (docker compose logs) yazan erişim anahtarını ya da giriş bağlantısını yapıştırın.',
+              'Paste the access key or sign-in URL printed in the server log (docker compose logs) to open this panel.') + '</p>' +
+    '<div class="card">' +
+    '<label for="panelKey">' + t('Erişim anahtarı veya bağlantı', 'Access key or sign-in URL') + '</label>' +
+    '<input type="password" id="panelKey" class="mono" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+    '<div class="row" style="margin-top:12px">' + btn('auth', t('Giriş yap', 'Sign in'), 'primary') + '</div>' +
+    err('auth') + '</div>';
+}
+
 // Durum değişmedikçe sayfa yeniden çizilmez; çizilirken yazılan metin ve odak korunur.
 function render(force) {
   if (!state) return;
-  var html = pairingPrompt(state) + (state.step === 'Done' ? home(state) : wizard(state));
-  document.getElementById('meta').textContent = 'v' + state.version;
+  var html = state.locked ? lockedView() : pairingPrompt(state) + (state.step === 'Done' ? home(state) : wizard(state));
+  document.getElementById('meta').textContent = state.version ? 'v' + state.version : '';
   if (!force && html === lastRendered) return;
   var active = document.activeElement, id = active && active.id, start = id && active.selectionStart;
   if (id && active.type === 'range') return;   // sürgü sürüklenirken dokunma
@@ -402,7 +427,10 @@ document.addEventListener('toggle', function (e) {
   if (e.target.id === 'manualPsnBox') extra.manualPsnOpen = e.target.open;
 }, true);
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Enter' && e.target && e.target.id === 'manualAccountId') {
+  if (e.key === 'Enter' && e.target && e.target.id === 'panelKey') {
+    e.preventDefault();
+    run('auth', 'POST', '/api/auth', { key: form.panelKey || '' }, function () { form.panelKey = ''; });
+  } else if (e.key === 'Enter' && e.target && e.target.id === 'manualAccountId') {
     e.preventDefault();
     run('psnManual', 'POST', '/api/psn/manual', { accountId: form.manualAccountId || '' }, function () { form.manualAccountId = ''; });
   }
@@ -414,6 +442,7 @@ document.addEventListener('click', function (e) {
   if (el.dataset.androidTv) { run('androidTv', 'POST', '/api/tv-app/android-tv', { host: el.dataset.androidTv }); return; }
   if (el.dataset.pickTv) { var tv = lists.tvs[Number(el.dataset.pickTv)]; run('pair', 'POST', '/api/pair', { name: tv.name, host: tv.host, brand: tv.brand }); return; }
   switch (el.dataset.act) {
+    case 'auth': run('auth', 'POST', '/api/auth', { key: form.panelKey || '' }, function () { form.panelKey = ''; }); break;
     case 'advance': run('advance', 'POST', '/api/advance'); break;
     case 'back': run('back', 'POST', '/api/back'); break;
     case 'psn': run('psn', 'POST', '/api/psn', { redirect: form.redirect || '' }, function () { form.redirect = ''; }); break;
@@ -465,7 +494,7 @@ function loadLog() {
   }).catch(function () { });
 }
 refresh(true);
-setInterval(function () { refresh(false); if (extra.logOpen) loadLog(); }, 1500);
+setInterval(function () { if (!state || !state.locked) { refresh(false); if (extra.logOpen) loadLog(); } }, 1500);
 </script>
 </body>
 </html>
