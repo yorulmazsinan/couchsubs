@@ -162,6 +162,14 @@ object TextPainter {
      * arasındaki boşluk da boş olmalı).
      */
     const val BESIDE_REACH_LINES = 12.0
+    /**
+     * Sola yaslı alt alta listede Türkçeler sağda ortak bir sütunda ancak özgün yazıların sağ kenarları en çok bu kadar satır
+     * yüksekliği farklıysa durur; daha dağınık kenarda (uzunluğu farklı satırlar) her Türkçe kendi satırının hemen sağına
+     * yazılır; sağa yaslı listenin solundaki tek sütun değişmez (#1735: GTA 6 duraklatma menüsünde "Yardım", "Help"in değil
+     * en uzun satır "Photo Studio"nun ucunda
+     * başlıyordu).
+     */
+    const val BESIDE_ALIGN_LINES = 1.0
     /** İkiz panel özgün panelle aynı boyda (Sinan Bey, beta.100: "AYNI punto, küçültme yok"; #1296'daki 0,58 kalktı). */
     const val TWIN_SCALE = 1.0
     /** Birden çok tek satırlık etiketin kutusunda yazıların kapladığı en küçük pay; altındaysa kutu değildir (#1362). */
@@ -1154,10 +1162,14 @@ object TextPainter {
             var bestSide: Side? = null
             var bestSpots: List<Spot?> = emptyList()
             var bestFit = 0
+            // Sola yaslı alt alta listede sağdaki ortak sütun yalnız özgün yazıların sağ kenarları hizalıysa (BESIDE_ALIGN_LINES); dağınık
+            // kenarda her Türkçe kendi satırının yanına (#1735).
+            val alignReach = BESIDE_ALIGN_LINES * ms.maxOf { it.line }
+            val rightAligned = ms.maxOf { it.r } - ms.minOf { it.r } <= alignReach
             for (side in sides) {
                 val edge = when (side) {
                     Side.LEFT -> if (sameRow) null else ms.minOf { it.l - it.near }
-                    Side.RIGHT -> if (sameRow) null else ms.maxOf { it.r + it.near }
+                    Side.RIGHT -> if (sameRow || !rightAligned) null else ms.maxOf { it.r + it.near }
                     Side.BELOW -> ms.maxOf { it.b + it.near }
                     Side.ABOVE -> ms.minOf { it.t - it.near }
                 }

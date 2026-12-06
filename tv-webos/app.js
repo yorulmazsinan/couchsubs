@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.137';
+  var APP_VERSION = '0.9.138';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -2685,6 +2685,34 @@
     }
   }
 
+  // Çevirinin içindeki kumanda simgeleri (fillText, .icon: 1.15em boy + iki yanda 0.2em) yerleşimde yer kaplar (TV 0.9.138,
+  // #1735): ölçü yalnız yazıyı ölçüyordu, GTA 6 tuş çubuğunun Türkçesi ("FOTOĞRAF STÜDYOSU ▢ SEÇ ✕ GERİ ○") ayrılan yerden
+  // geniş çizilip sağındaki İngilizcenin ("PHOTO STUDIO") üstüne biniyordu. Simge kareye yakın sayılır (1.55em); çizilen
+  // simge yüklenince fitDrawn yeniden ölçer.
+  var EXACT_ICON_EM = 1.55;
+  function exactIconCount(item, text) {
+    var list = item && item.icons, n = 0;
+    if (!list || !list.length || !text) return 0;
+    var start = String(item.text).indexOf(text);
+    if (start < 0) return 0;
+    for (var i = 0; i < list.length; i++) {
+      var icon = list[i];
+      if (icon && typeof icon.at === 'number' && typeof icon.src === 'string' && icon.src.indexOf('data:image/') === 0 &&
+        icon.at >= start && icon.at <= start + text.length) n++;
+    }
+    return n;
+  }
+
+  // Simge resmi çizimden sonra yüklenir (data: adresi bile eşzamanlı çözülmez): fitDrawn ilk çağrıda simgeyi 0 genişlikte
+  // görüyordu. Her resim yüklenince satır yeniden ölçülür, kutuya sığmıyorsa yazı küçülür.
+  function refitOnLoad(el, width) {
+    var images = el.getElementsByTagName('img');
+    function refit() { fitDrawn(el, width, parseFloat(el.style.fontSize) || 1); }
+    for (var i = 0; i < images.length; i++) {
+      if (!images[i].complete) images[i].onload = refit;
+    }
+  }
+
   function placeExact(host, items, width, height) {
     var probe = document.createElement('span');
     probe.style.position = 'absolute';
@@ -2701,8 +2729,8 @@
       probe.style.fontWeight = items[index].weight === 700 ? '700' : '400';
       probe.style.fontSize = size + 'px';
       probe.textContent = text;
-      // Ölçü yukarı yuvarlanır: kesirli piksel yazıyı kutudan taşırmasın.
-      return Math.ceil(pageRect(probe.getBoundingClientRect(), scale).width) + 1;
+      // Ölçü yukarı yuvarlanır: kesirli piksel yazıyı kutudan taşırmasın. Satırdaki kumanda simgeleri de yer kaplar.
+      return Math.ceil(pageRect(probe.getBoundingClientRect(), scale).width + exactIconCount(items[index], text) * EXACT_ICON_EM * size) + 1;
     }
     var placed = exactLayout(inputs, measure);
     host.removeChild(probe);
@@ -2750,6 +2778,7 @@
       }
       host.appendChild(el);
       fitDrawn(el, place.width, place.fontSize);
+      refitOnLoad(el, place.width);
       drawn.push(el);
     }
     return drawn;

@@ -43,9 +43,19 @@ public enum OcrLetters {
         var text = repairCaps(line)
         if text.hasPrefix("Y ") { text = replace(splitYo, in: text) { _ in "Y" } }
         if text.contains("'") || text.contains("’") { text = exclamations(text) }
+        if text.contains(";") {
+            text = replace(semicolonName, in: text) { name in notSpeakers.contains(name.lowercased()) ? name + "; " : name + ": " }
+        }
+        if text.contains(",..") || text.contains(".-.") { text = replace(mixedDots, in: text) { _ in "..." } }
         if text.contains("..") { text = replace(twoDots, in: text) { _ in "..." } }
         return text
     }
+
+    /// Konuşan adının iki noktası noktalı virgül okunur ("Jason; Here go.", "Tyrone; Y'all…", GitHub #1735 GTA 6): satırın başındaki tek büyük harfli sözcükten sonraki "; " iki nokta olur (sık sözcükler "Okay;", "Well;" dokunulmaz). Üç noktanın arasına virgül ya da tire karışır ("Hey,.. you", "Shit.-. who"): üç nokta olur. Windows ve Android aynı.
+    private static let semicolonName = try! NSRegularExpression(pattern: #"^(\p{Lu}\p{Ll}+); (?=\p{L})"#)
+    private static let mixedDots = try! NSRegularExpression(pattern: #"(?<=\p{L}),\.\.(?!\.)|(?<=\p{L})\.-\.(?!\.)"#)
+    /// Noktalı virgülle biten ama konuşan adı olmayan sık sözcükler.
+    private static let notSpeakers: Set<String> = ["okay", "ok", "well", "yes", "no", "now", "then", "and", "but", "so", "fine", "sure", "right", "look", "listen", "wait", "oh", "hey", "yeah", "however", "anyway", "first", "also", "note"]
 
     /// İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir
     /// okunuşta "..." bir okunuşta ".." olunca çeviri belleği tutmuyor, tekrar eden replik yeniden ve başka türlü
