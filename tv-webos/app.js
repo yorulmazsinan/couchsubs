@@ -6,7 +6,7 @@
   'use strict';
 
   // TV uygulamasının sürümü: appinfo.json, tv-tizen/config.xml ve tv-android/app/build.gradle ile aynı tutulur.
-  var APP_VERSION = '0.9.138';
+  var APP_VERSION = '0.9.139';
   var t = window.t;
   var config = window.COUCHSUBS_CONFIG || {};
   var platform = window.COUCHSUBS_PLATFORM;
@@ -2337,7 +2337,8 @@
   // zaman "…" ile kesilmez. Alanları göndermeyen eski bilgisayarda eski çizim sürer.
   var EXACT_FONT = 0.95;
   var EXACT_GROUP_MIN = 0.7;
-  var EXACT_PARAGRAPH_MIN = 0.8;
+  // Çok satırlı yazı en çok bu orana kadar küçülür; sonra kutu aşağı uzar. 0,65 (eskiden 0,8; #1717): GTA 6 sol üst ipucu kutusunun Türkçesi ("İpucu: Uçak uçururken…") 0,8 boyda üç satıra düşüp örtüyü aşağı uzatıyor, oyunun ipucu kutusundan taşıyordu.
+  var EXACT_PARAGRAPH_MIN = 0.65;
   var EXACT_WRAP_GAP = 1.2;
 
   function isExact(item) {
