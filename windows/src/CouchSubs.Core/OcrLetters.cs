@@ -70,9 +70,25 @@ public static partial class OcrLetters
         var text = RepairCaps(line);
         if (text.StartsWith("Y ", StringComparison.Ordinal)) text = SplitYo().Replace(text, "Y");
         if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
+        if (text.Contains(';')) text = SemicolonName().Replace(text, m =>
+            NotSpeakers.Contains(m.Groups[1].Value.ToLowerInvariant()) ? m.Value : m.Groups[1].Value + ": ");
+        if (text.Contains(",..", StringComparison.Ordinal) || text.Contains(".-.", StringComparison.Ordinal))
+            text = MixedDots().Replace(text, "...");
         if (text.Contains("..", StringComparison.Ordinal)) text = TwoDots().Replace(text, "...");
         return text;
     }
+
+    /// <summary>
+    /// Konuşan adının iki noktası noktalı virgül okunur ("Jason; Here go.", "Tyrone; Y'all…", GitHub #1735 GTA 6): satırın başındaki tek büyük harfli sözcükten sonraki "; " iki nokta olur (sık sözcükler "Okay;", "Well;" dokunulmaz). Üç noktanın arasına virgül ya da tire karışır ("Hey,.. you", "Shit.-. who"): üç nokta olur. Mac ve Android aynı.
+    /// </summary>
+    [GeneratedRegex(@"^(\p{Lu}\p{Ll}+); (?=\p{L})")]
+    private static partial Regex SemicolonName();
+
+    [GeneratedRegex(@"(?<=\p{L}),\.\.(?!\.)|(?<=\p{L})\.-\.(?!\.)")]
+    private static partial Regex MixedDots();
+
+    /// <summary>Noktalı virgülle biten ama konuşan adı olmayan sık sözcükler.</summary>
+    private static readonly HashSet<string> NotSpeakers = ["okay", "ok", "well", "yes", "no", "now", "then", "and", "but", "so", "fine", "sure", "right", "look", "listen", "wait", "oh", "hey", "yeah", "however", "anyway", "first", "also", "note"];
 
     /// <summary>
     /// İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir

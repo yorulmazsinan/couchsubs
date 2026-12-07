@@ -49,9 +49,19 @@ object OcrLetters {
         var text = repairCaps(line)
         if (text.startsWith("Y ")) text = splitYo.replace(text, "Y")
         if ('\'' in text || '’' in text) text = exclamations(text)
+        if (';' in text) text = semicolonName.replace(text) { m ->
+            if (m.groupValues[1].lowercase() in notSpeakers) m.value else m.groupValues[1] + ": "
+        }
+        if (",.." in text || ".-." in text) text = mixedDots.replace(text, "...")
         if (".." in text) text = twoDots.replace(text, "...")
         return text
     }
+
+    /** Konuşan adının iki noktası noktalı virgül okunur ("Jason; Here go.", "Tyrone; Y'all…", GitHub #1735 GTA 6): satırın başındaki tek büyük harfli sözcükten sonraki "; " iki nokta olur (sık sözcükler "Okay;", "Well;" dokunulmaz). Üç noktanın arasına virgül ya da tire karışır ("Hey,.. you", "Shit.-. who"): üç nokta olur. Windows ve Mac aynı. */
+    private val semicolonName = Regex("""^(\p{Lu}\p{Ll}+); (?=\p{L})""")
+    private val mixedDots = Regex("""(?<=\p{L}),\.\.(?!\.)|(?<=\p{L})\.-\.(?!\.)""")
+    /** Noktalı virgülle biten ama konuşan adı olmayan sık sözcükler. */
+    private val notSpeakers = setOf("okay", "ok", "well", "yes", "no", "now", "then", "and", "but", "so", "fine", "sure", "right", "look", "listen", "wait", "oh", "hey", "yeah", "however", "anyway", "first", "also", "note")
 
     /**
      * İki nokta: yazı tanıma üç noktanın birini kaçırıyor ("..Now I must bid farewell..", "So, go now.."). Aynı replik bir

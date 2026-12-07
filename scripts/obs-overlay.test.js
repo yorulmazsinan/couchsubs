@@ -182,6 +182,30 @@ function render(width, height) {
     fire('region', {id:'mission', text:'Görev', box:box});
     fire('region-sync', {ids:'değil'});
     result.syncInvalid = regions.textContent;
+    // keep: gönderici 5 sn'de bir aynı alanı keep:true ile yeniliyor (SubtitleServer.Kept). TV'de aynı alan yeniden
+    // çizilmez (tv-webos/app.js showRegion: couchsubsRaw + keep → erken dön); OBS her olayda DOM'u yeniden kuruyordu.
+    // Ölçüm düğüm kimliğiyle: ilk çizimden sonra düğüme damga konur; keep yeniden kurarsa damga kaybolur.
+    try {
+      fire('region', {id:'auto-keep', text:'ADA', box:box, blocks:[reply]});
+      var keepBox = document.getElementById('regions');
+      var keptNode = keepBox.children[keepBox.children.length - 1];
+      keptNode.dataset.probe = 'ilk';
+      result.keepChildren = keptNode.children.length;
+      result.keepText = keptNode.textContent;
+      var keptChild = keptNode.children[0];
+      fire('region', {id:'auto-keep', text:'ADA', box:box, blocks:[reply], keep:true});
+      var keptNode2 = keepBox.children[keepBox.children.length - 1];
+      result.keepSameNode = keptNode === keptNode2 && keptNode2.dataset.probe === 'ilk';
+      result.keepSameChild = keptChild === keptNode2.children[0];
+      // İçerik gerçekten değişirse keep olsa bile yeniden çizilir.
+      var other = {}; for (var k in reply) other[k] = reply[k];
+      other.text = 'Yeni yanıt';
+      fire('region', {id:'auto-keep', text:'ADA 2', box:box, blocks:[other], keep:true});
+      var keptNode3 = keepBox.children[keepBox.children.length - 1];
+      result.keepChanged = keptNode3 ? keptNode3.textContent : null;
+      result.keepChangedRebuilt = keptNode3 !== keptNode;
+      fire('region', {id:'auto-keep', text:''});
+    } catch (err) { result.keepError = String(err && err.message || err); }
     fire('region', {id:'mission', text:''});
     result.missingEvents = window.__missing || [];
     result.viewport = { width: innerWidth, height: innerHeight };
@@ -312,6 +336,18 @@ for (const [width, height] of [[1920, 1080], [1280, 720]]) {
       // Eksik/geçersiz liste: TV gibi boş liste sayılır, dolu alanları temizler ve sayfa çökmez.
       assert.equal(r.syncInvalidBefore, 'Görev', detail);
       assert.equal(r.syncInvalid, '', detail);
+    });
+    await t.test('keep: aynı alan yeniden çizilmez, yalnız ömrü uzar; içerik değişirse çizilir', () => {
+      const detail = JSON.stringify({ children: r.keepChildren, text: r.keepText, same: r.keepSameNode,
+        sameChild: r.keepSameChild, changed: r.keepChanged, rebuilt: r.keepChangedRebuilt });
+      // Gönderici 5 sn'de bir aynı alanı keep:true ile yeniliyor (SubtitleServer.Kept). Yeniden çizim OBS yayınında
+      // kırpışma/reflow demek; TV bunu erken dönüşle karşılıyor (tv-webos/app.js showRegion).
+      assert.ok(r.keepChildren > 0, 'hazırlık: alan çizilmedi ' + detail);
+      assert.equal(r.keepSameNode, true, 'keep aynı düğümü korumalı ' + detail);
+      assert.equal(r.keepSameChild, true, 'keep alt düğümleri korumalı ' + detail);
+      assert.equal(r.keepText, 'Yanıt', detail);
+      // İçerik değişince keep olsa bile yeniden çizilir.
+      assert.ok(r.keepChanged.indexOf('Yeni yanıt') >= 0, 'değişen içerik çizilmeli ' + detail);
     });
   });
 }

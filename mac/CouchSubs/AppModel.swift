@@ -2726,6 +2726,8 @@ final class AppModel: ObservableObject {
             + "yalnızca oyun paketi: \(!demoMode && settings.usesPackOnlySubtitles ? "açık" : "kapalı"), "
             + "görüntü: \(demoMode ? "deneme modu" : xbox != nil ? "Xbox (Beta)" : readsWindow ? "PS Remote Play penceresi" : captureTarget != nil ? "seçilen pencere" : "PS5"), "
             + SubtitleLog.settingsSummary(settings))
+        // Dinlenen port her oturumda günlüğe (#1709: 8787 başka uygulamadaydı, günlükte görünmüyordu).
+        SubtitleLog.write(SubtitleServer.portLogLine(listening: Int(serverPort), busy: serverPortBusy ? Int(AppIdentity.serverPort) : nil))
 
         let session: StreamControlling
         if demoMode {
@@ -3232,6 +3234,21 @@ final class AppModel: ObservableObject {
             do {
                 let read = try await ReadQueue.shared.run(priority: .background, detail: ReadQueue.detail("ekranı çevir", frame), droppable: false) {
                     try reader.readLines(frame, deep: false)
+                }
+                // Yazı tanıma kilitli, okuma satır yeri vermeyen yedekte (Canlı Metin): ekran çevirisi yazıyı kendi yerine
+                // çizer, yersiz satırların hepsi atılıyor, ekranda yazı varken "Ekranda yazı bulunamadı" çıkıyordu (#1731).
+                // Gerçek neden söylenir; iPhone ile aynı.
+                if read.lacksPlaces {
+                    guard !Task.isCancelled else { return }
+                    SubtitleLog.write("ekranı çevir: yazı tanıma kilitli, okuma satır yeri vermeyen yedekte; ekran çevrilemedi")
+                    if wasShown || refresh { self?.hideScreen() }
+                    if !refresh {
+                        server.clear()
+                        server.sendSubtitle(String(localized: "Text reading got stuck, so the screen can't be translated. Close CouchSubs and open it again."),
+                                            durationMs: 6000)
+                    }
+                    self?.screenTask = nil
+                    return
                 }
                 // Altyazı zaten kendi yerinde çevriliyor: ekran çevirisinde ikinci kez çizilmez (bkz. SubtitleEcho).
                 let echo = SubtitleEcho.shared
@@ -4083,6 +4100,8 @@ final class AppModel: ObservableObject {
                 SubtitleLog.write("takılan okuma bırakıldı, okuyucu yeniden kuruldu: okuma \(ms) ms'dir dönmüyordu\(cancelled ? " (istek iptal edildi)" : ""); \(rescued ? "yeni okuyucu sınanıyor, altyazı yedek okuyucudan sürüyor" : "okuma yeni okuyucuda sürüyor")")
             case .recoveredAfterRebuild(let reads):
                 SubtitleLog.write("okuma düzeldi (yeniden kurulumdan sonra): yeni okuyucu art arda \(reads) okumayı süresinde bitirdi; asıl okuyucuya dönüldü, yedek kapatıldı")
+            case .probing(let attempt, let next):
+                SubtitleLog.write("yazı tanıma kilitli, okuma satır yeri vermeyen yedekte: asıl okuyucu yeni kuyrukta yeniden sınanıyor (\(attempt). deneme; tutmazsa \(next / 1000) sn sonra yeniden)")
             case .parked(let still, _):
                 SubtitleLog.write("yeni okuyucu da tek okuma bitiremeden takıldı: macOS yazı tanıma kilidi bırakılan okumada (bitmeyen: \(still)); yeniden kurma durdu, okumalar yedek okuyucuda (ayrı süreç) sürüyor; kilit serbest kalınca asıl okuyucuya dönülecek")
             }
@@ -4326,8 +4345,10 @@ final class AppModel: ObservableObject {
         if settings.screenTextAllows(.mission), let missionRegion {
             areas.append(ExtraArea(id: MissionLine.areaId, name: "Mission", region: missionRegion, auto: true))
         }
-        // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz.
-        if seen == nil { areas += noticeAreas }
+        // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz. Telefon görünüyorsa
+        // bildirim toptan kesilmez: yalnız telefona (payıyla) değen düşer, öbür yandaki çevrilir; telefonun yeri henüz
+        // bilinmiyorsa hiçbiri okunmaz (Windows ScreenNotices.AreasToRead ve Android aynı; OutsidePhone eşitliği #1379).
+        areas += ScreenNotices.areasToRead(noticeAreas, phonePresent: seen != nil, phone: seen?.bounds)
         areas += screenTextAreas(frame, capturedAt: capturedAt, watched: areas, phone: seen?.bounds)
         if regionWatcher == nil, !areas.isEmpty || pose != nil, let pipeline {
             regionWatcher = makeRegionWatcher(packLookup: pipeline.packLookup)
@@ -4443,15 +4464,21 @@ final class AppModel: ObservableObject {
         shareLatestTVAppVersion()
         guard !serverStarted else { return }
         do {
+            // 8787 doluysa sunucu kendisi sabit yedek portlara (8790, 8791) geçer; TV uygulaması onları da arar (#1709).
             serverPort = try await server.start()
         } catch {
-            // 8787 başka bir uygulamada; TV'ye zaten adres bildirildiği için herhangi bir boş port olur.
+            // 8787 ve yedekleri başka uygulamalarda; TV'ye zaten adres bildirildiği için herhangi bir boş port olur.
+            SubtitleLog.write("Altyazı sunucusu \(AppIdentity.serverPort) ve yedek portları alamadı (\(error)); rastgele port deneniyor")
             server = SubtitleServer(port: 0, key: server.accessKey, pairing: server.pairing)
             attachServer()
             serverPort = try await server.start()
         }
         serverStarted = true
     }
+
+    /// 8787 başka bir uygulamada, sunucu başka bir portta (#1709): TV uygulaması adres verilmeden ararken bu Mac'i
+    /// bulamayabilir. Ana ekranda TV bağlı değilken uyarı gösterilir (Windows, iPhone ve Android ile aynı).
+    var serverPortBusy: Bool { serverPort != AppIdentity.serverPort }
 
     /// TV ile aynı ağdaki Mac adresi.
     private func serverAddress(for tv: LGTV) -> String {
