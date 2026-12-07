@@ -282,6 +282,9 @@ public final class RegionWatcher {
     private var mapTextAt: Int?
     /// Son okuması haritanın yazısı olan alanlar (`mapText`); alan başka yazı okuyunca ya da kalkınca çıkar.
     private var mapAreas = Set<String>()
+    /// `mapTextAt`'in altyazı hattından okunan kopyası (`mapRecentlyRead`; başka iş parçacığından okunur).
+    private var mapSeenAt: Int?
+    private let mapLock = NSLock()
     public var onLog: ((String) -> Void)?
 
     /// Aşama süreleri (`StageTiming`; okuma, çizim ölçümü, tur, telefon okuması, bütün karenin çizimi); 30 sn'de bir
@@ -2073,6 +2076,7 @@ public final class RegionWatcher {
         let time = now()
         if UiCommands.isMapScreen(paragraphs) {
             mapTextAt = time
+            mapLock.withLock { mapSeenAt = time }
             if let area, mapAreas.isEmpty, mapAreas.insert(area).inserted {
                 onLog?("ek alan \(area): haritanın yazısı okundu, harita sayılıyor (ikiz kutu yok)")
             }
@@ -2082,6 +2086,18 @@ public final class RegionWatcher {
         if !mapAreas.isEmpty { return true }
         guard let at = mapTextAt else { return false }
         return time - at <= Self.mapTextHoldMs
+    }
+
+    /// Son `mapTextHoldMs` içinde bir alan haritanın yazısını ("RECENTER", "SET DESTINATION", "ADD MARKER";
+    /// `UiCommands.isMapScreen`) okudu: ekranda harita var. Altyazı hattı bu sırada satırları menüdeki gibi bekletir
+    /// (`MenuHeldSender`). Dedektör yan liste paneli olmayan haritayı menü saymıyordu (#1664); harita açıkken altyazı alanına
+    /// düşen yer adları ("Tequesta Retreat", "Gambit Bay", "Little Cuba", kesik "horn Station Garag") altyazı sanılıp
+    /// çevriliyordu (GitHub #1735, Windows beta.123 günlüğü 7 Ara). Yalnız süreye bakılır: haritanın yazısını okumuş hazır
+    /// alan sonra boş okununca listede kalabildiği için (`mapText`) altyazıyı uzun süre bekletmesin. Windows
+    /// (MapRecentlyRead) ve Android (mapRecentlyRead) aynı.
+    public var mapRecentlyRead: Bool {
+        let time = now()
+        return mapLock.withLock { mapSeenAt.map { time - $0 <= Self.mapTextHoldMs } ?? false }
     }
 
     /// Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (`mapText`).
@@ -2480,6 +2496,7 @@ public final class RegionWatcher {
         autoSeen.removeAll()
         rowPaints.removeAll()
         mapTextAt = nil
+        mapLock.withLock { mapSeenAt = nil }
         mapAreas.removeAll()
         observed.removeAll()
         rejectedKeys.removeAll()

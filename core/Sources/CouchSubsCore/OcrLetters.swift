@@ -27,7 +27,8 @@ public enum OcrLetters {
     private static let otOf = try! NSRegularExpression(pattern: #"(?<=\p{Ll} )ot(?= \p{Ll})"#)
     /// Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M").
     private static let spacedContraction = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])"#)
-    private static let splitYo = try! NSRegularExpression(pattern: #"^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?![\p{L}]))"#)
+    /// "Y o", "Y up": satır başında ya da konuşan adının hemen ardında ("Freddie: Y o... listen up.", #1735).
+    private static let splitYo = try! NSRegularExpression(pattern: #"^((?:\p{Lu}\p{Ll}+: )?)Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?![\p{L}]))"#)
     /// Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").
     private static let closingMark = try! NSRegularExpression(pattern: #"(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})"#)
     /// Kesmeyle açılan alıntı ("'Real good.", "'my truck is big"); söyleyiş kesmeleri ("'em", "'cause") sayılmaz.
@@ -41,7 +42,7 @@ public enum OcrLetters {
     /// Satırın harf hataları düzeltilmiş hali.
     public static func repair(_ line: String) -> String {
         var text = repairCaps(line)
-        if text.hasPrefix("Y ") { text = replace(splitYo, in: text) { _ in "Y" } }
+        if text.hasPrefix("Y ") || text.contains(": Y ") { text = replace(splitYo, in: text) { name in name + "Y" } }
         if text.contains("'") || text.contains("’") { text = exclamations(text) }
         if text.contains(";") {
             text = replace(semicolonName, in: text) { name in notSpeakers.contains(name.lowercased()) ? name + "; " : name + ": " }

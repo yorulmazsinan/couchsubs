@@ -2514,6 +2514,23 @@ public sealed partial class RegionWatcher
         return true;
     }
 
+    /// <summary>
+    /// Son <see cref="MapTextHoldMs"/> içinde bir alan haritanın yazısını ("RECENTER", "SET DESTINATION", "ADD MARKER";
+    /// <see cref="UiCommands.IsMapScreen"/>) okudu: ekranda harita var. Altyazı hattı bu sırada satırları menüdeki gibi
+    /// bekletir (MenuPausedSender). Dedektör yan liste paneli olmayan haritayı menü saymıyordu (#1664); harita açıkken
+    /// altyazı alanına düşen yer adları ("Tequesta Retreat", "Gambit Bay", "Little Cuba", kesik "horn Station Garag")
+    /// altyazı sanılıp çevriliyordu (GitHub #1735, Windows beta.123 günlüğü 7 Ara). Yalnız süreye bakılır: haritanın
+    /// yazısını okumuş hazır alan sonra boş okununca listede kalabildiği için (<see cref="MapText"/>) altyazıyı uzun süre
+    /// bekletmesin. Mac/iPhone (mapRecentlyRead) ve Android (mapRecentlyRead) aynı.
+    /// </summary>
+    public bool MapRecentlyRead
+    {
+        get
+        {
+            lock (rowPaints) return mapTextAt is { } at && now() - at <= MapTextHoldMs;
+        }
+    }
+
     /// <summary>Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (<see cref="MapText"/>).</summary>
     internal void KeepMapAreas(IReadOnlySet<string> ids)
     {

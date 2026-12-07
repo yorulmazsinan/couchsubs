@@ -4026,8 +4026,10 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             ? ReadScheduler.FastMaxReuse : ReadScheduler.DefaultMaxReuse);
         // Ekranda menü varken altyazı bekletilir: altyazı alanındaki menü satırları (alttaki seçenekler, tuş çubuğu)
         // otomatik ekran yazısı olarak kendi yerinde çevriliyor, altyazıya karışmasın. Menü kapanınca bekletilen konuşma
-        // satırı gönderilir (#1240); her okumada yoklanır (EchoPaused).
-        var sender = new MenuPausedSender(server, () => Volatile.Read(ref screenText)?.InMenu == true, SubtitleLog.Write);
+        // satırı gönderilir (#1240); her okumada yoklanır (EchoPaused). Ek alanlar haritanın yazısını okuduysa da harita
+        // menü sayılır (RegionWatcher.MapRecentlyRead, #1735): yer adları altyazıya karışmaz.
+        var sender = new MenuPausedSender(server, () => Volatile.Read(ref screenText)?.InMenu == true
+            || Volatile.Read(ref regionWatcher)?.MapRecentlyRead == true, SubtitleLog.Write);
         var built = new SubtitlePipeline(reader, MakeTranslator(), sender, scheduler)
         {
             // "Yalnızca Oyun Paketi" (#1431): deneme modunda kapalı (Mac ile aynı).

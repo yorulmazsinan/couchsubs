@@ -1563,6 +1563,21 @@ class RegionWatcher(
         return true
     }
 
+    /**
+     * Son [MAP_TEXT_HOLD_MS] içinde bir alan haritanın yazısını ("RECENTER", "SET DESTINATION", "ADD MARKER";
+     * [UiCommands.isMapScreen]) okudu: ekranda harita var. Altyazı hattı bu sırada satırları menüdeki gibi bekletir
+     * ([MenuHeldSender]). Dedektör yan liste paneli olmayan haritayı menü saymıyordu (#1664); harita açıkken altyazı alanına
+     * düşen yer adları ("Tequesta Retreat", "Gambit Bay", "Little Cuba", kesik "horn Station Garag") altyazı sanılıp
+     * çevriliyordu (GitHub #1735, Windows beta.123 günlüğü 7 Ara). Yalnız süreye bakılır: haritanın yazısını okumuş hazır alan
+     * sonra boş okununca listede kalabildiği için ([mapText]) altyazıyı uzun süre bekletmesin. Mac/iPhone ve Windows
+     * (MapRecentlyRead) aynı.
+     */
+    val mapRecentlyRead: Boolean
+        get() {
+            val at = mapTextAt ?: return false
+            return clock() - at <= MAP_TEXT_HOLD_MS
+        }
+
     /** Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar ([mapText]). */
     internal fun keepMapAreas(ids: Set<String>) {
         synchronized(mapAreas) { mapAreas.retainAll(ids) }

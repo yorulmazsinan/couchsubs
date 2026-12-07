@@ -33,6 +33,8 @@
     { "read": "..Now I must bid farewell..", "requested": "...Now I must bid farewell..." }
   ],
   "letters": [
+    { "in": "Freddie: Y o... listen up.", "out": "Freddie: Yo... listen up." },
+    { "in": "Lucia: Y is the letter.", "out": "Lucia: Y is the letter." },
     { "in": "..Now I must bid farewell..", "out": "...Now I must bid farewell..." },
     { "in": "...So, go now...", "out": "...So, go now..." },
     { "in": "Wait.... what?", "out": "Wait.... what?" },

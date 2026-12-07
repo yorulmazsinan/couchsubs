@@ -30,7 +30,8 @@ object OcrLetters {
 
     /** Kesmesi boşluk okunmuş büyük harfli kısaltma ("YOU RE", "DON T", "LET S", "I M"). */
     private val spacedContraction = Regex("""(?<![\p{L}'’])(?:(YOU|WE|THEY|WHO) (RE|VE|LL)|(DON|CAN|WON|ISN|AREN|DIDN|DOESN|WASN|WEREN|HAVEN|HASN|HADN|SHOULDN|WOULDN|COULDN|AIN) (T)|(IT|THAT|THERE|WHAT|LET|HE|SHE|WHO) (S)|(I) (M|LL|VE))(?![\p{L}'’])""")
-    private val splitYo = Regex("""^Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
+    /** "Y o", "Y up": satır başında ya da konuşan adının hemen ardında ("Freddie: Y o... listen up.", #1735). */
+    private val splitYo = Regex("""^((?:\p{Lu}\p{Ll}+: )?)Y (?=(?:o|up|ep|eah|['’]know|['’]all)(?!\p{L}))""")
 
     /** Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You"). */
     private val closingMark = Regex("""(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})""")
@@ -47,7 +48,7 @@ object OcrLetters {
     /** Satırın harf hataları düzeltilmiş hali. */
     fun repair(line: String): String {
         var text = repairCaps(line)
-        if (text.startsWith("Y ")) text = splitYo.replace(text, "Y")
+        if (text.startsWith("Y ") || text.contains(": Y ")) text = splitYo.replace(text, "\$1Y")
         if ('\'' in text || '’' in text) text = exclamations(text)
         if (';' in text) text = semicolonName.replace(text) { m ->
             if (m.groupValues[1].lowercase() in notSpeakers) m.value else m.groupValues[1] + ": "
