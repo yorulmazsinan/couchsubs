@@ -6,16 +6,12 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **GTA 6 mesajları ve telefon** (#1738, #1741, #1746, #1747, #1753): Sağ alttaki mesaj kartı tamamen okunuyor, mesajlar geç ya da yarım çevrilmiyor; telefonda tek balonlu sayfada TV'deki çeviri kaybolup gelmiyor; ardışık kenar bildirimleri de çevriliyor.
-- **GTA 6 haritası, ipucu ve duraklatma menüsü** (#1724, #1740, #1745): Portreli harita kartları kart olarak tanınıyor, haritaya taşan örtü yok; sol üst ipucu kutusunun Türkçesi kutudan taşmıyor; duraklatma menüsünde Türkçe kendi satırının yanında.
-- **"Üstünü örtsün" örtüsü** (#1720): Örtü İngilizce altyazıya tam oturuyor, görev satırını örtmüyor; Android TV'de "TV görüntüyü büyütüyor mu?" ayarı (Ayarlar › Gelişmiş).
-- **Souls oyunları ve sözlük** (#1714, #1715, #1716, #1723): Ashen One, Estus Flask, bonfire gibi terimler hep aynı çevriliyor; sözlüğün hazır satırları DeepL ve yapay zekâda da kullanılıyor; altyazıya yapışan eşya bildirimleri atılıyor.
-- **Bozuk Türkçe harfler** (#1755): Yapay zekâ çevirisinde "\u00fc" gibi görünen harfler düzeltiliyor.
-- **Yapay zekâ anahtarı** (#1732): Kota hatası veren anahtar yine kaydediliyor, altında ne yapılacağı yazıyor.
-- **PSN hesabı değiştirme** (#1729): Başka bir PSN hesabıyla yeniden girilince PS5 yeni hesapla eşleniyor.
-- **Yazı tanıma takılması** (#1707, #1733, #1743): Mac ve iPhone'da yazı tanıma takıldığında telefon mesajları altyazıya karışmıyor, "Ekranı çevir" gerçek nedeni söylüyor; seçilen oyun kaldırılabiliyor.
-- **TV bağlantısı** (#1703, #1710, #1727, #1728, #1756): 8787 portu doluysa altyazı sunucusu yedek porta geçiyor; büyük ağlarda TV uygulaması ilk açılışta daha hızlı bağlanıyor; LG'de Developer Mode ve LG Connect Apps uyarıları; eski Android TV'lere kurulum (TV uygulaması 0.9.140).
-- **OBS** (#1719, #1750): Yeniden bağlanınca eski ek alan kalkıyor, aynı alan yeniden çizilmiyor.
+- **GTA 6 mesaj kartı** (#1762): beta.124'te sağ alttaki telefon mesajı kartı okunmuyor, mesajlar çevrilmeden kayboluyordu; düzeltildi.
+- **GTA 6 harita tuş çubuğu** (#1762): Harita açıkken tuş çubuğunun Türkçesi üst üste binmiyor, komşu tuşları kapatmıyor.
+- **GTA 6 harita yer adları** (#1760): Yan panelsiz haritada yer adları altyazı sanılıp çevrilmiyor; konuşan adından sonra bölünen "Y o" birleşiyor.
+- **Bozuk okunan konuşan adları** (#1761): "I .utia:" gibi bozuk okunan adlar çeviriye gitmiyor, TV'de çevirinin başında harf kalmıyor.
+
+**beta.124'te gelenler:** GTA 6 mesajları ve telefon, harita kartı ve ipucu kutusu, "Üstünü örtsün" örtüsü, Souls terimleri, bozuk Türkçe harfler, yapay zekâ anahtarı, PSN hesabı değiştirme, yazı tanıma takılması, TV bağlantısı, OBS.
 
 **beta.123'te gelenler:** "It" geçen cümleler, yavaş Android telefonda gecikme, Gemini kotası, Xbox karanlık sahne, tabela ve tuş ipuçları, elle adres yazılan PS4, Samsung TV adres değişimi.
 
