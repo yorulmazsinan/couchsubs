@@ -707,7 +707,16 @@ public final class RegionWatcher {
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Windows ve Android aynı.
         let mapLines = echoed.lines.map(\.text)
-        let own = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(echoed) : echoed
+        // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz; o yalnız otomatik alandan çizilir (#1717, CS-YE6CTV).
+        // Haritayı gösteren satırlar (mapLines) yine sayılır. Windows ve Android aynı.
+        var source = echoed
+        if ScreenTextKind.dropsMapBar(area, lines: mapLines) {
+            source = Reading(lines: [])
+            if shieldLogged.insert("map:" + area.id).inserted {
+                onLog?("ek alan \(area.name): haritanın tuş çubuğu okundu, bu alan harita açıkken çizilmiyor (tuş çubuğu otomatik alanda)")
+            }
+        }
+        let own = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(source) : source
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Windows ve Android aynı.

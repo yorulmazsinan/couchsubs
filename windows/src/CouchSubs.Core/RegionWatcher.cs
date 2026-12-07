@@ -1219,6 +1219,15 @@ public sealed partial class RegionWatcher
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Android aynı.
         var mapLines = reading.Lines.Select(line => line.Text).ToList();
+        // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz; o yalnız otomatik alandan çizilir (#1717, CS-YE6CTV).
+        // Haritayı gösteren satırlar (mapLines) yine sayılır.
+        if (ScreenTextKinds.DropsMapBar(area, mapLines))
+        {
+            reading = Reading.Empty;
+            bool first;
+            lock (shieldLogged) first = shieldLogged.Add("map:" + area.Id);
+            if (first) Log?.Invoke($"ek alan {area.Name}: haritanın tuş çubuğu okundu, bu alan harita açıkken çizilmiyor (tuş çubuğu otomatik alanda)");
+        }
         if (ScreenTextKinds.DropsButtonBar(area, Allows)) reading = ScreenTextKinds.WithoutButtonBar(reading);
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
