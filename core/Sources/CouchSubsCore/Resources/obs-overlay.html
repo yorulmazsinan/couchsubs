@@ -384,7 +384,8 @@
   function exactColor(value) { return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value); }
   var EXACT_FONT = 0.95;
   var EXACT_GROUP_MIN = 0.7;
-  var EXACT_PARAGRAPH_MIN = 0.8;
+  // Çok satırlı yazı en çok bu orana kadar küçülür; sonra kutu aşağı uzar. 0,65 (eskiden 0,8; #1717): GTA 6 sol üst ipucu kutusunun Türkçesi ("İpucu: Uçak uçururken…") 0,8 boyda üç satıra düşüp örtüyü aşağı uzatıyor, oyunun ipucu kutusundan taşıyordu.
+  var EXACT_PARAGRAPH_MIN = 0.65;
   var EXACT_WRAP_GAP = 1.2;
 
   function isExact(item) {

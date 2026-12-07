@@ -24,6 +24,7 @@ import com.couchsubs.mobile.core.ConnectStep
 import com.couchsubs.mobile.core.ConnectingHint
 import com.couchsubs.mobile.core.CropRegion
 import com.couchsubs.mobile.core.PhoneChatMemory
+import com.couchsubs.mobile.core.ScreenNotices
 import com.couchsubs.mobile.core.ScreenPhoneFollow
 import com.couchsubs.mobile.ocr.CopiedPhoneImage
 import com.couchsubs.mobile.core.DemoTranslator
@@ -970,7 +971,12 @@ class TranslationService : Service() {
             refreshPresetAreas()
         }
         try {
+            // 8787 doluysa sunucu kendisi sabit yedek portlara (8790, 8791) geçer; TV uygulaması onları da arar (#1709).
             subtitlePort = subtitleServer.start()
+            val busy = subtitleServer.busyPort
+            // Dinlenen port her oturumda kalıcı günlüğe; 8787 doluysa ana ekranda uyarı (Mac, iPhone ve Windows ile aynı).
+            com.couchsubs.mobile.translation.TranslationLog.write(SubtitleServer.portLogLine(subtitlePort, busy))
+            LiveState.update { it.copy(serverPortBusy = busy == SubtitleServer.DEFAULT_PORT) }
             subtitleServer.sendStyle(settings.style)
             liveServer = subtitleServer
             launchTv(subtitleServer.accessKey)
@@ -1276,8 +1282,10 @@ class TranslationService : Service() {
             offerScreenText(frame)
             // Ek alanlar saniyede bir, kendi iş parçacığında okunur; altyazı okumasını beklemez, onu bekletmez.
             // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz (telefon çevirisi
-            // kapalıyken de: görünen telefon, [phoneSeen]).
-            val notices = if (phoneOpen || phoneSeen) emptyList() else noticeAreas
+            // kapalıyken de: görünen telefon, [phoneSeen]). Toptan kesme yok: telefon elde dururken gelen bildirim de
+            // çevrilsin diye yalnız telefona (payıyla) değen alan düşer; telefonun yeri henüz bilinmiyorsa hiçbiri okunmaz
+            // (Windows ScreenNotices.AreasToRead ve Mac aynı; OutsidePhone eşitliği #1379).
+            val notices = ScreenNotices.areasToRead(noticeAreas, phonePresent = phoneSeen || phoneOpen, phone = phoneBounds)
             // Bütün kare, ekran yazısının çizim kipi ve yanına yazmanın boş alanı onda ölçülsün diye (#1339) yalnız turda
             // okunacak alan varsa ve turda bir kez kopyalanır; arabelleği turlar arasında yeniden kullanılır (beta.103'te her
             // turda yeni ~4 MB kopya alınıyordu).

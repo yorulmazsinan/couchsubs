@@ -1223,6 +1223,41 @@
       ]
     },
     {
+      "id": "ipucu-kutusu-tasmaz-1717",
+      "_": "GTA 6 sol üst ipucu kutusu (#1717, CS-MHR3KN): iki satırlık İngilizcenin Türkçesi 0,8 boyda üç satıra düşüp kutuyu aşağı uzatıyordu (yükseklik 71,2); en çok 0,65e kadar küçülüp iki satırda kutunun içinde kalır.",
+      "charWidth": 0.5,
+      "items": [
+        {
+          "text": "İpucu: Uçak uçururken sola veya sağa sapmak için ya da tuşunu basılı tut.",
+          "box": [
+            0,
+            0,
+            380,
+            60
+          ],
+          "line": 29,
+          "pitch": 29,
+          "rows": 2,
+          "align": "left"
+        }
+      ],
+      "expect": [
+        {
+          "left": 0,
+          "top": 0,
+          "width": 380,
+          "height": 60,
+          "fontSize": 20.66,
+          "lines": [
+            "İpucu: Uçak uçururken sola veya sağa",
+            "sapmak için ya da tuşunu basılı tut."
+          ],
+          "lineHeight": 21.75,
+          "rowHeight": 23.25
+        }
+      ]
+    },
+    {
       "id": "tek-sozcuk-kesilmez",
       "charWidth": 0.5,
       "items": [

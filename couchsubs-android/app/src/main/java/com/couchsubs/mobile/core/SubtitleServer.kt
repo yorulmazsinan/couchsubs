@@ -182,6 +182,17 @@ class SubtitleServer(
     companion object {
         const val DEFAULT_PORT = 8787
 
+        /**
+         * 8787 başka bir uygulamadaysa sırayla denenen yedek portlar (#1709). TV uygulaması (0.9.140) adres verilmeden
+         * ararken bunları da sorar. Mac/iPhone (AppIdentity.serverFallbackPorts), Windows ve TV uygulamasıyla aynı.
+         */
+        val FALLBACK_PORTS = listOf(8790, 8791)
+
+        /** Her oturumda günlüğe yazılan port satırı (#1709; Mac/iPhone ve Windows'taki satırla aynı). */
+        fun portLogLine(listening: Int, busy: Int?): String =
+            if (busy == null) "Altyazı sunucusu $listening portunda dinliyor"
+            else "Altyazı sunucusu $listening portunda dinliyor; $busy başka bir uygulamada (TV adres verilmeden bulamayabilir)"
+
         /** Oyun içi telefonun çevirisini taşıyan ek alanın kimliği (Mac/iPhone ve Windows ile aynı). */
         const val GAME_PHONE_ID = "game-phone"
 
@@ -623,11 +634,40 @@ class SubtitleServer(
      */
     @Volatile var latestTvAppVersion: String? = null
 
-    /** Sunucuyu başlatır ve dinlenen portu döner (port 0 ise rastgele seçilen). */
+    /** İstenen port doluysa denenecek portlar (null: 8787 için [FALLBACK_PORTS]); testler kendi listesini verir. */
+    @Volatile var fallbackPorts: List<Int>? = null
+
+    /**
+     * İstenen port başka bir uygulamada olduğu için başka porta geçildiyse istenen port; ana ekran uyarısı ve günlük için
+     * (#1709). Mac/iPhone ve Windows'taki busyPort/BusyPort ile aynı.
+     */
+    @Volatile var busyPort: Int? = null
+        private set
+
+    /**
+     * Sunucuyu başlatır ve dinlenen portu döner (port 0 ise rastgele seçilen). İstenen port başka bir uygulamadaysa sabit
+     * yedek portlar (8787 için [FALLBACK_PORTS]; TV uygulaması adres verilmeden ararken onları da sorar), onlar da doluysa
+     * rastgele bir port denenir (TV'ye adres zaten bildirilir; iPhone ile aynı). Eskiden 8787 doluysa sunucu hiç açılmıyordu.
+     */
     fun start(): Int {
-        val socket = ServerSocket()
-        socket.reuseAddress = true
-        socket.bind(InetSocketAddress(port))
+        val fallbacks = fallbackPorts ?: if (port == DEFAULT_PORT) FALLBACK_PORTS else emptyList()
+        val candidates = (listOf(port) + fallbacks + if (port != 0) listOf(0) else emptyList()).distinct()
+        var socket: ServerSocket? = null
+        var failure: IOException? = null
+        for (candidate in candidates) {
+            val attempt = ServerSocket()
+            try {
+                attempt.reuseAddress = true
+                attempt.bind(InetSocketAddress(candidate))
+                socket = attempt
+                break
+            } catch (error: IOException) {
+                runCatching { attempt.close() }
+                failure = error
+            }
+        }
+        busyPort = if (socket != null && failure == null) null else port
+        if (socket == null) throw failure ?: IOException("altyazı sunucusu açılamadı")
         listener = socket
         thread(name = "CouchSubs SSE accept", isDaemon = true) { acceptLoop(socket) }
         pinger = Executors.newSingleThreadScheduledExecutor { runnable -> Thread(runnable, "CouchSubs SSE ping").apply { isDaemon = true } }

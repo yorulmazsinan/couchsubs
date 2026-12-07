@@ -56,6 +56,8 @@ final class PhoneRegionSession {
         var layout: CropRegion? = nil
         /// Eğik ekranın düzeltilmiş okuması hiç satır vermedi (`PhoneTrace.emptyFlat`).
         var flatEmpty = false
+        /// Okumanın satırları (düz ekrandaki yerleriyle); yalnız günlük için (`PhoneRowsLog.bottomRead`).
+        var lines: [TextLine] = []
         var layoutRegion: CropRegion { layout ?? region }
     }
 
@@ -243,11 +245,12 @@ final class PhoneRegionSession {
             }
             return Page(region: region, signature: signature,
                         pixels: GamePhonePage(frame: capture.frame, region: region, reading: reading), bubbles: bubbles,
-                        anchor: placement, layout: placement?.toReference(region), flatEmpty: raw.lines.isEmpty)
+                        anchor: placement, layout: placement?.toReference(region), flatEmpty: raw.lines.isEmpty,
+                        lines: reading.lines)
         }
         if page.flatEmpty { trace.note(PhoneTrace.component, PhoneTrace.emptyFlat, "Phone", log: onLog) }
         // Okunan satırların türü ve ilk sözcükleri (`PhoneRowsLog`: özet değişince, en çok 5 sn'de bir).
-        if let line = rowsLog.line(page.bubbles.map(\.group), now: SubtitleStabilizer.uptimeMs()) {
+        if let line = rowsLog.line(page.bubbles.map(\.group), now: SubtitleStabilizer.uptimeMs(), lines: page.lines) {
             (onLog ?? { SubtitleLog.write($0) })(line)
         }
         return page
@@ -377,7 +380,7 @@ final class PhoneRegionSession {
         var available = availableTranslations(groups, packLookup: packLookup, skipsTurkish: skipsTurkish)
         // Önce yalnız güncel sayfayla eşleşen balonlar kalır. Örneğin yeni WhatUp yanıtı ağdayken
         // önceki yanıtın üstü kendi özgün yazısıyla görünür, bitmiş komşu balonlar okunabilir.
-        publish(items(current, translations: available))
+        publish(items(current, translations: available), pending: Self.pending(current, available))
         var missing = paragraphs.filter { available[$0] == nil }
         guard !missing.isEmpty else {
             if fresh, let shown = shownPage, Self.text(shown) != Self.text(current) {
@@ -456,7 +459,7 @@ final class PhoneRegionSession {
             }
         }
         guard !Task.isCancelled, self.latest != nil else { return }
-        publish(items(current, translations: available))
+        publish(items(current, translations: available), pending: Self.pending(current, available))
         needsWork = current.bubbles.contains { $0.group.paragraphs.contains { available[$0] == nil } }
         shownPage = needsWork ? nil : current
     }
@@ -761,7 +764,12 @@ final class PhoneRegionSession {
         }
     }
 
-    private func publish(_ fresh: [ScreenTranslation.Item]) {
+    /// Çevirisi henüz gelmediği için gönderide olmayan balon sayısı (`PhoneCardLog.layout`'un kısmi gönderisi).
+    private static func pending(_ page: Page, _ available: [String: String]) -> Int {
+        page.bubbles.filter { $0.group.paragraphs.contains { available[$0] == nil } }.count
+    }
+
+    private func publish(_ fresh: [ScreenTranslation.Item], pending: Int = 0) {
         // Aynı mesaj bir kez (`PhoneSteady.withoutRepeats`); ekrandaki mesajın Türkçesi okuma okuma değişmez
         // (`PhoneSteady.keptTranslations`).
         var items = PhoneSteady.withoutRepeats(fresh)
@@ -824,7 +832,7 @@ final class PhoneRegionSession {
         }
         sentShown = shown
         // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı (`PhoneCardLog`; özet değişince, en çok 5 sn'de bir).
-        if let layout = cardLog.layout(shown, panel: options.enabled, now: SubtitleStabilizer.uptimeMs()) {
+        if let layout = cardLog.layout(shown, panel: options.enabled, now: SubtitleStabilizer.uptimeMs(), pending: pending) {
             (onLog ?? { SubtitleLog.write($0) })(layout)
         }
         let boxes = shown.map(\.box)

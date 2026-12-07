@@ -548,8 +548,7 @@ public partial class MainView : UserControl
     /// </summary>
     private async void OnInstallOcr(object sender, RoutedEventArgs e)
     {
-        var language = controller.Settings.SourceLanguage;
-        var script = $"Get-WindowsCapability -Online | Where-Object {{ $_.Name -like 'Language.OCR~~~{language}-*' -and $_.State -ne 'Installed' }} | Select-Object -First 1 | Add-WindowsCapability -Online";
+        if (OcrCapability.InstallScript(controller.Settings.SourceLanguage) is not { } script) return;
         InstallOcr.IsEnabled = false;
         try
         {

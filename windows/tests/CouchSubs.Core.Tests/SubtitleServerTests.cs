@@ -31,6 +31,47 @@ public class SubtitleServerTests
         return lines;
     }
 
+    /// <summary>
+    /// #1709: istenen port başka bir uygulamadaysa (Mac'te <c>python3 -m http.server 8787</c>) sabit yedek porta geçilir ve
+    /// dolu port bildirilir; eskiden rastgele porta düşülüyor, adres verilmeden açılan TV onu bulamıyordu.
+    /// </summary>
+    [Fact]
+    public async Task BusyPortFallsBackToFixedBackupPort()
+    {
+        var holder = new System.Net.Sockets.TcpListener(IPAddress.Any, 0);
+        holder.Start();
+        try
+        {
+            var busy = ((IPEndPoint)holder.LocalEndpoint).Port;
+            var probe = new System.Net.Sockets.TcpListener(IPAddress.Any, 0);
+            probe.Start();
+            var backup = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            using var server = new SubtitleServer(busy) { FallbackPortsOverride = [backup] };
+            Assert.Equal(backup, await server.StartAsync());
+            Assert.Equal(busy, server.BusyPort);
+            using var response = await Http.GetAsync($"http://127.0.0.1:{backup}/hello");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            using var full = new SubtitleServer(busy) { FallbackPortsOverride = [] };
+            await Assert.ThrowsAsync<System.Net.Sockets.SocketException>(() => full.StartAsync());
+        }
+        finally { holder.Stop(); }
+
+        using var free = new SubtitleServer(0);
+        await free.StartAsync();
+        Assert.Null(free.BusyPort);
+    }
+
+    [Fact]
+    public void FixedBackupPortsAndPortLogLine()
+    {
+        Assert.Equal([8790, 8791], SubtitleServer.FallbackPorts);
+        Assert.Equal("Altyazı sunucusu 8787 portunda dinliyor", SubtitleServer.PortLogLine(8787, null));
+        Assert.Equal("Altyazı sunucusu 8790 portunda dinliyor; 8787 başka bir uygulamada (TV adres verilmeden bulamayabilir)",
+            SubtitleServer.PortLogLine(8790, 8787));
+    }
+
     [Fact]
     public async Task StreamsSubtitleAndClearEventsWithCors()
     {

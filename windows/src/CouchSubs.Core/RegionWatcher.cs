@@ -2348,7 +2348,7 @@ public sealed partial class RegionWatcher
     /// <param name="screen">Ekran yazısının çizimi (<see cref="Send"/>: boş kutu çizilmez); telefon gönderisi değil.</param>
     private void SendCurrent(WatchedArea area, State state, int started, string text, TextBox? box,
                              double? lineHeight = null, IReadOnlyList<IconPlacement>? icons = null,
-                             IReadOnlyList<ScreenTranslation.Item>? blocks = null, bool screen = false)
+                             IReadOnlyList<ScreenTranslation.Item>? blocks = null, bool screen = false, int pendingPhone = 0)
     {
         var map = states;
         lock (map)
@@ -2423,7 +2423,7 @@ public sealed partial class RegionWatcher
                 state.SentPhoneShown = blocks;
                 state.SentPhoneOptions = options;
                 // TV'ye giden düzen: roller, liste kartları, avatar gönderildi/atlandı (PhoneCardLog; özet değişince, en çok 5 sn'de bir).
-                if ((state.PhoneCardLog ??= new()).Layout(blocks ?? [], options.Enabled, time) is { } layout) Log?.Invoke(layout);
+                if ((state.PhoneCardLog ??= new()).Layout(blocks ?? [], options.Enabled, time, pendingPhone) is { } layout) Log?.Invoke(layout);
             }
             if (screen) Send(area, text, box, lineHeight, icons, blocks);
             else Emit(area.Id, text, box, lineHeight, icons, blocks);
@@ -2670,6 +2670,9 @@ public sealed partial class RegionWatcher
         }).ToList();
     }
 
+    /// <summary>Telefon alanının "ek alan" özet satırında yazılan en çok karakter (öbür alanlarda <see cref="SubtitleLog.ExcerptLength"/>).</summary>
+    internal const int PhoneExcerpt = 600;
+
     private void Publish(WatchedArea area, State state, int started, Candidate candidate, string?[] result, int readyCount,
                          IReadOnlyList<(string Text, IReadOnlyList<string> Names)> prepared, bool cached = false, bool partialPhone = false)
     {
@@ -2706,7 +2709,10 @@ public sealed partial class RegionWatcher
             return;
         }
         var origin = cached || readyCount == translatedCount ? "hazır çeviri" : readyCount > 0 ? "hazır çeviri+motor" : "motor";
-        Log?.Invoke($"ek alan {area.Name}: {SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)))} → {origin}");
+        // Telefonda en alttaki balon da görünsün diye özet daha uzun (X @ErgencMehdi, CS-Q4QVHN: 120 karakterde kesiliyordu).
+        var excerpt = area.PanelLifetime.HasValue ? SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)), PhoneExcerpt)
+            : SubtitleLog.Excerpt(IconText.Plain(string.Join(' ', candidate.Paragraphs)));
+        Log?.Invoke($"ek alan {area.Name}: {excerpt} → {origin}");
         if (candidate.Blocks is { } painted && PaintSummary(painted) is { } summary) Log?.Invoke($"ek alan {area.Name}: çizim {summary}");
         if (candidate.CardTrace is { } trace && CardTraceDue(area.Name, trace)) Log?.Invoke($"ek alan {area.Name}: {trace}");
         var (shown, icons) = IconText.Render(string.Join('\n', text), slots);
@@ -2728,8 +2734,12 @@ public sealed partial class RegionWatcher
             box = blocks.Select(block => block.Item.Box).Aggregate((first, next) => first.Union(next));
             icons = []; // Her görünür bloğun kendi simgeleri ve konumları Item içinde taşınır.
         }
+        // Kısmi gönderide çevirisi bekleyen balonlar düzen satırına yazılır (PhoneCardLog.Layout).
+        var pending = partialPhone && candidate.Blocks is { } waiting
+            ? waiting.Count(block => Enumerable.Range(block.Start, block.Count).Any(i => i < result.Length && string.IsNullOrWhiteSpace(result[i])))
+            : 0;
         SendCurrent(area, state, started, shown, box, candidate.LineHeight, icons.Count > 0 ? icons : null,
-                    blocks?.Select(block => block.Item).ToList(), screen: true);
+                    blocks?.Select(block => block.Item).ToList(), screen: true, pendingPhone: pending);
         state.RenderedKey = candidate.Key;
         state.RenderedText = shown;
         state.RenderedIcons = icons.Count > 0 ? icons : null;

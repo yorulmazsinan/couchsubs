@@ -212,7 +212,9 @@ public sealed class LinuxServices : IAppServices
             OpenIfInstalled = openIfInstalled,
             Progress = step => onEvent(new TvInstallEvent(TvInstallEventKind.Progress, Step: step)),
             SignIn = token => SamsungLogin.SignInAsync(url => onEvent(new TvInstallEvent(TvInstallEventKind.SignIn, new Uri(url))),
-                TimeSpan.FromMinutes(10), token),
+                TimeSpan.FromMinutes(10), token,
+                // Panel başka bir cihazdan açılıyor; giriş dönüşünün LAN'dan gelme olasılığı için eski dinleme korunur.
+                loopbackOnly: false),
         };
         try
         {
