@@ -140,22 +140,34 @@ public struct Reading: Equatable, Sendable {
     /// gibi taşıyıp TV'de anlamsız harfler gösteriyordu.
     public func withoutOcrNoise(keepIdentifiers: Bool = false) -> Reading {
         // Sözcük ve simge yerleri korunur (simgenin imi çöp sayılmaz, bkz. `OcrNoise.clean`).
-        Reading(lines: lines.map { line in
+        let cleaned = Reading(lines: lines.map { line in
             var cleaned = line
             cleaned.text = OcrNoise.clean(line.text, keepIdentifiers: keepIdentifiers)
+            return cleaned
+        })
+        return keepIdentifiers ? cleaned : cleaned.withoutTrailingMarks()
+    }
+
+    /// Satır sonundaki eşsiz kapanış imi atılmış hali (`OcrNoise.withoutTrailingMark`; #1735).
+    private func withoutTrailingMarks() -> Reading {
+        Reading(lines: lines.enumerated().map { index, line in
+            var cleaned = line
+            let others = lines.enumerated().filter { $0.offset != index }.map(\.element.text).joined(separator: " ")
+            cleaned.text = OcrNoise.withoutTrailingMark(line.text, others: others)
             return cleaned
         })
     }
 
     /// Satır başındaki konuşma işaretinin okunuşu atılmış hali (`OcrNoise.withoutLeadingMark`). İşaret ayrı bir parça
     /// okununca `joiningRows` onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular (Windows:
-    /// Reading.WithoutLeadingMarks, Android: Reading.withoutLeadingMarks).
+    /// Reading.WithoutLeadingMarks, Android: Reading.withoutLeadingMarks). Sondaki eşsiz kapanış imi de
+    /// (`OcrNoise.withoutTrailingMark`; ayrı okunan ")" birleşince "You in? )") atılır.
     public func withoutLeadingMarks() -> Reading {
         Reading(lines: lines.map { line in
             var cleaned = line
             cleaned.text = OcrNoise.withoutLeadingMark(line.text)
             return cleaned
-        })
+        }).withoutTrailingMarks()
     }
 
     /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (`LatinLookalikes.fold`) ve yazı tanımanın harf hataları

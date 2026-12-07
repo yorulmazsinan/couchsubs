@@ -212,14 +212,24 @@ class Reading(lines: List<TextLine>) {
     fun withoutButtonPrompts() = Reading(lines.filter { !it.icons.isNullOrEmpty() || !ButtonPrompts.isPrompt(it.text) })
 
     /** Yazı tanımanın uydurduğu sözcük çöpleri ("ou$3e") ayıklanmış hali. */
-    fun withoutOcrNoise(keepIdentifiers: Boolean = false) = Reading(lines.map { it.copy(text = OcrNoise.clean(it.text, keepIdentifiers)) })
+    fun withoutOcrNoise(keepIdentifiers: Boolean = false): Reading {
+        val cleaned = Reading(lines.map { it.copy(text = OcrNoise.clean(it.text, keepIdentifiers)) })
+        return if (keepIdentifiers) cleaned else cleaned.withoutTrailingMarks()
+    }
+
+    /** Satır sonundaki eşsiz kapanış imi atılmış hali ([OcrNoise.withoutTrailingMark]; #1735). */
+    private fun withoutTrailingMarks() = Reading(lines.mapIndexed { index, line ->
+        val others = lines.filterIndexed { other, _ -> other != index }.joinToString(" ") { it.text }
+        line.copy(text = OcrNoise.withoutTrailingMark(line.text, others))
+    })
 
     /**
      * Satır başındaki konuşma işaretinin okunuşu atılmış hali ([OcrNoise.withoutLeadingMark]). İşaret ayrı bir parça okununca
      * [joiningRows] onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular (Mac: withoutLeadingMarks,
-     * Windows: WithoutLeadingMarks).
+     * Windows: WithoutLeadingMarks). Sondaki eşsiz kapanış imi de ([OcrNoise.withoutTrailingMark]; ayrı okunan ")" birleşince
+     * "You in? )") atılır.
      */
-    fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) })
+    fun withoutLeadingMarks() = Reading(lines.map { it.copy(text = OcrNoise.withoutLeadingMark(it.text)) }).withoutTrailingMarks()
 
     /**
      * Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler ([LatinLookalikes.fold]) ve yazı tanımanın harf hataları

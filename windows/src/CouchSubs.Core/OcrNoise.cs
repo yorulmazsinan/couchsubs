@@ -83,6 +83,55 @@ public static partial class OcrNoise
         return keepIdentifiers ? cleaned : WithoutLeadingMark(cleaned);
     }
 
+    /// <summary>Satır sonunda yazı tanımanın uydurduğu kapanış imleri (altyazı kutusunun ya da ekran öğesinin kenarı).</summary>
+    private const string TrailClosers = ")]}|¦";
+
+    /// <summary>
+    /// Satır sonundaki eşsiz kapanış imi atılır: yazı tanıma altyazının bittiği yerdeki kenarı ")", "]", "|" okuyor
+    /// ("You in?)", "Yen!)", "lid?)", "fixes m)", "Sure, if you … it, ]"; #1735 beta.124: TV'de ve geçmişte "Sen de var
+    /// mısın?)"). Çevirmen imi olduğu gibi taşıyordu. Yalnız satırda açılışı olmayan kapanış atılır ("(laughs)", "CAPACITY
+    /// (FULL)", "[DAVY!]" kalır); cümle bittikten sonra tek başına kalan "1", "l", "|" de ("Mamma. 1") kenarın okunuşudur.
+    /// Gülen yüz (":)") ve harfsiz kalan satır dokunulmaz. Açılış okumanın başka satırındaysa ("(Laughs and" / "coughs)")
+    /// <paramref name="others"/> onu sayar. Altyazı hattı okumanın satırlarına uygular (Reading.WithoutOcrNoise,
+    /// Reading.WithoutLeadingMarks); telefon yazısı (keepIdentifiers) bu kuraldan geçmez. Mac/iPhone
+    /// (OcrNoise.withoutTrailingMark) ve Android (OcrNoise.withoutTrailingMark) aynı kuralı uygular.
+    /// </summary>
+    /// <param name="others">Okumanın öbür satırları (açılış imi orada olabilir).</param>
+    public static string WithoutTrailingMark(string line, string others = "")
+    {
+        var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (tokens.Count < 2) return line;
+        var changed = false;
+        // Tek başına kapanış imleri (" )", " ]", " |").
+        if (tokens[^1].All(c => TrailClosers.Contains(c)))
+        {
+            tokens.RemoveAt(tokens.Count - 1);
+            changed = true;
+        }
+        // Cümle bittikten sonra tek başına "1", "l", "|".
+        else if (tokens[^1] is "1" or "l" && ".?!…".Contains(tokens[^2][^1]))
+        {
+            tokens.RemoveAt(tokens.Count - 1);
+            changed = true;
+        }
+        var last = tokens[^1];
+        while (last.Length > 1 && TrailClosers.Contains(last[^1]) && !":;=".Contains(last[^2]) && Unmatched(others + " " + string.Join(' ', tokens), last[^1]))
+        {
+            last = last[..^1];
+            tokens[^1] = last;
+            changed = true;
+        }
+        if (!changed || !string.Concat(tokens).Any(char.IsLetter)) return line;
+        return string.Join(' ', tokens);
+    }
+
+    /// <summary>Satırdaki kapanış imi açılışından çok mu ("|" ve "¦" hep eşsizdir).</summary>
+    private static bool Unmatched(string text, char closer)
+    {
+        var opener = closer switch { ')' => '(', ']' => '[', '}' => '{', _ => '\0' };
+        return opener == '\0' || text.Count(c => c == closer) > text.Count(c => c == opener);
+    }
+
     /// <summary>Konuşma işaretinin okunuşunda geçen dik çizgi benzeri imler ("II", "ll", "|", "1", "!").</summary>
     private const string Strokes = "Il|1i!¦";
     /// <summary>Konuşma işaretinin okunuşuna yapışan noktalama (";I..", ".1", "I'll").</summary>

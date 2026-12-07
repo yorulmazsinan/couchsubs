@@ -73,6 +73,50 @@ object OcrNoise {
         return if (keepIdentifiers) cleaned else withoutLeadingMark(cleaned)
     }
 
+    /** Satır sonunda yazı tanımanın uydurduğu kapanış imleri (altyazı kutusunun ya da ekran öğesinin kenarı). */
+    private const val TRAIL_CLOSERS = ")]}|¦"
+
+    /**
+     * Satır sonundaki eşsiz kapanış imi atılır: yazı tanıma altyazının bittiği yerdeki kenarı ")", "]", "|" okuyor
+     * ("You in?)", "Yen!)", "lid?)", "fixes m)", "Sure, if you … it, ]"; #1735 beta.124: TV'de ve geçmişte "Sen de var
+     * mısın?)"). Çevirmen imi olduğu gibi taşıyordu. Yalnız satırda açılışı olmayan kapanış atılır ("(laughs)", "CAPACITY
+     * (FULL)", "[DAVY!]" kalır); cümle bittikten sonra tek başına kalan "1", "l" de ("Mamma. 1") kenarın okunuşudur.
+     * Gülen yüz (":)") ve harfsiz kalan satır dokunulmaz. Açılış okumanın başka satırındaysa ("(Laughs and" / "coughs)")
+     * [others] onu sayar. Altyazı hattı okumanın satırlarına uygular ([Reading.withoutOcrNoise], [Reading.withoutLeadingMarks]);
+     * telefon yazısı (keepIdentifiers) bu kuraldan geçmez. Mac/iPhone (OcrNoise.withoutTrailingMark) ve Windows
+     * (OcrNoise.WithoutTrailingMark) aynı kuralı uygular.
+     */
+    fun withoutTrailingMark(line: String, others: String = ""): String {
+        val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }.toMutableList()
+        if (tokens.size < 2) return line
+        var changed = false
+        if (tokens.last().all { it in TRAIL_CLOSERS }) {
+            // Tek başına kapanış imleri (" )", " ]", " |").
+            tokens.removeAt(tokens.size - 1)
+            changed = true
+        } else if (tokens.last() in setOf("1", "l") && tokens[tokens.size - 2].last() in ".?!…") {
+            // Cümle bittikten sonra tek başına "1", "l".
+            tokens.removeAt(tokens.size - 1)
+            changed = true
+        }
+        var last = tokens.last()
+        while (last.length > 1 && last.last() in TRAIL_CLOSERS && last[last.length - 2] !in ":;=" &&
+            unmatched(others + " " + tokens.joinToString(" "), last.last())
+        ) {
+            last = last.dropLast(1)
+            tokens[tokens.size - 1] = last
+            changed = true
+        }
+        if (!changed || tokens.joinToString("").none { it.isLetter() }) return line
+        return tokens.joinToString(" ")
+    }
+
+    /** Satırdaki kapanış imi açılışından çok mu ("|" ve "¦" hep eşsizdir). */
+    private fun unmatched(text: String, closer: Char): Boolean {
+        val opener = when (closer) { ')' -> '('; ']' -> '['; '}' -> '{'; else -> return true }
+        return text.count { it == closer } > text.count { it == opener }
+    }
+
     /** Konuşma işaretinin okunuşunda geçen dik çizgi benzeri imler ("II", "ll", "|", "1", "!"). */
     private const val STROKES = "Il|1i!¦"
     /** Konuşma işaretinin okunuşuna yapışan noktalama (";I..", ".1", "I'll"). */

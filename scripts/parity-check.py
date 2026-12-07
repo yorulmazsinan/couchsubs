@@ -531,6 +531,17 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "SpeakerMarkTests.cs", r"Task PrefixedReadingIsTranslatedOnce"),
         ("android", _DROID_TESTS + "SpeakerMarkTest.kt", r"fun prefixedReadingIsTranslatedOnce"),
     ],
+    "Satır sonundaki eşsiz kapanış imi (\"You in?)\", \"Yen!)\", \" |\") atılır; eşli parantez ve gülen yüz kalır (#1735; speaker-mark.json trailing)": [
+        ("mac", _CORE + "OcrNoise.swift", r"static func withoutTrailingMark\("),
+        ("windows", _WIN + "OcrNoise.cs", r"public static string WithoutTrailingMark\("),
+        ("android", _DROID + "OcrNoise.kt", r"fun withoutTrailingMark\("),
+        ("mac", _CORE + "Reading.swift", r"cleaned\.withoutTrailingMarks\(\)"),
+        ("windows", _WIN + "Reading.cs", r"cleaned\.WithoutTrailingMarks\(\)"),
+        ("android", _DROID + "Reading.kt", r"cleaned\.withoutTrailingMarks\(\)"),
+        ("mac", _CORE_TESTS + "SpeakerMarkTests.swift", r"func testReadingDropsTrailingCloser"),
+        ("windows", _WIN_TESTS + "SpeakerMarkTests.cs", r"void ReadingDropsTrailingCloser"),
+        ("android", _DROID_TESTS + "SpeakerMarkTest.kt", r"fun readingDropsTrailingCloser"),
+    ],
     # beta.89 (Mac, PS5 Türkçe ana ekranı): harfleri düz okunan Türkçe menü satırı paketle eşleşip çevriliyor, bozuk
     # parçası ("One [Ikan Ipufl") TV'de altyazı oluyor, döngü değişmeyen ekranda her 2,5 sn'de bir yineleniyordu.
     "Türkçe menü satırı, parçası ve çöp okuma altyazı sayılmaz; karara bağlanan satır ekranda durdukça sessiz (SettledText)": [

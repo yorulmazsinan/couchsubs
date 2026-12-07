@@ -118,15 +118,26 @@ public sealed class Reading
     /// gibi taşıyıp TV'de anlamsız harfler gösteriyordu.
     /// </summary>
     public Reading WithoutOcrNoise() => WithoutOcrNoise(false);
-    internal Reading WithoutOcrNoise(bool keepIdentifiers) =>
-        new(Lines.Select(line => line with { Text = OcrNoise.Clean(line.Text, keepIdentifiers) }));
+    internal Reading WithoutOcrNoise(bool keepIdentifiers)
+    {
+        var cleaned = new Reading(Lines.Select(line => line with { Text = OcrNoise.Clean(line.Text, keepIdentifiers) }));
+        return keepIdentifiers ? cleaned : cleaned.WithoutTrailingMarks();
+    }
+
+    /// <summary>Satır sonundaki eşsiz kapanış imi atılmış hali (<see cref="OcrNoise.WithoutTrailingMark"/>; #1735).</summary>
+    private Reading WithoutTrailingMarks() =>
+        new(Lines.Select((line, index) => line with
+        {
+            Text = OcrNoise.WithoutTrailingMark(line.Text, string.Join(' ', Lines.Where((_, other) => other != index).Select(l => l.Text))),
+        }));
 
     /// <summary>
     /// Satır başındaki konuşma işaretinin okunuşu atılmış hali (<see cref="OcrNoise.WithoutLeadingMark"/>). İşaret ayrı bir
     /// parça okununca <see cref="JoiningRows"/> onu cümlenin başına yapıştırır; altyazı hattı birleşmiş satırlara uygular.
+    /// Sondaki eşsiz kapanış imi de (<see cref="OcrNoise.WithoutTrailingMark"/>; ayrı okunan ")" birleşince "You in? )") atılır.
     /// </summary>
     public Reading WithoutLeadingMarks() =>
-        new(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) }));
+        new Reading(Lines.Select(line => line with { Text = OcrNoise.WithoutLeadingMark(line.Text) })).WithoutTrailingMarks();
 
     /// <summary>
     /// Latin satırda Latin harfin yerine okunan Kiril/Yunan harfler (<see cref="LatinLookalikes.Fold"/>) ve yazı tanımanın
