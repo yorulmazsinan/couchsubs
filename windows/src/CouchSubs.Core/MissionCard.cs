@@ -32,6 +32,13 @@ internal static class MissionCard
     internal const int BodyWords = 6;
     /// <summary>Başlığın solundaki görev resmi en çok başlık yüksekliğinin bu katı genişliktedir; açıklama resmin altından başlar.</summary>
     internal const double PictureWidth = 2.5;
+    /// <summary>Alt başlığın başındaki simge (GTA 6 harita kartı: "? New activity", "★ Ultimate Edition exclusive") yazı
+    /// tanımada okunmayınca satır başlıktan en çok başlık yüksekliğinin bu katı sağda başlar (#1717, Windows: 0,019-0,029).</summary>
+    internal const double IconIndent = 2.0;
+    /// <summary>Açıklamanın ilk satırı başlıktan en çok bu kat uzun okunabilir (Vision kırpılmış alanda başlığı kısa ölçüyor, #1717).</summary>
+    internal const double TallLine = 1.4;
+    /// <summary>Yarı saydam kartın arkasındaki harita yazısı ("istrict") kartın yazısından alçaktır: başlık yüksekliğinin en çok bu katı.</summary>
+    internal const double FaintHeight = 0.65;
 
     /// <summary>Bulunan kart: satırların sırası (verilen listede), yukarıdan aşağı.</summary>
     /// <param name="Place">Konum kartı (#1391: dükkân, garaj; başlığı yer adı, <see cref="IsPlaceTitle"/>): başlık çevrilmez,
@@ -73,9 +80,15 @@ internal static class MissionCard
             // (#1717, Xbox: kart tanınmıyor, başlık açıklamayla tek örtü). Böyle satır atlanır, kartı bitirmez.
             var reach = B(start).Right;
             bool Beside(int i) => B(i).Left > reach + Height(start) * 9 / 16;
+            // Kart yarı saydamdır: arkasındaki haritanın yer adı kırıntısı ("istrict", 0,019 boy; başlık 0,035) başlıkla
+            // alt başlık arasına girip kartı bölüyordu (#1717, CS-C95UME). Açıklama başlamadan önce, başlığın simge payından
+            // da sağda başlayan alçak bir iki sözcük karta ait değildir.
+            var opened = false;
+            bool Faint(int i) => !opened && Height(i) <= Height(start) * FaintHeight && Words(lines[i].Text) <= 2
+                                 && B(i).Left - B(start).Left > Height(start) * IconIndent * 9 / 16;
             bool Front(out int next)
             {
-                while (rest.TryPeek(out next) && Beside(next)) rest.Dequeue();
+                while (rest.TryPeek(out next) && (Beside(next) || Faint(next))) rest.Dequeue();
                 return rest.TryPeek(out next);
             }
             void Take(int i)
@@ -110,10 +123,18 @@ internal static class MissionCard
             // Başlığın solunda görev resmi (portre) olabilir: açıklama resmin altından, başlıktan daha solda başlar (#856).
             bool UnderTitle(int i) => Aligned(i, start, titleHeight)
                 || (B(i).Left < B(start).Left && B(start).Left - B(i).Left <= titleHeight * PictureWidth * 9 / 16);
+            // Simgeli alt başlık ("? New activity", "★ No vehicle to sell"): simge okunmayınca satır başlıktan simge payı kadar
+            // sağda başlar ve cümle gibi yazılmış olabilir; açıklama başlıkla hizalı başladığı için alt başlıktır. Hizalı
+            // sayılmadığı için kart tanınmıyor, kartın bütün yazısı tek, iri örtüde çiziliyordu (#1717, CS-C95UME: dört kart).
+            bool IconLed(int i)
+            {
+                var indent = B(i).Left - B(start).Left;
+                return indent > titleHeight * Alignment * 9 / 16 && indent <= titleHeight * IconIndent * 9 / 16;
+            }
             // Alt başlık başlıkla hizalı; portreli kartta "ⓘ Safe code: 1680" bilgi satırı portrenin altından başlar (#1717).
-            while (Front(out var next) && !OpensBody(next, Second()) && Words(lines[next].Text) <= DetailWords
-                   && !IsTitle(lines[next].Text)
-                   && (Aligned(next, start, titleHeight) || (IsInfoLine(lines[next].Text) && UnderTitle(next)))
+            while (Front(out var next) && Words(lines[next].Text) <= DetailWords && !IsTitle(lines[next].Text)
+                   && (IconLed(next) || (!OpensBody(next, Second())
+                       && (Aligned(next, start, titleHeight) || (IsInfoLine(lines[next].Text) && UnderTitle(next)))))
                    && B(next).Top - B(last).Bottom <= titleHeight * TitleGap)
             {
                 subtitles.Add(next);
@@ -121,10 +142,11 @@ internal static class MissionCard
                 Take(next);
             }
             // Yazı tanıma açıklamanın ilk satırının kutusunu bazen alttaki satıra binecek kadar uzun ölçüyor (#1717, Vision:
-            // 0,054 boyunda satır, altındaki 0,023): satırın boyu o zaman kutusu binen, hizalı devam satırınınkidir.
+            // 0,054 boyunda satır, altındaki 0,023): satırın boyu o zaman kutusu binen, hizalı devam satırınınkidir. Başlıktan
+            // TallLine katına kadar uzun okunan satır kendi boyundadır (#1717, otomatik alanda başlık 0,028, satır 0,037).
             double? LineHeight(int i)
             {
-                if (Height(i) <= titleHeight * 1.1) return Height(i);
+                if (Height(i) <= titleHeight * TallLine) return Height(i);
                 return Second() is { } next && B(next).Top < B(i).Bottom && Aligned(next, i, Height(next))
                        && Height(next) <= titleHeight * 1.1 ? Height(next) : null;
             }
@@ -132,6 +154,7 @@ internal static class MissionCard
                 || B(first).Top - B(last).Bottom > titleHeight * TitleGap || LineHeight(first) is not { } line) continue;
             var body = new List<int> { first };
             last = first;
+            opened = true;
             Take(first);
             // Alt satır cümlenin devamı: yazı boyu benzer; küçük harfle başlayan kısa son satır ("treasure.") harfleri kısa
             // diye daha alçak okunabilir. Sıradaki görevin BÜYÜK HARFLİ başlığı açıklamaya katılmaz (görev listesi).

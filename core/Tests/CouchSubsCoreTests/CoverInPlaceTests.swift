@@ -78,8 +78,9 @@ final class CoverInPlaceTests: XCTestCase {
     /// çizimi verir (her okumada yeniden karar yok).
     func testMenusCardsAndPromptsAreCoveredInPlaceByDefault() throws {
         let all = try shots()
-        // #1717: dört portreli harita kartı karesi (Xbox); yalnız kartın çevresi denetlenir (`within`).
-        XCTAssertEqual(all.count, 7)
+        // #1717: dört portreli harita kartı karesi ve simgeli alt başlıklı etkinlik kartı (Xbox); yalnız kartın çevresi
+        // denetlenir (`within`).
+        XCTAssertEqual(all.count, 8)
         for shot in all {
             let first = blocks(shot, beside: false)
             let second = blocks(shot, beside: false)

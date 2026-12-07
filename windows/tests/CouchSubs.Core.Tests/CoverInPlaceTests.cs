@@ -77,8 +77,9 @@ public class CoverInPlaceTests
     public void MenusCardsAndPromptsAreCoveredInPlaceByDefault()
     {
         var shots = Shots();
-        // #1717: dört portreli harita kartı karesi (Xbox); yalnız kartın çevresi denetlenir (Within).
-        Assert.Equal(7, shots.Count);
+        // #1717: dört portreli harita kartı karesi ve simgeli alt başlıklı etkinlik kartı (Xbox); yalnız kartın çevresi
+        // denetlenir (Within).
+        Assert.Equal(8, shots.Count);
         foreach (var shot in shots)
         {
             var first = Blocks(shot, false);

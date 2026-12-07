@@ -2237,7 +2237,7 @@ class RegionWatcher(
         // ([PackageText], Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).
         val unpacked = if (area.auto && area.id != GameAreaPresets.PHONE_ID)
             PackageText.filter(pieced, area.region.box, PackageText.sampler(crop.frame, crop.color)).first else pieced
-        val text = if (area.auto) AutoText.clean(unpacked, area.menu) else own
+        val text = if (area.auto) AutoText.clean(unpacked, area.menu, area.region.box) else own
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Mac ve Windows aynı.

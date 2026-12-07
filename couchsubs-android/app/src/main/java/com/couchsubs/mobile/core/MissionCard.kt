@@ -33,6 +33,15 @@ object MissionCard {
     const val BODY_WORDS = 6
     /** Başlığın solundaki görev resmi en çok başlık yüksekliğinin bu katı genişliktedir; açıklama resmin altından başlar. */
     const val PICTURE_WIDTH = 2.5
+    /**
+     * Alt başlığın başındaki simge (GTA 6 harita kartı: "? New activity", "★ Ultimate Edition exclusive") yazı tanımada
+     * okunmayınca satır başlıktan en çok başlık yüksekliğinin bu katı sağda başlar (#1717, Windows: 0,019-0,029).
+     */
+    const val ICON_INDENT = 2.0
+    /** Açıklamanın ilk satırı başlıktan en çok bu kat uzun okunabilir (Vision kırpılmış alanda başlığı kısa ölçüyor, #1717). */
+    const val TALL_LINE = 1.4
+    /** Yarı saydam kartın arkasındaki harita yazısı ("istrict") kartın yazısından alçaktır: başlık yüksekliğinin en çok bu katı. */
+    const val FAINT_HEIGHT = 0.65
 
     /** Bulunan kart: satırların sırası (verilen listede), yukarıdan aşağı. */
     /** [place]: konum kartı (#1391: dükkân, garaj; başlığı yer adı, [isPlaceTitle]): başlık çevrilmez, açıklama tek paragraf. */
@@ -72,8 +81,14 @@ object MissionCard {
             // (#1717, Xbox: kart tanınmıyor, başlık açıklamayla tek örtü). Böyle satır atlanır, kartı bitirmez.
             var reach = boxes[start]!!.right
             fun beside(i: Int) = boxes[i]!!.left > reach + height(start) * 9 / 16
+            // Kart yarı saydamdır: arkasındaki haritanın yer adı kırıntısı ("istrict", 0,019 boy; başlık 0,035) başlıkla
+            // alt başlık arasına girip kartı bölüyordu (#1717, CS-C95UME). Açıklama başlamadan önce, başlığın simge payından
+            // da sağda başlayan alçak bir iki sözcük karta ait değildir.
+            var opened = false
+            fun faint(i: Int) = !opened && height(i) <= height(start) * FAINT_HEIGHT && words(lines[i].text) <= 2 &&
+                boxes[i]!!.left - boxes[start]!!.left > height(start) * ICON_INDENT * 9 / 16
             fun front(): Int? {
-                while (rest.isNotEmpty() && beside(rest.first())) rest.removeFirst()
+                while (rest.isNotEmpty() && (beside(rest.first()) || faint(rest.first()))) rest.removeFirst()
                 return rest.firstOrNull()
             }
             fun second(): Int? = rest.drop(1).firstOrNull { !beside(it) }
@@ -106,20 +121,29 @@ object MissionCard {
             // Başlığın solunda görev resmi (portre) olabilir: açıklama resmin altından, başlıktan daha solda başlar (#856).
             fun underTitle(i: Int) = aligned(i, start, titleHeight) || (boxes[i]!!.left < boxes[start]!!.left &&
                 boxes[start]!!.left - boxes[i]!!.left <= titleHeight * PICTURE_WIDTH * 9 / 16)
+            // Simgeli alt başlık ("? New activity", "★ No vehicle to sell"): simge okunmayınca satır başlıktan simge payı kadar
+            // sağda başlar ve cümle gibi yazılmış olabilir; açıklama başlıkla hizalı başladığı için alt başlıktır. Hizalı
+            // sayılmadığı için kart tanınmıyor, kartın bütün yazısı tek, iri örtüde çiziliyordu (#1717, CS-C95UME: dört kart).
+            fun iconLed(i: Int): Boolean {
+                val indent = boxes[i]!!.left - boxes[start]!!.left
+                return indent > titleHeight * ALIGNMENT * 9 / 16 && indent <= titleHeight * ICON_INDENT * 9 / 16
+            }
             // Alt başlık başlıkla hizalı; portreli kartta "ⓘ Safe code: 1680" bilgi satırı portrenin altından başlar (#1717).
             while (true) {
                 val next = front() ?: break
-                if (opensBody(next, second()) || words(lines[next].text) > DETAIL_WORDS || isTitle(lines[next].text) ||
-                    !(aligned(next, start, titleHeight) || (isInfoLine(lines[next].text) && underTitle(next))) ||
+                if (words(lines[next].text) > DETAIL_WORDS || isTitle(lines[next].text) ||
+                    !(iconLed(next) || (!opensBody(next, second()) &&
+                        (aligned(next, start, titleHeight) || (isInfoLine(lines[next].text) && underTitle(next))))) ||
                     boxes[next]!!.top - boxes[last]!!.bottom > titleHeight * TITLE_GAP) break
                 subtitles.add(next)
                 last = next
                 take(next)
             }
             // Yazı tanıma açıklamanın ilk satırının kutusunu bazen alttaki satıra binecek kadar uzun ölçüyor (#1717, Vision:
-            // 0,054 boyunda satır, altındaki 0,023): satırın boyu o zaman kutusu binen, hizalı devam satırınınkidir.
+            // 0,054 boyunda satır, altındaki 0,023): satırın boyu o zaman kutusu binen, hizalı devam satırınınkidir. Başlıktan
+            // TALL_LINE katına kadar uzun okunan satır kendi boyundadır (#1717, otomatik alanda başlık 0,028, satır 0,037).
             fun lineHeight(i: Int): Double? {
-                if (height(i) <= titleHeight * 1.1) return height(i)
+                if (height(i) <= titleHeight * TALL_LINE) return height(i)
                 val next = second() ?: return null
                 return if (boxes[next]!!.top < boxes[i]!!.bottom && aligned(next, i, height(next)) &&
                     height(next) <= titleHeight * 1.1) height(next) else null
@@ -130,6 +154,7 @@ object MissionCard {
             val line = lineHeight(first) ?: continue
             val body = mutableListOf(first)
             last = first
+            opened = true
             take(first)
             while (true) {
                 val next = front() ?: break

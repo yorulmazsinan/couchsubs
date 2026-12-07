@@ -29,6 +29,13 @@ enum MissionCard {
     static let bodyWords = 6
     /// Başlığın solundaki görev resmi en çok başlık yüksekliğinin bu katı genişliktedir; açıklama resmin altından başlar.
     static let pictureWidth = 2.5
+    /// Alt başlığın başındaki simge (GTA 6 harita kartı: "? New activity", "★ Ultimate Edition exclusive") yazı tanımada
+    /// okunmayınca satır başlıktan en çok başlık yüksekliğinin bu katı sağda başlar (#1717, Windows: 0,019-0,029).
+    static let iconIndent = 2.0
+    /// Açıklamanın ilk satırı başlıktan en çok bu kat uzun okunabilir (Vision kırpılmış alanda başlığı kısa ölçüyor, #1717).
+    static let tallLine = 1.4
+    /// Yarı saydam kartın arkasındaki harita yazısı ("istrict") kartın yazısından alçaktır: başlık yüksekliğinin en çok bu katı.
+    static let faintHeight = 0.65
 
     /// Bulunan kart: satırların sırası (verilen dizide), yukarıdan aşağı.
     struct Card: Equatable {
@@ -64,8 +71,16 @@ enum MissionCard {
             // (#1717, Xbox: kart tanınmıyor, başlık açıklamayla tek örtü). Böyle satır atlanır, kartı bitirmez.
             var reach = boxes[start]!.right
             func beside(_ i: Int) -> Bool { boxes[i]!.left > reach + height(start) * 9 / 16 }
+            // Kart yarı saydamdır: arkasındaki haritanın yer adı kırıntısı ("istrict", 0,019 boy; başlık 0,035) başlıkla
+            // alt başlık arasına girip kartı bölüyordu (#1717, CS-C95UME). Açıklama başlamadan önce, başlığın simge payından
+            // da sağda başlayan alçak bir iki sözcük karta ait değildir.
+            var opened = false
+            func faint(_ i: Int) -> Bool {
+                !opened && height(i) <= height(start) * faintHeight && words(lines[i].text) <= 2
+                    && boxes[i]!.left - boxes[start]!.left > height(start) * iconIndent * 9 / 16
+            }
             func front() -> Int? {
-                while let next = rest.first, beside(next) { rest = rest.dropFirst() }
+                while let next = rest.first, beside(next) || faint(next) { rest = rest.dropFirst() }
                 return rest.first
             }
             func take(_ i: Int) {
@@ -99,18 +114,27 @@ enum MissionCard {
                 aligned(i, start, titleHeight) || (boxes[i]!.left < boxes[start]!.left
                     && boxes[start]!.left - boxes[i]!.left <= titleHeight * pictureWidth * 9 / 16)
             }
+            // Simgeli alt başlık ("? New activity", "★ No vehicle to sell"): simge okunmayınca satır başlıktan simge payı kadar
+            // sağda başlar ve cümle gibi yazılmış olabilir; açıklama başlıkla hizalı başladığı için alt başlıktır. Hizalı
+            // sayılmadığı için kart tanınmıyor, kartın bütün yazısı tek, iri örtüde çiziliyordu (#1717, CS-C95UME: dört kart).
+            func iconLed(_ i: Int) -> Bool {
+                let indent = boxes[i]!.left - boxes[start]!.left
+                return indent > titleHeight * alignment * 9 / 16 && indent <= titleHeight * iconIndent * 9 / 16
+            }
             // Alt başlık başlıkla hizalı; portreli kartta "ⓘ Safe code: 1680" bilgi satırı portrenin altından başlar (#1717).
-            while let next = front(), !opensBody(next, rest.dropFirst()), words(lines[next].text) <= detailWords,
-                  !isTitle(lines[next].text), aligned(next, start, titleHeight) || (isInfoLine(lines[next].text) && underTitle(next)),
+            while let next = front(), words(lines[next].text) <= detailWords, !isTitle(lines[next].text),
+                  iconLed(next) || (!opensBody(next, rest.dropFirst())
+                    && (aligned(next, start, titleHeight) || (isInfoLine(lines[next].text) && underTitle(next)))),
                   boxes[next]!.top - boxes[last]!.bottom <= titleHeight * titleGap {
                 subtitles.append(next)
                 last = next
                 take(next)
             }
             // Yazı tanıma açıklamanın ilk satırının kutusunu bazen alttaki satıra binecek kadar uzun ölçüyor (#1717, Vision:
-            // 0,054 boyunda satır, altındaki 0,023): satırın boyu o zaman kutusu binen, hizalı devam satırınınkidir.
+            // 0,054 boyunda satır, altındaki 0,023): satırın boyu o zaman kutusu binen, hizalı devam satırınınkidir. Başlıktan
+            // `tallLine` katına kadar uzun okunan satır kendi boyundadır (#1717, otomatik alanda başlık 0,028, satır 0,037).
             func lineHeight(_ i: Int) -> Double? {
-                if height(i) <= titleHeight * 1.1 { return height(i) }
+                if height(i) <= titleHeight * tallLine { return height(i) }
                 guard let next = rest.dropFirst().first(where: { !beside($0) }), boxes[next]!.top < boxes[i]!.bottom,
                       aligned(next, i, height(next)), height(next) <= titleHeight * 1.1 else { return nil }
                 return height(next)
@@ -120,6 +144,7 @@ enum MissionCard {
                   let line = lineHeight(first) else { continue }
             body = [first]
             last = first
+            opened = true
             take(first)
             // Alt satır cümlenin devamı: yazı boyu benzer; küçük harfle başlayan kısa son satır ("treasure.") harfleri
             // kısa diye daha alçak okunabilir. Sıradaki görevin BÜYÜK HARFLİ başlığı açıklamaya katılmaz (görev listesi).

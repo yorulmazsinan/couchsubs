@@ -1006,7 +1006,9 @@ object ScreenTextNoise {
  * - Satır başındaki menü simgesi okuması ("• Store", "? Help", "pi Settings") ve kısa etiketin sonundaki simge çöpü
  *   ("ADD MARKER O", "RADIO CONTROLS •") çeviriye taşınmaz; tuş adları (L3, R1) kalır.
  * - Menü dışında: yalnız büyük harfli, kısa ve gövdesiz satırlar (yer adı "KELI", yayıncı logosu "GAMING",
- *   "REPUBLIC OF") atılır; küçük harfli gövdesi olan kutunun başlığı ("ROB VICKI'S BOSS") kalır.
+ *   "REPUBLIC OF") atılır; küçük harfli gövdesi olan kutunun başlığı ("ROB VICKI'S BOSS") kalır. Haritanın kartında
+ *   ([MissionCard]) tanınan satırlar kalır: kartın kısa ayrıntı etiketleri ("BUY IN", "RATING") atılıyor, başlıkla açıklama
+ *   arasındaki satırlar düşünce kart bölünüyordu (#1717; Mac ve Windows bu süzgeci uygulamıyor).
  */
 object AutoText {
     private val keyNames = Regex("^(?:[LR][123]?|[LR]B|[LR]T|△|□|○|✕)$")
@@ -1014,15 +1016,17 @@ object AutoText {
     private val shortWords = setOf("OF", "TO", "ON", "UP", "IN", "IT", "AT", "BY", "OR", "GO", "NO", "MY", "ME", "US", "WE",
         "BE", "DO", "SO", "AN", "AS", "IS", "A", "I")
 
-    fun clean(reading: Reading, menu: Boolean): Reading {
+    /** [place]: alanın karedeki yeri (satır kutuları alana oranlı); kart ölçütleri kareye oranla çalışır. */
+    fun clean(reading: Reading, menu: Boolean, place: TextBox? = null): Reading {
         val lines = reading.lines.mapNotNull { line(it, menu) }
+        val card = if (menu || lines.any { it.box == null }) emptySet() else MissionCard.find(lines, place).flatMap { it.all }.toSet()
         val body = lines.any { l -> l.text.any { it.isLowerCase() } && l.text.count { it.isLetter() } >= 8 }
         // Alandaki satırların yarısından alçak, büyük harfli satır logo ya da marka yazısıdır ("REPUBLIC OF GAMERS").
         val heights = lines.mapNotNull { l -> l.box?.let { it.bottom - it.top } }.sorted()
         val median = if (heights.size >= 3) heights[heights.size / 2] else null
-        return Reading(lines.filter { l ->
+        return Reading(lines.filterIndexed { i, l ->
             val small = median != null && l.box != null && l.box.bottom - l.box.top < 0.5 * median && l.text.none { it.isLowerCase() }
-            !small && keep(l.text, menu, body)
+            i in card || (!small && keep(l.text, menu, body))
         })
     }
 

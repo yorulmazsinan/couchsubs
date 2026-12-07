@@ -140,8 +140,9 @@ class CoverInPlaceTest {
     @Test
     fun menusCardsAndPromptsAreCoveredInPlaceByDefault() {
         val shots = shots()
-        // #1717: dört portreli harita kartı karesi (Xbox); yalnız kartın çevresi denetlenir (within).
-        assertEquals(7, shots.size)
+        // #1717: dört portreli harita kartı karesi ve simgeli alt başlıklı etkinlik kartı (Xbox); yalnız kartın çevresi
+        // denetlenir (within).
+        assertEquals(8, shots.size)
         for (shot in shots) {
             val first = drawn(shot, false)
             val second = drawn(shot, false)
