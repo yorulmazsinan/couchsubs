@@ -137,3 +137,8 @@ değişmedi; kanıt yeniden yüklendi. v15 ve eski `index.json` yerelde yedekte.
 "Dışarıdayım. İskeleye dönün." değil "Dışarıdayım. İskeleye dön."; aynı cümlenin parça çevirisi ("Come back to the
 dock.") de tekil yapıldı. Anahtarlar değişmedi; kanıt yeniden yüklendi, paket dosyasına `sha256` üst verisi yazıldı
 (`x-pack-sha256` başlığı yeniden geliyor). v16 ve eski `index.json` yerelde yedekte.
+
+7 Aralık 2026: `gta-6` v18 yayınlandı (#1606): Jason'ın araba takibinde takip ettikleri arabayı kaçırınca söylediği "I think
+we lost 'em, Lu." satırı "Sanırım onları ektik, Lu." değil "Sanırım onları kaybettik, Lu."; "Find this bitch!" "Bulun bu
+orospuyu!" değil "Bulun şu orospuyu!". Anahtarlar değişmedi; kanıt yeniden yüklendi, paket dosyasına `sha256` üst verisi
+yazıldı. v17 ve eski `index.json` yerelde yedekte.
