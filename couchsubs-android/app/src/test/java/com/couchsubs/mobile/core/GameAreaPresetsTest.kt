@@ -72,4 +72,26 @@ class GameAreaPresetsTest {
         assertEquals(listOf("own-1", left.id, "auto-4"), RegionWatcher.yieldingPresets(listOf(own, card, left, screen)).map { it.id })
         assertEquals(listOf(card.id, left.id), RegionWatcher.yieldingPresets(listOf(card, left)).map { it.id })
     }
+
+    /**
+     * #1717 (beta.124 günlüğü CS-T5EBG4, Windows/Xbox): sağ alttaki mesaj kartı mesaj alanının içinde; mesaj alanı o sırada
+     * ona taşan başka bir otomatik alana yol verince kenar bildirimi alanı da hazır alana yol verip kartı kimse okumuyordu.
+     */
+    @Test
+    fun noticeIsReadWhenTheMessagesAreaYields() {
+        val presets = GameAreaPresets.areas("GTA 6")
+        val card = ExtraArea("auto-1", "Screen text", CropRegion(top = 0.39, bottom = 0.64, left = 0.47, right = 0.81), auto = true)
+        val notice = ExtraArea(ScreenNotices.ID_PREFIX + "1", "Notice", CropRegion(top = 0.86, bottom = 0.97, left = 0.80, right = 0.98), auto = true)
+        assertEquals(listOf("preset-help", "auto-1", notice.id), RegionWatcher.yieldingPresets(presets + listOf(card, notice)).map { it.id })
+        assertEquals(listOf("preset-help", "preset-phone"), RegionWatcher.yieldingPresets(presets + listOf(notice)).map { it.id })
+    }
+
+    /** #1717 (CS-T5EBG4): harita ekrandayken sağ alttaki tuş çubuğu mesaj alanında değil, otomatik alanda okunur. */
+    @Test
+    fun mapButtonBarStaysInItsAutoAreaWhileTheMapIsOpen() {
+        val presets = GameAreaPresets.areas("GTA 6")
+        val bar = ExtraArea("auto-2", "Screen text", CropRegion(top = 0.69, bottom = 1.0, left = 0.84, right = 1.0), auto = true)
+        assertEquals(listOf("preset-help", "preset-phone"), RegionWatcher.yieldingPresets(presets + listOf(bar)).map { it.id })
+        assertEquals(listOf("preset-help", "auto-2"), RegionWatcher.yieldingPresets(presets + listOf(bar), map = true).map { it.id })
+    }
 }

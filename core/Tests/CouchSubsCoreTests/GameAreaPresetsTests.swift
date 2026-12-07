@@ -84,4 +84,29 @@ final class GameAreaPresetsTests: XCTestCase {
         XCTAssertEqual(RegionWatcher.yieldingPresets([own, card, left, screen]).map(\.id), ["own-1", left.id, "auto-4"])
         XCTAssertEqual(RegionWatcher.yieldingPresets([card, left]).map(\.id), [card.id, left.id])
     }
+
+    /// #1717 (beta.124 günlüğü CS-T5EBG4, Windows/Xbox): sağ alttaki mesaj kartı (bildirim kartı x 0,80-0,98, y 0,86-0,97)
+    /// mesaj alanının içinde; mesaj alanı o sırada ona taşan başka bir otomatik alana (haritanın görev kartı) yol verince kenar
+    /// bildirimi alanı da hazır alana yol verip kartı kimse okumuyordu. Okunmayan hazır alan kimseyi susturmaz.
+    @MainActor
+    func testNoticeIsReadWhenTheMessagesAreaYields() {
+        let presets = GameAreaPresets.areas("GTA 6")
+        let card = ExtraArea(id: "auto-1", name: ScreenTextDetector.areaName,
+                             region: CropRegion(top: 0.39, bottom: 0.64, left: 0.47, right: 0.81), auto: true)
+        let notice = ExtraArea(id: ScreenNotices.idPrefix + "1", name: "Notice",
+                               region: CropRegion(top: 0.86, bottom: 0.97, left: 0.80, right: 0.98), auto: true)
+        XCTAssertEqual(RegionWatcher.yieldingPresets(presets + [card, notice]).map(\.id), ["preset-help", "auto-1", notice.id])
+        XCTAssertEqual(RegionWatcher.yieldingPresets(presets + [notice]).map(\.id), ["preset-help", "preset-phone"])
+    }
+
+    /// #1717 (CS-T5EBG4): haritanın sağ alttaki tuş çubuğu uzatılan mesaj alanının içinde; mesaj alanı onu okuyunca örtüler
+    /// 5,6-6,4 boyda (satır aralığı 4,8) çizilip komşu tuşları kapatıyordu. Harita ekrandayken tuş çubuğu otomatik alanda okunur.
+    @MainActor
+    func testMapButtonBarStaysInItsAutoAreaWhileTheMapIsOpen() {
+        let presets = GameAreaPresets.areas("GTA 6")
+        let bar = ExtraArea(id: "auto-2", name: ScreenTextDetector.areaName,
+                            region: CropRegion(top: 0.69, bottom: 1.0, left: 0.84, right: 1.0), auto: true)
+        XCTAssertEqual(RegionWatcher.yieldingPresets(presets + [bar]).map(\.id), ["preset-help", "preset-phone"])
+        XCTAssertEqual(RegionWatcher.yieldingPresets(presets + [bar], map: true).map(\.id), ["preset-help", "auto-2"])
+    }
 }

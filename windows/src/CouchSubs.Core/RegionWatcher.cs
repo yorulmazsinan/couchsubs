@@ -494,8 +494,20 @@ public sealed partial class RegionWatcher
     /// kartı hem kullanıcının "Telefon" alanında hem kenar bildirimi alanında çevrilip aynı yere farklı boyda iki ikiz kutu
     /// çiziliyordu).
     /// </para>
+    /// <para>
+    /// Otomatik alan (kenar bildirimi de) yalnız bu turda gerçekten okunan hazır alana yol verir (#1717, beta.124 günlüğü
+    /// CS-T5EBG4): #1738 mesaj alanını y 0,98'e uzatınca sağ alttaki mesaj kartının kenar bildirimi alanı hazır alanın
+    /// içinde kaldı ve okunmadı; hazır alan da o sırada başka bir otomatik alana yol verdiği için kartı hiç kimse okumuyor,
+    /// gelen mesajlar çevrilmeden kayboluyordu ("kenar bildirimi kendi yerinde gösteriliyor" ardından okumasız "kalktı").
+    /// </para>
+    /// <para>
+    /// Harita ekrandayken (<paramref name="map"/>: son <see cref="MapTextHoldMs"/> içinde haritanın yazısı okundu, menü
+    /// sayılmayan harita da; #1664) otomatik alan hazır alanın içinde sayılmaz: haritanın sağ alttaki tuş çubuğu
+    /// ("RECENTER … EXIT") beta.123'teki gibi otomatik alanda okunur. Uzatılan mesaj alanı onu okuyunca örtüler iki kat
+    /// boyda (5,6-6,4 × satır aralığı 4,8) çizilip komşu tuşların yazısını kapatıyordu (#1717). Mac/iPhone ve Android aynı.
+    /// </para>
     /// </summary>
-    internal static IReadOnlyList<WatchedArea> YieldingPresets(IReadOnlyList<WatchedArea> areas)
+    internal static IReadOnlyList<WatchedArea> YieldingPresets(IReadOnlyList<WatchedArea> areas, bool map = false)
     {
         static bool IsPreset(WatchedArea a) => a.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId;
         static (double Width, double Height) Overlap(CropRegion a, CropRegion b) =>
@@ -515,28 +527,26 @@ public sealed partial class RegionWatcher
         var presets = areas.Where(IsPreset).Select(a => a.Region).ToList();
         if (presets.Count == 0) return areas;
         if (areas.Any(a => a.Auto && a.Menu)) return [.. areas.Where(a => !IsPreset(a))];
-        bool InsidePreset(WatchedArea area)
+        bool InsidePreset(WatchedArea area, List<CropRegion> among)
         {
             var r = area.Region;
             var size = Math.Max(1e-9, (r.Right - r.Left) * (r.Bottom - r.Top));
-            return !area.Menu && presets.Any(p =>
+            return !area.Menu && !map && among.Any(p =>
             {
                 var o = Overlap(r, p);
                 return o.Width * o.Height >= PresetInsideShare * size;
             });
         }
-        var autos = areas.Where(a => a.Auto && !InsidePreset(a)).ToList();
-        return [.. areas.Where(area =>
+        var autos = areas.Where(a => a.Auto && !InsidePreset(a, presets)).ToList();
+        bool Reads(WatchedArea preset) => !autos.Any(a =>
         {
-            if (IsPreset(area))
-                return !autos.Any(a =>
-                {
-                    var o = Overlap(a.Region, area.Region);
-                    return a.Menu ? o.Width > 0 && o.Height > 0
-                        : o.Width >= 1.0 / ScreenTextDetector.Columns && o.Height >= 1.0 / ScreenTextDetector.Rows;
-                });
-            return !(area.Auto && InsidePreset(area));
-        })];
+            var o = Overlap(a.Region, preset.Region);
+            return a.Menu ? o.Width > 0 && o.Height > 0
+                : o.Width >= 1.0 / ScreenTextDetector.Columns && o.Height >= 1.0 / ScreenTextDetector.Rows;
+        });
+        var read = areas.Where(area => IsPreset(area) && Reads(area)).ToList();
+        var readRegions = read.Select(area => area.Region).ToList();
+        return [.. areas.Where(area => IsPreset(area) ? read.Contains(area) : !(area.Auto && InsidePreset(area, readRegions)))];
     }
 
     /// <summary>Otomatik alanın en az bu kadarı hazır alanın içindeyse hazır alan okur (<see cref="YieldingPresets"/>).</summary>
@@ -554,7 +564,7 @@ public sealed partial class RegionWatcher
     {
         // Ayarlar'da kapalı türün alanı (menü, hazır yardım/mesaj alanı, görev satırı) okunmaz; kutusu kalkar.
         IReadOnlyList<WatchedArea> offered = Allows is { } allows ? [.. all.Where(area => ScreenTextKinds.Reads(area, allows))] : all;
-        var areas = YieldingPresets(offered);
+        var areas = YieldingPresets(offered, MapRecentlyRead);
         var map = states;
         // Tanı (#1391): ekran yazısına yol veren hazır alan ve hazır alanın içinde kaldığı için okunmayan otomatik alan.
         var readIds = areas.Select(area => area.Id).ToHashSet();

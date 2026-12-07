@@ -466,7 +466,7 @@ public final class RegionWatcher {
         defer { server.regionsAlive() }
         // Ayarlar'da kapalı türün alanı (menü, hazır yardım/mesaj alanı, görev satırı) okunmaz; kutusu kalkar.
         let offered = all.filter { area in ScreenTextKind.reads(area, allows: allows) }
-        let areas = Self.yieldingPresets(offered)
+        let areas = Self.yieldingPresets(offered, map: mapRecentlyRead)
         let ids = Set(areas.map(\.id))
         // Tanı (#1391): ekran yazısına yol veren hazır alan ve hazır alanın içinde kaldığı için okunmayan otomatik alan.
         let yielded = Set(offered.filter { !ids.contains($0.id) }.map(\.id))
@@ -1222,7 +1222,17 @@ public final class RegionWatcher {
     /// Kenar bildirimi (`ScreenNotices`) kullanıcının kendi ek alanının içinde kalıyorsa (alanının en az
     /// `presetInsideShare`'i) okunmaz; kartı kendi alan okur (CS-6KK497, Mac beta.123: GTA 6 sağ alttaki mesaj kartı hem
     /// kullanıcının "Telefon" alanında hem kenar bildirimi alanında çevrilip aynı yere farklı boyda iki ikiz kutu çiziliyordu).
-    static func yieldingPresets(_ areas: [ExtraArea]) -> [ExtraArea] {
+    ///
+    /// Otomatik alan (kenar bildirimi de) yalnız bu turda gerçekten okunan hazır alana yol verir (#1717, beta.124 günlüğü
+    /// CS-T5EBG4): #1738 mesaj alanını y 0,98'e uzatınca sağ alttaki mesaj kartının kenar bildirimi alanı hazır alanın içinde
+    /// kaldı ve okunmadı; hazır alan da o sırada başka bir otomatik alana yol verdiği için kartı hiç kimse okumuyor, gelen
+    /// mesajlar çevrilmeden kayboluyordu.
+    ///
+    /// Harita ekrandayken (`map`: son `mapTextHoldMs` içinde haritanın yazısı okundu, menü sayılmayan harita da; #1664)
+    /// otomatik alan hazır alanın içinde sayılmaz: haritanın sağ alttaki tuş çubuğu ("RECENTER … EXIT") beta.123'teki gibi
+    /// otomatik alanda okunur. Uzatılan mesaj alanı onu okuyunca örtüler iki kat boyda (5,6-6,4 × satır aralığı 4,8) çizilip
+    /// komşu tuşların yazısını kapatıyordu (#1717). Windows ve Android aynı.
+    static func yieldingPresets(_ areas: [ExtraArea], map: Bool = false) -> [ExtraArea] {
         func overlap(_ a: CropRegion, _ b: CropRegion) -> (width: Double, height: Double) {
             (max(0, min(a.right, b.right) - max(a.left, b.left)), max(0, min(a.bottom, b.bottom) - max(a.top, b.top)))
         }
@@ -1238,24 +1248,26 @@ public final class RegionWatcher {
         let presets = areas.filter { GameAreaPresets.isPreset($0.id) }.map(\.region)
         guard !presets.isEmpty else { return areas }
         if areas.contains(where: { $0.auto && $0.menu }) { return areas.filter { !GameAreaPresets.isPreset($0.id) } }
-        func insidePreset(_ area: ExtraArea) -> Bool {
+        func insidePreset(_ area: ExtraArea, _ among: [CropRegion]) -> Bool {
             let r = area.region
             let size = max(1e-9, (r.right - r.left) * (r.bottom - r.top))
-            return !area.menu && presets.contains { p in
+            return !area.menu && !map && among.contains { p in
                 let o = overlap(r, p)
                 return o.width * o.height >= presetInsideShare * size
             }
         }
-        let autos = areas.filter { $0.auto && !insidePreset($0) }
-        return areas.filter { area in
-            if GameAreaPresets.isPreset(area.id) {
-                return !autos.contains { a in
-                    let o = overlap(a.region, area.region)
-                    return a.menu ? o.width > 0 && o.height > 0
-                        : o.width >= 1.0 / Double(ScreenTextDetector.columns) && o.height >= 1.0 / Double(ScreenTextDetector.rows)
-                }
+        let autos = areas.filter { $0.auto && !insidePreset($0, presets) }
+        func reads(_ preset: ExtraArea) -> Bool {
+            !autos.contains { a in
+                let o = overlap(a.region, preset.region)
+                return a.menu ? o.width > 0 && o.height > 0
+                    : o.width >= 1.0 / Double(ScreenTextDetector.columns) && o.height >= 1.0 / Double(ScreenTextDetector.rows)
             }
-            return !(area.auto && insidePreset(area))
+        }
+        let read = Set(areas.filter { GameAreaPresets.isPreset($0.id) && reads($0) }.map(\.id))
+        let readRegions = areas.filter { read.contains($0.id) }.map(\.region)
+        return areas.filter { area in
+            GameAreaPresets.isPreset(area.id) ? read.contains(area.id) : !(area.auto && insidePreset(area, readRegions))
         }
     }
 
