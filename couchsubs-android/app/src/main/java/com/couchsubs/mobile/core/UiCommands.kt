@@ -36,7 +36,7 @@ object UiCommands {
         "KNOCK" to "Kapıyı çal", "CALL" to "Ara", "HANG UP" to "Telefonu kapat", "ANSWER" to "Cevapla",
         "IGNORE" to "Yoksay", "REPLY" to "Yanıtla", "DELETE" to "Sil", "SAVE" to "Kaydet", "VIEW" to "Görüntüle",
         "INSPECT" to "İncele", "SEARCH" to "Ara", "HIDE" to "Saklan", "JOIN" to "Katıl", "TERMS" to "Koşullar",
-        "MARKERS" to "İşaretler", "DROP" to "Bırak", "EQUIP" to "Kuşan", "UNEQUIP" to "Çıkar", "STORE" to "Dükkân",
+        "MARKERS" to "İşaretler", "DROP" to "Bırak", "EQUIP" to "Kuşan", "UNEQUIP" to "Çıkar", "STORE" to "Mağaza",
         "HELP" to "Yardım", "OPTIONS" to "Seçenekler", "CAMERA" to "Kamera", "TOGGLE" to "Aç / kapat", "GRAB" to "Tut",
         "SIT" to "Otur", "STAND UP" to "Kalk", "SLEEP" to "Uyu", "SHOWER" to "Duş al", "TURN OFF" to "Kapat",
         "TURN ON" to "Aç", "WATCH" to "İzle", "LISTEN" to "Dinle", "DRIVE" to "Sür", "GET IN" to "Bin",

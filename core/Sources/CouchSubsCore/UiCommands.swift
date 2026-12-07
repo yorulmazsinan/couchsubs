@@ -35,7 +35,7 @@ enum UiCommands {
         "INSPECT": "İncele", "SEARCH": "Ara", "HIDE": "Saklan",
         "JOIN": "Katıl", "TERMS": "Koşullar", "MARKERS": "İşaretler",
         "DROP": "Bırak", "EQUIP": "Kuşan", "UNEQUIP": "Çıkar",
-        "STORE": "Dükkân", "HELP": "Yardım", "OPTIONS": "Seçenekler",
+        "STORE": "Mağaza", "HELP": "Yardım", "OPTIONS": "Seçenekler",
         "CAMERA": "Kamera", "TOGGLE": "Aç / kapat", "GRAB": "Tut",
         "SIT": "Otur", "STAND UP": "Kalk", "SLEEP": "Uyu",
         "SHOWER": "Duş al", "TURN OFF": "Kapat", "TURN ON": "Aç",
