@@ -273,8 +273,9 @@ public enum OcrNoise {
         if ["(", "[", ")", "]", "'", "’"].contains(token) { return true }
         if afterMark && !token.isEmpty && token.allSatisfy({ "-–—".contains($0) }) { return true }
         if isNameRemnant(token, afterMark: afterMark) { return true }
-        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
-        if (3...4).contains(token.count), token.first == "(", token.dropFirst().allSatisfy({ strokes.contains($0) }) { return true }
+        // Açılan parantezli çizgi ("(III There's…", "[i Little digging…"; #1735 beta.124; tek çizgide zamir "(I" değil) ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (2...4).contains(token.count), token.first == "(" || token.first == "[",
+           token.dropFirst().allSatisfy({ strokes.contains($0) }), token != "(I", token != "[I" { return true }
         if token.count == 2, let first = token.first, let lower = first.lowercased().first, glyphLetters.contains(lower),
            token.last == "'" || token.last == "’" { return true }
         guard token.count >= 2, let first = token.first, glyphLetters.contains(first) else { return false }

@@ -303,8 +303,9 @@ public static partial class OcrNoise
         if (token is "(" or "[" or ")" or "]" or "'" or "’") return true;
         if (afterMark && token.Length > 0 && token.All(c => c is '-' or '–' or '—')) return true;
         if (IsNameRemnant(token, afterMark)) return true;
-        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
-        if (token.Length is 3 or 4 && token[0] == '(' && token.Skip(1).All(c => Strokes.Contains(c))) return true;
+        // Açılan parantezli çizgi ("(III There's…", "[i Little digging…"; #1735 beta.124; tek çizgide zamir "(I" değil) ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (token.Length is >= 2 and <= 4 && token[0] is '(' or '[' && token.Skip(1).All(c => Strokes.Contains(c))
+            && token != "(I" && token != "[I") return true;
         if (token.Length == 2 && GlyphLetters.Contains(char.ToLowerInvariant(token[0])) && token[1] is '\'' or '’') return true;
         if (token.Length < 2 || !GlyphLetters.Contains(token[0])) return false;
         return token.Skip(1).All(c => ".,;:'’".Contains(c));

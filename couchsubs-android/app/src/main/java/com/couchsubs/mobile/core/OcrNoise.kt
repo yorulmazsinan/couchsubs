@@ -277,8 +277,9 @@ object OcrNoise {
         if (token in listOf("(", "[", ")", "]", "'", "’")) return true
         if (afterMark && token.isNotEmpty() && token.all { it == '-' || it == '–' || it == '—' }) return true
         if (isNameRemnant(token, afterMark)) return true
-        // Açılan parantezli çizgi ("(III There's…") ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
-        if (token.length in 3..4 && token[0] == '(' && token.drop(1).all { it in STROKES }) return true
+        // Açılan parantezli çizgi ("(III There's…", "[i Little digging…"; #1735 beta.124; tek çizgide zamir "(I" değil) ve kesmeli büyük simge harfi ("N'"; #1576 beta.121).
+        if (token.length in 2..4 && (token[0] == '(' || token[0] == '[') && token.drop(1).all { it in STROKES } &&
+            token != "(I" && token != "[I") return true
         if (token.length == 2 && token[0].lowercaseChar() in GLYPH_LETTERS && (token[1] == '\'' || token[1] == '’')) return true
         if (token.length < 2 || token[0] !in GLYPH_LETTERS) return false
         return token.drop(1).all { it in ".,;:'’" }

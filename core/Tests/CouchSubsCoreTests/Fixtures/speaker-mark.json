@@ -111,6 +111,9 @@
     { "in": "res: ok", "out": "res: ok" }
   ],
   "joined": [
+    { "in": "[i Little digging, I should be able to figure out", "out": "Little digging, I should be able to figure out" },
+    { "in": "[l Get down!", "out": "Get down!" },
+    { "in": "(I Want You is a song.", "out": "(I Want You is a song." },
     { "in": "It: Oh, fuck.", "out": "Oh, fuck." },
     { "in": "It: I don't know.", "out": "I don't know." },
     { "in": "It: what now?", "out": "It: what now?" },
