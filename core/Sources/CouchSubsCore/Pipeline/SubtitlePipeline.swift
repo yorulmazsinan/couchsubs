@@ -986,10 +986,29 @@ public final class SubtitlePipeline {
             }
             return true
         }
+        // İki noktası okunmamış konuşan adı ("Andre, Hey easy, tiger." / "Hey easy, tiger. Easy, tiger."; GitHub #1735
+        // beta.124, GTA 6): tek, büyük harfli, sık sözcük olmayan ad parçası ve ardından büyük harfle süren aynı cümle.
+        if tokens.count > 2, isBareName(tokens[0]),
+           tokens[1].drop(while: { "\"'“‘".contains($0) }).first?.isUppercase == true,
+           sameSentence(tokens[1...].joined(separator: " "), body),
+           before.map({ TextMatch.isSimilar(TextMatch.normalize(tokens[0]), TextMatch.normalize($0.name), threshold: 0.6) }) ?? true {
+            return true
+        }
         // Konuşan adıyla okunan tek satır, az önce adsız çevrilen iki satırlık altyazının bir satırı (Hogwarts Legacy,
         // #1443 beta.114: "Yes. A powerful magic … that seems / to have been lost to time." ardından "Professor Fig: Yes. A
         // powerful-magic … that seems"): ad sonradan okunmuş, satırın biri kaçmış; yeni replik değildir.
         return isNamedRow(source, of: before, body: body)
+    }
+
+    /// İki noktası okunmamış konuşan adı olabilecek tek parça ("Andres", "Andre,"): 3-14 harf, büyük harfle başlar, küçük
+    /// harf taşır, yalnız harf, tire ve kesme; sık sözcük (`OcrNoise.commonWords`) ve ad olmayan başlık ("Okay", "Look",
+    /// "Wait"; SpeakerPrefix) değil (`isPrefixedReread`). Windows (IsBareName) ve Android (isBareName) aynı.
+    private static func isBareName(_ token: String) -> Bool {
+        var core = token
+        while core.hasSuffix(",") { core.removeLast() }
+        return (3...prefixedRereadChars).contains(core.count) && core.first?.isUppercase == true
+            && core.contains(where: \.isLowercase) && core.allSatisfy({ $0.isLetter || "-'’".contains($0) })
+            && !OcrNoise.commonWords.contains(core.lowercased()) && SpeakerPrefix.nameOnly(core + ":") != nil
     }
 
     private static func isNamedRow(_ source: String, of before: SpeakerPrefix.Split?, body: String) -> Bool {

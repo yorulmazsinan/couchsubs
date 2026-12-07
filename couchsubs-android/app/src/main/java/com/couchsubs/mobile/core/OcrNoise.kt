@@ -102,6 +102,8 @@ object OcrNoise {
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if (tokens.size > 1 && isBracketedLabel(tokens[0])) return (listOf(tokens[0].drop(1)) + tokens.drop(1)).joinToString(" ")
+        val label = garbledLabel(tokens)
+        if (label > 0) return tokens.drop(label).joinToString(" ")
         var marks = if (tokens.size >= 3 && tokens[0] == "I" && tokens[1] == "I") 2 else 0
         var digit = false
         while (marks < 4 && marks < tokens.size - 1) {
@@ -122,6 +124,58 @@ object OcrNoise {
         if (digit && !SubtitleStabilizer.endsSentence(line)) return line
         return rest.joinToString(" ")
     }
+
+    /**
+     * Bozuk okunmuş konuşan adı: satırın başında en çok üç parça, [GARBLED_LABEL_CHARS] karakter, iki noktayla (ya da harfe
+     * yapışık madde imiyle) biten ama geçerli ad olmayan etiket. GTA 6'da aksanlı renkli ad ("Andrés", "Lucia", "Elonzo") her
+     * karede başka okunuyordu: "I .utia: Thank you.", "Aru t-es: He's fun.", "I -Ion zo: Y o, I don't know, man.", "And' ds:
+     * And you guys…", "res: Holy shit.", "At Adréq• I don't know, man!", "( -Irirniinal: 'Ey, yo!" (GitHub #1735, Windows
+     * beta.124). Etiket ad sayılmadığı için cümleyle birlikte motora gidiyor, TV'de çevirinin başında "I .utia:" gibi harfler
+     * görünüyor, aynı replik adlı ve adsız iki kez çevriliyordu. Bozukluk belirtisi: bir parçanın harf dışı imle başlaması
+     * ("-Ion", ".utia:", "("), son parçanın küçük harfle başlayan en çok üç harfli ya da tireli kırıntı olması ("t-es:", "ds:",
+     * "res:"; [commonWords] değil) ya da harfe yapışık madde imi. Ardından büyük harfle başlayan, küçük harf taşıyan cümle
+     * gelmeli. Etiketin sonundan geçerli bir ad okunuyorsa ("• Jason:", "J Lucia:") ve parantezli açıklama ("(Sighs):")
+     * dokunulmaz; uzun küçük harfli parça ("Kat fill:") ve "Y ago:" da. Dönen değer atılacak parça sayısı (yoksa 0).
+     * Windows (OcrNoise.GarbledLabel) ve Mac/iPhone (OcrNoise.garbledLabel) aynı kuralı uygular.
+     */
+    internal fun garbledLabel(tokens: List<String>): Int {
+        var count = 1
+        while (count <= 3 && count < tokens.size) {
+            val last = tokens[count - 1]
+            val bullet = last.length > 1 && last.last() in BULLETS && last[last.length - 2].isLetter()
+            if (!bullet && last.last() != ':' && last.last() != '：') { count++; continue }
+            val label = tokens.take(count).joinToString(" ")
+            if (label.length > GARBLED_LABEL_CHARS || label.none { it.isLetter() }) return 0
+            if (!bullet && (0 until count).any { start -> SpeakerPrefix.nameOnly(tokens.subList(start, count).joinToString(" ")) != null }) return 0
+            if (label.first() == '(' && label.trimEnd(':', '：').endsWith(")")) return 0
+            val core = last.dropLast(1)
+            val garbled = bullet || tokens.take(count).any { !it.first().isLetter() } ||
+                (core.firstOrNull()?.isLowerCase() == true && (core.count { it.isLetter() } <= 3 || core.contains('-')) &&
+                    core.lowercase(java.util.Locale.ROOT) !in commonWords)
+            if (!garbled) return 0
+            val first = tokens[count].trimStart('"', '\'', '“', '‘', '¿', '¡')
+            if (first.firstOrNull()?.isUpperCase() != true || tokens.drop(count).none { token -> token.any { it.isLowerCase() } }) return 0
+            return count
+        }
+        return 0
+    }
+
+    /** Bozuk ad etiketinin en çok uzunluğu ([garbledLabel]). */
+    internal const val GARBLED_LABEL_CHARS = 16
+
+    /**
+     * Ad kırıntısı sayılmayan sık sözcükler: küçük harfli kısa etiket ("how: …", "Y ago: …"; [garbledLabel]) ve iki noktası
+     * okunmamış ad (isPrefixedReread) için. Windows ve Mac/iPhone aynı liste.
+     */
+    internal val commonWords = setOf(
+        "ago", "how", "why", "who", "now", "too", "yes", "no", "so", "me", "you", "him", "her", "it", "us", "end", "one",
+        "two", "all", "out", "up", "on", "off", "is", "was", "are", "do", "did", "go", "see", "say", "be", "for", "and",
+        "but", "or", "the", "a", "an", "to", "of", "in", "at", "by", "as", "if", "its", "not", "yet", "ok", "oh", "hey",
+        "man", "day", "way", "yo", "bro", "guy", "boy", "sir", "god", "okay", "yeah", "well", "look", "wait", "come",
+        "please", "sorry", "thanks", "hello", "alright", "right", "listen", "just", "also", "still", "maybe", "really",
+        "stop", "run", "dude", "buddy", "guys", "damn", "shit", "fuck", "jesus", "christ", "then", "there", "here", "what",
+        "this", "that",
+    )
 
     /**
      * Eşya alma bildirimi ("5 Estus Flask", "2 Undead Asylum F2 East Key"): sayı ve büyük harfle başlayan en çok altı

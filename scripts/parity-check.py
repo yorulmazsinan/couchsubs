@@ -509,6 +509,14 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "OcrMisreadTests.cs", r"void LetterMisreadsAreRepaired"),
         ("android", _DROID_TESTS + "OcrMisreadTest.kt", r"fun letterMisreadsAreRepaired"),
     ],
+    "Bozuk okunmuş konuşan adı etiketi (\"I .utia:\", \"Aru t-es:\", \"res:\", \"At Adréq•\") atılır; iki noktası okunmamış ad (\"Andre, Hey easy…\") az önceki replikse yeniden çevrilmez (#1735; speaker-mark.json clean, prefixedReread)": [
+        ("mac", _CORE + "OcrNoise.swift", r"static func garbledLabel\("),
+        ("windows", _WIN + "OcrNoise.cs", r"internal static int GarbledLabel\("),
+        ("android", _DROID + "OcrNoise.kt", r"internal fun garbledLabel\("),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"private static func isBareName\("),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"private static bool IsBareName\("),
+        ("android", _DROID + "SubtitlePipeline.kt", r"private fun isBareName\("),
+    ],
     "Başına çöp ya da bozuk ad okunmuş aynı replik yeniden çevrilmez; \"):\" ad ayracıdır (#1443; speaker-mark.json prefixedReread, speaker)": [
         ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"static func isPrefixedReread\("),
         ("windows", _WIN + "SubtitlePipeline.cs", r"internal static bool IsPrefixedReread\("),

@@ -115,6 +115,7 @@ public static partial class OcrNoise
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if (tokens.Length > 1 && IsBracketedLabel(tokens[0])) return string.Join(' ', [tokens[0][1..], .. tokens[1..]]);
+        if (GarbledLabel(tokens) is > 0 and var label) return string.Join(' ', tokens[label..]);
         var marks = tokens.Length >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0;
         var digit = false;
         while (marks < 4 && marks < tokens.Length - 1 && (LeadingMark(tokens[marks]) ?? NameMark(tokens, marks)) is { } kind)
@@ -135,6 +136,60 @@ public static partial class OcrNoise
         if (digit && !SubtitleStabilizer.EndsSentence(line)) return line;
         return string.Join(' ', rest);
     }
+
+    /// <summary>
+    /// Bozuk okunmuş konuşan adı: satırın başında en çok üç parça, <see cref="GarbledLabelChars"/> karakter, iki noktayla
+    /// (ya da harfe yapışık madde imiyle) biten ama geçerli ad olmayan etiket. GTA 6'da aksanlı renkli ad ("Andrés", "Lucia",
+    /// "Elonzo") her karede başka okunuyordu: "I .utia: Thank you.", "Aru t-es: He's fun.", "I -Ion zo: Y o, I don't know,
+    /// man.", "And' ds: And you guys…", "res: Holy shit.", "At Adréq• I don't know, man!", "( -Irirniinal: 'Ey, yo!"
+    /// (GitHub #1735, Windows beta.124). Etiket ad sayılmadığı için cümleyle birlikte motora gidiyor, TV'de çevirinin başında
+    /// "I .utia:" gibi harfler görünüyor, aynı replik adlı ve adsız iki kez çevriliyordu. Bozukluk belirtisi: bir parçanın harf
+    /// dışı imle başlaması ("-Ion", ".utia:", "("), son parçanın küçük harfle başlayan en çok üç harfli ya da tireli kırıntı
+    /// olması ("t-es:", "ds:", "res:"; <see cref="CommonWords"/> değil) ya da harfe yapışık madde imi. Ardından büyük harfle
+    /// başlayan, küçük harf taşıyan cümle gelmeli. Etiketin sonundan geçerli bir ad okunuyorsa ("• Jason:", "J Lucia:") ve
+    /// parantezli açıklama ("(Sighs):") dokunulmaz; uzun küçük harfli parça ("Kat fill:") ve "Y ago:" da. Dönen değer atılacak
+    /// parça sayısı (yoksa 0). Mac/iPhone (OcrNoise.garbledLabel) ve Android (OcrNoise.garbledLabel) aynı kuralı uygular.
+    /// </summary>
+    internal static int GarbledLabel(string[] tokens)
+    {
+        for (var count = 1; count <= 3 && count < tokens.Length; count++)
+        {
+            var last = tokens[count - 1];
+            var bullet = last.Length > 1 && Bullets.Contains(last[^1]) && char.IsLetter(last[^2]);
+            if (!bullet && last[^1] is not (':' or '：')) continue;
+            var label = string.Join(' ', tokens[..count]);
+            if (label.Length > GarbledLabelChars || !label.Any(char.IsLetter)) return 0;
+            if (!bullet && Enumerable.Range(0, count).Any(start => SpeakerPrefix.NameOnly(string.Join(' ', tokens[start..count])) is not null)) return 0;
+            if (label[0] == '(' && label.TrimEnd(':', '：').EndsWith(')')) return 0;
+            var core = last[..^1];
+            var garbled = bullet || tokens[..count].Any(token => !char.IsLetter(token[0]))
+                          || (core.Length > 0 && char.IsLower(core[0]) && (core.Count(char.IsLetter) <= 3 || core.Contains('-'))
+                              && !CommonWords.Contains(core.ToLowerInvariant()));
+            if (!garbled) return 0;
+            var first = tokens[count].TrimStart('"', '\'', '“', '‘', '¿', '¡');
+            if (first.Length == 0 || !char.IsUpper(first[0]) || !tokens[count..].Any(token => token.Any(char.IsLower))) return 0;
+            return count;
+        }
+        return 0;
+    }
+
+    /// <summary>Bozuk ad etiketinin en çok uzunluğu (<see cref="GarbledLabel"/>).</summary>
+    internal const int GarbledLabelChars = 16;
+
+    /// <summary>
+    /// Ad kırıntısı sayılmayan sık sözcükler: küçük harfli kısa etiket ("how: …", "Y ago: …"; <see cref="GarbledLabel"/>) ve
+    /// iki noktası okunmamış ad (SubtitlePipeline.IsPrefixedReread) için. Mac/iPhone ve Android aynı liste.
+    /// </summary>
+    internal static readonly HashSet<string> CommonWords =
+    [
+        "ago", "how", "why", "who", "now", "too", "yes", "no", "so", "me", "you", "him", "her", "it", "us", "end", "one",
+        "two", "all", "out", "up", "on", "off", "is", "was", "are", "do", "did", "go", "see", "say", "be", "for", "and",
+        "but", "or", "the", "a", "an", "to", "of", "in", "at", "by", "as", "if", "its", "not", "yet", "ok", "oh", "hey",
+        "man", "day", "way", "yo", "bro", "guy", "boy", "sir", "god", "okay", "yeah", "well", "look", "wait", "come",
+        "please", "sorry", "thanks", "hello", "alright", "right", "listen", "just", "also", "still", "maybe", "really",
+        "stop", "run", "dude", "buddy", "guys", "damn", "shit", "fuck", "jesus", "christ", "then", "there", "here", "what",
+        "this", "that",
+    ];
 
     /// <summary>
     /// Eşya alma bildirimi ("5 Estus Flask", "2 Undead Asylum F2 East Key"): sayı ve büyük harfle başlayan en çok altı

@@ -102,6 +102,8 @@ public enum OcrNoise {
         let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if tokens.count > 1, isBracketedLabel(tokens[0]) { return ([String(tokens[0].dropFirst())] + tokens.dropFirst()).joined(separator: " ") }
+        let label = garbledLabel(tokens)
+        if label > 0 { return tokens[label...].joined(separator: " ") }
         var marks = tokens.count >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0
         var digit = false
         while marks < 4, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) ?? nameMark(tokens, at: marks) {
@@ -123,6 +125,59 @@ public enum OcrNoise {
         if digit && !SubtitleStabilizer.endsSentence(line) { return line }
         return rest.joined(separator: " ")
     }
+
+    /// Bozuk okunmuş konuşan adı: satırın başında en çok üç parça, `garbledLabelChars` karakter, iki noktayla (ya da harfe
+    /// yapışık madde imiyle) biten ama geçerli ad olmayan etiket. GTA 6'da aksanlı renkli ad ("Andrés", "Lucia", "Elonzo")
+    /// her karede başka okunuyordu: "I .utia: Thank you.", "Aru t-es: He's fun.", "I -Ion zo: Y o, I don't know, man.",
+    /// "And' ds: And you guys…", "res: Holy shit.", "At Adréq• I don't know, man!", "( -Irirniinal: 'Ey, yo!" (GitHub
+    /// #1735, Windows beta.124). Etiket ad sayılmadığı için cümleyle birlikte motora gidiyor, TV'de çevirinin başında
+    /// "I .utia:" gibi harfler görünüyor, aynı replik adlı ve adsız iki kez çevriliyordu. Bozukluk belirtisi: bir parçanın
+    /// harf dışı imle başlaması ("-Ion", ".utia:", "("), son parçanın küçük harfle başlayan en çok üç harfli ya da tireli
+    /// kırıntı olması ("t-es:", "ds:", "res:"; `commonWords` değil) ya da harfe yapışık madde imi. Ardından büyük harfle
+    /// başlayan, küçük harf taşıyan cümle gelmeli. Etiketin sonundan geçerli bir ad okunuyorsa ("• Jason:", "J Lucia:") ve
+    /// parantezli açıklama ("(Sighs):") dokunulmaz; uzun küçük harfli parça ("Kat fill:") ve "Y ago:" da. Dönen değer
+    /// atılacak parça sayısı (yoksa 0). Windows (OcrNoise.GarbledLabel) ve Android (OcrNoise.garbledLabel) aynı kuralı uygular.
+    static func garbledLabel(_ tokens: [String]) -> Int {
+        var count = 1
+        while count <= 3 && count < tokens.count {
+            defer { count += 1 }
+            let last = tokens[count - 1]
+            let chars = Array(last)
+            let bullet = chars.count > 1 && bullets.contains(chars[chars.count - 1]) && chars[chars.count - 2].isLetter
+            if !bullet && last.last != ":" && last.last != "：" { continue }
+            let label = tokens[..<count].joined(separator: " ")
+            guard label.count <= garbledLabelChars, label.contains(where: \.isLetter) else { return 0 }
+            if !bullet && (0..<count).contains(where: { SpeakerPrefix.nameOnly(tokens[$0..<count].joined(separator: " ")) != nil }) {
+                return 0
+            }
+            if label.first == "(" && label.trimmingCharacters(in: CharacterSet(charactersIn: ":：")).hasSuffix(")") { return 0 }
+            let core = String(last.dropLast())
+            let garbled = bullet || tokens[..<count].contains(where: { $0.first?.isLetter != true })
+                || (core.first?.isLowercase == true && (core.filter(\.isLetter).count <= 3 || core.contains("-"))
+                    && !commonWords.contains(core.lowercased()))
+            guard garbled else { return 0 }
+            let first = tokens[count].drop(while: { "\"'“‘¿¡".contains($0) })
+            guard first.first?.isUppercase == true,
+                  tokens[count...].contains(where: { $0.contains(where: \.isLowercase) }) else { return 0 }
+            return count
+        }
+        return 0
+    }
+
+    /// Bozuk ad etiketinin en çok uzunluğu (`garbledLabel`).
+    static let garbledLabelChars = 16
+
+    /// Ad kırıntısı sayılmayan sık sözcükler: küçük harfli kısa etiket ("how: …", "Y ago: …"; `garbledLabel`) ve iki noktası
+    /// okunmamış ad (SubtitlePipeline.isPrefixedReread) için. Windows ve Android aynı liste.
+    static let commonWords: Set<String> = [
+        "ago", "how", "why", "who", "now", "too", "yes", "no", "so", "me", "you", "him", "her", "it", "us", "end", "one",
+        "two", "all", "out", "up", "on", "off", "is", "was", "are", "do", "did", "go", "see", "say", "be", "for", "and",
+        "but", "or", "the", "a", "an", "to", "of", "in", "at", "by", "as", "if", "its", "not", "yet", "ok", "oh", "hey",
+        "man", "day", "way", "yo", "bro", "guy", "boy", "sir", "god", "okay", "yeah", "well", "look", "wait", "come",
+        "please", "sorry", "thanks", "hello", "alright", "right", "listen", "just", "also", "still", "maybe", "really",
+        "stop", "run", "dude", "buddy", "guys", "damn", "shit", "fuck", "jesus", "christ", "then", "there", "here", "what",
+        "this", "that",
+    ]
 
     /// Eşya alma bildirimi ("5 Estus Flask", "2 Undead Asylum F2 East Key"): sayı ve büyük harfle başlayan en çok altı
     /// sözcüklük ad, hemen ardından üç noktayla başlayan konuşma cümlesi. Bildirim altyazıyla aynı satırda okununca cümlenin

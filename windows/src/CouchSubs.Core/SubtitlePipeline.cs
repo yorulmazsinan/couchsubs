@@ -1165,10 +1165,28 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 && !TextMatch.IsSimilar(TextMatch.Normalize(after.Name), TextMatch.Normalize(before.Name), 0.6)) return false;
             return true;
         }
+        // İki noktası okunmamış konuşan adı ("Andre, Hey easy, tiger." / "Hey easy, tiger. Easy, tiger."; GitHub #1735
+        // beta.124, GTA 6): tek, büyük harfli, sık sözcük olmayan ad parçası ve ardından büyük harfle süren aynı cümle.
+        if (tokens.Length > 2 && IsBareName(tokens[0]) && tokens[1].TrimStart('"', '\'', '“', '‘').FirstOrDefault() is var opening
+            && char.IsUpper(opening) && SameSentence(string.Join(' ', tokens[1..]), body)
+            && (before is null || TextMatch.IsSimilar(TextMatch.Normalize(tokens[0]), TextMatch.Normalize(before.Name), 0.6))) return true;
         // Konuşan adıyla okunan tek satır, az önce adsız çevrilen iki satırlık altyazının bir satırı (Hogwarts Legacy,
         // #1443 beta.114: "Yes. A powerful magic … that seems / to have been lost to time." ardından "Professor Fig: Yes. A
         // powerful-magic … that seems"): ad sonradan okunmuş, satırın biri kaçmış; yeni replik değildir.
         return IsNamedRowOf(source, before, body);
+    }
+
+    /// <summary>
+    /// İki noktası okunmamış konuşan adı olabilecek tek parça ("Andres", "Andre,"): 3-14 harf, büyük harfle başlar, küçük
+    /// harf taşır, yalnız harf, tire ve kesme; sık sözcük (<see cref="OcrNoise.CommonWords"/>) ve ad olmayan başlık
+    /// ("Okay", "Look", "Wait"; SpeakerPrefix) değil (<see cref="IsPrefixedReread"/>).
+    /// </summary>
+    private static bool IsBareName(string token)
+    {
+        var core = token.TrimEnd(',');
+        return core.Length is >= 3 and <= PrefixedRereadChars && char.IsUpper(core[0]) && core.Any(char.IsLower)
+               && core.All(c => char.IsLetter(c) || c is '-' or '\'' or '’')
+               && !OcrNoise.CommonWords.Contains(core.ToLowerInvariant()) && SpeakerPrefix.NameOnly(core + ":") is not null;
     }
 
     private static bool IsNamedRowOf(string source, SpeakerPrefix.Split? before, string body)
