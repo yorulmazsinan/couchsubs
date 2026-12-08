@@ -57,6 +57,11 @@ public static class UiCommands
         ["INVENTORY"] = "Envanter", ["OUTFITS"] = "Kıyafetler", ["OUTFIT"] = "Kıyafet", ["WEAPONS"] = "Silahlar",
         ["STATS"] = "İstatistikler", ["GAME"] = "Oyun", ["BRIEF"] = "Özet", ["PROGRESS"] = "İlerleme", ["VEHICLES"] = "Araçlar",
         ["ANIMALS"] = "Hayvanlar",
+        // Aksiyon RPG envanter ve seviye ekranının tek sözcüklü başlıkları (#1774, Lies of P): menü durumu dışında
+        // okunan alanda kısa yazı süzgeci (en az 8 harf, iki sözcük) bunları gürültü sayıp atıyordu; sözlükteki etiket
+        // kısa da olsa çevrilir.
+        ["EQUIPMENT"] = "Ekipman", ["CAPACITY"] = "Kapasite", ["TECHNIQUE"] = "Teknik", ["ACCESSORY"] = "Aksesuar",
+        ["ACCESSORIES"] = "Aksesuarlar", ["LEVEL UP"] = "Seviye atla", ["WEAPON"] = "Silah", ["ARM"] = "Kol",
         // Menü şeridinin sekmeleri (#1372): her sekme ayrı etiket olarak çevrilir.
         ["GALLERY"] = "Galeri", ["STATISTICS"] = "İstatistikler", ["JOURNAL"] = "Günlük",
         // Ayarlar › Kumanda şeması önizlemesi (#1362): kısa arayüz komutları diyalog gibi çevriliyordu ("RUN" → "KAÇ!",
