@@ -28,7 +28,9 @@ public static partial class WindowsSpellCheck
     /// <summary>Okuma bozuk mu: yazım denetleyicisi yoksa yalnız <see cref="PackFuzzy"/>'nin OCR izi kuralı.</summary>
     public static bool LooksMisread(string text)
     {
-        foreach (var line in text.Split('\n'))
+        // Satır başındaki konuşan adı ("Satipo:", "Sunee:") denetlenmez: oyunun uydurma adları sözlükte yok; yalnız
+        // cümle denetlenir (GitHub #1782: temiz altyazı bozuk sayılıp bekletiliyor, ardından atılıyordu).
+        foreach (var line in SpeakerPrefix.WithoutNames(text).Split('\n'))
         {
             var first = true;
             foreach (var match in WordPattern().Matches(line).Cast<Match>())
@@ -51,7 +53,8 @@ public static partial class WindowsSpellCheck
     public static int Score(string text)
     {
         var score = 0;
-        foreach (var line in text.Split('\n'))
+        // Konuşan adı puana katılmaz (ne ceza ne puan): sözlükte olmayan ad her okumayı eşit cezalandırıyordu.
+        foreach (var line in SpeakerPrefix.WithoutNames(text).Split('\n'))
         {
             var first = true;
             foreach (var token in line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
