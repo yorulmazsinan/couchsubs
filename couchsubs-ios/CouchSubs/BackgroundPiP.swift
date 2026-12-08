@@ -196,7 +196,7 @@ final class BackgroundPiP: NSObject, ObservableObject {
     private var enqueuedFrames = 0
 
     /// Bellek dökümü için katmanın durumu (CS-U6WG2E): PiP hazırlanınca pencere açılmasa da saniyede 3 kare katmana
-    /// verilir; katman yeni kare istemiyorsa ("kuyruk dolu") kareler birikiyor olabilir.
+    /// verilir; katman yeni kare istemiyorsa kareler birikiyor olabilir.
     var memoryState: String {
         guard renderTask != nil else { return "kapalı" }
         let ready: Bool
@@ -209,9 +209,9 @@ final class BackgroundPiP: NSObject, ObservableObject {
             failed = displayLayer.status == .failed
         }
         return [isActive ? "açık" : "hazırlandı (pencere kapalı)",
-                displayLayer.superlayer == nil ? "katman ekran dışı" : "katman ekranda",
+                displayLayer.superlayer == nil ? "katman ekran dışı" : "katman görünümde",
                 "\(enqueuedFrames) kare verildi",
-                failed ? "katman hatada" : (ready ? "yeni kareye hazır" : "kuyruk dolu")].joined(separator: ", ")
+                failed ? "katman hatada" : (ready ? "yeni kareye hazır" : "kuyruk dolu, yeni kare almıyor")].joined(separator: ", ")
     }
 
     private func enqueue(_ buffer: CMSampleBuffer) {
