@@ -52,6 +52,7 @@ jobs:
       windows: ${{ steps.filter.outputs.windows }}
       swift: ${{ steps.filter.outputs.swift }}
       android: ${{ steps.filter.outputs.android }}
+      packs: ${{ steps.filter.outputs.packs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,6 +69,7 @@ jobs:
             echo "windows=true" >> "$GITHUB_OUTPUT"
             echo "swift=true" >> "$GITHUB_OUTPUT"
             echo "android=true" >> "$GITHUB_OUTPUT"
+            echo "packs=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
@@ -82,6 +84,25 @@ jobs:
           echo "swift=$(match "^core/|^tv-webos/|^scripts/tv-pair-live\.js$|${frames}|${wf}")" >> "$GITHUB_OUTPUT"
           # design/yeni-arayuz: Perde belirteçleri (tasarim.json) ve reklam listesi derlemede Android uygulamasına girer.
           echo "android=$(match "^couchsubs-android/|^tv-webos/|^tv-tizen/|^testdata/frames/|^design/yeni-arayuz/|${res}|${wf}")" >> "$GITHUB_OUTPUT"
+          echo "packs=$(match "^tools/packs/|${wf}")" >> "$GITHUB_OUTPUT"
+
+  # Paket yapım araçlarının (tools/packs) tüm Python testleri. Ağ ve API kullanmazlar (llm sahte); gerçek paketlere
+  # dayananlar paketler yoksa kendini atlar. Yalnız tools/packs değişince çalışır.
+  packs:
+    name: Paket araçları / Python
+    needs: changes
+    if: ${{ needs.changes.outputs.packs == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Testler
+        run: python -B -m unittest discover -s tools/packs -p 'test_*.py' -v
 
   windows:
     name: Windows / .NET
