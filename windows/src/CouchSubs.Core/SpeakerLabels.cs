@@ -5,12 +5,13 @@ namespace CouchSubs.Core;
 /// <summary>
 /// Oturumda bilinen konuşan adlarıyla bozuk okunan konuşan etiketinin onarımı. GTA 6'da renkli ad her karede başka
 /// okunuyor, <see cref="OcrNoise"/> kısa kırıntıları atıyordu ama uzun bozuk okunuşlar ("ancic;co:" = Francisco, "Cecal:" =
-/// Local, "acai:") cümleyle birlikte DeepL'e ve TV'ye yanlış ad olarak gidiyordu (GitHub #1735 g1209, Windows beta.125).
+/// Local, "acai:"; g1257: "Dre Quan:", "IDI VQ)uan:" = Dre'Quan) cümleyle birlikte DeepL'e ve TV'ye yanlış ad olarak
+/// gidiyordu (GitHub #1735, Windows beta.125). Etiket en çok üç parçadır; harfleri bilinen adla aynıysa o ada düzeltilir.
 /// Altyazı hattı çeviriye giden satırların temiz konuşan adlarını öğrenir (<see cref="Learn"/>). Okunan etiket
 /// (<see cref="Repair"/>): bilinen adsa dokunulmaz; temiz büyük harfli adsa (en az 4 harf) ve en az iki satırda geçmiş bir
 /// bilinen ada benzerliği en az %60 ise o ada düzeltilir (aynı etiket iki ayrı cümlede okunduysa gerçek addır); harf dışı
 /// im taşıyan ya da küçük harfle başlayan etiket bilinen bir ada ya da kenardan kesik parçasına %60 benziyorsa o ada
-/// düzeltilir, benzemiyorsa atılır (cümle kalır). Kısa gerçek adlar ("Cal", "Iao") dokunulmaz. Mac/iPhone
+/// düzeltilir, benzemiyorsa (yalnız tek parçalı etiket) atılır (cümle kalır). Kısa gerçek adlar ("Cal", "Iao") dokunulmaz. Mac/iPhone
 /// (SpeakerLabels.swift) ve Android (SpeakerLabels.kt) aynı; ortak deneme dosyası speaker-labels.json.
 /// </summary>
 public sealed class SpeakerLabels
@@ -46,32 +47,42 @@ public sealed class SpeakerLabels
     public (string Text, Fix? Fix) Repair(string line)
     {
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length < 2) return (line, null);
-        var head = tokens[0];
-        if (head.Length < 2 || (head[^1] != ':' && head[^1] != '：')) return (line, null);
-        var label = head[..^1];
-        if (label.Length > OcrNoise.GarbledLabelChars || !label.Any(char.IsLetter) || known.ContainsKey(label)) return (line, null);
-        var body = string.Join(' ', tokens.Skip(1));
+        // Etiket en çok üç parça ("Dre Quan:", "IDI VQ)uan:"); ilk iki noktayla biten parçada biter.
+        var end = Array.FindIndex(tokens, 0, Math.Min(3, tokens.Length), t => t.EndsWith(':') || t.EndsWith('：'));
+        if (end < 0 || end + 1 >= tokens.Length) return (line, null);
+        var label = string.Join(' ', tokens[..(end + 1)])[..^1];
+        if (label.Length == 0 || label.Length > OcrNoise.GarbledLabelChars || !label.Any(char.IsLetter) || known.ContainsKey(label))
+            return (line, null);
+        var body = string.Join(' ', tokens[(end + 1)..]);
         if (!StartsSentence(body)) return (line, null);
-        var letters = label.Count(char.IsLetter);
+        var letters = Letters(label);
+        // Harfleri bilinen bir adla birebir aynı ("Dre Quan" = "Dre'Quan"): yalnız boşluk/im farkı.
+        if (letters.Length >= 3 && known.Keys.FirstOrDefault(name => Letters(name) == letters) is { } same)
+            return ($"{same}: {body}", new Fix(label, same));
         if (IsClean(label))
         {
             var lower = label.ToLowerInvariant();
-            if (letters < 4 || OcrNoise.CommonWords.Contains(lower) || SpeakerPrefix.NotNames.Contains(lower)) return (line, null);
+            if (letters.Length < 4 || OcrNoise.CommonWords.Contains(lower) || SpeakerPrefix.NotNames.Contains(lower)) return (line, null);
             if (Sentences(label, body) >= 2 || Nearest(label, cut: false, minCount: 2) is not { } fixedName) return (line, null);
             return ($"{fixedName}: {body}", new Fix(label, fixedName));
         }
-        if (letters < 3) return (line, null);
+        if (letters.Length < 3) return (line, null);
         if (Nearest(label, cut: true, minCount: 1) is { } name) return ($"{name}: {body}", new Fix(label, name));
-        var marked = label.Any(c => !char.IsLetter(c) && !"'’-".Contains(c));
+        var marked = label.Any(c => !char.IsLetter(c) && !"'’- ".Contains(c));
         var lowerStart = char.IsLower(label[0]) && !OcrNoise.CommonWords.Contains(label.ToLowerInvariant());
-        if (!marked && !lowerStart) return (line, null);
+        // Atma yalnız tek parçalı etikette: çok parçalı olan ("you know what:", "Wait, listen:") cümlenin kendisi olabilir.
+        if (end != 0 || (!marked && !lowerStart)) return (line, null);
         return (body, new Fix(label, null));
     }
 
-    /// <summary>Tek sözcük, büyük harfle başlıyor, harf ve kesme/tireden başka im yok.</summary>
-    internal static bool IsClean(string label) =>
-        label.Length > 0 && char.IsUpper(label[0]) && label.All(c => char.IsLetter(c) || "'’-".Contains(c));
+    private static string Letters(string text) => new string(text.Where(char.IsLetter).ToArray()).ToLowerInvariant();
+
+    /// <summary>En çok üç sözcük, her sözcük büyük harfle başlıyor, harf ve kesme/tireden başka im yok.</summary>
+    internal static bool IsClean(string label)
+    {
+        var words = label.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 0 && words.All(word => char.IsUpper(word[0]) && word.All(c => char.IsLetter(c) || "'’-".Contains(c)));
+    }
 
     private static bool StartsSentence(string body)
     {

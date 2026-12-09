@@ -8,12 +8,13 @@ import kotlin.math.max
 /**
  * Oturumda bilinen konuşan adlarıyla bozuk okunan konuşan etiketinin onarımı. GTA 6'da renkli ad her karede başka
  * okunuyor, [OcrNoise] kısa kırıntıları atıyordu ama uzun bozuk okunuşlar ("ancic;co:" = Francisco, "Cecal:" = Local,
- * "acai:") cümleyle birlikte DeepL'e ve TV'ye yanlış ad olarak gidiyordu (GitHub #1735 g1209, Windows beta.125).
+ * "acai:"; g1257: "Dre Quan:", "IDI VQ)uan:" = Dre'Quan) cümleyle birlikte DeepL'e ve TV'ye yanlış ad olarak gidiyordu
+ * (GitHub #1735, Windows beta.125). Etiket en çok üç parçadır; harfleri bilinen adla aynıysa o ada düzeltilir.
  * Altyazı hattı çeviriye giden satırların temiz konuşan adlarını öğrenir ([learn]). Okunan etiket ([repair]): bilinen
  * adsa dokunulmaz; temiz büyük harfli adsa (en az 4 harf) ve en az iki satırda geçmiş bir bilinen ada benzerliği en az %60
  * ise o ada düzeltilir (aynı etiket iki ayrı cümlede okunduysa gerçek addır); harf dışı im taşıyan ya da küçük harfle
- * başlayan etiket bilinen bir ada ya da kenardan kesik parçasına %60 benziyorsa o ada düzeltilir, benzemiyorsa atılır
- * (cümle kalır). Kısa gerçek adlar ("Cal", "Iao") dokunulmaz. Mac/iPhone (SpeakerLabels.swift) ve Windows
+ * başlayan etiket bilinen bir ada ya da kenardan kesik parçasına %60 benziyorsa o ada düzeltilir, benzemiyorsa (yalnız tek
+ * parçalı etiket) atılır (cümle kalır). Kısa gerçek adlar ("Cal", "Iao") dokunulmaz. Mac/iPhone (SpeakerLabels.swift) ve Windows
  * (SpeakerLabels.cs) aynı; ortak deneme dosyası fixtures/speaker-labels.json.
  */
 class SpeakerLabels {
@@ -41,26 +42,29 @@ class SpeakerLabels {
     fun repair(line: String): Result {
         val unchanged = Result(line, null)
         val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (tokens.size < 2) return unchanged
-        val head = tokens[0]
-        if (head.length < 2 || (head.last() != ':' && head.last() != '：')) return unchanged
-        val label = head.dropLast(1)
-        if (label.length > OcrNoise.GARBLED_LABEL_CHARS || label.none { it.isLetter() } || label in known) return unchanged
-        val body = tokens.drop(1).joinToString(" ")
+        // Etiket en çok üç parça ("Dre Quan:", "IDI VQ)uan:"); ilk iki noktayla biten parçada biter.
+        val end = tokens.take(3).indexOfFirst { it.endsWith(':') || it.endsWith('：') }
+        if (end < 0 || end + 1 >= tokens.size) return unchanged
+        val label = tokens.take(end + 1).joinToString(" ").dropLast(1)
+        if (label.isEmpty() || label.length > OcrNoise.GARBLED_LABEL_CHARS || label.none { it.isLetter() } || label in known) return unchanged
+        val body = tokens.drop(end + 1).joinToString(" ")
         if (!startsSentence(body)) return unchanged
-        val letters = label.count { it.isLetter() }
+        val letters = letters(label)
+        // Harfleri bilinen bir adla birebir aynı ("Dre Quan" = "Dre'Quan"): yalnız boşluk/im farkı.
+        if (letters.length >= 3) known.keys.firstOrNull { letters(it) == letters }?.let { return Result("$it: $body", Fix(label, it)) }
         if (isClean(label)) {
             val lower = label.lowercase(Locale.ROOT)
-            if (letters < 4 || lower in OcrNoise.commonWords || lower in SubtitleSegmenter.notNames) return unchanged
+            if (letters.length < 4 || lower in OcrNoise.commonWords || lower in SubtitleSegmenter.notNames) return unchanged
             if (sentences(label, body) >= 2) return unchanged
             val name = nearest(label, cut = false, minCount = 2) ?: return unchanged
             return Result("$name: $body", Fix(label, name))
         }
-        if (letters < 3) return unchanged
+        if (letters.length < 3) return unchanged
         nearest(label, cut = true, minCount = 1)?.let { return Result("$it: $body", Fix(label, it)) }
-        val marked = label.any { !it.isLetter() && it !in "'’-" }
+        val marked = label.any { !it.isLetter() && it !in "'’- " }
         val lowerStart = label[0].isLowerCase() && label.lowercase(Locale.ROOT) !in OcrNoise.commonWords
-        if (!marked && !lowerStart) return unchanged
+        // Atma yalnız tek parçalı etikette: çok parçalı olan ("you know what:", "Wait, listen:") cümlenin kendisi olabilir.
+        if (end != 0 || (!marked && !lowerStart)) return unchanged
         return Result(body, Fix(label, null))
     }
 
@@ -110,9 +114,13 @@ class SpeakerLabels {
         const val MIN_SIMILARITY = 0.6
         internal const val CAPACITY = 64
 
-        /** Tek sözcük, büyük harfle başlıyor, harf ve kesme/tireden başka im yok. */
-        internal fun isClean(label: String): Boolean =
-            label.isNotEmpty() && label[0].isUpperCase() && label.all { it.isLetter() || it in "'’-" }
+        /** En çok üç sözcük, her sözcük büyük harfle başlıyor, harf ve kesme/tireden başka im yok. */
+        internal fun isClean(label: String): Boolean {
+            val words = label.split(' ').filter { it.isNotEmpty() }
+            return words.isNotEmpty() && words.all { word -> word[0].isUpperCase() && word.all { it.isLetter() || it in "'’-" } }
+        }
+
+        private fun letters(text: String) = text.filter { it.isLetter() }.lowercase(Locale.ROOT)
 
         private fun startsSentence(body: String): Boolean {
             val start = body.dropWhile { it in "\"'“‘¿¡" }
