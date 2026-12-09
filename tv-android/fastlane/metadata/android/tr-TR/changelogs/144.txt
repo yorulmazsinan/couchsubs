@@ -1,0 +1,1 @@
+0.9.141: TV uygulaması altyazı bağlantısını kısa sürede çok sık açarsa yavaşlıyor ve bunu günlüğe yazıyor.
