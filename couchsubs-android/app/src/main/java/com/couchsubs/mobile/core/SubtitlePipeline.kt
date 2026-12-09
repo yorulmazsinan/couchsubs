@@ -552,8 +552,8 @@ class SubtitlePipeline(
             if (fresh) onLog?.invoke("kendi altyazısı: \"$excerpt\" karede okundu, " +
                 "yok sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var rows = repairingSpeakerLabels(learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise().joiningRows()
-            .withoutLeadingMarks().withoutRepeatedNames())
+        var rows = repairingSpeakerLabels(learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise()
+            .joiningRows().withoutLeadingMarks().withoutRepeatedNames())
         for (prompt in learnedPrompts.removed) {
             if (prompt == loggedLearnedPrompt) continue
             loggedLearnedPrompt = prompt

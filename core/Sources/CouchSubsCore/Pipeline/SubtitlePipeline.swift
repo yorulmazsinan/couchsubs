@@ -540,8 +540,8 @@ public final class SubtitlePipeline {
             log("kendi altyazısı: \(SubtitleLog.excerpt(ownLines.map(\.text).joined(separator: " "))) karede okundu, yok "
                 + "sayıldı (görüntü kaynağı CouchSubs'ın OBS katmanını da içeriyor; OBS'te Kaynak projektörünü seçin)")
         }
-        var joined = repairingSpeakerLabels(learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise().joiningRows()
-            .withoutLeadingMarks().withoutRepeatedNames())
+        var joined = repairingSpeakerLabels(learnedPrompts.filter(seen).withLatinLetters().withoutOcrNoise()
+            .joiningRows().withoutLeadingMarks().withoutRepeatedNames())
         for prompt in learnedPrompts.removed where prompt != loggedLearnedPrompt {
             loggedLearnedPrompt = prompt
             log("tuş ipucu: \(SubtitleLog.excerpt(prompt)) daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor")
