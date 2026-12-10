@@ -36,7 +36,7 @@ final class ScreenTranslateLogTests: XCTestCase {
 
     /// Durdur'a basılınca iz silinmez, "durduruluyor" olur; açılışta yine raporlanır (durdurma sırasında çökme).
     func testStoppingMarkStillReportsUnexpectedEnd() throws {
-        let defaults = UserDefaults(suiteName: "ScreenTranslateLogTests-\(UUID())")!
+        let defaults = TestDefaults.make("ScreenTranslateLogTests")
         let start = Date(timeIntervalSince1970: 1_000_000)
         XCTAssertNil(SessionHealth.stopping(nil, at: start))
         XCTAssertFalse(SessionHealth.clearsAfterStop(nil))
