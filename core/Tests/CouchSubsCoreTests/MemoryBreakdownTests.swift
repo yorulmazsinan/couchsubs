@@ -17,6 +17,15 @@ final class MemoryBreakdownTests: XCTestCase {
                        + "okuma kuyruğu 1 (süren 1, bırakılmış 0); PiP açık, katman ekranda, 12 kare verildi, yeni kareye hazır")
     }
 
+    /// CS-ESXRNP: yazı tanıma okumaları ve uygulama hafızalarının sayıları satırın sonunda (Android aynı biçim).
+    func testTextReadsAndAppCounts() {
+        var dump = MemoryBreakdown(footprintMB: 1402)
+        dump.textReads = .init(count: 18_250, megapixels: 21_400)
+        dump.appCounts = [.init("ek alan durumu", 12), .init("satır kipi", 340)]
+        XCTAssertEqual(dump.line, "bellek dökümü: ayak izi 1402 MB; yazı tanıma 18250 okuma (21400 MP); "
+                       + "hafızalar: ek alan durumu 12, satır kipi 340")
+    }
+
     func testUnknownPartsAreLeftOut() {
         XCTAssertEqual(MemoryBreakdown(footprintMB: 300).line, "bellek dökümü: ayak izi 300 MB")
         XCTAssertEqual(MemoryBreakdown(footprintMB: 300, mediaMB: 5, ioSurfaceCount: 0).line,

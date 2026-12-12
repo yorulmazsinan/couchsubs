@@ -41,6 +41,30 @@ public struct MemoryBreakdown: Equatable, Sendable {
     public var readQueue: String?
     /// PiP katmanının durumu ("kapalı", "açık; hazır", "açık; dolu" …); yoksa nil.
     public var pip: String?
+    /// Süreç başından beri yazı tanımaya (süreç içi Vision; Android: ML Kit) verilen okuma sayısı ve toplam megapiksel
+    /// (CS-ESXRNP); yoksa nil.
+    public var textReads: TextReads?
+    /// Uygulamanın kendi hafızalarının eleman sayıları ("ek alan durumu 12, satır kipi 340, …"; CS-ESXRNP): sınırsız
+    /// büyüyen bir yapı on dakikalık dökümlerde görünsün.
+    public var appCounts: [Count] = []
+
+    public struct TextReads: Equatable, Sendable {
+        public var count: Int
+        public var megapixels: Int
+        public init(count: Int, megapixels: Int) {
+            self.count = count
+            self.megapixels = megapixels
+        }
+    }
+
+    public struct Count: Equatable, Sendable {
+        public var name: String
+        public var count: Int
+        public init(_ name: String, _ count: Int) {
+            self.name = name
+            self.count = count
+        }
+    }
 
     public init(footprintMB: Int, mallocMB: Int? = nil, graphicsMB: Int? = nil, mediaMB: Int? = nil, neuralMB: Int? = nil,
                 compressedMB: Int? = nil, ioSurfaceCount: Int? = nil, ioSurfaceMB: Int? = nil, topRegions: [Region] = [],
@@ -78,6 +102,8 @@ public struct MemoryBreakdown: Equatable, Sendable {
         if let decodePending { parts.append("çözücü kuyruğu \(decodePending) kare") }
         if let readQueue { parts.append("okuma kuyruğu \(readQueue)") }
         if let pip { parts.append("PiP \(pip)") }
+        if let textReads { parts.append("yazı tanıma \(textReads.count) okuma (\(textReads.megapixels) MP)") }
+        if !appCounts.isEmpty { parts.append("hafızalar: " + appCounts.map { "\($0.name) \($0.count)" }.joined(separator: ", ")) }
         return parts.joined(separator: "; ")
     }
 

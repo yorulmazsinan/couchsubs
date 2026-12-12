@@ -69,6 +69,8 @@ class SceneTextMemory {
     private data class Entry(val text: String, val reason: String, val seenAt: Long)
 
     private val entries = mutableListOf<Entry>()
+    /** Hatırlanan yazı sayısı (bellek dökümü). */
+    val size: Int get() = entries.size
 
     /** Son [filter] çağrısında çıkarılan satırlar ve ilk atılışlarının nedeni (günlük için). */
     var removed: List<Pair<TextLine, String>> = emptyList()

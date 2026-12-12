@@ -1825,6 +1825,12 @@ class RegionWatcher(
 
     /** Bellek sınırda ([MemoryGuard]): ekran kilidinin kayıtlı ekranları unutulur. Gösterilenler, çeviriler ve alanlar kalır. */
     fun trimMemory() = screenLock.dropCache()
+
+    /** Hafızalarının eleman sayıları (bellek dökümü, CS-ESXRNP; iPhone RegionWatcher.memoryCounts aynı adlar). */
+    val memoryCounts: List<Pair<String, Int>>
+        get() = synchronized(lock) {
+            listOf("ek alan durumu" to states.size, "satır kipi" to rowPaints.size, "kaldırma geçmişi" to steadiness.size)
+        } + ("telefon hafızası" to phoneMemory.known.size)
     /** Alanların bu turda (ya da iz değişmediyse en son) okunan ekran yazısı blokları ([ScreenLock.observe]). */
     private val observedBlocks = HashMap<String, List<ScreenLock.Block>>()
     /** Alanın gürültü/sahne yazısı sayılıp çizilmeyen okuması; aynı okuma kilidin bloklarına girmez. */

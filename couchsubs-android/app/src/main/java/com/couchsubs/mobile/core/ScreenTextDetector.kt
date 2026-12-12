@@ -315,6 +315,9 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     val areas: List<ExtraArea>
         get() = synchronized(lock) { autos.map { it.area() } }
 
+    /** İzlenen aday alan sayısı (bellek dökümü, CS-ESXRNP). */
+    val trackedCount: Int get() = synchronized(lock) { autos.size }
+
     /** Harita düzeninin paneli: yanı ([left]: sol) ve genişliği (karo). */
     data class MapPanel(val left: Boolean, val width: Int)
 

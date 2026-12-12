@@ -1116,11 +1116,11 @@ class TranslationService : Service() {
         // Ön okuma, bulut kotasını tüketmemeli veya paketin son eşleşmesini (oyun tanıma) değiştirmemeli.
         val areaTranslator = engineTranslator(free.separate())
         val earlyTranslator = if (settings.engine == EngineChoice.FREE && packTitles == null) engineTranslator(free.separate()) else null
-        regionWatcher = com.couchsubs.mobile.core.RegionWatcher({ crop -> areaReader.read(crop.pixels as RegionPixels) },
+        regionWatcher = com.couchsubs.mobile.core.RegionWatcher({ crop -> (regionReader ?: areaReader).read(crop.pixels as RegionPixels) },
             areaTranslator, subtitleServer,
             prefetchWork = regionPrefetch,
             prefetchTranslator = earlyTranslator ?: areaTranslator,
-            readPhone = { flat -> areaReader.read(RegionPixels(flat.nv21, flat.width, flat.height, 0L)) }).apply {
+            readPhone = { flat -> (regionReader ?: areaReader).read(RegionPixels(flat.nv21, flat.width, flat.height, 0L)) }).apply {
             prefetchesTranslations = earlyTranslator != null
             // Kendi ek alandaki tuş çubuğu da arayüz sözlüğünden (#1606; Mac/iPhone ve Windows gibi, hedef dil Türkçe).
             translatesUiCommands = settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
@@ -1186,6 +1186,18 @@ class TranslationService : Service() {
             // (iPhone ile aynı; #1488, #1490, #1492, #1494). Çeviri kesilmez.
             val memory = memoryGuard.frame(now) { memoryNow() }
             memory.flush?.let { trimMemory(it) }
+            // Bellek sınırın %80'ini geçtiyse okuma hattı yeniden kurulur, en çok 10 dk'da bir; 5 sn sonra önce/sonra
+            // günlüğe (CS-ESXRNP; iPhone ile aynı).
+            when (val rebuild = memoryGuard.rebuild(now) { memoryNow() }) {
+                is com.couchsubs.mobile.core.MemoryGuard.Rebuild.Now -> rebuildForMemory(rebuild.beforeMb)
+                is com.couchsubs.mobile.core.MemoryGuard.Rebuild.Settled -> {
+                    val line = com.couchsubs.mobile.core.MemoryGuard.rebuildLine(rebuild.beforeMb, rebuild.afterMb)
+                    Log.i(TAG, "sağlık: $line")
+                    Backend.breadcrumb("sağlık: $line")
+                    com.couchsubs.mobile.translation.TranslationLog.write(line)
+                }
+                null -> Unit
+            }
             phoneTracker.slowdown = memoryGuard.phoneFactor(now)
             if (!memory.takes) return@onFrame
             if (screenRequested.compareAndSet(true, false)) startScreen(frame)
@@ -1522,6 +1534,30 @@ class TranslationService : Service() {
     }
 
     /**
+     * Bellek koruması, ikinci kademe (CS-ESXRNP; iPhone `rebuildForMemory` ile aynı): önbellek boşaltma belleği düşürmüyor,
+     * sınırın %80'i geçildi. Altyazı hattının hafızaları, ek alan izleyicisi, ekran yazısı bulucusu ve telefon izi bırakılır;
+     * altyazı ve ek alan okuyucuları (ML Kit) yenisiyle değiştirilir, eskileri süren okuma bitsin diye 10 sn sonra kapatılır.
+     * Gösterilen çeviriler ve PS5/Xbox oturumu kalır.
+     */
+    private fun rebuildForMemory(beforeMb: Long) {
+        val line = "bellek koruması: $beforeMb MB, okuma hattı yeniden kuruluyor"
+        Log.i(TAG, "sağlık: $line")
+        Backend.breadcrumb("sağlık: $line")
+        com.couchsubs.mobile.translation.TranslationLog.write(line)
+        trimMemory(beforeMb)
+        pipeline?.reset()
+        resetGamePhone()
+        regionWatcher?.reset()
+        resetScreenText()
+        val old = listOfNotNull(reader, regionReader)
+        if (reader != null) reader = SubtitleReader(settings.sourceLanguage)
+        if (regionReader != null) regionReader = SubtitleReader(settings.sourceLanguage)
+        if (old.isNotEmpty()) runCatching {
+            background.schedule({ old.forEach { runCatching { it.close() } } }, 10, TimeUnit.SECONDS)
+        }
+    }
+
+    /**
      * Telefon uygulaması uzun oyunda (40-45 dk) kendiliğinden kapanıyordu, iz kalmıyordu. On dakikada bir (ve bellek
      * uyarısında) bellek, ısı ve süre Crashlytics izine yazılır ve saklanır; süreç ölürse sonraki açılışta kapanış
      * nedeniyle birlikte raporlanır (iPhone ile aynı).
@@ -1556,7 +1592,12 @@ class TranslationService : Service() {
         try {
             val info = android.os.Debug.MemoryInfo()
             android.os.Debug.getMemoryInfo(info)
-            com.couchsubs.mobile.translation.TranslationLog.write(SessionHealth.breakdownLine(info.memoryStats))
+            // Uygulamanın kendi hafızaları ve ML Kit okumaları (CS-ESXRNP; iPhone ile aynı adlar).
+            val counts = (pipeline?.memoryCounts ?: emptyList()) + (regionWatcher?.memoryCounts ?: emptyList()) +
+                listOf("ekran yazısı adayı" to detector.trackedCount) +
+                listOfNotNull(server?.let { "TV ek alanı" to it.liveRegionCount })
+            com.couchsubs.mobile.translation.TranslationLog.write(
+                SessionHealth.breakdownLine(info.memoryStats, SubtitleReader.Reads.snapshot(), counts))
         } catch (error: RuntimeException) {
             Log.w(TAG, "memory breakdown", error)
         }

@@ -930,6 +930,9 @@ public final class SubtitleServer: @unchecked Sendable {
     /// ve masaüstünden aynı karede kalkar; geri gelirse yeniden gösterilir. Windows: SubtitleServer.Observe, Android:
     /// SubtitleServer.observe. `capturedAt`: karenin zamanı (`uptimeMs` saati); `ScreenPresence` bekleme sürelerini kare
     /// sayısıyla değil bununla ölçer (kare hızından bağımsız; CS-5NXRMB).
+    /// TV'ye yeniden gönderilmek üzere tutulan ek alan sayısı (bellek dökümü, CS-ESXRNP).
+    public var liveRegionCount: Int { queue.sync { liveRegions.count } }
+
     public func observe(_ frame: CGImage, capturedAt: Int? = nil) {
         observe(at: capturedAt) { box in ScreenPresence.patch(frame, box: box) }
     }

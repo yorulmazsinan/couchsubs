@@ -372,6 +372,13 @@ public final class RegionWatcher {
         screenLock.dropCache()
     }
 
+    /// Hafızalarının eleman sayıları (bellek dökümü, CS-ESXRNP; Android RegionWatcher.memoryCounts aynı adlar).
+    public var memoryCounts: [MemoryBreakdown.Count] {
+        [MemoryBreakdown.Count("ek alan durumu", states.count), MemoryBreakdown.Count("ek alan çevirisi", translations.count),
+         MemoryBreakdown.Count("satır kipi", rowPaints.count), MemoryBreakdown.Count("kaldırma geçmişi", steadiness.count),
+         MemoryBreakdown.Count("telefon hafızası", phoneMemory.known.count)]
+    }
+
     public init(reader: TextReader, translator: TextTranslator, server: RegionSending,
                 intervalMs: Int = RegionWatcher.defaultIntervalMs, clock: @escaping () -> Int = SubtitleStabilizer.uptimeMs) {
         self.reader = reader

@@ -23,12 +23,42 @@ class MemoryGuard {
             return footprintMb.toDouble() >= SHARE * (footprintMb + availableMb).toDouble()
         }
 
+        /**
+         * Bellek sınırın bu payını geçince okuma hattı yeniden kurulur (CS-ESXRNP, CS-U6WG2E: iPhone'da bellek 1,5-2 saatte
+         * ~1,7 GB'ı geçip uygulama kapanıyordu, önbellek boşaltma düşürmüyordu). iPhone `MemoryGuard.rebuildShare` ile aynı.
+         */
+        const val REBUILD_SHARE = 0.8
+        /** İki yeniden kurma arasında en az bu kadar geçer. */
+        const val REBUILD_MS = 600_000L
+        /** Yeniden kurmadan bu kadar sonra bellek yeniden ölçülür ("sonra" değeri). */
+        const val REBUILD_SETTLE_MS = 5_000L
+
+        /** Ayak izi sınırın [REBUILD_SHARE] payını geçti mi (okuma hattı yeniden kurulur). */
+        fun overRebuildLimit(footprintMb: Long, availableMb: Long?): Boolean {
+            if (availableMb == null || footprintMb <= 0 || availableMb < 0) return false
+            return footprintMb.toDouble() >= REBUILD_SHARE * (footprintMb + availableMb).toDouble()
+        }
+
+        /** "bellek koruması: hat yeniden kuruldu (önce 1720 MB, sonra 1690 MB)" (iPhone ile aynı metin). */
+        fun rebuildLine(beforeMb: Long, afterMb: Long): String =
+            "bellek koruması: hat yeniden kuruldu (önce $beforeMb MB, sonra $afterMb MB)"
+
         /** "bellek koruması: 1250 MB, önbellek boşaltıldı" */
         fun line(memoryMb: Long): String = "bellek koruması: $memoryMb MB, önbellek boşaltıldı"
     }
 
     /** Kare sonucu: [takes] bu kare işlensin mi; [flush] önbellek boşaltılmalıysa ölçülen bellek (MB). */
     data class Frame(val takes: Boolean, val flush: Long?)
+
+    /** Okuma hattının yeniden kurulması: şimdi kurulmalı ([Now]) ya da kurulduktan sonraki ölçüm ([Settled]). */
+    sealed class Rebuild {
+        data class Now(val beforeMb: Long) : Rebuild()
+        data class Settled(val beforeMb: Long, val afterMb: Long) : Rebuild()
+    }
+
+    private var rebuildCheckedAt: Long? = null
+    private var rebuiltAt: Long? = null
+    private var rebuiltFrom: Long? = null
 
     private var sparseUntil: Long? = null
     private var checkedAt: Long? = null
@@ -69,6 +99,30 @@ class MemoryGuard {
         return Frame(frames % FRAME_STRIDE == 1 || FRAME_STRIDE <= 1, flush)
     }
 
+    /**
+     * Kare geldi: [CHECK_MS]'de bir bakılır. Bellek [REBUILD_SHARE]'i geçtiyse (en çok [REBUILD_MS]'de bir) [Rebuild.Now]:
+     * okuma hattı (okuyucular, ek alan ve ekran yazısı hafızaları) yeniden kurulmalı; [REBUILD_SETTLE_MS] sonra
+     * [Rebuild.Settled] ile önce/sonra. iPhone `MemoryGuard.rebuild` ile aynı.
+     */
+    @Synchronized fun rebuild(now: Long, measure: () -> Pair<Long, Long?>): Rebuild? {
+        val checked = rebuildCheckedAt
+        if (checked != null && now >= checked && now - checked < CHECK_MS) return null
+        rebuildCheckedAt = now
+        val from = rebuiltFrom
+        val at = rebuiltAt
+        if (from != null && at != null) {
+            if (now >= at && now - at < REBUILD_SETTLE_MS) return null
+            rebuiltFrom = null
+            return Rebuild.Settled(from, measure().first)
+        }
+        if (at != null && now >= at && now - at < REBUILD_MS) return null
+        val (footprint, available) = measure()
+        if (!overRebuildLimit(footprint, available)) return null
+        rebuiltAt = now
+        rebuiltFrom = footprint
+        return Rebuild.Now(footprint)
+    }
+
     private fun takeFlush(now: Long): Boolean {
         val at = flushedAt
         if (at != null && now >= at && now - at < FLUSH_MS) return false
@@ -81,5 +135,8 @@ class MemoryGuard {
         checkedAt = null
         flushedAt = null
         frames = 0
+        rebuildCheckedAt = null
+        rebuiltAt = null
+        rebuiltFrom = null
     }
 }

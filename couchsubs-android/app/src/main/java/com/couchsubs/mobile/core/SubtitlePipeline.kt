@@ -1373,6 +1373,12 @@ class SubtitlePipeline(
         if (pairs.size > REMEMBERED_PAIRS) pairs.removeAt(0)
     }
 
+    /** Hafızalarının eleman sayıları (bellek dökümü, CS-ESXRNP; iPhone aynı adlar). */
+    val memoryCounts: List<Pair<String, Int>>
+        get() = synchronized(lock) {
+            listOf("sahne yazısı" to sceneMemory.size, "çeviri kuyruğu" to waiting.size, "satır çifti" to pairs.size)
+        }
+
     /** Okuma durunca TV'deki son altyazıyı kaldırır. */
     fun reset() = synchronized(lock) {
         stabilizerSource = ""

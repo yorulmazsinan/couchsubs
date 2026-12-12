@@ -243,6 +243,21 @@ public sealed partial class RegionWatcher
     private readonly DropLog phoneTrace;
     /// <summary>Telefonun açılışları arasında kalan çeviriler ve panelin yazı boyu (<see cref="PhoneMemory"/>); <see cref="Reset"/> unutturur.</summary>
     private readonly PhoneMemory phoneMemory = new();
+
+    /// <summary>
+    /// Hafızalarının eleman sayıları (bellek dökümü, CS-ESXRNP; iPhone/Mac/Android aynı adlar). Sayılar kilitsiz okunur
+    /// (yalnız günlük; o an değişen sözlükte bir eksik/fazla önemsiz).
+    /// </summary>
+    public IReadOnlyList<(string Name, int Count)> MemoryCounts
+    {
+        get
+        {
+            int paints;
+            lock (rowPaints) paints = rowPaints.Count;
+            return [("ek alan durumu", states.Count), ("satır kipi", paints), ("kaldırma geçmişi", steadiness.Count),
+                    ("telefon hafızası", phoneMemory.Known.Count)];
+        }
+    }
     private Dictionary<string, State> states = [];
     private long? lastPass;
     private long? lastPhonePass;

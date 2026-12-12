@@ -95,16 +95,24 @@ public struct VisionReader: TextReader {
     }
     private static let accurateDone = Locked(false)
 
-    private final class Locked: @unchecked Sendable {
+    private final class Locked<Value>: @unchecked Sendable {
         private let lock = NSLock()
-        private var value: Bool
-        init(_ value: Bool) { self.value = value }
-        func withLock<T>(_ body: (inout Bool) -> T) -> T { lock.withLock { body(&value) } }
+        private var value: Value
+        init(_ value: Value) { self.value = value }
+        func withLock<T>(_ body: (inout Value) -> T) -> T { lock.withLock { body(&value) } }
     }
+
+    /// Bu süreçte asıl okuyucuya (süreç içindeki Vision) verilen okuma sayısı ve toplam piksel (bellek dökümü, CS-ESXRNP:
+    /// birikim okuma sayısıyla mı, piksel toplamıyla mı gidiyor görünsün). Yedek okuyucuların okumaları sayılmaz.
+    public static var inProcessReads: (count: Int, megapixels: Int) {
+        reads.withLock { ($0.count, $0.pixels / 1_000_000) }
+    }
+    private static let reads = Locked((count: 0, pixels: 0))
 
     /// Tek Vision isteği. `fast`: hızlı düzey; Neural Engine modelini kullanmaz, soğuk açılışta da hemen döner
     /// (yedek okuyucu bununla okur), isabeti biraz düşüktür.
     public static func recognize(_ image: CGImage, language: String, fast: Bool) throws -> Reading {
+        reads.withLock { $0.count += 1; $0.pixels += image.width * image.height }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = fast ? .fast : .accurate
         request.recognitionLanguages = [language]

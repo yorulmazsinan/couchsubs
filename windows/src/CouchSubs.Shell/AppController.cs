@@ -102,6 +102,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private IReadOnlyList<GamePackLibrary.Info> installedPacks = [];
     private Timer? poolTimer;
     private Timer? usageTimer;
+    /// <summary>On dakikada bir bellek dökümü (<see cref="MemoryBreakdown"/>, CS-ESXRNP); yalnız çeviri sürerken yazar.</summary>
+    private Timer? memoryTimer;
     /// <summary>Bu çeviri oturumunun kullanım verisi sayımı; çeviri yokken null.</summary>
     private UsageSession? usageSession;
     /// <summary>Bağlıyken iki dakikada bir PS5'e çalışan oyunu sorar (havuza giden satırlar oyunla gider).</summary>
@@ -3474,6 +3476,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         poolTimer?.Dispose();
         packTimer?.Dispose();
         usageTimer?.Dispose();
+        memoryTimer?.Dispose();
         if (services.Usage is { } usage)
         {
             try { usage.FlushAsync().Wait(TimeSpan.FromSeconds(2)); }
@@ -3899,6 +3902,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             });
         StartPackUpdates();
         StartUsage();
+        memoryTimer = new Timer(_ => WriteMemoryBreakdown(), null, MemoryBreakdown.Interval, MemoryBreakdown.Interval);
         if (services.Pool is not { } pool) return;
         pool.SetEnabled(settings.SharePool);
         // Beş dakikada bir gönderilir; sunucuya ulaşılamazsa kuyruk diskte bekler, sonra yeniden denenir.
@@ -4169,6 +4173,29 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     /// <summary>Sürekli okunan ek bölgeleri okuyup çeviren; çeviri sürerken ve en az bir bölge sürekli okunurken var.</summary>
     private RegionWatcher? regionWatcher;
+
+    /// <summary>
+    /// Bellek dökümü (CS-ESXRNP; iPhone/Mac/Android'deki "bellek dökümü:" satırının karşılığı): çalışma kümesi, özel bellek,
+    /// yönetilen yığın, yazı tanıma okumaları ve hafıza sayıları altyazı günlüğüne. Zamanlayıcı iş parçacığında; davranış değişmez.
+    /// </summary>
+    private void WriteMemoryBreakdown()
+    {
+        if (pipeline is not { } current) return;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            var counts = new List<(string Name, int Count)>(current.MemoryCounts);
+            if (regionWatcher is { } watcher) counts.AddRange(watcher.MemoryCounts);
+            if (screenText is { } detector) counts.Add(("ekran yazısı adayı", detector.TrackedCount));
+            counts.Add(("TV ek alanı", server.LiveRegionCount));
+            SubtitleLog.Write(MemoryBreakdown.Line(process.WorkingSet64 / 1_048_576, process.PrivateMemorySize64 / 1_048_576,
+                                                   GC.GetTotalMemory(false) / 1_048_576, MemoryBreakdown.TextReads, counts));
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            SubtitleLog.Write($"bellek dökümü alınamadı: {error.Message}");
+        }
+    }
     /// <summary>
     /// Altyazı hattının son satırları ve alanı: ekran yazısı (otomatik, hazır alanlar, görev satırı, "Ekranı çevir")
     /// altyazıyı ikinci kez çizmesin (bkz. <see cref="CouchSubs.Core.SubtitleEcho"/>). Uygulamada tek denetleyici, tek hat

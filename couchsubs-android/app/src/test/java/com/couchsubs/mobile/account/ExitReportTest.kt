@@ -83,5 +83,8 @@ class ExitReportTest {
         assertEquals("bellek dökümü: ayak izi 0 MB; grafik 1 MB",
             SessionHealth.breakdownLine(mapOf("summary.graphics" to "1024", "summary.code" to "x")))
         assertEquals("bellek dökümü: ayak izi 0 MB", SessionHealth.breakdownLine(emptyMap()))
+        // CS-ESXRNP: yazı tanıma okumaları ve uygulama hafızaları (iPhone ile aynı biçim).
+        assertEquals("bellek dökümü: ayak izi 0 MB; yazı tanıma 18250 okuma (21400 MP); hafızalar: ek alan durumu 12, satır kipi 340",
+            SessionHealth.breakdownLine(emptyMap(), 18_250L to 21_400L, listOf("ek alan durumu" to 12, "satır kipi" to 340)))
     }
 }

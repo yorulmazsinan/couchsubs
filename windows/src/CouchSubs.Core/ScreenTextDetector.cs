@@ -136,6 +136,9 @@ public sealed class ScreenTextDetector
     private readonly object gate = new();
     private readonly Tile[] tiles = new Tile[Columns * Rows];
     private readonly List<Tracked> tracked = [];
+
+    /// <summary>İzlenen aday alan sayısı (bellek dökümü, CS-ESXRNP).</summary>
+    public int TrackedCount { get { lock (gate) return tracked.Count; } }
     private long? lastSample;
     private int counter;
     private bool menu;

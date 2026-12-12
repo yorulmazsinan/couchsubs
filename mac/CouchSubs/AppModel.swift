@@ -3996,10 +3996,17 @@ final class AppModel: ObservableObject {
                 guard !Task.isCancelled, let self else { return }
                 let decodes = self.session?.pendingDecodes
                 let reads = ReadQueue.shared.backlogText
+                // Uygulamanın kendi hafızaları (CS-ESXRNP; iPhone ile aynı adlar).
+                var counts = (self.pipeline?.memoryCounts ?? []) + (self.regionWatcher?.memoryCounts ?? [])
+                if let detector = self.screenTextDetector { counts.append(.init("ekran yazısı adayı", detector.trackedCount)) }
+                let server = self.server
                 await Task.detached(priority: .utility) {
                     var dump = MemoryBreakdown.measure()
                     dump.decodePending = decodes
                     dump.readQueue = reads
+                    let textReads = VisionReader.inProcessReads
+                    dump.textReads = .init(count: textReads.count, megapixels: textReads.megapixels)
+                    dump.appCounts = counts + [.init("TV ek alanı", server.liveRegionCount)]
                     RemotePlayLog.write("Sağlık: \(dump.line)")
                 }.value
             }

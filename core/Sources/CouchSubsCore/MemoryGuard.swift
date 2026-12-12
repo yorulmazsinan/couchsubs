@@ -21,10 +21,27 @@ public struct MemoryGuard: Sendable {
     /// Önbellek boşaltma ve günlük satırı en çok bu aralıkla (uyarılar art arda gelir).
     public static let flushMs = 10_000
 
+    /// Bellek sınırın bu payını geçince okuma hattı yeniden kurulur (CS-ESXRNP, CS-U6WG2E: iPhone 13'te sınır ~2,1 GB;
+    /// bellek 1,5-2 saatte ~1,7 GB'ı geçip uygulama kapanıyordu, önbellek boşaltma düşürmüyordu).
+    public static let rebuildShare = 0.8
+    /// İki yeniden kurma arasında en az bu kadar geçer (yeniden kurma belleği düşürmüyorsa hat sürekli bozulmasın).
+    public static let rebuildMs = 600_000
+    /// Yeniden kurmadan bu kadar sonra bellek yeniden ölçülür ("sonra" değeri).
+    public static let rebuildSettleMs = 5_000
+
+    /// Okuma hattının yeniden kurulması: şimdi kurulmalı (`now`, ölçülen bellekle) ya da kurulduktan sonraki ölçüm (`settled`).
+    public enum Rebuild: Equatable, Sendable {
+        case now(beforeMB: Int)
+        case settled(beforeMB: Int, afterMB: Int)
+    }
+
     private var sparseUntil: Int?
     private var checkedAt: Int?
     private var flushedAt: Int?
     private var frames = 0
+    private var rebuildCheckedAt: Int?
+    private var rebuiltAt: Int?
+    private var rebuiltFrom: Int?
 
     public init() {}
 
@@ -32,6 +49,18 @@ public struct MemoryGuard: Sendable {
     public static func overLimit(footprintMB: Int, availableMB: Int?) -> Bool {
         guard let availableMB, footprintMB > 0, availableMB >= 0 else { return false }
         return Double(footprintMB) >= share * Double(footprintMB + availableMB)
+    }
+
+    /// Ayak izi sınırın `rebuildShare` payını geçti mi (okuma hattı yeniden kurulur).
+    public static func overRebuildLimit(footprintMB: Int, availableMB: Int?) -> Bool {
+        guard let availableMB, footprintMB > 0, availableMB >= 0 else { return false }
+        return Double(footprintMB) >= rebuildShare * Double(footprintMB + availableMB)
+    }
+
+    /// "bellek koruması: hat yeniden kuruldu (önce 1720 MB, sonra 1690 MB)". Bellek düşmüyorsa birikim hattın tuttuğu
+    /// nesnelerde değil, süreç genelindedir (sistem çerçeveleri). Android aynı metin.
+    public static func rebuildLine(beforeMB: Int, afterMB: Int) -> String {
+        "bellek koruması: hat yeniden kuruldu (önce \(beforeMB) MB, sonra \(afterMB) MB)"
     }
 
     /// Günlük satırı: "bellek koruması: 1250 MB, önbellek boşaltıldı".
@@ -72,6 +101,24 @@ public struct MemoryGuard: Sendable {
         return (frames % Self.frameStride == 1 || Self.frameStride <= 1, flush)
     }
 
+    /// Kare geldi: `checkMs`'de bir bakılır. Bellek `rebuildShare`'i geçtiyse (en çok `rebuildMs`'de bir) `.now`: okuma hattı
+    /// (okuyucular, ek alan ve ekran yazısı hafızaları) yeniden kurulmalı; `rebuildSettleMs` sonra `.settled` ile önce/sonra.
+    public mutating func rebuild(now: Int, measure: () -> (footprintMB: Int, availableMB: Int?)) -> Rebuild? {
+        if let checked = rebuildCheckedAt, now >= checked, now - checked < Self.checkMs { return nil }
+        rebuildCheckedAt = now
+        if let from = rebuiltFrom, let at = rebuiltAt {
+            guard now < at || now - at >= Self.rebuildSettleMs else { return nil }
+            rebuiltFrom = nil
+            return .settled(beforeMB: from, afterMB: measure().footprintMB)
+        }
+        if let at = rebuiltAt, now >= at, now - at < Self.rebuildMs { return nil }
+        let memory = measure()
+        guard Self.overRebuildLimit(footprintMB: memory.footprintMB, availableMB: memory.availableMB) else { return nil }
+        rebuiltAt = now
+        rebuiltFrom = memory.footprintMB
+        return .now(beforeMB: memory.footprintMB)
+    }
+
     private mutating func takeFlush(now: Int) -> Bool {
         if let flushedAt, now >= flushedAt, now - flushedAt < Self.flushMs { return false }
         flushedAt = now
@@ -83,5 +130,8 @@ public struct MemoryGuard: Sendable {
         checkedAt = nil
         flushedAt = nil
         frames = 0
+        rebuildCheckedAt = nil
+        rebuiltAt = nil
+        rebuiltFrom = nil
     }
 }
