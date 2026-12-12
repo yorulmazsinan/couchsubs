@@ -97,6 +97,13 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         const val STABLE_MS = 300L
         const val GONE_MS = 700L
         const val SAMPLE_GAP_MS = 100L
+        /** Çözücü kareleri reddederken örnek aralığı bu kadar uzar ([pace]). */
+        const val STRAINED_PACE = 3
+
+        /** Bulucu seyrekleşti / normale döndü günlük satırı (Mac/iPhone ve Windows'ta aynı). */
+        fun paceLine(strained: Boolean) =
+            if (strained) "otomatik ekran yazısı seyrekleşti: çözücü kareleri reddediyor (örnek aralığı ${SAMPLE_GAP_MS * STRAINED_PACE} ms)"
+            else "otomatik ekran yazısı normale döndü (örnek aralığı $SAMPLE_GAP_MS ms)"
         const val MAX_AREAS = 4
         const val MAX_COVER = 0.35
         /** Aynı karo satırındaki bileşenler arasında en çok bu kadar sütun (iki uç arası) olunca birleşir. */
@@ -311,6 +318,12 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     private var lastSample: Long? = null
     private var busy = false
 
+    /**
+     * Örnek aralığının çarpanı: 1 olağan, [STRAINED_PACE] çözücü kareleri reddederken (#1803, CS-NYQ2CP: Galaxy S7 Edge'de
+     * bulucu kare iş parçacığını tutunca çözücü yetişemiyordu). Mac/iPhone ve Windows'ta aynı.
+     */
+    @Volatile var pace = 1
+
     /** Şu an önerilen otomatik alanlar. */
     val areas: List<ExtraArea>
         get() = synchronized(lock) { autos.map { it.area() } }
@@ -400,7 +413,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
      */
     fun begin(now: Long = clock()): Boolean = synchronized(lock) {
         if (busy) return false
-        lastSample?.let { if (now - it < SAMPLE_GAP_MS) return false }
+        lastSample?.let { if (now - it < SAMPLE_GAP_MS * pace) return false }
         lastSample = now
         busy = true
         true

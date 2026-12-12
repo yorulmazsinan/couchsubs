@@ -16,6 +16,15 @@ public final class ScreenTextDetector: @unchecked Sendable {
     public static let samples = 24
     /// İki örnek arasında en az bu kadar süre geçer (en çok 10 Hz).
     public static let sampleIntervalMs = 100
+    /// Çözücü kareleri reddederken örnek aralığı bu kadar katlanır (#1803): bulucu kare iş parçacığını daha az yorar.
+    public static let strainedPace = 3
+
+    /// Seyrekleşme/normale dönüş günlük satırı.
+    public static func paceLine(_ strained: Bool) -> String {
+        strained
+            ? "otomatik ekran yazısı seyrekleşti: çözücü kareleri reddediyor (örnek aralığı \(sampleIntervalMs * strainedPace) ms)"
+            : "otomatik ekran yazısı normale döndü (örnek aralığı \(sampleIntervalMs) ms)"
+    }
     /// Karo bu kadar süre durgun kalınca aday olur.
     public static let stableMs = 300
     /// Alanın hiçbir karosu bu kadar süre aday olmazsa alan çıkar.
@@ -97,6 +106,13 @@ public final class ScreenTextDetector: @unchecked Sendable {
     private var tiles = [Tile](repeating: Tile(), count: columns * rows)
     private var tracked: [Tracked] = []
     private var lastSample: Int?
+    private var pacing = 1
+
+    /// Örnek aralığı çarpanı (1 = normal, `strainedPace` = çözücü zorlanıyor).
+    public var pace: Int {
+        get { lock.withLock { pacing } }
+        set { lock.withLock { pacing = max(1, newValue) } }
+    }
     private var counter = 0
     private var menu = false
     /// Menüye girildiği örnekteki bileşenlerin karoları: menü bunlar yerinde durdukça sürer (`isMenu`).
@@ -145,7 +161,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
 
     /// Örnek zamanı geldi mi (son örnekten en az `sampleIntervalMs` geçti).
     public func due(_ now: Int) -> Bool {
-        lock.withLock { lastSample.map { now - $0 >= Self.sampleIntervalMs } ?? true }
+        lock.withLock { lastSample.map { now - $0 >= Self.sampleIntervalMs * pacing } ?? true }
     }
 
     /// Kareyi örnekler ve alanları günceller. `excluded`: altyazı alanı ve kullanıcının etkin ek alanları (merkezi
@@ -179,7 +195,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
         let dimAllowed = black || table != nil
         let measured = Self.measure(lumas, width: pixels.width, table: table)
         return lock.withLock {
-            if let last = lastSample, now - last < Self.sampleIntervalMs { return false }
+            if let last = lastSample, now - last < Self.sampleIntervalMs * pacing { return false }
             lastSample = now
             let before = current()
             var candidate = [Bool](repeating: false, count: tiles.count)

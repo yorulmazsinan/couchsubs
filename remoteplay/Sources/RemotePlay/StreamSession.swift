@@ -275,6 +275,9 @@ struct QualityFallback {
         return true
     }
 
+    /// 720p çözücüyü rahatlatmadı (`DecoderFallback.judge`): 1080p'ye dönülür.
+    mutating func raise() { lowered = false }
+
     /// Kopma ağ kaynaklı mı (akış sürerken PS5 ile bağlantı gitti ya da görüntü kesildi). PS5'in reddi, başka cihazda
     /// kullanım ya da durdurma sayılmaz: düşük çözünürlük bunlara çare değildir.
     static func countsAsDrop(_ reason: DisconnectReason) -> Bool {
@@ -292,6 +295,13 @@ struct QualityFallback {
 /// yazılmaz. Art arda gelen satırlar en az `window` kapsadığında gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve
 /// FEC onarımı tutmayan kare (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür: `QualityFallback.lower()` ile 720p istenir
 /// ve oturum bir kez yeniden kurulur. Ağ kaybı kopma kuralına kalır. Çözücü türü ve sırası değişmez.
+///
+/// 720p her zaman çare değil (#1803, CS-NYQ2CP Galaxy S7 Edge): darboğaz yalnız çözücü değil de işlemcinin tamamıysa (kare
+/// başına iş, ekran yazısı bulucu, yazı tanıma, ısınma) 720p'de ulaşan kare oranı %81'den %41'e düştü. Bu yüzden geçişten
+/// önceki `baseline` süresinin ulaşan kare oranı saklanır; 720p oturumu bağlandıktan `probation` sonra oran bundan iyi
+/// değilse (`judge`) 1080p'ye dönülür ve bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
+///
+/// Aynı ölçüt sürerken (`strained`) uygulama otomatik ekran yazısı bulucusunu seyreltir (`ScreenTextDetector.pace`).
 struct DecoderFallback {
     static let window: TimeInterval = 10
     /// Satırların süreleri ölçüm aralığından birkaç ms kısa ya da uzun olabilir (5005 + 5004 ms).
@@ -302,6 +312,12 @@ struct DecoderFallback {
     static let maxFecShare = 0.02
     /// Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi).
     static let minFrames = 60
+    /// Geçişten önceki ulaşan kare oranı bu kadar geriye bakılarak ölçülür.
+    static let baseline: TimeInterval = 60
+    /// 720p oturumu bağlandıktan bu kadar sonra ulaşan kare oranı geçiş öncesiyle karşılaştırılır.
+    static let probation: TimeInterval = 12
+    /// Son kötü ölçümden bu kadar sonra yeni satır gelmediyse (akış sağlıklı) çözücü zorlanmıyor sayılır.
+    static let strainHold: TimeInterval = 7
 
     struct VideoStats: Equatable {
         var elapsed: TimeInterval
@@ -309,6 +325,7 @@ struct DecoderFallback {
         var delivered: Int
         var fecFailed: Int
         var refused: Int
+        var missingReference: Int = 0
     }
 
     struct Verdict: Equatable {
@@ -316,21 +333,28 @@ struct DecoderFallback {
         var frames: Int
     }
 
+    /// 720p denemesinin sonucu: ulaşan kare oranı önce ve sonra; `keep` false ise 1080p'ye dönülür.
+    struct Judgement: Equatable {
+        var before: Double
+        var after: Double
+        var keep: Bool
+    }
+
     private static let pattern = try! NSRegularExpression(
         pattern: "Video in the last (\\d+) ms: (\\d+) frames, (\\d+) delivered, (\\d+) FEC failed, \\d+ skipped waiting for IDR, "
-            + "\\d+ missing reference, (\\d+) refused by decoder")
+            + "(\\d+) missing reference, (\\d+) refused by decoder")
 
     /// libchiaki'nin kare özeti satırı; başka satırda nil.
     static func parse(_ line: String) -> VideoStats? {
         let range = NSRange(line.startIndex..., in: line)
         guard let match = pattern.firstMatch(in: line, range: range) else { return nil }
-        let numbers = (1...5).compactMap { index -> Int? in
+        let numbers = (1...6).compactMap { index -> Int? in
             guard let part = Range(match.range(at: index), in: line) else { return nil }
             return Int(line[part])
         }
-        guard numbers.count == 5 else { return nil }
+        guard numbers.count == 6 else { return nil }
         return VideoStats(elapsed: TimeInterval(numbers[0]) / 1000, frames: numbers[1], delivered: numbers[2],
-                          fecFailed: numbers[3], refused: numbers[4])
+                          fecFailed: numbers[3], refused: numbers[5], missingReference: numbers[4])
     }
 
     /// Geçişin günlük satırı (Windows ve Android'de aynı biçim).
@@ -338,16 +362,47 @@ struct DecoderFallback {
         "PS5: çözücü yetişemiyor (\(verdict.refused)/\(verdict.frames) kare reddedildi), 720p'ye geçiliyor"
     }
 
+    /// 720p denemesinin sonucu (Windows ve Android'de aynı biçim).
+    static func line(_ judgement: Judgement) -> String {
+        let shares = "ulaşan kare %\(percent(judgement.before)) → %\(percent(judgement.after))"
+        return judgement.keep ? "PS5: 720p çözücüyü rahatlattı (\(shares)), 720p'de kalınıyor"
+            : "PS5: 720p çözücüyü rahatlatmadı (\(shares)), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek"
+    }
+
+    private static func percent(_ share: Double) -> Int { Int((share * 100).rounded()) }
+
+    /// Art arda gelen (arada sağlıklı süre olmayan) satırlar: geçiş ve zorlanma ölçütü.
     private var entries: [(at: Date, stats: VideoStats)] = []
+    /// Bu oturumun son `baseline` süresindeki bütün satırlar: ulaşan kare oranı.
+    private var history: [(at: Date, stats: VideoStats)] = []
+    private var sessionStart: Date?
+    private var strainedAt: Date?
+    /// Geçişten önceki ulaşan kare oranı (geçilmediyse nil).
+    private var before: Double?
+    /// 720p oturumunun bağlandığı an (değerlendirme bekliyorsa).
+    private var probationFrom: Date?
     /// Bu çeviride 720p'ye geçildi mi (yalnız bir kez).
     private(set) var switched = false
+    /// 720p denemesi değerlendirildi mi (yalnız bir kez).
+    private(set) var judged = false
 
-    /// Yeni oturum: önceki oturumun sayıları sayılmaz.
-    mutating func reset() { entries.removeAll() }
+    /// Yeni oturum bağlandı: önceki oturumun sayıları sayılmaz; 720p oturumuysa deneme süresi başlar.
+    mutating func connected(at now: Date = Date()) {
+        entries.removeAll()
+        history.removeAll()
+        sessionStart = now
+        strainedAt = nil
+        if switched, !judged, before != nil { probationFrom = now }
+    }
 
-    /// Kare özeti satırı geldi (`now`: satırın alındığı an). Geçiş gerekiyorsa sayılarla döner, yalnız bir kez.
-    mutating func report(_ stats: VideoStats, at now: Date = Date()) -> Verdict? {
-        guard !switched else { return nil }
+    /// Oturum kapandı: zorlanma sürmez.
+    mutating func ended() { strainedAt = nil }
+
+    /// Kare özeti satırı geldi (`now`: satırın alındığı an). Geçiş gerekiyorsa ve `canSwitch` ise (zaten 720p değil)
+    /// sayılarla döner, yalnız bir kez.
+    mutating func report(_ stats: VideoStats, at now: Date = Date(), canSwitch: Bool = true) -> Verdict? {
+        history.append((now, stats))
+        history.removeAll { now.timeIntervalSince($0.at) >= Self.baseline }
         if let last = entries.last, now.timeIntervalSince(last.at) - stats.elapsed > Self.gap { entries.removeAll() }
         entries.append((now, stats))
         var covered = entries.reduce(0) { $0 + $1.stats.elapsed }
@@ -358,10 +413,45 @@ struct DecoderFallback {
         let frames = entries.reduce(0) { $0 + $1.stats.frames }
         let refused = entries.reduce(0) { $0 + $1.stats.refused }
         let fec = entries.reduce(0) { $0 + $1.stats.fecFailed }
-        guard frames >= Self.minFrames, Double(refused) > Double(frames) * Self.refusedShare,
-              Double(fec) <= Double(frames) * Self.maxFecShare else { return nil }
+        let falling = frames >= Self.minFrames && Double(refused) > Double(frames) * Self.refusedShare
+            && Double(fec) <= Double(frames) * Self.maxFecShare
+        strainedAt = falling ? now : nil
+        guard falling, !switched, canSwitch else { return nil }
         switched = true
+        let from = max(sessionStart ?? .distantPast, now.addingTimeInterval(-Self.baseline))
+        before = deliveredShare(from: from, to: now)
         return Verdict(refused: refused, frames: frames)
+    }
+
+    /// Çözücü şu an yetişemiyor mu (son `window` içinde aynı ölçüt; satır gelmeyince `strainHold` sonra biter).
+    func strained(at now: Date = Date()) -> Bool {
+        guard let strainedAt else { return false }
+        return now.timeIntervalSince(strainedAt) <= Self.strainHold
+    }
+
+    /// 720p oturumu `probation` sürdüyse bir kez değerlendirilir: ulaşan kare oranı geçiş öncesinden iyi değilse
+    /// `keep` false (1080p'ye dönülür). Henüz zamanı gelmediyse ya da değerlendirildiyse nil.
+    mutating func judge(at now: Date = Date()) -> Judgement? {
+        guard let start = probationFrom, let baseline = before, !judged,
+              now.timeIntervalSince(start) >= Self.probation else { return nil }
+        judged = true
+        probationFrom = nil
+        let after = deliveredShare(from: start, to: now)
+        return Judgement(before: baseline, after: after, keep: after > baseline)
+    }
+
+    /// `from`…`to` aralığında ulaşan kare oranı: satırların kapsadığı süre kendi oranıyla, satır yazılmayan süre sağlıklı
+    /// (1) sayılır.
+    func deliveredShare(from: Date, to: Date) -> Double {
+        let total = to.timeIntervalSince(from)
+        guard total > 0 else { return 1 }
+        var lost = 0.0
+        for entry in history where entry.at > from && entry.at <= to && entry.stats.frames > 0 {
+            let span = min(entry.stats.elapsed, entry.at.timeIntervalSince(from))
+            let missed = 1 - Double(entry.stats.delivered) / Double(entry.stats.frames)
+            lost += span * min(max(missed, 0), 1)
+        }
+        return min(max(1 - lost / total, 0), 1)
     }
 }
 
@@ -863,6 +953,8 @@ public final class StreamSession: @unchecked Sendable {
     private var running = false
     private var gaveUp = false
     private var generation = 0
+    /// `decoderStrained` (`stateLock` ile korunur).
+    private var strainedNow = false
 
     public init(console: RegisteredConsole, accountId: Data, loginPasscode: String? = nil) {
         finder = ConsoleFinder(console: console)
@@ -1067,6 +1159,8 @@ public final class StreamSession: @unchecked Sendable {
     /// Kapatılan her oturum nedeniyle günlüğe yazılır (Windows ve Android'deki ClosingLine ile aynı).
     private func closeBox(why: String) {
         streaming = false
+        decoderFallback.ended()
+        setDecoderStrained(false)
         watch { $0.ended() }
         guard let box else { return }
         self.box = nil
@@ -1091,7 +1185,7 @@ public final class StreamSession: @unchecked Sendable {
                 self.retryLimit.connected()
                 self.search.connected()
                 self.streaming = true
-                self.decoderFallback.reset()
+                self.decoderFallback.connected()
                 self.watch { $0.connected() }
                 self.emit(.streaming)
                 self.scheduleWatch(eventGeneration)
@@ -1194,13 +1288,51 @@ public final class StreamSession: @unchecked Sendable {
     /// libchiaki'nin son kare özetine bakar (yalnız `queue`): çözücü 1080p'ye yetişemiyorsa (`DecoderFallback`) 720p istenir
     /// ve oturum bir kez yeniden kurulur. Yeniden kurulduysa true.
     private func decoderFallsBehind(_ current: Int) -> Bool {
-        guard let line = box?.takeVideoStats(), let stats = DecoderFallback.parse(line), !quality.lowered,
-              let verdict = decoderFallback.report(stats) else { return false }
-        _ = quality.lower()
-        RemotePlayLog.write(DecoderFallback.line(verdict))
-        closeBox(why: "çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
-        connect(current)
-        return true
+        let now = Date()
+        if let line = box?.takeVideoStats(), let stats = DecoderFallback.parse(line),
+           let verdict = decoderFallback.report(stats, at: now, canSwitch: !quality.lowered) {
+            _ = quality.lower()
+            RemotePlayLog.write(DecoderFallback.line(verdict))
+            closeBox(why: "çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
+            if let next = renew(current) { connect(next) }
+            return true
+        }
+        setDecoderStrained(decoderFallback.strained(at: now))
+        if let judgement = decoderFallback.judge(at: now) {
+            RemotePlayLog.write(DecoderFallback.line(judgement))
+            if !judgement.keep {
+                quality.raise()
+                closeBox(why: "720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor")
+                if let next = renew(current) { connect(next) }
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Oturum kendi isteğiyle yeniden kuruluyor (720p'ye geçiş ya da 1080p'ye dönüş): yeni kuşak açılır ki kapatılan
+    /// oturumun geç gelen kapanma olayı yeni oturumu kapatmasın (#1803'te 720p oturumu 2 sn sonra "STOPPED" ile kapandı,
+    /// 10 sn kaybedildi). Bu arada çeviri durdurulduysa nil.
+    private func renew(_ current: Int) -> Int? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard running, generation == current else { return nil }
+        generation += 1
+        return generation
+    }
+
+    private func setDecoderStrained(_ value: Bool) {
+        stateLock.lock()
+        strainedNow = value
+        stateLock.unlock()
+    }
+
+    /// Çözücü şu an kareleri reddediyor mu (`DecoderFallback.strained`); uygulama otomatik ekran yazısı bulucusunu
+    /// seyreltir (#1803). Her iş parçacığından okunur.
+    public var decoderStrained: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return strainedNow
     }
 
     /// Akış sürerken bağlantı koptu: sık oluyorsa sonraki oturumlar 720p açılır.

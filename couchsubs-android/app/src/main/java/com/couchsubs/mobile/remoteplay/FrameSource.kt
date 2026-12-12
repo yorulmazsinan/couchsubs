@@ -57,6 +57,9 @@ interface FrameSource {
 
     /** PS5: bağlanırken son adım; "Bağlanıyor…" 30 sn'yi geçince nedeni söylenir (Xbox ve deneme modunda yok). */
     val connectStep: com.couchsubs.mobile.core.ConnectStep? get() = null
+
+    /** PS5: çözücü kareleri reddediyor (DecoderFallback.strained); otomatik ekran yazısı bulucusu seyrekleşir (#1803). */
+    val decoderStrained: Boolean get() = false
 }
 
 /** PS5 oturumunun yerine kare kaynağı kuran üretici (yalnız geliştirme yapısında kullanılır). */
