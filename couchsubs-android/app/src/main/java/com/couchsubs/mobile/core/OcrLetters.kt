@@ -41,6 +41,14 @@ object OcrLetters {
     /** "Hey" "I-ley" okunur (H'nin iki dikmesi "I-l"; #1735 g1033). */
     private val dashedHey = Regex("""(?<![\p{L}'’])I-ley(?!\p{L})""")
 
+    /**
+     * Cümle sonundaki "?" tek "0"/"O" okunur ("These guys didn't think of that 0"; #1735 g1212, Windows beta.126 GTA 6): aynı
+     * replik "?"li ve "0"lı iki satır sayılıp ikinci kez çevriliyor, TV'de çevirinin sonunda "0" görünüyordu. Yalnız ardından
+     * sayı gelemeyecek küçük harfli bir sözcükten ("that", "it", "you", "here"…) sonra ve satırda başka rakam yoksa "?" olur;
+     * "level 0", "is 10", "2 or 0" dokunulmaz. Windows ve Mac/iPhone aynı.
+     */
+    private val strayQuestion = Regex("""((?:^|\s)(?:that|this|it|you|me|him|her|them|us|there|here|now|then|right|okay|man|huh|though|too|again|anyway|really|alright|yeah))\s+[0O]$""")
+
     /** Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You"). */
     private val closingMark = Regex("""(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})""")
 
@@ -59,6 +67,7 @@ object OcrLetters {
         if (text.startsWith("Y ") || text.contains(": Y ")) text = splitYo.replace(text, "\$1Y")
         if ("Pm " in text) text = pmIm.replace(text) { m -> m.groupValues[1] + "I'm " }
         if ("I-ley" in text) text = dashedHey.replace(text, "Hey")
+        if ((text.endsWith('0') || text.endsWith('O')) && text.count { it.isDigit() } <= 1) text = strayQuestion.replace(text, "\$1?")
         if ('\'' in text || '’' in text) text = exclamations(text)
         if (';' in text) text = semicolonName.replace(text) { m ->
             if (m.groupValues[1].lowercase() in notSpeakers) m.value else m.groupValues[1] + ": "

@@ -58,6 +58,15 @@ public static partial class OcrLetters
     [GeneratedRegex(@"(?<![\p{L}'’])I-ley(?!\p{L})")]
     private static partial Regex DashedHey();
 
+    /// <summary>
+    /// Cümle sonundaki "?" tek "0"/"O" okunur ("These guys didn't think of that 0"; #1735 g1212, Windows beta.126 GTA 6):
+    /// aynı replik "?"li ve "0"lı iki satır sayılıp ikinci kez çevriliyor, TV'de çevirinin sonunda "0" görünüyordu. Yalnız
+    /// ardından sayı gelemeyecek küçük harfli bir sözcükten ("that", "it", "you", "here"…) sonra ve satırda başka rakam
+    /// yoksa "?" olur; "level 0", "is 10", "2 or 0" dokunulmaz. Mac/iPhone ve Android aynı.
+    /// </summary>
+    [GeneratedRegex(@"(^|\s)(that|this|it|you|me|him|her|them|us|there|here|now|then|right|okay|man|huh|though|too|again|anyway|really|alright|yeah)\s+[0O]$")]
+    private static partial Regex StrayQuestion();
+
     /// <summary>Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").</summary>
     [GeneratedRegex(@"(?<=[\p{L}.!?])['’](?=$|\s+[""“]?\p{Lu})")]
     private static partial Regex ClosingMark();
@@ -83,6 +92,8 @@ public static partial class OcrLetters
             text = SplitYo().Replace(text, "${1}Y");
         if (text.Contains("Pm ", StringComparison.Ordinal)) text = PmIm().Replace(text, m => m.Groups[1].Value + "I'm ");
         if (text.Contains("I-ley", StringComparison.Ordinal)) text = DashedHey().Replace(text, "Hey");
+        if ((text.EndsWith('0') || text.EndsWith('O')) && text.Count(char.IsDigit) <= 1)
+            text = StrayQuestion().Replace(text, "$1$2?");
         if (text.Contains('\'') || text.Contains('’')) text = Exclamations(text);
         if (text.Contains(';')) text = SemicolonName().Replace(text, m =>
             NotSpeakers.Contains(m.Groups[1].Value.ToLowerInvariant()) ? m.Value : m.Groups[1].Value + ": ");

@@ -119,12 +119,14 @@ public class OcrMisreadTests
     [Fact]
     public async Task MisreadVariantIsNotTranslatedAgain()
     {
+        foreach (var hold in new[] { false, true })
         foreach (var vector in Vectors("variants").EnumerateArray())
         {
             long clock = 0;
             var frames = vector.GetProperty("reads").EnumerateArray().SelectMany(read => Enumerable.Repeat(read.GetString()!, 4)).ToArray();
             var translator = new FakeTranslator();
-            var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, new FakeSender(), clock: () => clock);
+            var pipeline = new SubtitlePipeline(new FakeReader(frames), translator, new FakeSender(), clock: () => clock)
+                { HoldWithoutPacks = hold };
             foreach (var _ in frames)
             {
                 await pipeline.ProcessAsync(Frame.Blank(64, 64), new CropRegion());

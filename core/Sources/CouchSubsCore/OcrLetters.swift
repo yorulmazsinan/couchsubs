@@ -34,6 +34,11 @@ public enum OcrLetters {
     private static let pmIm = try! NSRegularExpression(pattern: #"(^(?:\p{Lu}\p{Ll}+: )?|[.!?] )Pm (?=\p{L})"#)
     /// "Hey" "I-ley" okunur (H'nin iki dikmesi "I-l"; #1735 g1033).
     private static let dashedHey = try! NSRegularExpression(pattern: #"(?<![\p{L}'’])I-ley(?!\p{L})"#)
+    /// Cümle sonundaki "?" tek "0"/"O" okunur ("These guys didn't think of that 0"; #1735 g1212, Windows beta.126 GTA 6): aynı
+    /// replik "?"li ve "0"lı iki satır sayılıp ikinci kez çevriliyor, TV'de çevirinin sonunda "0" görünüyordu. Yalnız ardından
+    /// sayı gelemeyecek küçük harfli bir sözcükten ("that", "it", "you", "here"…) sonra ve satırda başka rakam yoksa "?" olur;
+    /// "level 0", "is 10", "2 or 0" dokunulmaz. Windows ve Android aynı.
+    private static let strayQuestion = try! NSRegularExpression(pattern: #"((?:^|\s)(?:that|this|it|you|me|him|her|them|us|there|here|now|then|right|okay|man|huh|though|too|again|anyway|really|alright|yeah))\s+[0O]$"#)
     /// Kesmeli sözcük sonu ve ardından satır sonu ya da büyük harfle başlayan sözcük ("hands'", "honking' You").
     private static let closingMark = try! NSRegularExpression(pattern: #"(?<=[\p{L}.!?])['’](?=$|\s+["“]?\p{Lu})"#)
     /// Kesmeyle açılan alıntı ("'Real good.", "'my truck is big"); söyleyiş kesmeleri ("'em", "'cause") sayılmaz.
@@ -50,6 +55,9 @@ public enum OcrLetters {
         if text.hasPrefix("Y ") || text.contains(": Y ") { text = replace(splitYo, in: text) { name in name + "Y" } }
         if text.contains("Pm ") { text = replace(pmIm, in: text) { head in head + "I'm " } }
         if text.contains("I-ley") { text = replace(dashedHey, in: text) { _ in "Hey" } }
+        if text.hasSuffix("0") || text.hasSuffix("O"), text.filter(\.isNumber).count <= 1 {
+            text = replace(strayQuestion, in: text) { word in word + "?" }
+        }
         if text.contains("'") || text.contains("’") { text = exclamations(text) }
         if text.contains(";") {
             text = replace(semicolonName, in: text) { name in notSpeakers.contains(name.lowercased()) ? name + "; " : name + ": " }

@@ -208,18 +208,36 @@ public static partial class OcrNoise
             if (!bullet && last[^1] is not (':' or '：')) continue;
             var label = string.Join(' ', tokens[..count]);
             if (label.Length > GarbledLabelChars || !label.Any(char.IsLetter)) return 0;
-            if (!bullet && Enumerable.Range(0, count).Any(start => SpeakerPrefix.NameOnly(string.Join(' ', tokens[start..count])) is not null)) return 0;
+            var questioned = tokens[..count].Any(QuestionedLabel);
+            // Soru imli kırıntıdan sonra iki harfli "ad" ("R? II:") adın okunuşu değil, işaret kırıntısıdır.
+            if (!bullet && Enumerable.Range(0, count).Any(start => SpeakerPrefix.NameOnly(string.Join(' ', tokens[start..count])) is { } name
+                    && !(questioned && name.Count(char.IsLetter) <= 2))) return 0;
             if (label[0] == '(' && label.TrimEnd(':', '：').EndsWith(')')) return 0;
             var core = last[..^1];
-            var garbled = bullet || tokens[..count].Any(token => !char.IsLetter(token[0]))
+            var garbled = bullet || questioned || tokens[..count].Any(token => !char.IsLetter(token[0]))
                           || (core.Length > 0 && char.IsLower(core[0]) && (core.Count(char.IsLetter) <= 3 || core.Contains('-'))
                               && !CommonWords.Contains(core.ToLowerInvariant()));
             if (!garbled) return 0;
             var first = tokens[count].TrimStart('"', '\'', '“', '‘', '¿', '¡');
-            if (first.Length == 0 || !char.IsUpper(first[0]) || !tokens[count..].Any(token => token.Any(char.IsLower))) return 0;
+            // Soru imli etiketten sonra cümle küçük harfle de sürebilir ("R? II: there is literally…"; #1735 g1212).
+            if (first.Length == 0 || !(char.IsUpper(first[0]) || questioned && char.IsLower(first[0]) && count + 1 < tokens.Length)
+                || !tokens[count..].Any(token => token.Any(char.IsLower))) return 0;
             return count;
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Etiket parçasında soru imi: sözcüğün içinde ("Ra?ul:") ya da en çok iki harfli kırıntının sonunda ("R?"). Adın renkli
+    /// harfleri "?" okunuyor ("R? II: there is literally something wrong with you."; GitHub #1735 g1212, Windows beta.126 GTA 6).
+    /// Gerçek soru sözcüğü ("What?", "Why?") etiket kırıntısı sayılmaz.
+    /// </summary>
+    private static bool QuestionedLabel(string token)
+    {
+        var core = token.TrimEnd(':', '：');
+        var mark = core.IndexOf('?');
+        if (mark < 0) return false;
+        return mark < core.Length - 1 || core.Count(char.IsLetter) <= 2;
     }
 
     /// <summary>Bozuk ad etiketinin en çok uzunluğu (<see cref="GarbledLabel"/>).</summary>
