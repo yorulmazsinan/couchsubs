@@ -112,6 +112,40 @@ function render(width, height) {
       result.big = diag.big;
       showRegion({id:'q', text:'Yanıt', box:phoneBox, blocks:[reply]});
       result.normalColor = getComputedStyle($('regions').querySelector('.item')).backgroundColor;
+      // Telefona yapışık çeviri (docs/ekran-capasi.md): balon kendi eğik dörtgenine oturur, kap çapayla kayar, çapa
+      // kaybolunca gizlenir; başka kuşağın olayı balonları oynatmaz, yeni kuşak düz başlar.
+      var tiltBox = {left:.40,top:.40,right:.50,bottom:.44};
+      var tiltRef = {left:.35,top:.2,right:.6,bottom:.8};
+      showRegion({id:'game-phone', text:'Eğik', box:tiltBox, anchor:{gen:3, ref:tiltRef}, blocks:[{text:'Eğik', box:tiltBox,
+        line:.025, quad:[.1,0, 1,.2, .9,1, 0,.8], surface:{background:'#2575a4',foreground:'#ffffff'}}]});
+      var tilted = $('regions').querySelector('.phone');
+      // Öğenin kendi köşesi (sol üstten piksel) sayfada nereye düşüyor.
+      function corner(el, x, y) {
+        var left = parseFloat(el.style.left), top = parseFloat(el.style.top);
+        var p = new DOMMatrix(getComputedStyle(el).transform).transformPoint(new DOMPoint(x, y));
+        return {x: p.x / p.w + left, y: p.y / p.w + top};
+      }
+      var tiltWidth = parseFloat(tilted.style.width), tiltHeight = parseFloat(tilted.style.minHeight);
+      result.tilt = {tl: corner(tilted, 0, 0), br: corner(tilted, tiltWidth, tiltHeight), shape: [tiltWidth, tiltHeight],
+        font: parseFloat(getComputedStyle(tilted).fontSize), width: pageSize(true).width, height: pageSize(true).height};
+      var resting = tilted.getBoundingClientRect();
+      onAnchor({gen:3, m:[1,0,0,1,.05,.02,0,0]});
+      var moved = tilted.getBoundingClientRect();
+      result.anchorShift = {dx: moved.left - resting.left, dy: moved.top - resting.top};
+      onAnchor({gen:2, m:[1,0,0,1,.3,.3,0,0]});
+      var other = tilted.getBoundingClientRect();
+      result.otherGen = {dx: other.left - moved.left, dy: other.top - moved.top};
+      onAnchor({gen:3, lost:true});
+      result.lostVisibility = getComputedStyle(regionBoxes['game-phone']).visibility;
+      showRegion({id:'game-phone', text:'Yeni', box:tiltBox, anchor:{gen:4, ref:tiltRef}, blocks:[{text:'Yeni', box:tiltBox, line:.025}]});
+      result.newGen = {visibility: getComputedStyle(regionBoxes['game-phone']).visibility,
+        transform: regionBoxes['game-phone'].style.transform, item: $('regions').querySelector('.phone').style.transform};
+      // Çapa tazelendi (kuşak 5, kuşak 4 kaybolmadan), sonra kayboldu: kuşak 4'ün balonları da gizlenir ve altyazıyı itmez.
+      onAnchor({gen:5, m:[1,0,0,1,0,0,0,0]});
+      result.refreshedVisible = getComputedStyle(regionBoxes['game-phone']).visibility;
+      onAnchor({gen:5, lost:true});
+      result.refreshedLost = {visibility: getComputedStyle(regionBoxes['game-phone']).visibility, rect: phoneRect()};
+      showRegion({id:'game-phone', text:''});
       // Otomatik bulunan ekran yazısı özgün görünüşüyle: açık zemin + koyu kalın dar yazı, sağa yaslı; düz olmayan zemin %85.
       showRegion({id:'auto-1', text:"VİCKİ'NİN PATRONUNU SOY", box:{left:.05,top:.1,right:.25,bottom:.14}, blocks:[
         {text:"VİCKİ'NİN PATRONUNU SOY", box:{left:.05,top:.1,right:.25,bottom:.13}, line:.03,
@@ -256,6 +290,24 @@ test('TV ekran çevirisi: ' + width + '×' + height, {skip: !browser && 'Chrome/
     assert.ok(title.bottom <= goal.top + 1 || title.right <= goal.left || title.left >= goal.right, JSON.stringify(r.regionBlocks));
     assert.ok(title.scrollHeight <= title.clientHeight + 1 || title.font === 14);
     assert.deepEqual(r.regionSingle, ['region']);
+  });
+  await t.test('telefona yapışık çeviri: balon eğik dörtgenine oturur, telefonla kayar, kayıpta gizlenir', () => {
+    const { tilt, anchorShift, otherGen, lostVisibility, newGen } = r;
+    const left = .40 * tilt.width, top = .40 * tilt.height, w = .10 * tilt.width, h = .04 * tilt.height;
+    // Balonun köşeleri dörtgenin köşelerine oturur.
+    assert.ok(Math.abs(tilt.tl.x - (left + .1 * w)) < 1 && Math.abs(tilt.tl.y - top) < 1, JSON.stringify(tilt));
+    assert.ok(Math.abs(tilt.br.x - (left + .9 * w)) < 1 && Math.abs(tilt.br.y - (top + h)) < 1, JSON.stringify(tilt));
+    // Yazı balonun gerçek eninde ve boyunda dizilir (eğik kenarların ortalaması), kutuya sıkıştırılmaz.
+    const across = (Math.hypot(.9 * w, .2 * h) + Math.hypot(.9 * w, .2 * h)) / 2;
+    const down = (Math.hypot(.1 * w, .8 * h) + Math.hypot(.1 * w, .8 * h)) / 2;
+    assert.ok(Math.abs(tilt.shape[0] - across) < 1 && Math.abs(tilt.shape[1] - down) < 1, JSON.stringify(tilt));
+    assert.ok(Math.abs(anchorShift.dx - .05 * tilt.width) < 1 && Math.abs(anchorShift.dy - .02 * tilt.height) < 1,
+      JSON.stringify(anchorShift));
+    assert.ok(Math.abs(otherGen.dx) < .5 && Math.abs(otherGen.dy) < .5, JSON.stringify(otherGen));
+    assert.equal(lostVisibility, 'hidden');
+    assert.deepEqual(newGen, {visibility: 'visible', transform: '', item: ''});
+    assert.equal(r.refreshedVisible, 'visible');
+    assert.deepEqual(r.refreshedLost, {visibility: 'hidden', rect: null});
   });
   await t.test('kısa telefon çevirisi İngilizce mesaj kutusunun tamamını örter', () => {
     const m = r.shortPhone;

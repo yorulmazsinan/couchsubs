@@ -2113,6 +2113,8 @@
       el.className = item.paragraphs === true ? 'item paragraphs' : 'item';
       // Özgün yazının yeri: aynı yeri çizen başka katmanın kutusuyla karşılaştırılır (resolveLayers).
       el.couchsubsBox = box;
+      // Telefona yapışık çeviride balonun eğik yeri (placeQuads).
+      el.couchsubsQuad = phone && finiteNumbers(item.quad, 8) ? item.quad : null;
       var styled = false;
       if (phone) {
         el.className += ' phone';
@@ -2881,6 +2883,143 @@
     return JSON.stringify(parts);
   }
 
+  // --- Telefona yapışık çeviri (docs/ekran-capasi.md, "Sunucu olayı") ---
+  // Bilgisayar GTA 6 telefonunu her karede izler (çapa). Telefon balonlarının kutuları çapanın başvuru koordinatında gelir
+  // (`region.anchor`: kuşak ve başvuru dörtgeni); telefon kıpırdadıkça `anchor` olayı başvurudan güncel kareye dönüşümü
+  // (`m`: a, b, c, d, dx, dy, g, h; kareye oranlı, merkezi başvuru dörtgeninin ortası) taşır. Balon katmanı tek kaptır; kabın
+  // dönüşümü `matrix3d` (perspektifli): çeviri telefonla birlikte kayar, döner ve eğilir, OCR'ı beklemez. Çapa kaybolunca
+  // (`lost`) o kuşağın balonları hemen gizlenir. Telefon elde eğikken balon dikdörtgen değil perspektifli bir dörtgendir:
+  // her balon kendi dörtgenine (`quad`, kutusuna oranla dört köşe) oturtulur, mesajın üstünü tam örter.
+  // Son birkaç kuşağın çapası (geç gelen eski kuşak olayı yeni kuşağın balonlarını oynatmasın).
+  var phoneAnchors = [];
+  var PHONE_ANCHOR_KEEP = 4;
+
+  function validAnchorRef(anchor) {
+    if (!anchor || typeof anchor !== 'object' || typeof anchor.gen !== 'number') return null;
+    var ref = validBox(anchor.ref);
+    return ref ? { gen: anchor.gen, ref: ref } : null;
+  }
+
+  function finiteNumbers(list, count) {
+    if (!Array.isArray(list) || list.length !== count) return false;
+    for (var i = 0; i < count; i++) if (typeof list[i] !== 'number' || !isFinite(list[i])) return false;
+    return true;
+  }
+
+  // 3×3 izdüşüm matrisi (satır satır) CSS `matrix3d`'ye (sütun sütun, z ekseni dokunulmadan).
+  function cssMatrix(h) {
+    for (var i = 0; i < 9; i++) if (!isFinite(h[i])) return '';
+    if (Math.abs(h[8]) < 1e-9) return '';
+    return 'matrix3d(' + [h[0], h[3], 0, h[6], h[1], h[4], 0, h[7], 0, 0, 1, 0, h[2], h[5], 0, h[8]].join(',') + ')';
+  }
+
+  function multiply3(a, b) {
+    var out = [];
+    for (var r = 0; r < 3; r++) {
+      for (var c = 0; c < 3; c++) out.push(a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]);
+    }
+    return out;
+  }
+
+  // Çapanın dönüşümü sayfanın pikselinde: başvurudaki nokta (x, y; kareye oranlı) güncel karede
+  // u = x − cx, v = y − cy, w = 1 + g u + h v, x' = cx + (a u + b v + dx) / w, y' = cy + (c u + d v + dy) / w.
+  function anchorMatrix(m, ref, width, height) {
+    var a = m[0], b = m[1], c = m[2], d = m[3], dx = m[4], dy = m[5], g = m[6], h = m[7];
+    var cx = (ref.left + ref.right) / 2, cy = (ref.top + ref.bottom) / 2;
+    var w0 = 1 - g * cx - h * cy;
+    var unit = [cx * g + a, cx * h + b, cx * w0 - a * cx - b * cy + dx,
+      cy * g + c, cy * h + d, cy * w0 - c * cx - d * cy + dy,
+      g, h, w0];
+    return multiply3(multiply3([width, 0, 0, 0, height, 0, 0, 0, 1], unit), [1 / width, 0, 0, 0, 1 / height, 0, 0, 0, 1]);
+  }
+
+  // Birim kareden dörtgene izdüşüm (Heckbert): (0,0) → q0, (1,0) → q1, (1,1) → q2, (0,1) → q3.
+  function squareToQuad(q) {
+    var x0 = q[0], y0 = q[1], x1 = q[2], y1 = q[3], x2 = q[4], y2 = q[5], x3 = q[6], y3 = q[7];
+    var sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+    if (Math.abs(sx) < 1e-12 && Math.abs(sy) < 1e-12) return [x1 - x0, x3 - x0, x0, y1 - y0, y3 - y0, y0, 0, 0, 1];
+    var dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;
+    var den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(den) < 1e-12) return null;
+    var g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
+    return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+  }
+
+  function setTransform(el, value) {
+    el.style.webkitTransformOrigin = el.style.transformOrigin = value ? '0 0' : '';
+    el.style.webkitTransform = el.style.transform = value;
+  }
+
+  function cornerDistance(q, a, b) {
+    return Math.sqrt(Math.pow(q[2 * b] - q[2 * a], 2) + Math.pow(q[2 * b + 1] - q[2 * a + 1], 2));
+  }
+
+  // Her balon kendi dörtgenine. Yazı önce balonun gerçek eninde ve boyunda (eğik kenarların ortalaması) dizilir, sonra
+  // dikdörtgen dörtgene bükülür: kutunun sınırına sığdırılıp bükülen yazı eğik telefonda dikeyde eziliyor, okunmuyordu.
+  // Çeviri uzunsa balon kendi ekseninde aşağı uzar (dönüşüm onu da telefonun eğimiyle taşır).
+  function placeQuads(host) {
+    var width = pageSize(true).width;
+    var height = pageSize(true).height;
+    var floor = Math.max(10, Math.round(12 * height / 1080));
+    for (var i = 0; i < host.children.length; i++) {
+      var el = host.children[i];
+      var quad = el.couchsubsQuad, box = el.couchsubsBox;
+      if (!quad || !box) continue;
+      var boxWidth = (box.right - box.left) * width, boxHeight = (box.bottom - box.top) * height;
+      if (!(boxWidth > 0) || !(boxHeight > 0)) continue;
+      var q = [];
+      for (var k = 0; k < 4; k++) q.push(box.left * width + quad[2 * k] * boxWidth, box.top * height + quad[2 * k + 1] * boxHeight);
+      var w = (cornerDistance(q, 0, 1) + cornerDistance(q, 3, 2)) / 2;
+      var h = (cornerDistance(q, 0, 3) + cornerDistance(q, 1, 2)) / 2;
+      if (!(w >= 4) || !(h >= 4)) continue;
+      el.className += ' quad';
+      el.style.left = q[0] + 'px';
+      el.style.top = q[1] + 'px';
+      el.style.width = w + 'px';
+      el.style.minHeight = h + 'px';
+      var size = parseFloat(el.style.fontSize) || floor;
+      while (el.scrollHeight > h + 1 && size > floor) {
+        size = Math.max(floor, size - 1);
+        el.style.fontSize = size + 'px';
+      }
+      var square = squareToQuad([0, 0, q[2] - q[0], q[3] - q[1], q[4] - q[0], q[5] - q[1], q[6] - q[0], q[7] - q[1]]);
+      if (square) setTransform(el, cssMatrix(multiply3(square, [1 / w, 0, 0, 0, 1 / h, 0, 0, 0, 1])));
+    }
+  }
+
+  // Balon katmanını çapanın güncel yerine taşır (kuşak tutmuyorsa başvuru yerinde kalır; kaybolduysa gizlenir).
+  function applyPhoneAnchor() {
+    var host = regionBoxes['game-phone'];
+    if (!host || host.className !== 'region-blocks') return;
+    var placed = host.couchsubsAnchor;
+    var current = null, lost = false;
+    for (var i = 0; placed && i < phoneAnchors.length; i++) {
+      if (phoneAnchors[i].gen === placed.gen) current = phoneAnchors[i];
+      // Çapa tazelenip (yeni kuşak, eskisi kaybolmadan) sonra kaybolduysa eski kuşağın balonları da gizlenir.
+      if (phoneAnchors[i].lost && phoneAnchors[i].gen >= placed.gen) lost = true;
+    }
+    var visibility = lost ? 'hidden' : '';
+    if (host.style.visibility !== visibility) {
+      host.style.visibility = visibility;
+      // Gizlenen (ya da yeniden görünen) telefon altyazının kaçtığı yeri değiştirir.
+      avoidRegions();
+    }
+    var size = pageSize(true);
+    setTransform(host, current && current.m ? cssMatrix(anchorMatrix(current.m, placed.ref, size.width, size.height)) : '');
+  }
+
+  function onAnchor(data) {
+    if (!data || typeof data.gen !== 'number') return;
+    var state;
+    if (data.lost === true) state = { gen: data.gen, lost: true };
+    else if (finiteNumbers(data.m, 8)) state = { gen: data.gen, m: data.m };
+    else return;
+    for (var i = phoneAnchors.length - 1; i >= 0; i--) if (phoneAnchors[i].gen === data.gen) phoneAnchors.splice(i, 1);
+    phoneAnchors.push(state);
+    if (phoneAnchors.length > PHONE_ANCHOR_KEEP) phoneAnchors.shift();
+    applyPhoneAnchor();
+  }
+
   function showRegion(data) {
     var id = data && typeof data.id === 'string' ? data.id : '';
     if (!id) return;
@@ -2907,6 +3046,8 @@
     if (phoneBlocks && el && el.className === kind && el.couchsubsPayload === payload) {
       el.couchsubsStamp = ++regionStamp;
       el.couchsubsSeen = now;
+      el.couchsubsAnchor = validAnchorRef(data.anchor);
+      applyPhoneAnchor();
       return;
     }
     // Alan yerinde güncellenince katman sırası korunur (resolveLayers): yalnız yeni gelen alan eskisinin önüne geçer.
@@ -2933,6 +3074,11 @@
     if (kind === 'region-blocks') {
       el.couchsubsPayload = payload;
       placeItems(el, blocks, id);
+      if (phoneBlocks) {
+        el.couchsubsAnchor = validAnchorRef(data.anchor);
+        placeQuads(el);
+        applyPhoneAnchor();
+      }
       resolveLayers();
       avoidRegions();
       return;
@@ -3232,7 +3378,8 @@
 
   function phoneRect() {
     var host = regionBoxes['game-phone'];
-    if (!host) return null;
+    // Çapası kaybolup gizlenen telefon balonları altyazıyı itmez.
+    if (!host || host.style.visibility === 'hidden') return null;
     var list = host.className === 'region-blocks' ? host.children : [host];
     var rect = null;
     for (var i = 0; i < list.length; i++) {
@@ -4027,6 +4174,7 @@
     onEvent('region', showRegion);
     onEvent('region-clear', hideRegions);
     onEvent('region-sync', syncRegions);
+    onEvent('anchor', onAnchor);
     onEvent('exit', function () { leaving = true; platform.exit(); });
     onEvent('style', applyStyle);
     onEvent('speech', function (data) { if (data.url && data.url.charAt(0) === '/' && data.url.charAt(1) !== '/') playSpeech(authenticatedUrl(server, data.url)); });

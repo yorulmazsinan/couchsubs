@@ -694,6 +694,8 @@ public final class SubtitleServer: @unchecked Sendable {
             result["style"] = ["align": look.align.rawValue, "bold": look.bold, "condensed": look.condensed, "upper": look.upper]
         }
         if let icons = item.icons, !icons.isEmpty { result["icons"] = Self.json(icons) }
+        // Telefona yapışık çeviride balonun eğik yeri, kutuya oranla (eski TV yok sayar; docs/ekran-capasi.md).
+        if phone, let quad = item.quad, quad.count == 8, quad.allSatisfy(\.isFinite) { result["quad"] = quad.map(anchorNumber) }
         // Yerinde birebir çizim (`TextPaint`; eski TV yok sayar): opak kutu tam örtü sınırında, ölçülen zeminle (degrade
         // dahil), yazı özgün renk, kalınlık, büyük harf, hiza ve satır aralığıyla; grup aynı boyda, boş alana uzayabilir.
         if let paint = item.paint, let look = item.look, let style = item.style, isRGB(paint.background), isRGB(style.foreground) {
