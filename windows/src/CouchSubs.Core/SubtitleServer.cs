@@ -334,6 +334,9 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// tv-webos/app.js REGION_LIFE_MS). Mac: SubtitleServer.liveRegions.
     /// </summary>
     private readonly SortedDictionary<string, SortedDictionary<string, object>> liveRegions = new(StringComparer.Ordinal);
+
+    /// <summary>TV'ye yeniden gönderilmek üzere tutulan ek alan sayısı (bellek dökümü, CS-ESXRNP).</summary>
+    public int LiveRegionCount { get { lock (gate) return liveRegions.Count; } }
     private Timer? regionTimer;
     /// <summary>Gösterilen ek alanların TV'de yenilenme aralığı (TV'deki 15 sn'lik ömrün üçte biri).</summary>
     internal TimeSpan RegionRefreshInterval { get; set; } = TimeSpan.FromSeconds(5);

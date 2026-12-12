@@ -13,7 +13,7 @@ import XCTest
 /// (`phys_footprint`) ölçülür. Uzun ölçüm yalnız `COUCHSUBS_MEMORY_PROBE` ortam değişkeniyle (simülatörde
 /// `TEST_RUNNER_COUCHSUBS_MEMORY_PROBE=1`) koşar; kısa hâli her derlemede birikim olmadığını denetler.
 final class PhoneMemoryProbeTests: XCTestCase {
-    private static let frames = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    static let frames = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../testdata/frames").standardizedFileURL
 
     static func source(_ name: String) throws -> CGImage {

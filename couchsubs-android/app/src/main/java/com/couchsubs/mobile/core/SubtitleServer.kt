@@ -568,6 +568,9 @@ class SubtitleServer(
      */
     private val liveRegions = HashMap<String, Map<String, Any?>>()
 
+    /** TV'ye yeniden gönderilmek üzere tutulan ek alan sayısı (bellek dökümü, CS-ESXRNP). */
+    val liveRegionCount: Int get() = synchronized(lock) { liveRegions.size }
+
     /** [liveRegions]'ın yenilenme aralığı; [start]'tan önce ayarlanır (testler kısaltır). */
     internal var regionRefreshMs = REGION_REFRESH_MS
 

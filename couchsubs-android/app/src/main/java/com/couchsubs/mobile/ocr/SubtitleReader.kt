@@ -50,6 +50,9 @@ class RegionPixels(
  * Altyazı bölgesini Google ML Kit (cihaz üstü, Latin modeli uygulamayla gelir) ile okur. Renk gerekmez: yalnız parlaklık
  * düzlemi kopyalanır, renk düzlemleri nötr (128) bırakılır; bu hem hızlıdır hem beyaz/sarı altyazıyı aynı okur.
  */
+private val readCount = java.util.concurrent.atomic.AtomicLong()
+private val readPixels = java.util.concurrent.atomic.AtomicLong()
+
 class SubtitleReader(language: String = "en") : AutoCloseable {
     // Oyunun dili Japoncaysa Japonca modeli (uygulamayla gelir); diğer diller (en, de, fr, es) Latin modeliyle okunur
     // (Mac/iPhone VisionReader(language:) ile aynı seçim).
@@ -109,6 +112,8 @@ class SubtitleReader(language: String = "en") : AutoCloseable {
 
     /** Bölgeyi okur (bloklar; okuma iş parçacığında çağrılır). Satır kutuları bölgeye oranladır. */
     fun read(pixels: RegionPixels): Reading {
+        readCount.incrementAndGet()
+        readPixels.addAndGet(pixels.width.toLong() * pixels.height)
         val input = InputImage.fromByteArray(pixels.nv21, pixels.width, pixels.height, 0, InputImage.IMAGE_FORMAT_NV21)
         val text = Tasks.await(recognizer.process(input), 5, TimeUnit.SECONDS)
         val lines = mutableListOf<TextLine>()
@@ -138,4 +143,10 @@ class SubtitleReader(language: String = "en") : AutoCloseable {
     }
 
     override fun close() = recognizer.close()
+
+    /** Görüntü iletmeyen sayaçlar (bellek dökümü, CS-ESXRNP; iPhone `VisionReader.inProcessReads`). */
+    object Reads {
+        /** Süreç başından beri ML Kit'e verilen okuma sayısı ve toplam megapiksel. */
+        fun snapshot(): Pair<Long, Long> = readCount.get() to readPixels.get() / 1_000_000
+    }
 }

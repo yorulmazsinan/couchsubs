@@ -122,11 +122,19 @@ object SessionHealth {
      * "bellek dökümü: ayak izi 900 MB; java 120 MB, yerel 300 MB, grafik 200 MB, kod 60 MB, yığın 2 MB, diğer 40 MB, sistem 10 MB"
      * Okunamayan parça yazılmaz. `stats`: Debug.MemoryInfo.getMemoryStats() (değerler KB).
      */
-    fun breakdownLine(stats: Map<String, String>): String {
+    fun breakdownLine(
+        stats: Map<String, String>,
+        textReads: Pair<Long, Long>? = null,
+        counts: List<Pair<String, Int>> = emptyList(),
+    ): String {
         fun mb(key: String) = stats[key]?.trim()?.toLongOrNull()?.let { it / 1024 }
         val parts = breakdownParts.mapNotNull { (key, name) -> mb(key)?.let { "$name $it MB" } }
+        // CS-ESXRNP: yazı tanımaya verilen okuma/megapiksel ve uygulama hafızalarının sayıları (iPhone ile aynı biçim).
         return listOfNotNull("bellek dökümü: ayak izi ${mb("summary.total-pss") ?: 0} MB",
-            parts.takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString("; ")
+            parts.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            textReads?.let { (reads, megapixels) -> "yazı tanıma $reads okuma ($megapixels MP)" },
+            counts.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "hafızalar: ") { (name, n) -> "$name $n" },
+        ).joinToString("; ")
     }
 }
 

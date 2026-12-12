@@ -77,4 +77,24 @@ class MemoryGuardTest {
         for (t in 3300L until 6600L step 110L) tracker.sample(image, t)
         assertEquals(3, looks)
     }
+
+    /** CS-ESXRNP: iPhone MemoryGuardTests.testRebuildAboveEightyPercentThenSettlesAndWaitsTenMinutes ile aynı durumlar. */
+    @Test
+    fun rebuildAboveEightyPercentThenSettlesAndWaitsTenMinutes() {
+        val guardian = MemoryGuard()
+        assertNull(guardian.rebuild(1000) { 1402L to 695L })
+        assertFalse(MemoryGuard.overRebuildLimit(1402, 695))
+        assertTrue(MemoryGuard.overRebuildLimit(1680, 417))
+        assertFalse(MemoryGuard.overRebuildLimit(4000, null))
+        assertNull(guardian.rebuild(1500) { 1700L to 400L })
+        assertEquals(MemoryGuard.Rebuild.Now(1700), guardian.rebuild(2000) { 1700L to 400L })
+        assertNull(guardian.rebuild(3000) { 1700L to 400L })
+        assertEquals(MemoryGuard.Rebuild.Settled(1700, 1650), guardian.rebuild(7000) { 1650L to 450L })
+        assertNull(guardian.rebuild(8000) { 1700L to 400L })
+        assertNull(guardian.rebuild(2000 + MemoryGuard.REBUILD_MS - 1000) { 1700L to 400L })
+        assertEquals(MemoryGuard.Rebuild.Now(1720), guardian.rebuild(2000 + MemoryGuard.REBUILD_MS) { 1720L to 380L })
+        assertEquals("bellek koruması: hat yeniden kuruldu (önce 1720 MB, sonra 1690 MB)", MemoryGuard.rebuildLine(1720, 1690))
+        guardian.reset()
+        assertEquals(MemoryGuard.Rebuild.Now(1720), guardian.rebuild(2000 + MemoryGuard.REBUILD_MS + 10) { 1720L to 380L })
+    }
 }

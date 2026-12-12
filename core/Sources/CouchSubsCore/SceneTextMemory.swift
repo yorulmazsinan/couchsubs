@@ -68,6 +68,8 @@ public struct SceneTextMemory {
     }
 
     private var entries: [Entry] = []
+    /// Hatırlanan yazı sayısı (bellek dökümü).
+    public var count: Int { entries.count }
     /// Son `filter` çağrısında çıkarılan satırlar ve ilk atılışlarının nedeni (günlük için).
     public private(set) var removed: [(line: TextLine, reason: String)] = []
     /// Son `filter` çağrısında, satırlarının en az yarısı az önce sahne yazısı sayıldığı için kalanıyla birlikte çıkarılan

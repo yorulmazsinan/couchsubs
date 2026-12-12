@@ -69,6 +69,9 @@ public sealed class SceneTextMemory
 
     private readonly List<Entry> entries = [];
 
+    /// <summary>Hatırlanan yazı sayısı (bellek dökümü).</summary>
+    public int Count => entries.Count;
+
     /// <summary>Son <see cref="Filter"/> çağrısında çıkarılan satırlar ve ilk atılışlarının nedeni (günlük için).</summary>
     public IReadOnlyList<(TextLine Line, string Reason)> Removed { get; private set; } = [];
 

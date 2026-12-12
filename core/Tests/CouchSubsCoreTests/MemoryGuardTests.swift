@@ -120,4 +120,27 @@ final class MemoryGuardTests: XCTestCase {
             }
         }
     }
+
+    /// CS-ESXRNP: iPhone 13 (sınır ~2,1 GB) 1,7 GB'ı geçince okuma hattı yeniden kurulur, 5 sn sonra önce/sonra yazılır,
+    /// 10 dk dolmadan yeniden kurulmaz. Android MemoryGuardTest aynı durumları koşar.
+    func testRebuildAboveEightyPercentThenSettlesAndWaitsTenMinutes() {
+        var guardian = MemoryGuard()
+        // %60'ı geçti ama %80'i geçmedi: yalnız önbellek boşaltma (15:02 dökümü: 1402 MB, boş 695 MB).
+        XCTAssertNil(guardian.rebuild(now: 1000) { (1402, 695) })
+        XCTAssertFalse(MemoryGuard.overRebuildLimit(footprintMB: 1402, availableMB: 695))
+        XCTAssertTrue(MemoryGuard.overRebuildLimit(footprintMB: 1680, availableMB: 417))
+        XCTAssertFalse(MemoryGuard.overRebuildLimit(footprintMB: 4000, availableMB: nil))
+        // Saniyede bir bakılır.
+        XCTAssertNil(guardian.rebuild(now: 1500) { (1700, 400) })
+        XCTAssertEqual(guardian.rebuild(now: 2000) { (1700, 400) }, .now(beforeMB: 1700))
+        XCTAssertNil(guardian.rebuild(now: 3000) { (1700, 400) })
+        XCTAssertEqual(guardian.rebuild(now: 7000) { (1650, 450) }, .settled(beforeMB: 1700, afterMB: 1650))
+        XCTAssertNil(guardian.rebuild(now: 8000) { (1700, 400) })
+        XCTAssertNil(guardian.rebuild(now: 2000 + MemoryGuard.rebuildMs - 1000) { (1700, 400) })
+        XCTAssertEqual(guardian.rebuild(now: 2000 + MemoryGuard.rebuildMs) { (1720, 380) }, .now(beforeMB: 1720))
+        XCTAssertEqual(MemoryGuard.rebuildLine(beforeMB: 1720, afterMB: 1690),
+                       "bellek koruması: hat yeniden kuruldu (önce 1720 MB, sonra 1690 MB)")
+        guardian.reset()
+        XCTAssertEqual(guardian.rebuild(now: 2000 + MemoryGuard.rebuildMs + 10) { (1720, 380) }, .now(beforeMB: 1720))
+    }
 }

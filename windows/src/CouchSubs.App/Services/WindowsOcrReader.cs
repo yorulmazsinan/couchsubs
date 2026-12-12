@@ -45,6 +45,7 @@ public sealed class WindowsOcrReader : ITextReader
     public Reading ReadLines(Frame image, bool deep)
     {
         if (!Usable(image)) return Reading.Empty;
+        MemoryBreakdown.NoteRead(image.Width, image.Height);
         return deep ? ReadingFallback.FirstLines(image, frame => ReferenceEquals(frame, image) ? Recognize(frame) : Recognize(frame, allowChain: false))
                     : Recognize(image);
     }

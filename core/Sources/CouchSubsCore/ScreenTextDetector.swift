@@ -140,6 +140,9 @@ public final class ScreenTextDetector: @unchecked Sendable {
     /// Şu an önerilen otomatik alanlar.
     public var areas: [ExtraArea] { lock.withLock { current() } }
 
+    /// İzlenen aday alan sayısı (bellek dökümü, CS-ESXRNP).
+    public var trackedCount: Int { lock.withLock { tracked.count } }
+
     /// Örnek zamanı geldi mi (son örnekten en az `sampleIntervalMs` geçti).
     public func due(_ now: Int) -> Bool {
         lock.withLock { lastSample.map { now - $0 >= Self.sampleIntervalMs } ?? true }

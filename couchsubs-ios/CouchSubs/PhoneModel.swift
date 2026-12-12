@@ -1283,11 +1283,18 @@ final class PhoneModel: ObservableObject {
         let decodes = session?.pendingDecodes
         let reads = ReadQueue.shared.backlogText
         let pip = backgroundPiP && BackgroundPiP.isSupported ? BackgroundPiP.shared.memoryState : nil
+        // Uygulamanın kendi hafızaları (CS-ESXRNP): biri sınırsız büyüyorsa dökümlerde görünür.
+        var counts = (pipeline?.memoryCounts ?? []) + (regionWatcher?.memoryCounts ?? [])
+        if let detector = screenTextDetector { counts.append(.init("ekran yazısı adayı", detector.trackedCount)) }
+        let server = server
         Task.detached(priority: .utility) {
             var dump = MemoryBreakdown.measure()
             dump.decodePending = decodes
             dump.readQueue = reads
             dump.pip = pip
+            let reads = VisionReader.inProcessReads
+            dump.textReads = .init(count: reads.count, megapixels: reads.megapixels)
+            dump.appCounts = counts + [.init("TV ek alanı", server.liveRegionCount)]
             RemotePlayLog.write("Sağlık: \(dump.line)")
         }
     }
@@ -2093,6 +2100,18 @@ final class PhoneModel: ObservableObject {
         if visible != showsSubtitleOffTip { showsSubtitleOffTip = visible }
     }
 
+    /// Bellek koruması, ikinci kademe (CS-ESXRNP): önbellek boşaltma belleği düşürmüyor, sınırın %80'i geçildi. Altyazı hattı
+    /// (okuyucu, sahne/ad hafızaları), ek alan izleyicisi (satır kipleri, telefon hafızası, ek alan çevirileri), ekran yazısı
+    /// bulucusu ve telefon izi bırakılıp yeniden kurulur. Gösterilen çeviriler ve PS5/Xbox oturumu kalır.
+    private func rebuildForMemory(beforeMB: Int) {
+        let line = "bellek koruması: \(beforeMB) MB, okuma hattı yeniden kuruluyor"
+        RemotePlayLog.write("Sağlık: \(line)")
+        SubtitleLog.write(line)
+        trimMemory(memoryMB: beforeMB)
+        screenTextDetector = nil
+        makePipeline()
+    }
+
     /// Kare ana iş parçacığında kısa iş görür (önizleme, ek alanlar) ve hemen döner; altyazı okuması kapıdan geçerse kendi
     /// işinde beklenir. Eskiden kare işi okumayı bekliyordu; sonraki kareler de ayrı işlerde birikiyordu.
     private func handle(_ frame: CGImage, capturedAt: Int) {
@@ -2100,6 +2119,18 @@ final class PhoneModel: ObservableObject {
         // Bellek sınırdaysa (`MemoryGuard`) önbellekler boşaltılır, telefon araması ve kare işleme birkaç saniye seyrekleşir.
         let memory = memoryGuard.frame(now: capturedAt) { (SessionHealth.footprintMB(), SessionHealth.availableMB()) }
         if let memoryMB = memory.flush { trimMemory(memoryMB: memoryMB) }
+        // Bellek sınırın %80'ini geçtiyse (CS-ESXRNP, CS-U6WG2E: iPhone 13'te 1,7 GB) okuma hattı yeniden kurulur, en çok
+        // 10 dk'da bir; 5 sn sonra önce/sonra günlüğe.
+        switch memoryGuard.rebuild(now: capturedAt, measure: { (SessionHealth.footprintMB(), SessionHealth.availableMB()) }) {
+        case .now(let beforeMB):
+            rebuildForMemory(beforeMB: beforeMB)
+        case .settled(let beforeMB, let afterMB):
+            let line = MemoryGuard.rebuildLine(beforeMB: beforeMB, afterMB: afterMB)
+            RemotePlayLog.write("Sağlık: \(line)")
+            SubtitleLog.write(line)
+        case nil:
+            break
+        }
         let slowdown = memoryGuard.phoneFactor(now: capturedAt)
         gamePhoneTracker?.slowdown = slowdown
         pipeline?.phoneSlowdown = slowdown

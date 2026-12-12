@@ -1661,6 +1661,12 @@ public final class SubtitlePipeline {
     }
 
     /// Okuma durunca TV'deki son altyazıyı kaldırır.
+    /// Hafızalarının eleman sayıları (bellek dökümü, CS-ESXRNP; Android aynı adlar).
+    public var memoryCounts: [MemoryBreakdown.Count] {
+        [MemoryBreakdown.Count("sahne yazısı", sceneMemory.count), MemoryBreakdown.Count("çeviri kuyruğu", waiting.count),
+         MemoryBreakdown.Count("satır çifti", pairs.count)]
+    }
+
     public func reset() {
         log("hat sıfırlandı (paketten \(packHits) satır)")
         sessionStart = now()
