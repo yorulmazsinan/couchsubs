@@ -91,7 +91,7 @@ class ReconnectTest {
     @Test
     fun statsLineIsParsed() {
         val stats = DecoderFallback.parse("12-09 22:46:46.975 I CouchSubsChiaki: " + statsLine(5005, 150, 54))
-        assertEquals(DecoderFallback.VideoStats(5005, 150, 51, 0, 54), stats)
+        assertEquals(DecoderFallback.VideoStats(5005, 150, 51, 0, 54, 45), stats)
         assertEquals(null, DecoderFallback.parse("Missing reference frame 5890 for decoding frame 5891"))
     }
 
@@ -104,7 +104,7 @@ class ReconnectTest {
         assertEquals("PS5: çözücü yetişemiyor (92/301 kare reddedildi), 720p'ye geçiliyor", DecoderFallback.line(verdict!!))
         assertTrue(fallback.switched)
         // Oturum başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
-        fallback.reset()
+        fallback.connected(15_000)
         assertEquals(null, fallback.report(DecoderFallback.parse(statsLine(5000, 150, 60))!!, 20_000))
         assertEquals(null, fallback.report(DecoderFallback.parse(statsLine(5000, 150, 60))!!, 25_000))
     }
@@ -130,7 +130,7 @@ class ReconnectTest {
         // Arada sağlıklı (yazılmamış) süre: pencere baştan başlar.
         assertEquals(null, fallback.report(DecoderFallback.VideoStats(5000, 150, 50, 0, 60), 30_000))
         // Yeni oturum: önceki oturumun sayıları sayılmaz.
-        fallback.reset()
+        fallback.connected(32_000)
         assertEquals(null, fallback.report(DecoderFallback.VideoStats(5000, 150, 50, 0, 60), 35_000))
         assertFalse(fallback.switched)
         // Neredeyse hiç kare yok: görüntü bekçisinin işi.
@@ -146,6 +146,91 @@ class ReconnectTest {
         assertTrue(quality.lowered)
         assertFalse(quality.lower())
         assertFalse(quality.dropped(0))
+    }
+
+    /**
+     * CS-NYQ2CP (#1803, Galaxy S7 Edge, ekran yazısı bulucu açık): 21:11:25.667'den (0 ms) geçişe kadarki satırlar ve
+     * 720p oturumunun ilk iki satırı. Sıra: satırın alındığı an, süre, kare, ulaşan, ret, eksik referans. Mac/iPhone ve
+     * Windows testlerinde aynı sayılar.
+     */
+    private val nyq1080 = listOf(
+        longArrayOf(0, 5006, 150, 129, 7, 14), longArrayOf(5_007, 5007, 149, 137, 4, 8),
+        longArrayOf(10_009, 5002, 149, 146, 1, 2), longArrayOf(15_014, 5005, 148, 140, 3, 5),
+        longArrayOf(20_021, 5007, 149, 139, 4, 6), longArrayOf(25_026, 5005, 149, 146, 1, 2),
+        longArrayOf(30_033, 5007, 149, 135, 5, 9), longArrayOf(35_034, 5001, 147, 146, 0, 1),
+        longArrayOf(50_049, 5005, 150, 139, 4, 7), longArrayOf(55_054, 5005, 149, 74, 34, 41),
+        longArrayOf(60_060, 5006, 150, 73, 33, 44),
+    )
+    private val nyq720 = listOf(longArrayOf(80_812, 5005, 144, 102, 19, 23), longArrayOf(85_850, 5038, 145, 87, 27, 31))
+    private val nyqConnected720 = 75_333L
+
+    private fun DecoderFallback.feed(row: LongArray, canSwitch: Boolean = true) =
+        report(DecoderFallback.VideoStats(row[1], row[2].toInt(), row[3].toInt(), 0, row[4].toInt(), row[5].toInt()), row[0], canSwitch)
+
+    @Test
+    fun switchTo720pThatDoesNotHelpReturnsTo1080pOnce() {
+        val fallback = DecoderFallback()
+        fallback.connected(-200_000)
+        val verdicts = nyq1080.map { fallback.feed(it) }
+        assertEquals(DecoderFallback.Verdict(67, 299), verdicts.last())
+        assertTrue(verdicts.dropLast(1).all { it == null })
+        assertTrue(fallback.strained(60_060))
+        // 720p oturumu kuruldu; deneme süresi dolmadan karar yok.
+        fallback.connected(nyqConnected720)
+        assertFalse(fallback.strained(nyqConnected720))
+        nyq720.forEach { assertEquals(null, fallback.feed(it, canSwitch = false)) }
+        assertEquals(null, fallback.judge(nyqConnected720 + DecoderFallback.PROBATION_MS - 1))
+        val judgement = fallback.judge(nyqConnected720 + DecoderFallback.PROBATION_MS)!!
+        assertFalse(judgement.keep)
+        assertEquals(
+            "PS5: 720p çözücüyü rahatlatmadı (ulaşan kare %88 → %71), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek",
+            DecoderFallback.line(judgement))
+        // Bir kez: yeniden kurulan 1080p oturumunda ne yeni değerlendirme ne yeni geçiş; çözücü zorlanıyorsa bulucu seyrekleşir.
+        assertEquals(null, fallback.judge(200_000))
+        fallback.connected(100_000)
+        assertEquals(null, fallback.feed(longArrayOf(105_000, 5005, 149, 74, 34, 41)))
+        assertEquals(null, fallback.feed(longArrayOf(110_000, 5006, 150, 73, 33, 44)))
+        assertTrue(fallback.strained(110_000))
+        assertTrue(fallback.strained(110_000 + DecoderFallback.STRAIN_HOLD_MS))
+        assertFalse(fallback.strained(110_001 + DecoderFallback.STRAIN_HOLD_MS))
+        assertEquals(null, fallback.judge(300_000))
+    }
+
+    @Test
+    fun switchTo720pThatHelpsIsKept() {
+        val fallback = DecoderFallback()
+        fallback.connected(-200_000)
+        nyq1080.forEach { fallback.feed(it) }
+        fallback.connected(nyqConnected720)
+        // 720p'de satır yok (akış sağlıklı).
+        val judgement = fallback.judge(nyqConnected720 + DecoderFallback.PROBATION_MS)!!
+        assertTrue(judgement.keep)
+        assertEquals("PS5: 720p çözücüyü rahatlattı (ulaşan kare %88 → %100), 720p'de kalınıyor", DecoderFallback.line(judgement))
+    }
+
+    @Test
+    fun qualityRaisedAfterFailed720pGoesBackTo1080p() {
+        val quality = QualityFallback()
+        assertTrue(quality.lower())
+        quality.raise()
+        assertFalse(quality.lowered)
+    }
+
+    @Test
+    fun videoStatsSummaryGoesToTheLogEveryMinute() {
+        val summary = VideoStatsSummary()
+        assertEquals(null, summary.due(0, 100, 1080))
+        nyq1080.takeLast(2).forEach {
+            summary.add(DecoderFallback.VideoStats(it[1], it[2].toInt(), it[3].toInt(), 0, it[4].toInt(), it[5].toInt()))
+        }
+        assertEquals(null, summary.due(VideoStatsSummary.PERIOD_MS - 1, 1_000, 1080))
+        assertEquals(
+            "PS5 görüntü (60 sn, 1080p): çözülen 1700 kare (28/sn); sorunlu 10 sn: 299 kare, ulaşan 147, çözücü reddi 67, " +
+                "eksik referans 85, FEC hatası 0",
+            summary.due(VideoStatsSummary.PERIOD_MS, 1_800, 1080))
+        assertEquals(
+            "PS5 görüntü (60 sn, 720p): çözülen 1800 kare (30/sn); sorunlu süre yok",
+            summary.due(2 * VideoStatsSummary.PERIOD_MS, 3_600, 720))
     }
 
     @Test

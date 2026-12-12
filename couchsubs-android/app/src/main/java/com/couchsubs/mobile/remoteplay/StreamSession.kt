@@ -533,6 +533,11 @@ class QualityFallback {
         lowered = true
         return true
     }
+
+    /** 720p çözücüyü rahatlatmadı ([DecoderFallback.judge]): 1080p'ye dönülür. */
+    fun raise() {
+        lowered = false
+    }
 }
 
 /**
@@ -542,6 +547,13 @@ class QualityFallback {
  * %20'sinden fazlası çözücüce reddedilmişse ve FEC onarımı tutmayan kare (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil
  * çözücüdür: [QualityFallback.lower] ile 720p istenir ve oturum bir kez yeniden kurulur. Ağ kaybı kopma kuralına kalır.
  * Çözücü türü ve sırası değişmez (Mac/iPhone ve Windows'taki DecoderFallback ile aynı kural).
+ *
+ * 720p her zaman çare değil (#1803, CS-NYQ2CP Galaxy S7 Edge): darboğaz yalnız çözücü değil de işlemcinin tamamıysa (kare
+ * başına iş, ekran yazısı bulucu, yazı tanıma, ısınma) 720p'de ulaşan kare oranı %81'den %41'e düştü. Bu yüzden geçişten
+ * önceki [BASELINE_MS]'nin ulaşan kare oranı saklanır; 720p oturumu bağlandıktan [PROBATION_MS] sonra oran bundan iyi
+ * değilse ([judge]) 1080p'ye dönülür ve bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
+ *
+ * Aynı ölçüt sürerken ([strained]) uygulama otomatik ekran yazısı bulucusunu seyreltir (ScreenTextDetector.pace).
  */
 class DecoderFallback {
     companion object {
@@ -554,39 +566,87 @@ class DecoderFallback {
         const val MAX_FEC_SHARE = 0.02
         /** Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi). */
         const val MIN_FRAMES = 60
+        /** Geçişten önceki ulaşan kare oranı bu kadar geriye bakılarak ölçülür. */
+        const val BASELINE_MS = 60_000L
+        /** 720p oturumu bağlandıktan bu kadar sonra ulaşan kare oranı geçiş öncesiyle karşılaştırılır. */
+        const val PROBATION_MS = 12_000L
+        /** Son kötü ölçümden bu kadar sonra yeni satır gelmediyse (akış sağlıklı) çözücü zorlanmıyor sayılır. */
+        const val STRAIN_HOLD_MS = 7_000L
 
         private val LINE = Regex(
             "Video in the last (\\d+) ms: (\\d+) frames, (\\d+) delivered, (\\d+) FEC failed, \\d+ skipped waiting for IDR, " +
-                "\\d+ missing reference, (\\d+) refused by decoder")
+                "(\\d+) missing reference, (\\d+) refused by decoder")
 
         /** libchiaki'nin kare özeti satırı; başka satırda null. */
         fun parse(line: String): VideoStats? {
             val match = LINE.find(line) ?: return null
-            val (elapsed, frames, delivered, fec, refused) = match.destructured
-            return VideoStats(elapsed.toLong(), frames.toInt(), delivered.toInt(), fec.toInt(), refused.toInt())
+            val (elapsed, frames, delivered, fec, missing, refused) = match.destructured
+            return VideoStats(elapsed.toLong(), frames.toInt(), delivered.toInt(), fec.toInt(), refused.toInt(), missing.toInt())
         }
 
         /** Geçişin günlük satırı (Mac/iPhone ve Windows'ta aynı biçim). */
         fun line(verdict: Verdict) =
             "PS5: çözücü yetişemiyor (${verdict.refused}/${verdict.frames} kare reddedildi), 720p'ye geçiliyor"
+
+        /** 720p denemesinin sonucu (Mac/iPhone ve Windows'ta aynı biçim). */
+        fun line(judgement: Judgement): String {
+            val shares = "ulaşan kare %${percent(judgement.before)} → %${percent(judgement.after)}"
+            return if (judgement.keep) "PS5: 720p çözücüyü rahatlattı ($shares), 720p'de kalınıyor"
+            else "PS5: 720p çözücüyü rahatlatmadı ($shares), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek"
+        }
+
+        private fun percent(share: Double) = Math.round(share * 100).toInt()
     }
 
-    data class VideoStats(val elapsedMs: Long, val frames: Int, val delivered: Int, val fecFailed: Int, val refused: Int)
+    data class VideoStats(
+        val elapsedMs: Long, val frames: Int, val delivered: Int, val fecFailed: Int, val refused: Int,
+        val missingReference: Int = 0,
+    )
     data class Verdict(val refused: Int, val frames: Int)
+    /** 720p denemesinin sonucu: ulaşan kare oranı önce ve sonra; [keep] false ise 1080p'ye dönülür. */
+    data class Judgement(val before: Double, val after: Double, val keep: Boolean)
 
     private class Entry(val atMs: Long, val stats: VideoStats)
+    /** Art arda gelen (arada sağlıklı süre olmayan) satırlar: geçiş ve zorlanma ölçütü. */
     private val entries = ArrayDeque<Entry>()
+    /** Bu oturumun son [BASELINE_MS]'sindeki bütün satırlar: ulaşan kare oranı. */
+    private val history = ArrayDeque<Entry>()
+    private var sessionStart: Long? = null
+    private var strainedAt: Long? = null
+    /** Geçişten önceki ulaşan kare oranı (geçilmediyse null). */
+    private var before: Double? = null
+    /** 720p oturumunun bağlandığı an (değerlendirme bekliyorsa). */
+    private var probationFrom: Long? = null
 
     /** Bu çeviride 720p'ye geçildi mi (yalnız bir kez). */
     var switched = false
         private set
 
-    /** Yeni oturum: önceki oturumun sayıları sayılmaz. */
-    fun reset() = entries.clear()
+    /** 720p denemesi değerlendirildi mi (yalnız bir kez). */
+    var judged = false
+        private set
 
-    /** Kare özeti satırı geldi ([nowMs]: satırın alındığı an). Geçiş gerekiyorsa sayılarla döner, yalnız bir kez. */
-    fun report(stats: VideoStats, nowMs: Long): Verdict? {
-        if (switched) return null
+    /** Yeni oturum bağlandı ([nowMs]): önceki oturumun sayıları sayılmaz; 720p oturumuysa deneme süresi başlar. */
+    fun connected(nowMs: Long) {
+        entries.clear()
+        history.clear()
+        sessionStart = nowMs
+        strainedAt = null
+        if (switched && !judged && before != null) probationFrom = nowMs
+    }
+
+    /** Oturum kapandı: zorlanma sürmez. */
+    fun ended() {
+        strainedAt = null
+    }
+
+    /**
+     * Kare özeti satırı geldi ([nowMs]: satırın alındığı an). Geçiş gerekiyorsa ve [canSwitch] ise (zaten 720p değil)
+     * sayılarla döner, yalnız bir kez.
+     */
+    fun report(stats: VideoStats, nowMs: Long, canSwitch: Boolean = true): Verdict? {
+        history.addLast(Entry(nowMs, stats))
+        while (history.isNotEmpty() && history.first().atMs <= nowMs - BASELINE_MS) history.removeFirst()
         entries.lastOrNull()?.let { if (nowMs - stats.elapsedMs - it.atMs > GAP_MS) entries.clear() }
         entries.addLast(Entry(nowMs, stats))
         var covered = entries.sumOf { it.stats.elapsedMs }
@@ -597,9 +657,110 @@ class DecoderFallback {
         val frames = entries.sumOf { it.stats.frames }
         val refused = entries.sumOf { it.stats.refused }
         val fec = entries.sumOf { it.stats.fecFailed }
-        if (frames < MIN_FRAMES || refused <= frames * REFUSED_SHARE || fec > frames * MAX_FEC_SHARE) return null
+        val falling = frames >= MIN_FRAMES && refused > frames * REFUSED_SHARE && fec <= frames * MAX_FEC_SHARE
+        strainedAt = if (falling) nowMs else null
+        if (!falling || switched || !canSwitch) return null
         switched = true
+        before = deliveredShare(maxOf(sessionStart ?: Long.MIN_VALUE, nowMs - BASELINE_MS), nowMs)
         return Verdict(refused, frames)
+    }
+
+    /** Çözücü şu an yetişemiyor mu (son [WINDOW_MS]'de aynı ölçüt; satır gelmeyince [STRAIN_HOLD_MS] sonra biter). */
+    fun strained(nowMs: Long): Boolean = strainedAt?.let { nowMs - it <= STRAIN_HOLD_MS } ?: false
+
+    /**
+     * 720p oturumu [PROBATION_MS] sürdüyse bir kez değerlendirilir: ulaşan kare oranı geçiş öncesinden iyi değilse
+     * [Judgement.keep] false (1080p'ye dönülür). Henüz zamanı gelmediyse ya da değerlendirildiyse null.
+     */
+    fun judge(nowMs: Long): Judgement? {
+        val start = probationFrom ?: return null
+        val baseline = before ?: return null
+        if (judged || nowMs - start < PROBATION_MS) return null
+        judged = true
+        probationFrom = null
+        val after = deliveredShare(start, nowMs)
+        return Judgement(baseline, after, keep = after > baseline)
+    }
+
+    /**
+     * [fromMs, toMs] aralığında ulaşan kare oranı: satırların kapsadığı süre kendi oranıyla, satır yazılmayan süre
+     * sağlıklı (1) sayılır.
+     */
+    internal fun deliveredShare(fromMs: Long, toMs: Long): Double {
+        if (toMs <= fromMs) return 1.0
+        var lost = 0.0
+        for (entry in history) {
+            if (entry.atMs <= fromMs || entry.atMs > toMs || entry.stats.frames <= 0) continue
+            val span = minOf(entry.stats.elapsedMs, entry.atMs - fromMs).toDouble()
+            val missed = 1.0 - entry.stats.delivered.toDouble() / entry.stats.frames
+            lost += span * missed.coerceIn(0.0, 1.0)
+        }
+        return (1.0 - lost / (toMs - fromMs)).coerceIn(0.0, 1.0)
+    }
+}
+
+/**
+ * Android'de libchiaki'nin kare özeti satırları yalnız logcat'e gidiyordu (CS-NYQ2CP: logcat halkası kısa kalınca
+ * çözücünün ne kadar kare reddettiği görünmüyordu). [PERIOD_MS]'de bir kalıcı çeviri günlüğüne tek özet satırı: çözülen
+ * kare sayısı ve hızı, görüntü yüksekliği, sorunlu sürelerin kare / ulaşan / çözücü reddi / eksik referans / FEC hatası
+ * toplamları.
+ */
+class VideoStatsSummary {
+    companion object {
+        const val PERIOD_MS = 60_000L
+    }
+
+    private var startedAt: Long? = null
+    private var framesAtStart = 0L
+    private var troubledMs = 0L
+    private var frames = 0
+    private var delivered = 0
+    private var refused = 0
+    private var missing = 0
+    private var fec = 0
+
+    /** Yeni oturum: sayım baştan. */
+    fun reset() {
+        startedAt = null
+    }
+
+    fun add(stats: DecoderFallback.VideoStats) {
+        troubledMs += stats.elapsedMs
+        frames += stats.frames
+        delivered += stats.delivered
+        refused += stats.refused
+        missing += stats.missingReference
+        fec += stats.fecFailed
+    }
+
+    /** Süre dolduysa özet satırı ([decoded]: çözücüden gelen toplam kare, [height]: görüntü yüksekliği); dolmadıysa null. */
+    fun due(nowMs: Long, decoded: Long, height: Int): String? {
+        val start = startedAt ?: run {
+            startedAt = nowMs
+            framesAtStart = decoded
+            clear()
+            return null
+        }
+        if (nowMs - start < PERIOD_MS) return null
+        val seconds = (nowMs - start) / 1000
+        val count = decoded - framesAtStart
+        val rate = if (seconds > 0) count / seconds else 0
+        val trouble = if (troubledMs == 0L) "sorunlu süre yok"
+            else "sorunlu ${troubledMs / 1000} sn: $frames kare, ulaşan $delivered, çözücü reddi $refused, " +
+                "eksik referans $missing, FEC hatası $fec"
+        startedAt = nowMs
+        framesAtStart = decoded
+        clear()
+        return "PS5 görüntü ($seconds sn, ${height}p): çözülen $count kare ($rate/sn); $trouble"
+    }
+
+    private fun clear() {
+        troubledMs = 0
+        frames = 0
+        delivered = 0
+        refused = 0
+        missing = 0
+        fec = 0
     }
 }
 
@@ -750,6 +911,8 @@ class StreamSession(
     private val quality = QualityFallback()
     /** Çözücü 1080p'ye yetişemiyorsa bir kez 720p'ye geçilir (yalnız kuyrukta). */
     private val decoderFallback = DecoderFallback()
+    /** Kare özeti satırlarının dakikalık özeti kalıcı çeviri günlüğüne (yalnız kuyrukta; CS-NYQ2CP). */
+    private val videoSummary = VideoStatsSummary()
     /** Geçerli oturum bağlandı mı (yalnız kuyrukta): yalnız akış sürerken olan kopmalar sayılır. */
     private var streaming = false
     /** Bağlıyken görüntü gelmezse oturum yeniden kurulur. */
@@ -811,6 +974,22 @@ class StreamSession(
         private set
 
     private val isRunning get() = synchronized(stateLock) { running }
+
+    /**
+     * Çözücü şu an kareleri reddediyor mu ([DecoderFallback.strained]); uygulama otomatik ekran yazısı bulucusunu seyreltir
+     * (#1803). Kuyrukta yazılır, kare iş parçacığından okunur.
+     */
+    @Volatile override var decoderStrained = false
+        private set
+
+    /**
+     * Oturum kendi isteğiyle yeniden kuruluyor (720p'ye geçiş ya da 1080p'ye dönüş): yeni kuşak açılır ki kapatılan
+     * oturumun geç gelen kapanma olayı yeni oturumu kapatmasın (#1803'te 720p oturumu 2 sn sonra "STOPPED" ile kapandı,
+     * 10 sn kaybedildi). Bu arada çeviri durdurulduysa null.
+     */
+    private fun renew(current: Int): Int? = synchronized(stateLock) {
+        if (!running || generation != current) null else ++generation
+    }
 
     private fun bump(value: Boolean) = synchronized(stateLock) {
         running = value
@@ -946,6 +1125,8 @@ class StreamSession(
      */
     private fun closeNative(why: String) {
         streaming = false
+        decoderFallback.ended()
+        decoderStrained = false
         val ptr = native
         if (ptr != 0L) {
             native = 0L
@@ -974,7 +1155,8 @@ class StreamSession(
                 retryLimit.connected(SystemClock.elapsedRealtime())
                 search.connected()
                 streaming = true
-                decoderFallback.reset()
+                decoderFallback.connected(SystemClock.elapsedRealtime())
+                videoSummary.reset()
                 watchdog.connected(SystemClock.elapsedRealtime())
                 emit(SessionState.Streaming)
                 scheduleWatch(eventGeneration)
@@ -1104,20 +1286,39 @@ class StreamSession(
 
     /**
      * libchiaki'nin son kare özetine bakar (yalnız kuyrukta): çözücü 1080p'ye yetişemiyorsa ([DecoderFallback]) 720p istenir
-     * ve oturum bir kez yeniden kurulur. Yeniden kurulduysa true.
+     * ve oturum bir kez yeniden kurulur; 720p çözücüyü rahatlatmadıysa ([DecoderFallback.judge]) 1080p'ye dönülür. Çözücünün
+     * zorlandığı ([decoderStrained]) ve dakikalık kare özeti de burada güncellenir. Yeniden kurulduysa true.
      */
     private fun decoderFallsBehind(current: Int): Boolean {
-        val line = NativeBridge.sessionVideoStats(native) ?: return false
-        val stats = DecoderFallback.parse(line) ?: return false
-        if (quality.lowered || height <= 720) return false
-        val verdict = decoderFallback.report(stats, SystemClock.elapsedRealtime()) ?: return false
-        quality.lower()
-        val text = DecoderFallback.line(verdict)
-        Log.w(TAG, text)
-        Backend.breadcrumb(text)
-        closeNative("çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
-        connect(current)
-        return true
+        val now = SystemClock.elapsedRealtime()
+        val stats = NativeBridge.sessionVideoStats(native)?.let(DecoderFallback::parse)
+        if (stats != null) {
+            videoSummary.add(stats)
+            val verdict = decoderFallback.report(stats, now, canSwitch = !quality.lowered && height > 720)
+            if (verdict != null) {
+                quality.lower()
+                val text = DecoderFallback.line(verdict)
+                Log.w(TAG, text)
+                Backend.breadcrumb(text)
+                closeNative("çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
+                renew(current)?.let { connect(it) }
+                return true
+            }
+        }
+        decoderStrained = decoderFallback.strained(now)
+        decoderFallback.judge(now)?.let { judgement ->
+            val text = DecoderFallback.line(judgement)
+            Log.w(TAG, text)
+            Backend.breadcrumb(text)
+            if (!judgement.keep) {
+                quality.raise()
+                closeNative("720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor")
+                renew(current)?.let { connect(it) }
+                return true
+            }
+        }
+        videoSummary.due(now, framesReceived, if (quality.lowered && height > 720) 720 else height)?.let { Backend.breadcrumb(it) }
+        return false
     }
 
     /** Akış sürerken bağlantı koptu: sık oluyorsa sonraki oturumlar 720p açılır. */

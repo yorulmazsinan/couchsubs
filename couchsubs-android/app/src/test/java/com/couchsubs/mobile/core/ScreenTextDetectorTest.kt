@@ -133,6 +133,23 @@ class ScreenTextDetectorTest {
         assertTrue(detector.begin(301))
     }
 
+    /** #1803: çözücü kareleri reddederken örnek aralığı üç katına çıkar, sonra normale döner. */
+    @Test
+    fun strainedDecoderSlowsTheSampleGate() {
+        val detector = ScreenTextDetector()
+        detector.pace = ScreenTextDetector.STRAINED_PACE
+        assertTrue(detector.begin(0))
+        detector.finished()
+        assertFalse(detector.begin(299))
+        assertTrue(detector.begin(300))
+        detector.finished()
+        detector.pace = 1
+        assertTrue(detector.begin(400))
+        assertEquals(
+            "otomatik ekran yazısı seyrekleşti: çözücü kareleri reddediyor (örnek aralığı 300 ms)", ScreenTextDetector.paceLine(true))
+        assertEquals("otomatik ekran yazısı normale döndü (örnek aralığı 100 ms)", ScreenTextDetector.paceLine(false))
+    }
+
     @Test
     fun noiseRules() {
         listOf("$1,250", "12:45", "PAUSE", "HONOR", "LIQUOR STORE", "x3 Ammo").forEach {

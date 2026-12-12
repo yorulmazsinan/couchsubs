@@ -25,6 +25,13 @@ public sealed class ScreenTextDetector
     private const int Words = Points / 64;
     /// <summary>İki örnek arasında en az bu kadar süre geçer (en çok 10 Hz).</summary>
     public const int SampleIntervalMs = 100;
+    /// <summary>Çözücü kareleri reddederken örnek aralığı bu kadar katlanır (#1803): bulucu kare iş parçacığını daha az yorar.</summary>
+    public const int StrainedPace = 3;
+
+    /// <summary>Seyrekleşme/normale dönüş günlük satırı (Mac/iPhone ve Android'de aynı).</summary>
+    public static string PaceLine(bool strained) => strained
+        ? $"otomatik ekran yazısı seyrekleşti: çözücü kareleri reddediyor (örnek aralığı {SampleIntervalMs * StrainedPace} ms)"
+        : $"otomatik ekran yazısı normale döndü (örnek aralığı {SampleIntervalMs} ms)";
     /// <summary>Karo bu kadar süre durgun kalınca aday olur.</summary>
     public const int StableMs = 300;
     /// <summary>Alanın hiçbir karosu bu kadar süre aday olmazsa alan çıkar.</summary>
@@ -140,6 +147,14 @@ public sealed class ScreenTextDetector
     /// <summary>İzlenen aday alan sayısı (bellek dökümü, CS-ESXRNP).</summary>
     public int TrackedCount { get { lock (gate) return tracked.Count; } }
     private long? lastSample;
+    private int pacing = 1;
+
+    /// <summary>Örnek aralığı çarpanı (1 = normal, <see cref="StrainedPace"/> = çözücü zorlanıyor).</summary>
+    public int Pace
+    {
+        get { lock (gate) return pacing; }
+        set { lock (gate) pacing = Math.Max(1, value); }
+    }
     private int counter;
     private bool menu;
     /// <summary>Menüye girildiği örnekteki bileşenlerin karoları: menü bunlar yerinde durdukça sürer (<see cref="IsMenu"/>).</summary>
@@ -188,7 +203,7 @@ public sealed class ScreenTextDetector
     /// <summary>Örnek zamanı geldi mi (son örnekten en az <see cref="SampleIntervalMs"/> geçti).</summary>
     public bool Due(long now)
     {
-        lock (gate) return lastSample is null || now - lastSample.Value >= SampleIntervalMs;
+        lock (gate) return lastSample is null || now - lastSample.Value >= SampleIntervalMs * pacing;
     }
 
     /// <summary>
@@ -221,7 +236,7 @@ public sealed class ScreenTextDetector
     {
         lock (gate)
         {
-            if (lastSample is { } last && now - last < SampleIntervalMs) return false;
+            if (lastSample is { } last && now - last < SampleIntervalMs * pacing) return false;
             lastSample = now;
             var before = Current();
             var anywhere = new bool[tiles.Length];

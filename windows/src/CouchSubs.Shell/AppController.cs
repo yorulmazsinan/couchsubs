@@ -4519,6 +4519,16 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             // "Menülerde Türkçeyi yanına yaz" kapalıyken (varsayılan) arayüz yazısı yerinde örtülür (Mac/iPhone ve Android aynı).
             if (regionWatcher is { } watching) watching.WritesBeside = settings.ScreenTextBeside;
             regionWatcher?.Offer(frame, watchedAreas);
+            // Çözücü kareleri reddederken bulucu seyrekleşir (#1803): kare işi çözücüyle aynı işlemciyi yoruyor.
+            if (screenText is { } paced)
+            {
+                var pace = session?.DecoderStrained == true ? ScreenTextDetector.StrainedPace : 1;
+                if (paced.Pace != pace)
+                {
+                    paced.Pace = pace;
+                    SubtitleLog.Write(ScreenTextDetector.PaceLine(pace != 1));
+                }
+            }
             if (screenText is { } detector && detector.Due(arrived) && Interlocked.CompareExchange(ref screenTextBusy, 1, 0) == 0)
             {
                 // Karo örneği kare iş parçacığını tutmaz: arka planda, tek uçuşta (sürerken gelen kare atlanır). Görünen

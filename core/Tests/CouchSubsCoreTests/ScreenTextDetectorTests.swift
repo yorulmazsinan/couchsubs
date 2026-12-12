@@ -204,6 +204,21 @@ final class ScreenTextDetectorTests: XCTestCase {
         XCTAssertTrue(detector.due(100))
     }
 
+    /// #1803: çözücü kareleri reddederken örnek aralığı üç katına çıkar.
+    func testStrainedDecoderSlowsTheSampleGate() {
+        let detector = ScreenTextDetector()
+        detector.pace = ScreenTextDetector.strainedPace
+        detector.sample(Self.scene(0), now: 0, excluded: [])
+        XCTAssertFalse(detector.due(299))
+        XCTAssertFalse(detector.sample(Self.scene(1), now: 299, excluded: []))
+        XCTAssertTrue(detector.due(300))
+        detector.pace = 1
+        XCTAssertTrue(detector.due(100))
+        XCTAssertEqual(ScreenTextDetector.paceLine(true),
+                       "otomatik ekran yazısı seyrekleşti: çözücü kareleri reddediyor (örnek aralığı 300 ms)")
+        XCTAssertEqual(ScreenTextDetector.paceLine(false), "otomatik ekran yazısı normale döndü (örnek aralığı 100 ms)")
+    }
+
     /// Ölçüm: 1920x1080 karede bir örneğin süresi (100 tekrar).
     func testSampleOfA1080pFrameIsCheap() {
         let detector = ScreenTextDetector()

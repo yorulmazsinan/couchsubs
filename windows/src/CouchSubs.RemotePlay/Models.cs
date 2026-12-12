@@ -224,4 +224,6 @@ public interface IStreamSession : IDisposable
     /// bağlantı (en çok saniyede 20 kare, okuma meşgulken kopyalamaz; Mac ile aynı) ve deneme kendi hızında gönderir.
     /// </summary>
     void UseCadence(FrameCadence cadence) { }
+    /// <summary>PS5: çözücü kareleri reddediyor (#1803); otomatik ekran yazısı bulucusu seyrekleşir. Her iş parçacığından okunur.</summary>
+    bool DecoderStrained => false;
 }

@@ -220,6 +220,8 @@ protocol StreamControlling: AnyObject {
     func useCadence(_ cadence: FrameCadence)
     /// Görüntü çözücü kuyruğunda bekleyen kare (bellek dökümü, CS-U6WG2E); çözücüsü olmayan oturumda nil.
     var pendingDecodes: Int? { get }
+    /// Çözücü kareleri reddediyor (#1803): otomatik ekran yazısı bulucusu seyrekleşir.
+    var decoderStrained: Bool { get }
 }
 
 extension StreamControlling {
@@ -227,6 +229,7 @@ extension StreamControlling {
     var connectStep: ConnectStep? { nil }
     func useCadence(_ cadence: FrameCadence) {}
     var pendingDecodes: Int? { nil }
+    var decoderStrained: Bool { false }
 }
 
 /// TV uygulamasını açık tutan görevli (gerçekte `TVKeeper`).
@@ -4516,6 +4519,12 @@ final class AppModel: ObservableObject {
             return made
         }()
         screenTextDetector = detector
+        // Çözücü kareleri reddederken bulucu seyrekleşir (#1803): kare işi çözücüyle aynı işlemciyi yoruyor.
+        let pace = session?.decoderStrained == true ? ScreenTextDetector.strainedPace : 1
+        if detector.pace != pace {
+            detector.pace = pace
+            SubtitleLog.write(ScreenTextDetector.paceLine(pace != 1))
+        }
         if !screenTextBusy, detector.due(capturedAt) {
             screenTextBusy = true
             // Hazır alanlar (GTA 6 yardım/mesaj köşesi) dışlanmaz: üstlerine taşan yazı (haritanın konum kartı) tek alan

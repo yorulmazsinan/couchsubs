@@ -347,6 +347,9 @@ internal sealed class QualityFallback
         return true;
     }
 
+    /// <summary>720p çözücüyü rahatlatmadı (<see cref="DecoderFallback.Judge"/>): 1080p'ye dönülür.</summary>
+    public void Raise() => Lowered = false;
+
     /// <summary>Kopma ağ kaynaklı mı (akış sürerken PS5 ile bağlantı gitti ya da görüntü kesildi). PS5'in reddi, başka
     /// cihazda kullanım ya da durdurma sayılmaz: düşük çözünürlük bunlara çare değildir.</summary>
     public static bool CountsAsDrop(DisconnectKind kind) => kind is DisconnectKind.Network or DisconnectKind.Other;
@@ -356,9 +359,15 @@ internal sealed class QualityFallback
 /// Çözücü PS5'in 1080p akışına yetişemiyorsa (eski cihazda yazılım çözücü, CS-55WBMD, CS-5KWE5M) çeviri boyunca bir kez
 /// 720p'ye geçilir (Mac/iPhone ve Android'deki DecoderFallback ile aynı kural). chiaki-stream-recovery.patch akışta sorun
 /// olan her ~5 sn'yi tek satırla yazar ("Video in the last …"); sağlıklı süreler yazılmaz. Art arda gelen satırlar en az
-/// <see cref="Window"/> kapsadığında gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve FEC onarımı tutmayan kare
+/// <see cref="WindowMs"/> kapsadığında gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve FEC onarımı tutmayan kare
 /// (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür: <see cref="QualityFallback.Lower"/> ile 720p istenir ve oturum bir
 /// kez yeniden kurulur. Ağ kaybı kopma kuralına kalır. Çözücü türü ve sırası değişmez.
+///
+/// 720p her zaman çare değil (#1803, CS-NYQ2CP): darboğaz işlemcinin tamamıysa (kare başına iş, ekran yazısı bulucu, yazı
+/// tanıma, ısınma) 720p'de ulaşan kare oranı %81'den %41'e düştü. Bu yüzden geçişten önceki <see cref="BaselineMs"/>'nin
+/// ulaşan kare oranı saklanır; 720p oturumu bağlandıktan <see cref="ProbationMs"/> sonra oran bundan iyi değilse
+/// (<see cref="Judge"/>) 1080p'ye dönülür ve bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
+/// Aynı ölçüt sürerken (<see cref="Strained"/>) uygulama otomatik ekran yazısı bulucusunu seyreltir.
 /// </summary>
 internal sealed partial class DecoderFallback
 {
@@ -371,11 +380,19 @@ internal sealed partial class DecoderFallback
     public const double MaxFecShare = 0.02;
     /// <summary>Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi).</summary>
     public const int MinFrames = 60;
+    /// <summary>Geçişten önceki ulaşan kare oranı bu kadar geriye bakılarak ölçülür.</summary>
+    public const long BaselineMs = 60_000;
+    /// <summary>720p oturumu bağlandıktan bu kadar sonra ulaşan kare oranı geçiş öncesiyle karşılaştırılır.</summary>
+    public const long ProbationMs = 12_000;
+    /// <summary>Son kötü ölçümden bu kadar sonra yeni satır gelmediyse (akış sağlıklı) çözücü zorlanmıyor sayılır.</summary>
+    public const long StrainHoldMs = 7_000;
 
-    public readonly record struct VideoStats(long ElapsedMs, int Frames, int Delivered, int FecFailed, int Refused);
+    public readonly record struct VideoStats(long ElapsedMs, int Frames, int Delivered, int FecFailed, int Refused, int MissingReference = 0);
     public readonly record struct Verdict(int Refused, int Frames);
+    /// <summary>720p denemesinin sonucu: ulaşan kare oranı önce ve sonra; <see cref="Keep"/> false ise 1080p'ye dönülür.</summary>
+    public readonly record struct Judgement(double Before, double After, bool Keep);
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"Video in the last (\d+) ms: (\d+) frames, (\d+) delivered, (\d+) FEC failed, \d+ skipped waiting for IDR, \d+ missing reference, (\d+) refused by decoder")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"Video in the last (\d+) ms: (\d+) frames, (\d+) delivered, (\d+) FEC failed, \d+ skipped waiting for IDR, (\d+) missing reference, (\d+) refused by decoder")]
     private static partial System.Text.RegularExpressions.Regex Line();
 
     /// <summary>libchiaki'nin kare özeti satırı; başka satırda null.</summary>
@@ -384,26 +401,60 @@ internal sealed partial class DecoderFallback
         var match = Line().Match(line);
         if (!match.Success) return null;
         int At(int index) => int.Parse(match.Groups[index].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
-        return new VideoStats(At(1), At(2), At(3), At(4), At(5));
+        return new VideoStats(At(1), At(2), At(3), At(4), At(6), At(5));
     }
 
     /// <summary>Geçişin günlük satırı (Mac/iPhone ve Android'de aynı biçim).</summary>
     public static string LineFor(Verdict verdict) =>
         $"PS5: çözücü yetişemiyor ({verdict.Refused}/{verdict.Frames} kare reddedildi), 720p'ye geçiliyor";
 
+    /// <summary>720p denemesinin sonucu (Mac/iPhone ve Android'de aynı biçim).</summary>
+    public static string LineFor(Judgement judgement)
+    {
+        var shares = $"ulaşan kare %{Percent(judgement.Before)} → %{Percent(judgement.After)}";
+        return judgement.Keep
+            ? $"PS5: 720p çözücüyü rahatlattı ({shares}), 720p'de kalınıyor"
+            : $"PS5: 720p çözücüyü rahatlatmadı ({shares}), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek";
+    }
+
+    private static int Percent(double share) => (int)Math.Round(share * 100, MidpointRounding.AwayFromZero);
+
+    /// <summary>Art arda gelen (arada sağlıklı süre olmayan) satırlar: geçiş ve zorlanma ölçütü.</summary>
     private readonly LinkedList<(long AtMs, VideoStats Stats)> entries = new();
+    /// <summary>Bu oturumun son <see cref="BaselineMs"/>'sindeki bütün satırlar: ulaşan kare oranı.</summary>
+    private readonly LinkedList<(long AtMs, VideoStats Stats)> history = new();
+    private long? sessionStart;
+    private long? strainedAt;
+    /// <summary>Geçişten önceki ulaşan kare oranı (geçilmediyse null).</summary>
+    private double? before;
+    /// <summary>720p oturumunun bağlandığı an (değerlendirme bekliyorsa).</summary>
+    private long? probationFrom;
 
     /// <summary>Bu çeviride 720p'ye geçildi mi (yalnız bir kez).</summary>
     public bool Switched { get; private set; }
 
-    /// <summary>Yeni oturum: önceki oturumun sayıları sayılmaz.</summary>
-    public void Reset() => entries.Clear();
+    /// <summary>720p denemesi değerlendirildi mi (yalnız bir kez).</summary>
+    public bool Judged { get; private set; }
 
-    /// <summary>Kare özeti satırı geldi (<paramref name="nowMs"/>: satırın alındığı an). Geçiş gerekiyorsa sayılarla döner,
-    /// yalnız bir kez.</summary>
-    public Verdict? Report(VideoStats stats, long nowMs)
+    /// <summary>Yeni oturum bağlandı: önceki oturumun sayıları sayılmaz; 720p oturumuysa deneme süresi başlar.</summary>
+    public void Connected(long nowMs)
     {
-        if (Switched) return null;
+        entries.Clear();
+        history.Clear();
+        sessionStart = nowMs;
+        strainedAt = null;
+        if (Switched && !Judged && before is not null) probationFrom = nowMs;
+    }
+
+    /// <summary>Oturum kapandı: zorlanma sürmez.</summary>
+    public void Ended() => strainedAt = null;
+
+    /// <summary>Kare özeti satırı geldi (<paramref name="nowMs"/>: satırın alındığı an). Geçiş gerekiyorsa ve
+    /// <paramref name="canSwitch"/> ise (zaten 720p değil) sayılarla döner, yalnız bir kez.</summary>
+    public Verdict? Report(VideoStats stats, long nowMs, bool canSwitch = true)
+    {
+        history.AddLast((nowMs, stats));
+        while (history.First is { } oldest && oldest.Value.AtMs <= nowMs - BaselineMs) history.RemoveFirst();
         if (entries.Last is { } last && nowMs - stats.ElapsedMs - last.Value.AtMs > GapMs) entries.Clear();
         entries.AddLast((nowMs, stats));
         long covered = 0;
@@ -421,9 +472,44 @@ internal sealed partial class DecoderFallback
             refused += item.Refused;
             fec += item.FecFailed;
         }
-        if (frames < MinFrames || refused <= frames * RefusedShare || fec > frames * MaxFecShare) return null;
+        var falling = frames >= MinFrames && refused > frames * RefusedShare && fec <= frames * MaxFecShare;
+        strainedAt = falling ? nowMs : null;
+        if (!falling || Switched || !canSwitch) return null;
         Switched = true;
+        before = DeliveredShare(Math.Max(sessionStart ?? long.MinValue, nowMs - BaselineMs), nowMs);
         return new Verdict(refused, frames);
+    }
+
+    /// <summary>Çözücü şu an yetişemiyor mu (son <see cref="WindowMs"/>'de aynı ölçüt; satır gelmeyince
+    /// <see cref="StrainHoldMs"/> sonra biter).</summary>
+    public bool Strained(long nowMs) => strainedAt is { } at && nowMs - at <= StrainHoldMs;
+
+    /// <summary>720p oturumu <see cref="ProbationMs"/> sürdüyse bir kez değerlendirilir: ulaşan kare oranı geçiş öncesinden
+    /// iyi değilse <see cref="Judgement.Keep"/> false (1080p'ye dönülür). Henüz zamanı gelmediyse ya da değerlendirildiyse null.</summary>
+    public Judgement? Judge(long nowMs)
+    {
+        if (probationFrom is not { } start || before is not { } baseline) return null;
+        if (Judged || nowMs - start < ProbationMs) return null;
+        Judged = true;
+        probationFrom = null;
+        var after = DeliveredShare(start, nowMs);
+        return new Judgement(baseline, after, after > baseline);
+    }
+
+    /// <summary>[from, to] aralığında ulaşan kare oranı: satırların kapsadığı süre kendi oranıyla, satır yazılmayan süre
+    /// sağlıklı (1) sayılır.</summary>
+    internal double DeliveredShare(long fromMs, long toMs)
+    {
+        if (toMs <= fromMs) return 1.0;
+        double lost = 0;
+        foreach (var (atMs, stats) in history)
+        {
+            if (atMs <= fromMs || atMs > toMs || stats.Frames <= 0) continue;
+            double span = Math.Min(stats.ElapsedMs, atMs - fromMs);
+            var missed = Math.Clamp(1.0 - (double)stats.Delivered / stats.Frames, 0.0, 1.0);
+            lost += span * missed;
+        }
+        return Math.Clamp(1.0 - lost / (toMs - fromMs), 0.0, 1.0);
     }
 }
 
@@ -754,6 +840,23 @@ public sealed class StreamSession : IStreamSession
         get { lock (stateLock) return running; }
     }
 
+    /// <summary>Çözücü şu an kareleri reddediyor mu (<see cref="DecoderFallback.Strained"/>); uygulama otomatik ekran yazısı
+    /// bulucusunu seyreltir (#1803). Kuyrukta yazılır, kare iş parçacığından okunur.</summary>
+    public bool DecoderStrained => Volatile.Read(ref decoderStrained);
+    private bool decoderStrained;
+
+    /// <summary>Oturum kendi isteğiyle yeniden kuruluyor (720p'ye geçiş ya da 1080p'ye dönüş): yeni kuşak açılır ki kapatılan
+    /// oturumun geç gelen kapanma olayı yeni oturumu kapatmasın (#1803'te 720p oturumu 2 sn sonra "STOPPED" ile kapandı).
+    /// Bu arada çeviri durdurulduysa null.</summary>
+    private int? Renew(int current)
+    {
+        lock (stateLock)
+        {
+            if (!running || generation != current) return null;
+            return ++generation;
+        }
+    }
+
     private int Bump(bool running)
     {
         lock (stateLock)
@@ -877,6 +980,8 @@ public sealed class StreamSession : IStreamSession
     {
         streaming = false;
         watchdog.Ended();
+        decoderFallback.Ended();
+        Volatile.Write(ref decoderStrained, false);
         if (box is not { } closing) return;
         box = null;
         RemotePlayLog.Note(ClosingLine(why));
@@ -903,7 +1008,7 @@ public sealed class StreamSession : IStreamSession
                     retryLimit.Connected(Environment.TickCount64);
                     search.Connected();
                     streaming = true;
-                    decoderFallback.Reset();
+                    decoderFallback.Connected(Environment.TickCount64);
                     watchdog.Connected(Environment.TickCount64);
                     Emit(SessionState.Streaming);
                     ScheduleWatch(eventGeneration);
@@ -999,15 +1104,28 @@ public sealed class StreamSession : IStreamSession
     }
 
     /// <summary>libchiaki'nin son kare özetine bakar (yalnız kuyrukta): çözücü 1080p'ye yetişemiyorsa
-    /// (<see cref="DecoderFallback"/>) 720p istenir ve oturum bir kez yeniden kurulur. Yeniden kurulduysa true.</summary>
+    /// (<see cref="DecoderFallback"/>) 720p istenir ve oturum bir kez yeniden kurulur; 720p çözücüyü rahatlatmadıysa
+    /// (<see cref="DecoderFallback.Judge"/>) 1080p'ye dönülür. Çözücünün zorlandığı (<see cref="DecoderStrained"/>) da burada
+    /// güncellenir. Yeniden kurulduysa true.</summary>
     private bool DecoderFallsBehind(int current)
     {
-        if (box?.TakeVideoStats() is not { } line || DecoderFallback.Parse(line) is not { } stats || quality.Lowered) return false;
-        if (decoderFallback.Report(stats, Environment.TickCount64) is not { } verdict) return false;
-        quality.Lower();
-        RemotePlayLog.Note(DecoderFallback.LineFor(verdict));
-        CloseBox("çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor");
-        Connect(current);
+        var now = Environment.TickCount64;
+        if (box?.TakeVideoStats() is { } line && DecoderFallback.Parse(line) is { } stats
+            && decoderFallback.Report(stats, now, canSwitch: !quality.Lowered) is { } verdict)
+        {
+            quality.Lower();
+            RemotePlayLog.Note(DecoderFallback.LineFor(verdict));
+            CloseBox("çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor");
+            if (Renew(current) is { } next) Connect(next);
+            return true;
+        }
+        Volatile.Write(ref decoderStrained, decoderFallback.Strained(now));
+        if (decoderFallback.Judge(now) is not { } judgement) return false;
+        RemotePlayLog.Note(DecoderFallback.LineFor(judgement));
+        if (judgement.Keep) return false;
+        quality.Raise();
+        CloseBox("720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor");
+        if (Renew(current) is { } again) Connect(again);
         return true;
     }
 

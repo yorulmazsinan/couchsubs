@@ -151,6 +151,21 @@ public class ScreenTextDetectorTests(ITestOutputHelper output)
         Assert.True(detector.Due(100));
     }
 
+    /// <summary>#1803: çözücü kareleri reddederken örnek aralığı üç katına çıkar.</summary>
+    [Fact]
+    public void StrainedDecoderSlowsTheSampleGate()
+    {
+        var detector = new ScreenTextDetector { Pace = ScreenTextDetector.StrainedPace };
+        detector.Sample(Scene(0), 0, None);
+        Assert.False(detector.Due(299));
+        Assert.False(detector.Sample(Scene(1), 299, None));
+        Assert.True(detector.Due(300));
+        detector.Pace = 1;
+        Assert.True(detector.Due(100));
+        Assert.Equal("otomatik ekran yazısı seyrekleşti: çözücü kareleri reddediyor (örnek aralığı 300 ms)", ScreenTextDetector.PaceLine(true));
+        Assert.Equal("otomatik ekran yazısı normale döndü (örnek aralığı 100 ms)", ScreenTextDetector.PaceLine(false));
+    }
+
     [Fact]
     public void SampleOfA1080pFrameIsCheap()
     {

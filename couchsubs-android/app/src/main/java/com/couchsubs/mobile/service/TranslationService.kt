@@ -712,6 +712,14 @@ class TranslationService : Service() {
             if (autoAreas.isNotEmpty()) resetScreenText()
             return
         }
+        // Çözücü kareleri reddederken bulucu seyrekleşir (#1803): örnek kare iş parçacığında alınır ve çözücüyü yavaşlatır.
+        val pace = if (session?.decoderStrained == true) com.couchsubs.mobile.core.ScreenTextDetector.STRAINED_PACE else 1
+        if (detector.pace != pace) {
+            detector.pace = pace
+            val line = com.couchsubs.mobile.core.ScreenTextDetector.paceLine(pace > 1)
+            Log.i(TAG, line)
+            com.couchsubs.mobile.translation.TranslationLog.write(line)
+        }
         if (!detector.begin()) return
         val sample = try {
             val buffer = frame.buffer

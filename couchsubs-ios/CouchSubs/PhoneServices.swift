@@ -22,12 +22,15 @@ protocol StreamControlling: AnyObject {
     var connectStep: ConnectStep? { get }
     /// Görüntü çözücü kuyruğunda bekleyen kare (bellek dökümü, CS-U6WG2E); çözücüsü olmayan oturumda nil.
     var pendingDecodes: Int? { get }
+    /// Çözücü kareleri reddediyor (#1803): otomatik ekran yazısı bulucusu seyrekleşir.
+    var decoderStrained: Bool { get }
 }
 
 extension StreamControlling {
     func setPlayAudio(_ enabled: Bool) {}
     var connectStep: ConnectStep? { nil }
     var pendingDecodes: Int? { nil }
+    var decoderStrained: Bool { false }
 }
 
 /// TV uygulamasını açık tutan görevli (gerçekte `TVKeeper`).
