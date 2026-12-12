@@ -190,18 +190,38 @@ object OcrNoise {
             if (!bullet && last.last() != ':' && last.last() != '：') { count++; continue }
             val label = tokens.take(count).joinToString(" ")
             if (label.length > GARBLED_LABEL_CHARS || label.none { it.isLetter() }) return 0
-            if (!bullet && (0 until count).any { start -> SpeakerPrefix.nameOnly(tokens.subList(start, count).joinToString(" ")) != null }) return 0
+            val questioned = tokens.take(count).any(::questionedLabel)
+            // Soru imli kırıntıdan sonra iki harfli "ad" ("R? II:") adın okunuşu değil, işaret kırıntısıdır.
+            if (!bullet && (0 until count).any { start ->
+                    val name = SpeakerPrefix.nameOnly(tokens.subList(start, count).joinToString(" "))
+                    name != null && !(questioned && name.count { it.isLetter() } <= 2)
+                }) return 0
             if (label.first() == '(' && label.trimEnd(':', '：').endsWith(")")) return 0
             val core = last.dropLast(1)
-            val garbled = bullet || tokens.take(count).any { !it.first().isLetter() } ||
+            val garbled = bullet || questioned || tokens.take(count).any { !it.first().isLetter() } ||
                 (core.firstOrNull()?.isLowerCase() == true && (core.count { it.isLetter() } <= 3 || core.contains('-')) &&
                     core.lowercase(java.util.Locale.ROOT) !in commonWords)
             if (!garbled) return 0
             val first = tokens[count].trimStart('"', '\'', '“', '‘', '¿', '¡')
-            if (first.firstOrNull()?.isUpperCase() != true || tokens.drop(count).none { token -> token.any { it.isLowerCase() } }) return 0
+            // Soru imli etiketten sonra cümle küçük harfle de sürebilir ("R? II: there is literally…"; #1735 g1212).
+            val opensSentence = first.firstOrNull()?.isUpperCase() == true ||
+                (questioned && first.firstOrNull()?.isLowerCase() == true && count + 1 < tokens.size)
+            if (!opensSentence || tokens.drop(count).none { token -> token.any { it.isLowerCase() } }) return 0
             return count
         }
         return 0
+    }
+
+    /**
+     * Etiket parçasında soru imi: sözcüğün içinde ("Ra?ul:") ya da en çok iki harfli kırıntının sonunda ("R?"). Adın renkli
+     * harfleri "?" okunuyor ("R? II: there is literally something wrong with you."; GitHub #1735 g1212, Windows beta.126 GTA 6).
+     * Gerçek soru sözcüğü ("What?", "Why?") etiket kırıntısı sayılmaz. Windows (QuestionedLabel) ve Mac/iPhone aynı.
+     */
+    private fun questionedLabel(token: String): Boolean {
+        val core = token.trimEnd(':', '：')
+        val mark = core.indexOf('?')
+        if (mark < 0) return false
+        return mark < core.length - 1 || core.count { it.isLetter() } <= 2
     }
 
     /** Bozuk ad etiketinin en çok uzunluğu ([garbledLabel]). */

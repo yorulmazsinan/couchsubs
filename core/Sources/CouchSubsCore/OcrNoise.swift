@@ -190,21 +190,38 @@ public enum OcrNoise {
             if !bullet && last.last != ":" && last.last != "：" { continue }
             let label = tokens[..<count].joined(separator: " ")
             guard label.count <= garbledLabelChars, label.contains(where: \.isLetter) else { return 0 }
-            if !bullet && (0..<count).contains(where: { SpeakerPrefix.nameOnly(tokens[$0..<count].joined(separator: " ")) != nil }) {
+            let questioned = tokens[..<count].contains(where: questionedLabel)
+            // Soru imli kırıntıdan sonra iki harfli "ad" ("R? II:") adın okunuşu değil, işaret kırıntısıdır.
+            if !bullet && (0..<count).contains(where: { start in
+                guard let name = SpeakerPrefix.nameOnly(tokens[start..<count].joined(separator: " ")) else { return false }
+                return !(questioned && name.filter(\.isLetter).count <= 2)
+            }) {
                 return 0
             }
             if label.first == "(" && label.trimmingCharacters(in: CharacterSet(charactersIn: ":：")).hasSuffix(")") { return 0 }
             let core = String(last.dropLast())
-            let garbled = bullet || tokens[..<count].contains(where: { $0.first?.isLetter != true })
+            let garbled = bullet || questioned || tokens[..<count].contains(where: { $0.first?.isLetter != true })
                 || (core.first?.isLowercase == true && (core.filter(\.isLetter).count <= 3 || core.contains("-"))
                     && !commonWords.contains(core.lowercased()))
             guard garbled else { return 0 }
             let first = tokens[count].drop(while: { "\"'“‘¿¡".contains($0) })
-            guard first.first?.isUppercase == true,
-                  tokens[count...].contains(where: { $0.contains(where: \.isLowercase) }) else { return 0 }
+            // Soru imli etiketten sonra cümle küçük harfle de sürebilir ("R? II: there is literally…"; #1735 g1212).
+            let opensSentence = first.first?.isUppercase == true
+                || (questioned && first.first?.isLowercase == true && count + 1 < tokens.count)
+            guard opensSentence, tokens[count...].contains(where: { $0.contains(where: \.isLowercase) }) else { return 0 }
             return count
         }
         return 0
+    }
+
+    /// Etiket parçasında soru imi: sözcüğün içinde ("Ra?ul:") ya da en çok iki harfli kırıntının sonunda ("R?"). Adın renkli
+    /// harfleri "?" okunuyor ("R? II: there is literally something wrong with you."; GitHub #1735 g1212, Windows beta.126 GTA 6).
+    /// Gerçek soru sözcüğü ("What?", "Why?") etiket kırıntısı sayılmaz. Windows (QuestionedLabel) ve Android aynı.
+    private static func questionedLabel(_ token: String) -> Bool {
+        var core = token
+        while core.last == ":" || core.last == "：" { core.removeLast() }
+        guard let mark = core.firstIndex(of: "?") else { return false }
+        return core.index(after: mark) != core.endIndex || core.filter(\.isLetter).count <= 2
     }
 
     /// Bozuk ad etiketinin en çok uzunluğu (`garbledLabel`).

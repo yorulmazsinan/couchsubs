@@ -52,6 +52,9 @@ public final class SubtitlePipeline {
     /// Aynı yerde bu süre içinde gelen bozuk okunuş (`Rereads.isMisreadVariant`) az önce çevrilen satırın okunuşudur
     /// (Windows: MisreadVariantMs, Android: MISREAD_VARIANT_MS).
     public static let misreadVariantMs = 2000
+    /// Bu süre içinde aynı yerde gelen, az önce çevrilen adlı satırın adı düşmüş okunuşu (`isShortenedReread`) yeni satır
+    /// değildir (Windows: ShortenedRereadMs, Android: SHORTENED_REREAD_MS).
+    public static let shortenedRereadMs = 3000
 
     /// Bekletilen okuma: kaynak, yer, bekletilmeye başlandığı an, en çok bekleme, puanı, ilk okunduğu kare.
     private struct Held {
@@ -920,6 +923,14 @@ public final class SubtitlePipeline {
             log("yeniden-okuma: \(SubtitleLog.excerpt(source)) az önce çevrilen satırın bozuk okunuşu, yeniden çevrilmedi")
             return
         }
+        // Adlı satırın adı düşmüş ya da sonu kalmış okunuşu ("Karim: Alright, Jason." → "Jason." → "Alright, Jason."), sonundaki
+        // "?" "0" okunmuş hali (#1735 g1212): aynı yerde kısa süre içinde gelirse yeni satır değildir. Windows ve Android aynı.
+        if let sent = lastSent, sent.at > lastClearAt, now() - sent.at < Self.shortenedRereadMs, Self.sameSpot(box, lastBox),
+           Self.isShortenedReread(source, of: sent.source) {
+            lastSent = (sent.source, sent.score, now())
+            log("yeniden-okuma: \(SubtitleLog.excerpt(source)) az önce çevrilen satırın adı ya da başı düşmüş okunuşu, yeniden çevrilmedi")
+            return
+        }
         if packOnly || !holdReadings { lineLeft(); return enqueue(source, box: box) }
         let packed = findPack(source) != nil
         let time = now()
@@ -1045,12 +1056,39 @@ public final class SubtitlePipeline {
         return isNamedRow(source, of: before, body: body)
     }
 
-    /// İki noktası okunmamış konuşan adı olabilecek tek parça ("Andres", "Andre,"): 3-14 harf, büyük harfle başlar, küçük
+    /// `source`, az önce çevrilen `previous` satırının kısalmış okunuşu mu (GitHub #1735 g1212, Windows beta.126 GTA 6): (1) adlı
+    /// satırın adı düşmüş cümlesi ya da cümlenin sözcük sınırından başlayan sonu ("Karim: Alright, Jason." ardından "Jason." ve
+    /// "Alright, Jason."; "Omar: Man, I'm sorry." ardından "I'm sorry."); renkli ad ve satırın solu bir iki karede okunmuyor, her
+    /// parça yeni satır sayılıp yeniden çevriliyor, TV'de replik üç kez değişiyordu. Okuma ad taşımamalı (başka konuşanın
+    /// "Lucia: Jason." yanıtı yenidir), en az üç harf olmalı, olumsuzluk ya da sayı eklememeli; önceki satır ad taşımıyorsa kural
+    /// uygulanmaz ("I swear to God, you kill me!" / "You kill me!" ayrı satırdır). (2) Cümle sonundaki "?" ya da "." tek
+    /// "0"/"O"/"o" okunmuş aynı cümle ("These guys didn't think of that 0"). Süre ve yer şartını hat koyar (`shortenedRereadMs`).
+    /// Windows (IsShortenedReread) ve Android (isShortenedReread) aynı.
+    static func isShortenedReread(_ source: String, of previous: String) -> Bool {
+        guard !source.contains("\n") else { return false }
+        let trimmed = source.trimmingCharacters(in: .whitespaces)
+        var before = previous
+        while before.last?.isWhitespace == true { before.removeLast() }
+        let chars = Array(trimmed)
+        if chars.count > 2, "0Oo".contains(chars[chars.count - 1]), chars[chars.count - 2].isWhitespace,
+           let end = before.last, "?.!".contains(end) {
+            let stem = TextMatch.normalize(String(trimmed.dropLast()))
+            if !stem.isEmpty && stem == TextMatch.normalize(before) { return true }
+        }
+        guard let named = SpeakerPrefix.split(previous), SpeakerPrefix.split(source) == nil else { return false }
+        let line = TextMatch.normalize(trimmed)
+        let body = TextMatch.normalize(named.body)
+        guard line.filter(\.isLetter).count >= 3, !body.isEmpty, !TextMatch.addsMeaning(source, to: named.body) else { return false }
+        return line == body || body.hasSuffix(" " + line)
+    }
+
+    /// İki noktası okunmamış (virgül ya da ünlem okunan) konuşan adı olabilecek tek parça ("Andres", "Andre,", "Raul!"; #1735
+    /// g1212 "Raul! Money bags coming through."): 3-14 harf, büyük harfle başlar, küçük
     /// harf taşır, yalnız harf, tire ve kesme; sık sözcük (`OcrNoise.commonWords`) ve ad olmayan başlık ("Okay", "Look",
     /// "Wait"; SpeakerPrefix) değil (`isPrefixedReread`). Windows (IsBareName) ve Android (isBareName) aynı.
     private static func isBareName(_ token: String) -> Bool {
         var core = token
-        while core.hasSuffix(",") { core.removeLast() }
+        while core.hasSuffix(",") || core.hasSuffix("!") { core.removeLast() }
         return (3...prefixedRereadChars).contains(core.count) && core.first?.isUppercase == true
             && core.contains(where: \.isLowercase) && core.allSatisfy({ $0.isLetter || "-'’".contains($0) })
             && !OcrNoise.commonWords.contains(core.lowercased()) && SpeakerPrefix.nameOnly(core + ":") != nil

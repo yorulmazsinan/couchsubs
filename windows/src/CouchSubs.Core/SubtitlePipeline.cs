@@ -105,6 +105,11 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     /// (Mac/iPhone: misreadVariantMs, Android: MISREAD_VARIANT_MS).
     /// </summary>
     public const int MisreadVariantMs = 2000;
+    /// <summary>
+    /// Bu süre içinde aynı yerde gelen, az önce çevrilen adlı satırın adı düşmüş okunuşu (<see cref="IsShortenedReread"/>)
+    /// yeni satır değildir (Mac/iPhone: shortenedRereadMs, Android: SHORTENED_REREAD_MS).
+    /// </summary>
+    public const int ShortenedRereadMs = 3000;
     private const int RememberedPairs = 8;
     /// <summary>
     /// Bekletilen okuma (kaynak, yer, bekletilmeye başlandığı an, en çok bekleme, puanı, ilk okunduğu kare). Ölçümlerde
@@ -1116,6 +1121,15 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             Write($"yeniden-okuma: {SubtitleLog.Excerpt(source)} az önce çevrilen satırın bozuk okunuşu, yeniden çevrilmedi");
             return null;
         }
+        // Adlı satırın adı düşmüş ya da sonu kalmış okunuşu ("Karim: Alright, Jason." → "Jason." → "Alright, Jason."), sonundaki
+        // "?" "0" okunmuş hali (#1735 g1212): aynı yerde kısa süre içinde gelirse yeni satır değildir. Mac/iPhone ve Android aynı.
+        if (lastSent is { } shortened && shortened.At > lastClearAt && now() - shortened.At < ShortenedRereadMs && SameSpot(box, LastBox)
+            && IsShortenedReread(source, shortened.Source))
+        {
+            lastSent = shortened with { At = now() };
+            Write($"yeniden-okuma: {SubtitleLog.Excerpt(source)} az önce çevrilen satırın adı ya da başı düşmüş okunuşu, yeniden çevrilmedi");
+            return null;
+        }
         // Yeniden okuma denetimi gecikme eklemez; bekleme süreleri 0 olsa da çalışır.
         var enabled = PackLookup is not null || HoldWithoutPacks;
         if (PackOnly || !enabled) { LineLeft(); return Enqueue(source, box); }
@@ -1255,13 +1269,39 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     }
 
     /// <summary>
-    /// İki noktası okunmamış konuşan adı olabilecek tek parça ("Andres", "Andre,"): 3-14 harf, büyük harfle başlar, küçük
+    /// <paramref name="source"/>, az önce çevrilen <paramref name="previous"/> satırının kısalmış okunuşu mu (GitHub #1735 g1212,
+    /// Windows beta.126 GTA 6): (1) adlı satırın adı düşmüş cümlesi ya da cümlenin sözcük sınırından başlayan sonu ("Karim:
+    /// Alright, Jason." ardından "Jason." ve "Alright, Jason."; "Omar: Man, I'm sorry." ardından "I'm sorry."); renkli ad ve
+    /// satırın solu bir iki karede okunmuyor, her parça yeni satır sayılıp yeniden çevriliyor, TV'de replik üç kez değişiyordu.
+    /// Okuma ad taşımamalı (başka konuşanın "Lucia: Jason." yanıtı yenidir), en az üç harf olmalı, olumsuzluk ya da sayı
+    /// eklememeli; önceki satır ad taşımıyorsa kural uygulanmaz ("I swear to God, you kill me!" / "You kill me!" ayrı satırdır).
+    /// (2) Cümle sonundaki "?" ya da "." tek "0"/"O"/"o" okunmuş aynı cümle ("These guys didn't think of that 0"). Süre ve yer
+    /// şartını hat koyar (<see cref="ShortenedRereadMs"/>). Mac/iPhone (isShortenedReread) ve Android aynı.
+    /// </summary>
+    internal static bool IsShortenedReread(string source, string previous)
+    {
+        if (source.Contains('\n')) return false;
+        var trimmed = source.Trim();
+        var before = previous.TrimEnd();
+        if (trimmed.Length > 2 && trimmed[^1] is '0' or 'O' or 'o' && char.IsWhiteSpace(trimmed[^2])
+            && before.Length > 0 && before[^1] is '?' or '.' or '!'
+            && TextMatch.Normalize(trimmed[..^1]) is { Length: > 0 } stem && stem == TextMatch.Normalize(before)) return true;
+        if (SpeakerPrefix.Parse(previous) is not { } named || SpeakerPrefix.Parse(source) is not null) return false;
+        var line = TextMatch.Normalize(trimmed);
+        var body = TextMatch.Normalize(named.Body);
+        if (line.Count(char.IsLetter) < 3 || body.Length == 0 || TextMatch.AddsMeaning(source, named.Body)) return false;
+        return line == body || body.EndsWith(" " + line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// İki noktası okunmamış (virgül ya da ünlem okunan) konuşan adı olabilecek tek parça ("Andres", "Andre,", "Raul!"; #1735
+    /// g1212 "Raul! Money bags coming through."): 3-14 harf, büyük harfle başlar, küçük
     /// harf taşır, yalnız harf, tire ve kesme; sık sözcük (<see cref="OcrNoise.CommonWords"/>) ve ad olmayan başlık
     /// ("Okay", "Look", "Wait"; SpeakerPrefix) değil (<see cref="IsPrefixedReread"/>).
     /// </summary>
     private static bool IsBareName(string token)
     {
-        var core = token.TrimEnd(',');
+        var core = token.TrimEnd(',', '!');
         return core.Length is >= 3 and <= PrefixedRereadChars && char.IsUpper(core[0]) && core.Any(char.IsLower)
                && core.All(c => char.IsLetter(c) || c is '-' or '\'' or '’')
                && !OcrNoise.CommonWords.Contains(core.ToLowerInvariant()) && SpeakerPrefix.NameOnly(core + ":") is not null;

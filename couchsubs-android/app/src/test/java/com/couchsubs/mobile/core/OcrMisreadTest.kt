@@ -99,14 +99,14 @@ class OcrMisreadTest {
 
     /** Aynı yerde art arda gelen bozuk okunuş az önce çevrilen satırın yerine yeniden çevrilmez (GTA 5, CS-5EVH2Y). */
     @Test fun misreadVariantIsNotTranslatedAgain() {
-        for (vector in objects("variants")) {
+        for (hold in listOf(false, true)) for (vector in objects("variants")) {
             val reads = vector.getJSONArray("reads").let { array -> (0 until array.length()).map { array.getString(it) } }
             val requested = vector.getJSONArray("requested").let { array -> (0 until array.length()).map { array.getString(it) } }
-            assertEquals(reads.joinToString(" | "), requested, translate(reads.flatMap { read -> List(4) { read } }))
+            assertEquals("$hold: " + reads.joinToString(" | "), requested, translate(reads.flatMap { read -> List(4) { read } }, hold))
         }
     }
 
-    private fun translate(frames: List<String>): List<String> {
+    private fun translate(frames: List<String>, hold: Boolean = false): List<String> {
         val executor = Executors.newSingleThreadExecutor()
         val requested = Collections.synchronizedList(mutableListOf<String>())
         val translator = object : TextTranslator {
@@ -120,7 +120,7 @@ class OcrMisreadTest {
             override fun clear() {}
         }
         var time = 0L
-        val pipeline = SubtitlePipeline(translator, sender, { time }, executor)
+        val pipeline = SubtitlePipeline(translator, sender, { time }, executor).also { it.holdReadings = hold }
         try {
             for (frame in frames) {
                 pipeline.process(Reading(listOf(TextLine(frame, TextBox(0.30, 0.85, 0.70, 0.90)))), TextBox(0.0, 0.0, 1.0, 1.0))

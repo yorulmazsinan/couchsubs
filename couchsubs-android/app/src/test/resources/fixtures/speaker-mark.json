@@ -110,7 +110,11 @@
     { "in": "(Sighs): Okay, let's go.", "out": "(Sighs): Okay, let's go." },
     { "in": "Here's how: Go left at the light.", "out": "Here's how: Go left at the light." },
     { "in": "Andrés: You want some more? There's a little bit left here.", "out": "Andrés: You want some more? There's a little bit left here." },
-    { "in": "res: ok", "out": "res: ok" }
+    { "in": "res: ok", "out": "res: ok" },
+    { "in": "R? II: there is literally something wrong with you.", "out": "there is literally something wrong with you." },
+    { "in": "Ra?ul: Get in the car.", "out": "Get in the car." },
+    { "in": "Why? Lucia: Get in the car.", "out": "Why? Lucia: Get in the car." },
+    { "in": "What? No: there is no way.", "out": "What? No: there is no way." }
   ],
   "joined": [
     { "in": "[i Little digging, I should be able to figure out", "out": "Little digging, I should be able to figure out" },

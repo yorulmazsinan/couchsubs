@@ -143,6 +143,12 @@ class SubtitlePipeline(
          */
         const val MISREAD_VARIANT_MS = 2000
 
+        /**
+         * Bu süre içinde aynı yerde gelen, az önce çevrilen adlı satırın adı düşmüş okunuşu ([isShortenedReread]) yeni satır
+         * değildir (Windows: ShortenedRereadMs, Mac/iPhone: shortenedRereadMs).
+         */
+        const val SHORTENED_REREAD_MS = 3000
+
         /** Satır ekrandan kalktıktan sonra gelen çevirinin TV'de kalacağı süre (TV uygulamasıyla aynı kural). */
         fun readingTime(text: String) = minOf(8000, 2000 + text.length * 60)
 
@@ -879,6 +885,15 @@ class SubtitlePipeline(
                 return null
             }
         }
+        // Adlı satırın adı düşmüş ya da sonu kalmış okunuşu ("Karim: Alright, Jason." → "Jason." → "Alright, Jason."), sonundaki
+        // "?" "0" okunmuş hali (#1735 g1212): aynı yerde kısa süre içinde gelirse yeni satır değildir. Windows ve Mac/iPhone aynı.
+        lastSent?.let { sent ->
+            if (sent.at > lastClearAt && now() - sent.at < SHORTENED_REREAD_MS && Rereads.sameSpot(box, lastSentBox) &&
+                isShortenedReread(source, sent.source)) {
+                lastSent = sent.copy(at = now())
+                return null
+            }
+        }
         if (packOnly() || !holdReadings) { lineLeft(); return enqueue(source, box) }
         val packed = findPack(source) != null
         // Az önce çevrilen satırın daha iyi olmayan yeniden okuması yeni satır değildir (TV'de üst üste binmesin).
@@ -1463,12 +1478,40 @@ internal fun isPrefixedReread(source: String, previous: String): Boolean {
 }
 
 /**
- * İki noktası okunmamış konuşan adı olabilecek tek parça ("Andres", "Andre,"): 3-14 harf, büyük harfle başlar, küçük harf
+ * [source], az önce çevrilen [previous] satırının kısalmış okunuşu mu (GitHub #1735 g1212, Windows beta.126 GTA 6): (1) adlı
+ * satırın adı düşmüş cümlesi ya da cümlenin sözcük sınırından başlayan sonu ("Karim: Alright, Jason." ardından "Jason." ve
+ * "Alright, Jason."; "Omar: Man, I'm sorry." ardından "I'm sorry."); renkli ad ve satırın solu bir iki karede okunmuyor, her
+ * parça yeni satır sayılıp yeniden çevriliyor, TV'de replik üç kez değişiyordu. Okuma ad taşımamalı (başka konuşanın
+ * "Lucia: Jason." yanıtı yenidir), en az üç harf olmalı, olumsuzluk ya da sayı eklememeli; önceki satır ad taşımıyorsa kural
+ * uygulanmaz ("I swear to God, you kill me!" / "You kill me!" ayrı satırdır). (2) Cümle sonundaki "?" ya da "." tek
+ * "0"/"O"/"o" okunmuş aynı cümle ("These guys didn't think of that 0"). Süre ve yer şartını hat koyar
+ * ([SubtitlePipeline.SHORTENED_REREAD_MS]). Windows (IsShortenedReread) ve Mac/iPhone (isShortenedReread) aynı.
+ */
+internal fun isShortenedReread(source: String, previous: String): Boolean {
+    if ('\n' in source) return false
+    val trimmed = source.trim()
+    val before = previous.trimEnd()
+    if (trimmed.length > 2 && trimmed.last() in "0Oo" && trimmed[trimmed.length - 2].isWhitespace() &&
+        before.isNotEmpty() && before.last() in "?.!") {
+        val stem = TextMatch.normalize(trimmed.dropLast(1))
+        if (stem.isNotEmpty() && stem == TextMatch.normalize(before)) return true
+    }
+    val named = SpeakerPrefix.split(previous) ?: return false
+    if (SpeakerPrefix.split(source) != null) return false
+    val line = TextMatch.normalize(trimmed)
+    val body = TextMatch.normalize(named.body)
+    if (line.count { it.isLetter() } < 3 || body.isEmpty() || TextMatch.addsMeaning(source, named.body)) return false
+    return line == body || body.endsWith(" $line")
+}
+
+/**
+ * İki noktası okunmamış (virgül ya da ünlem okunan) konuşan adı olabilecek tek parça ("Andres", "Andre,", "Raul!"; #1735
+ * g1212 "Raul! Money bags coming through."): 3-14 harf, büyük harfle başlar, küçük harf
  * taşır, yalnız harf, tire ve kesme; sık sözcük ([OcrNoise.commonWords]) ve ad olmayan başlık ("Okay", "Look", "Wait";
  * SpeakerPrefix) değil ([isPrefixedReread]). Windows (IsBareName) ve Mac/iPhone (isBareName) aynı.
  */
 private fun isBareName(token: String): Boolean {
-    val core = token.trimEnd(',')
+    val core = token.trimEnd(',', '!')
     return core.length in 3..PREFIXED_REREAD_CHARS && core.first().isUpperCase() && core.any { it.isLowerCase() } &&
         core.all { it.isLetter() || it == '-' || it == '\'' || it == '’' } &&
         core.lowercase(java.util.Locale.ROOT) !in OcrNoise.commonWords && SpeakerPrefix.nameOnly("$core:") != null
