@@ -215,6 +215,10 @@ public static partial class OcrNoise
         // Konuşan adına yapışık açılan parantez ("[Billy: Holy shit."; #1576 beta.121): işaret adın önüne yapışmış.
         if (tokens.Length > 1 && IsBracketedLabel(tokens[0])) return string.Join(' ', [tokens[0][1..], .. tokens[1..]]);
         if (GarbledLabel(tokens) is > 0 and var label) return string.Join(' ', tokens[label..]);
+        // Renkli adın yalnız imden ("[:") ya da bir iki harf ve iki imden ("Fl.-") oluşan okunuşu ("[: Fuck everyone else,
+        // Lu.", "Fl.- Don't stop 'til Cuba."; #1735 g1747, Windows beta.127 GTA 6): ardından büyük harfle cümle başlıyorsa atılır.
+        if (tokens.Length > 1 && IsPunctuatedCrumb(tokens[0]) && StartsCapital(tokens[1]) && tokens[1..].Any(t => t.Any(char.IsLower)))
+            return string.Join(' ', tokens[1..]);
         if (LowercaseCrumbs(tokens) is > 0 and var crumbs) return string.Join(' ', tokens[crumbs..]);
         // Konuşan adından sonra iki noktanın kapanan parantezli okunuşu ("Villi: I)' Copy that, L."; #1735 g1219): işaret atılır,
         // ad kalır.
@@ -330,6 +334,24 @@ public static partial class OcrNoise
         }
         return 0;
     }
+
+    /// <summary>
+    /// İmli ad kırıntısı: bir iki harf ve ardından en az iki farklı im ("Fl.-", "I:-"; "Oh...", "Uh--" değil) ya da harfsiz, iki nokta taşıyan im dizisi
+    /// ("[:", "(:"). Mac/iPhone (isPunctuatedCrumb) ve Android (isPunctuatedCrumb) aynı.
+    /// </summary>
+    private static bool IsPunctuatedCrumb(string token)
+    {
+        const string marks = ".-:;_–—";
+        if (token.Length is < 2 or > 5) return false;
+        if (!token.Any(char.IsLetterOrDigit))
+            return token.Contains(':') && token.All(c => marks.Contains(c) || c is '[' or ']' or '(' or ')');
+        var letters = token.TakeWhile(char.IsLetter).Count();
+        var tail = token[letters..];
+        return letters is 1 or 2 && tail.Length >= 2 && tail.All(c => marks.Contains(c)) && tail.Distinct().Count() >= 2;
+    }
+
+    private static bool StartsCapital(string token) =>
+        token.TrimStart('"', '\'', '“', '‘', '¿', '¡').FirstOrDefault() is var c && char.IsLetter(c) && char.IsUpper(c);
 
     /// <summary>
     /// Satır başındaki yalnız dik çizgiden ("I", "III", "l", "|", "1") oluşan parçaların sayısı; en çok beş. Mac/iPhone

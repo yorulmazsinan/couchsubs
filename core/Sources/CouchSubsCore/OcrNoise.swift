@@ -161,6 +161,12 @@ public enum OcrNoise {
         if tokens.count > 1, isBracketedLabel(tokens[0]) { return ([String(tokens[0].dropFirst())] + tokens.dropFirst()).joined(separator: " ") }
         let label = garbledLabel(tokens)
         if label > 0 { return tokens[label...].joined(separator: " ") }
+        // Renkli adın yalnız imden ("[:") ya da bir iki harf ve iki imden ("Fl.-") oluşan okunuşu ("[: Fuck everyone else,
+        // Lu.", "Fl.- Don't stop 'til Cuba."; #1735 g1747, Windows beta.127 GTA 6): ardından büyük harfle cümle başlıyorsa atılır.
+        if tokens.count > 1, isPunctuatedCrumb(tokens[0]), startsCapital(tokens[1]),
+           tokens[1...].contains(where: { $0.contains(where: \.isLowercase) }) {
+            return tokens[1...].joined(separator: " ")
+        }
         let crumbs = lowercaseCrumbs(tokens)
         if crumbs > 0 { return tokens[crumbs...].joined(separator: " ") }
         // Konuşan adından sonra iki noktanın kapanan parantezli okunuşu ("Villi: I)' Copy that, L."; #1735 g1219): işaret atılır,
@@ -313,6 +319,24 @@ public enum OcrNoise {
             return count
         }
         return 0
+    }
+
+    /// İmli ad kırıntısı: bir iki harf ve ardından en az iki farklı im ("Fl.-", "I:-"; "Oh...", "Uh--" değil) ya da harfsiz, iki nokta taşıyan im dizisi
+    /// ("[:", "(:"). Windows (IsPunctuatedCrumb) ve Android (isPunctuatedCrumb) aynı.
+    private static func isPunctuatedCrumb(_ token: String) -> Bool {
+        let marks: Set<Character> = [".", "-", ":", ";", "_", "–", "—"]
+        guard (2...5).contains(token.count) else { return false }
+        if !token.contains(where: { $0.isLetter || $0.isNumber }) {
+            return token.contains(":") && token.allSatisfy { marks.contains($0) || "[]()".contains($0) }
+        }
+        let letters = token.prefix(while: \.isLetter).count
+        let tail = token.dropFirst(letters)
+        return (1...2).contains(letters) && tail.count >= 2 && tail.allSatisfy { marks.contains($0) } && Set(tail).count >= 2
+    }
+
+    private static func startsCapital(_ token: String) -> Bool {
+        guard let first = token.drop(while: { "\"'“‘¿¡".contains($0) }).first else { return false }
+        return first.isLetter && first.isUppercase
     }
 
     /// Satır başındaki yalnız dik çizgiden ("I", "III", "l", "|", "1") oluşan parçaların sayısı; en çok beş. Windows

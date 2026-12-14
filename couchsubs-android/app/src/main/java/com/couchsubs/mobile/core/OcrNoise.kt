@@ -195,6 +195,11 @@ object OcrNoise {
         if (tokens.size > 1 && isBracketedLabel(tokens[0])) return (listOf(tokens[0].drop(1)) + tokens.drop(1)).joinToString(" ")
         val label = garbledLabel(tokens)
         if (label > 0) return tokens.drop(label).joinToString(" ")
+        // Renkli adın yalnız imden ("[:") ya da bir iki harf ve iki imden ("Fl.-") oluşan okunuşu ("[: Fuck everyone else,
+        // Lu.", "Fl.- Don't stop 'til Cuba."; #1735 g1747, Windows beta.127 GTA 6): ardından büyük harfle cümle başlıyorsa atılır.
+        if (tokens.size > 1 && isPunctuatedCrumb(tokens[0]) && startsCapital(tokens[1]) &&
+            tokens.drop(1).any { token -> token.any { it.isLowerCase() } }
+        ) return tokens.drop(1).joinToString(" ")
         val crumbs = lowercaseCrumbs(tokens)
         if (crumbs > 0) return tokens.drop(crumbs).joinToString(" ")
         // Konuşan adından sonra iki noktanın kapanan parantezli okunuşu ("Villi: I)' Copy that, L."; #1735 g1219): işaret atılır,
@@ -311,6 +316,24 @@ object OcrNoise {
             return count
         }
         return 0
+    }
+
+    /**
+     * İmli ad kırıntısı: bir iki harf ve ardından en az iki farklı im ("Fl.-", "I:-"; "Oh...", "Uh--" değil) ya da harfsiz, iki nokta taşıyan im dizisi
+     * ("[:", "(:"). Windows (IsPunctuatedCrumb) ve Mac/iPhone (isPunctuatedCrumb) aynı.
+     */
+    private fun isPunctuatedCrumb(token: String): Boolean {
+        val marks = ".-:;_–—"
+        if (token.length !in 2..5) return false
+        if (token.none { it.isLetterOrDigit() }) return ':' in token && token.all { it in marks || it in "[]()" }
+        val letters = token.takeWhile { it.isLetter() }.length
+        val tail = token.drop(letters)
+        return letters in 1..2 && tail.length >= 2 && tail.all { it in marks } && tail.toSet().size >= 2
+    }
+
+    private fun startsCapital(token: String): Boolean {
+        val first = token.trimStart('"', '\'', '“', '‘', '¿', '¡').firstOrNull() ?: return false
+        return first.isLetter() && first.isUpperCase()
     }
 
     /**
