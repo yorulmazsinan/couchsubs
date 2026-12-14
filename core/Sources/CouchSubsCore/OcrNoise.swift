@@ -109,6 +109,20 @@ public enum OcrNoise {
             tokens[tokens.count - 1] = last
             changed = true
         }
+        // Satır ortasında sözcüğe yapışık, kapanışı olmayan açılış ("so you can be (together."; #1735 g1219, Windows beta.127
+        // GTA 6): yazı tanımanın uydurmasıdır, çeviride Türkçenin ortasında "(" kalıyordu. Yalnız küçük harfle süren sözcüğe
+        // yapışık ve satırda (ya da okumanın öbür satırlarında) kapanışı yoksa atılır; "(I mean)", "(laughs)" kalır.
+        for index in 1..<tokens.count {
+            let token = tokens[index]
+            guard token.count >= 3, let open = token.first, open == "(" || open == "[" else { continue }
+            let next = token[token.index(after: token.startIndex)]
+            guard next.isLetter, next.isLowercase else { continue }
+            let close: Character = open == "(" ? ")" : "]"
+            let text = others + " " + tokens.joined(separator: " ")
+            guard text.filter({ $0 == open }).count > text.filter({ $0 == close }).count else { continue }
+            tokens[index].removeFirst()
+            changed = true
+        }
         guard changed, tokens.joined().contains(where: \.isLetter) else { return line }
         return tokens.joined(separator: " ")
     }
@@ -147,6 +161,12 @@ public enum OcrNoise {
         if tokens.count > 1, isBracketedLabel(tokens[0]) { return ([String(tokens[0].dropFirst())] + tokens.dropFirst()).joined(separator: " ") }
         let label = garbledLabel(tokens)
         if label > 0 { return tokens[label...].joined(separator: " ") }
+        // Konuşan adından sonra iki noktanın kapanan parantezli okunuşu ("Villi: I)' Copy that, L."; #1735 g1219): işaret atılır,
+        // ad kalır.
+        if tokens.count >= 3, isBareLabel(tokens[0]), isParenMark(tokens[1]),
+           tokens[2].drop(while: { "\"'“‘".contains($0) }).first?.isUppercase == true {
+            return ([tokens[0]] + tokens[2...]).joined(separator: " ")
+        }
         var marks = tokens.count >= 3 && tokens[0] == "I" && tokens[1] == "I" ? 2 : 0
         var digit = false
         while marks < 4, marks < tokens.count - 1, let kind = leadingMark(tokens[marks]) ?? nameMark(tokens, at: marks) {
@@ -211,9 +231,20 @@ public enum OcrNoise {
             let last = tokens[count - 1]
             let chars = Array(last)
             let bullet = chars.count > 1 && bullets.contains(chars[chars.count - 1]) && chars[chars.count - 2].isLetter
-            if !bullet && last.last != ":" && last.last != "：" { continue }
+            let paren = isParenColon(last)
+            if !bullet && !paren && last.last != ":" && last.last != "：" { continue }
             let label = tokens[..<count].joined(separator: " ")
             guard label.count <= garbledLabelChars, label.contains(where: \.isLetter) else { return 0 }
+            // İki noktası kapanan parantez ve kesme okunan ad ("Vimta)' Southwest. Go.", "Villi-I)' Target is below.", "Wii
+            // MI-I)' Dinghy... set... go!"; #1735 g1219, Windows beta.127 GTA 6, renkli "Vinny:"): etikette açılış yoksa
+            // bozuk addır, atılır. Ardından büyük harfle başlayan, küçük harf taşıyan cümle gelmeli.
+            if paren {
+                guard !label.contains("("), !label.contains("[") else { return 0 }
+                let first = tokens[count].drop(while: { "\"'“‘¿¡".contains($0) })
+                guard first.first?.isUppercase == true,
+                      tokens[count...].contains(where: { $0.contains(where: \.isLowercase) }) else { return 0 }
+                return count
+            }
             let questioned = tokens[..<count].contains(where: questionedLabel)
             // Soru imli kırıntıdan sonra iki harfli "ad" ("R? II:") adın okunuşu değil, işaret kırıntısıdır.
             if !bullet && (0..<count).contains(where: { start in
@@ -246,6 +277,22 @@ public enum OcrNoise {
         while core.last == ":" || core.last == "：" { core.removeLast() }
         guard let mark = core.firstIndex(of: "?") else { return false }
         return core.index(after: mark) != core.endIndex || core.filter(\.isLetter).count <= 2
+    }
+
+    /// Konuşan adının iki noktası kapanan parantez ve kesme okunmuş sonu ("Vimta)'", "MI-I)'", "I)’"; #1735 g1219).
+    /// Windows (IsParenColon) ve Android (isParenColon) aynı.
+    private static func isParenColon(_ token: String) -> Bool {
+        let chars = Array(token)
+        return chars.count >= 3 && "'’".contains(chars[chars.count - 1]) && ")]".contains(chars[chars.count - 2])
+    }
+
+    /// Addan sonra kalan, iki noktanın kapanan parantezli okunuşu: en çok üç dik çizgi ya da tire ve ")'" ("I)'", "I-I)'").
+    /// Windows (IsParenMark) ve Android (isParenMark) aynı.
+    private static func isParenMark(_ token: String) -> Bool {
+        guard isParenColon(token) else { return false }
+        let core = token.dropLast(2)
+        return (1...3).contains(core.count) && core.allSatisfy { strokes.contains($0) || markJunk.contains($0) }
+            && core.contains(where: { strokes.contains($0) })
     }
 
     /// Bozuk ad etiketinin en çok uzunluğu (`garbledLabel`).
