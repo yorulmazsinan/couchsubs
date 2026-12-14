@@ -268,8 +268,13 @@ object OcrNoise {
      * Windows (OcrNoise.GarbledLabel) ve Mac/iPhone (OcrNoise.garbledLabel) aynı kuralı uygular.
      */
     internal fun garbledLabel(tokens: List<String>): Int {
+        // Renkli adın harfleri dik çizgi okunmuşsa ("I III I I a: It's now or never, Jay!"; #1735 g1709, Windows beta.127
+        // GTA 6) etiketin önünde çizgi parçaları dizilir; TV'de çevirinin başında "| | |" gibi görünüyordu. Bu dizi etikete
+        // sayılır ve etiket bozuktur.
+        val strokeCount = strokeRun(tokens)
+        val limit = maxOf(3, strokeCount + 1)
         var count = 1
-        while (count <= 3 && count < tokens.size) {
+        while (count <= limit && count < tokens.size) {
             val last = tokens[count - 1]
             val bullet = last.length > 1 && last.last() in BULLETS && last[last.length - 2].isLetter()
             val paren = isParenColon(last)
@@ -293,7 +298,8 @@ object OcrNoise {
                 }) return 0
             if (label.first() == '(' && label.trimEnd(':', '：').endsWith(")")) return 0
             val core = last.dropLast(1)
-            val garbled = bullet || questioned || tokens.take(count).any { !it.first().isLetter() } ||
+            val garbled = bullet || questioned || (count >= 3 && strokeCount >= count - 1) ||
+                tokens.take(count).any { !it.first().isLetter() } ||
                 (core.firstOrNull()?.isLowerCase() == true && (core.count { it.isLetter() } <= 3 || core.contains('-')) &&
                     core.lowercase(java.util.Locale.ROOT) !in commonWords)
             if (!garbled) return 0
@@ -305,6 +311,16 @@ object OcrNoise {
             return count
         }
         return 0
+    }
+
+    /**
+     * Satır başındaki yalnız dik çizgiden ("I", "III", "l", "|", "1") oluşan parçaların sayısı; en çok beş. Windows
+     * (StrokeRun) ve Mac/iPhone (strokeRun) aynı.
+     */
+    private fun strokeRun(tokens: List<String>): Int {
+        var run = 0
+        while (run < 5 && run < tokens.size && tokens[run].length in 1..3 && tokens[run].all { it in STROKES }) run++
+        return run
     }
 
     /**

@@ -265,8 +265,13 @@ public enum OcrNoise {
     /// parantezli açıklama ("(Sighs):") dokunulmaz; uzun küçük harfli parça ("Kat fill:") ve "Y ago:" da. Dönen değer
     /// atılacak parça sayısı (yoksa 0). Windows (OcrNoise.GarbledLabel) ve Android (OcrNoise.garbledLabel) aynı kuralı uygular.
     static func garbledLabel(_ tokens: [String]) -> Int {
+        // Renkli adın harfleri dik çizgi okunmuşsa ("I III I I a: It's now or never, Jay!"; #1735 g1709, Windows beta.127
+        // GTA 6) etiketin önünde çizgi parçaları dizilir; TV'de çevirinin başında "| | |" gibi görünüyordu. Bu dizi etikete
+        // sayılır ve etiket bozuktur.
+        let strokeCount = strokeRun(tokens)
+        let limit = max(3, strokeCount + 1)
         var count = 1
-        while count <= 3 && count < tokens.count {
+        while count <= limit && count < tokens.count {
             defer { count += 1 }
             let last = tokens[count - 1]
             let chars = Array(last)
@@ -295,7 +300,8 @@ public enum OcrNoise {
             }
             if label.first == "(" && label.trimmingCharacters(in: CharacterSet(charactersIn: ":：")).hasSuffix(")") { return 0 }
             let core = String(last.dropLast())
-            let garbled = bullet || questioned || tokens[..<count].contains(where: { $0.first?.isLetter != true })
+            let garbled = bullet || questioned || (count >= 3 && strokeCount >= count - 1)
+                || tokens[..<count].contains(where: { $0.first?.isLetter != true })
                 || (core.first?.isLowercase == true && (core.filter(\.isLetter).count <= 3 || core.contains("-"))
                     && !commonWords.contains(core.lowercased()))
             guard garbled else { return 0 }
@@ -307,6 +313,16 @@ public enum OcrNoise {
             return count
         }
         return 0
+    }
+
+    /// Satır başındaki yalnız dik çizgiden ("I", "III", "l", "|", "1") oluşan parçaların sayısı; en çok beş. Windows
+    /// (StrokeRun) ve Android (strokeRun) aynı.
+    private static func strokeRun(_ tokens: [String]) -> Int {
+        var run = 0
+        while run < 5 && run < tokens.count && (1...3).contains(tokens[run].count) && tokens[run].allSatisfy({ strokes.contains($0) }) {
+            run += 1
+        }
+        return run
     }
 
     /// Etiket parçasında soru imi: sözcüğün içinde ("Ra?ul:") ya da en çok iki harfli kırıntının sonunda ("R?"). Adın renkli

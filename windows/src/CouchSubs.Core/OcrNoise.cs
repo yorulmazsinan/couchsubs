@@ -289,7 +289,12 @@ public static partial class OcrNoise
     /// </summary>
     internal static int GarbledLabel(string[] tokens)
     {
-        for (var count = 1; count <= 3 && count < tokens.Length; count++)
+        // Renkli adın harfleri dik çizgi okunmuşsa ("I III I I a: It's now or never, Jay!"; #1735 g1709, Windows beta.127
+        // GTA 6) etiketin önünde çizgi parçaları dizilir; TV'de çevirinin başında "| | |" gibi görünüyordu. Bu dizi etikete
+        // sayılır ve etiket bozuktur.
+        var strokes = StrokeRun(tokens);
+        var limit = Math.Max(3, strokes + 1);
+        for (var count = 1; count <= limit && count < tokens.Length; count++)
         {
             var last = tokens[count - 1];
             var bullet = last.Length > 1 && Bullets.Contains(last[^1]) && char.IsLetter(last[^2]);
@@ -312,7 +317,8 @@ public static partial class OcrNoise
                     && !(questioned && name.Count(char.IsLetter) <= 2))) return 0;
             if (label[0] == '(' && label.TrimEnd(':', '：').EndsWith(')')) return 0;
             var core = last[..^1];
-            var garbled = bullet || questioned || tokens[..count].Any(token => !char.IsLetter(token[0]))
+            var garbled = bullet || questioned || (count >= 3 && strokes >= count - 1)
+                          || tokens[..count].Any(token => !char.IsLetter(token[0]))
                           || (core.Length > 0 && char.IsLower(core[0]) && (core.Count(char.IsLetter) <= 3 || core.Contains('-'))
                               && !CommonWords.Contains(core.ToLowerInvariant()));
             if (!garbled) return 0;
@@ -323,6 +329,17 @@ public static partial class OcrNoise
             return count;
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Satır başındaki yalnız dik çizgiden ("I", "III", "l", "|", "1") oluşan parçaların sayısı; en çok beş. Mac/iPhone
+    /// (strokeRun) ve Android (strokeRun) aynı.
+    /// </summary>
+    private static int StrokeRun(string[] tokens)
+    {
+        var run = 0;
+        while (run < 5 && run < tokens.Length && tokens[run].Length is >= 1 and <= 3 && tokens[run].All(c => Strokes.Contains(c))) run++;
+        return run;
     }
 
     /// <summary>
