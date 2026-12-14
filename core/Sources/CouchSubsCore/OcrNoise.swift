@@ -180,6 +180,13 @@ public enum OcrNoise {
         let first = rest[0]
         // Önceki altyazının süren cümlesinin önündeki ad kırıntısı ("I. it's probably the last one…", "i; has been for
         // nothing.", "L] it's not even…"; #1735 g1029): cümle küçük harfle sürer, yalnız kırıntı atılır.
+        // Birden çok işaret parçasından sonra küçük harfle süren cümle ("II ill', • so we'll cross that one first."; #1735 g1245):
+        // önceki altyazının süreni, aynı cümle işaretle yeniden çevrilip TV'de tekrar ediyordu. Parçalardan biri madde imi ya da
+        // noktalama taşımalı ("Ill be there" gibi tek sözcük kalır); rakam işaretinde uygulanmaz.
+        if marks >= 2, !digit, rest.count >= 2, first.first?.isLetter == true, first.first?.isLowercase == true,
+           tokens[..<marks].contains(where: { $0.contains(where: { bullets.contains($0) || markPunctuation.contains($0) || markJunk.contains($0) }) }) {
+            return rest.joined(separator: " ")
+        }
         if marks == 1, rest.count >= 2, isContinuationMark(tokens[0]),
            first.first(where: \.isLetter)?.isLowercase == true, first.first?.isLetter == true {
             return rest.joined(separator: " ")

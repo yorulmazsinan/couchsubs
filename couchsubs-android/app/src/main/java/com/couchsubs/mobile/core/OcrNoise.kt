@@ -180,6 +180,12 @@ object OcrNoise {
         val first = rest[0]
         // Önceki altyazının süren cümlesinin önündeki ad kırıntısı ("I. it's probably the last one…", "i; has been for
         // nothing.", "L] it's not even…"; #1735 g1029): cümle küçük harfle sürer, yalnız kırıntı atılır.
+        // Birden çok işaret parçasından sonra küçük harfle süren cümle ("II ill', • so we'll cross that one first."; #1735 g1245):
+        // önceki altyazının süreni, aynı cümle işaretle yeniden çevrilip TV'de tekrar ediyordu. Parçalardan biri madde imi ya da
+        // noktalama taşımalı ("Ill be there" gibi tek sözcük kalır); rakam işaretinde uygulanmaz.
+        if (marks >= 2 && !digit && rest.size >= 2 && first[0].isLetter() && first[0].isLowerCase() &&
+            tokens.take(marks).any { token -> token.any { it in BULLETS || it in MARK_PUNCTUATION || it in MARK_JUNK } }
+        ) return rest.joinToString(" ")
         if (marks == 1 && rest.size >= 2 && isContinuationMark(tokens[0]) && first[0].isLetter() && first[0].isLowerCase()) {
             return rest.joinToString(" ")
         }

@@ -169,7 +169,9 @@
     { "in": "Wii MI-I)' Dinghy... set... go!", "out": "Dinghy... set... go!" },
     { "in": "Villi: I)' Copy that, L. Just breathe.", "out": "Villi: Copy that, L. Just breathe." },
     { "in": "(laughs)' Okay, fine.", "out": "(laughs)' Okay, fine." },
-    { "in": "Okay)' fine then.", "out": "Okay)' fine then." }
+    { "in": "Okay)' fine then.", "out": "Okay)' fine then." },
+    { "in": "II ill', • so we'll cross that one first.", "out": "so we'll cross that one first." },
+    { "in": "Ill be there soon.", "out": "Ill be there soon." }
   ],
   "pool": [
     { "text": "ill .1 Nah, it's for those crazy fucking guanacos.", "accepts": false },
