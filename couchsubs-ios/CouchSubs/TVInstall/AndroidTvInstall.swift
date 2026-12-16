@@ -535,7 +535,7 @@ final class AndroidTvInstaller {
                 throw AndroidInstallFailure(error: .foreignApp, detail: output.trimmingCharacters(in: .whitespacesAndNewlines))
             }
             progress(.uninstalling)
-            log.write("TV'deki başka imzalı kopya kaldırılıyor (\(replaceForeign ? "kullanıcı onayladı" : "Play kopyası")): \((try? adb.run("shell:pm uninstall \(Self.packageName)")) ?? "?")")
+            log.write("TV'deki başka imzalı kopya kaldırılıyor (\(replaceForeign ? "kullanıcı onayladı" : "eski Play kopyası")): \((try? adb.run("shell:pm uninstall \(Self.packageName)")) ?? "?")")
             progress(.installing)
             output = try install(adb, bytes)
         } else if Self.needsReplace(output) {
