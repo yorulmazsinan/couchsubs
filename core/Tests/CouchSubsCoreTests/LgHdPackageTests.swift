@@ -18,16 +18,12 @@ final class LgHdPackageTests: XCTestCase {
         let appJs: String
     }
 
-    private var suite = ""
-
     override func setUp() {
         super.setUp()
-        suite = "LgHdPackageTests-\(UUID().uuidString)"
-        LgHdPackage.defaults = UserDefaults(suiteName: suite)!
+        LgHdPackage.defaults = TestDefaults.make("LgHdPackageTests")
     }
 
     override func tearDown() {
-        LgHdPackage.defaults.removePersistentDomain(forName: suite)
         LgHdPackage.defaults = .standard
         super.tearDown()
     }
@@ -100,7 +96,8 @@ final class LgHdPackageTests: XCTestCase {
     func testReportedScreenLineSurvivesAnAppRestart() {
         let line = "tv webOS 05.70.50 43LH590V-ZD cr38 dev 1920x1080 · mode in-app · scr 1280x720 dpr 1 vp device z 0.6667"
         LgHdPackage.remember(host: "192.168.1.8", event: line)
-        LgHdPackage.defaults = UserDefaults(suiteName: suite)!
+        // Bellekte kopya yok: satır kalıcı depoda, uygulama yeniden açılınca oradan okunur.
+        XCTAssertEqual(LgHdPackage.defaults.dictionary(forKey: LgHdPackage.reportsKey) as? [String: String], ["192.168.1.8": line])
         XCTAssertEqual(LgHdPackage.reported(host: "192.168.1.8"), line)
         XCTAssertTrue(LgHdPackage.screen(reply: "", reported: LgHdPackage.reported(host: "192.168.1.8")).hd)
     }
