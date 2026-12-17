@@ -150,3 +150,23 @@ yazıldı. v17 ve eski `index.json` yerelde yedekte.
 13 Aralık 2026: `gta-6` v20 yayınlandı (#1717): harita ekranındaki "STUDY" tuş eylemi "Çalışma Odası" değil "İncele"
 (paketteki "Examine"/"Inspect" ile aynı). Anahtarlar değişmedi; kanıt yeniden yüklendi. v19 ve eski `index.json`
 yerelde yedekte.
+
+## Bilinen satırlar kümesi (`knownlines.py`)
+
+Oyunun tam metin dökümü varsa (GTA 6: `psviethoa/gta6-text-lang`, `en-US.tsv`) diyalog satırlarından bir "bilinen
+satırlar" kümesi yapılır. Uygulamalar (KnownLines; Ayarlar › GTA 6 Bilinen Satırlar) altyazı alanında okunan
+yazı bu kümede yoksa onu tabela, telefon mesajı ya da HUD yazısı sayar ve göstermez. Kümede olan satırın Türkçesi yine
+paketten, pakette yoksa çeviri motorundan gelir. Dosyada İngilizce metin yoktur, yalnız anahtarlar ve bulanık imzalar
+vardır. Döküm repoya konmaz. Kümeye diyalog satırları, iki konuşmacılı satırlar (`~n~~m~`) ve oyun içi TV haberi, kamu spotu, reklam ve radyo gibi `ui` sayılmış ama konuşma akışındaki tablolar (`speech_tables`) girer; sosyal medya gönderileri, resim yazıları ve ayar menüsü açıklamaları girmez.
+
+```sh
+python3 tools/packs/knownlines.py ~/indirilen/en-US.tsv gta-6-known.json.gz
+```
+
+Bu dosya diğer paketler gibi R2'ye (`packs/gta-6-known.json.gz`) yüklenir; `server/packs/scripts/build-index.mjs`
+onu `index.json`'da paketlerden ayrı `known` listesine yazar. Uygulamalar bu listeyi `GET /v1/known`'dan alır, dosyayı
+`GET /v1/packs/:id`'den indirir; paket listesinde olmadığı için onu okuyamayan eski sürümler ~12 MB'ı boşuna indirmez.
+Kimlik `-known` ile biter. Kimliğin `-known`suz hâli
+oyunun adıdır (`gta-6`). GTA 6 (Xbox 1.0.2.1) dökümünden yapılan küme 594 bin anahtar, ~12 MB'tır. Oyun güncellemesiyle
+yeni konuşmalar gelince döküm yenilenir ve küme yeniden üretilir: kümede olmayan yeni satırlar gösterilmez.
+Ortak deneme verisi `knownfixture.py` ile üretilir (`Fixtures/known-lines.json`).

@@ -330,6 +330,12 @@ public final class SubtitlePipeline {
     public var skipsTurkish = true
     /// Hiçbir pakette bulunmayan kararlı satır (ortak havuz için).
     public var onPackMiss: ((String) -> Void)?
+    /// Bilinen satırlar kapısı (`KnownLines`, GTA 6): oynanan oyunun kümesi varsa kararlı okuma önce orada aranır; kümede
+    /// olmayan okuma (tabela, telefon mesajı, HUD) ne pakete ne motora gider, ekrandaki altyazı temizlenir, havuza da
+    /// önerilmez; okumanın yalnız bazı satırları kümedeyse kalanı atılır. Kümesi olmayan oyunda `.open` döner (bugünkü
+    /// davranış). Yalnız altyazı alanı içindir; ek alanlar (`RegionWatcher`) etkilenmez. Windows (KnownLookup) ve Android
+    /// (knownLookup) aynı.
+    public var knownLookup: ((String) -> KnownGate)?
     /// Altyazı alanındaki blok sahne yazısı sayılıp atıldı (`SceneText.reason`); telefon çevirisi kapalıyken telefon
     /// listesi için ipucu (`GamePhoneHint`). Kararları değiştirmez.
     public var onSceneTextDropped: ((String) -> Void)?
@@ -1173,6 +1179,19 @@ public final class SubtitlePipeline {
         return true
     }
 
+    /// Bilinen satırlar kapısının tanımadığı okuma ekrandaki altyazının çöple ya da bozuk ikinci okumayla karışmış hâliyse
+    /// (`TextMatch.echoes`) atlanır ama ekran silinmez: canlı GTA 6 günlüğünde "ca So, you deal or what?" gibi okumalar
+    /// doğru çeviriyi erkenden kaldırıyordu. Yeniden okuma karşılaştırması bu okumayla sürer (aynısı yeniden gelmez).
+    /// Windows (KeepsEcho) ve Android (keepsEcho) aynı.
+    private func keepsEcho(_ reading: String) -> Bool {
+        guard let last = lastPair, lastShown > 0, lineOnScreen == lastShown || lineOnScreen == nil,
+              TextMatch.echoes(reading, last.source) else { return false }
+        lineOnScreen = lastShown
+        lastSent = (reading, Rereads.score(reading), now())
+        log("#\(lastShown) ekrandaki satırın bozuk okunuşu oyun metninde yok: \(SubtitleLog.excerpt(reading)) ekrandaki çeviri kaldı")
+        return true
+    }
+
     /// Pakette olmayan, yazı tanımanın bozduğu satır (`ReadPlausibility`) çeviri motoruna gitmez (GitHub #1293): Windows'un
     /// yazı tanıması güven değeri vermediği için düşük güven süzgeci orada çalışmıyor, bozuk okumalar Gemini'ye gidip TV'de
     /// anlamsız çeviriler beliriyordu. Önceki altyazı ekranda kalır; kararlayıcı satırı gönderilmemiş sayar, sonraki
@@ -1209,26 +1228,38 @@ public final class SubtitlePipeline {
         })
     }
 
-    private func enqueue(_ source: String, box: TextBox?, read: ReadInfo? = nil) {
-        if keepsJittered(source, box: box) { return }
-        if rejectsImplausible(source) { return }
-        speakerLabels.learn(source)
+    private func enqueue(_ reading: String, box: TextBox?, read: ReadInfo? = nil) {
+        if keepsJittered(reading, box: box) { return }
+        if rejectsImplausible(reading) { return }
+        // Türkçe satır kümede aranmaz (aşağıda olduğu gibi atlanır).
+        let gate = skipsTurkish && TurkishText.looksTurkish(reading) ? KnownGate.open : knownLookup?(reading) ?? .open
+        if case .unknown = gate, keepsEcho(reading) { return }
+        // Okumanın kümede olmayan satırları (altyazıyla aynı bloğa düşen tabela) atılır; çeviriye kalan gider.
+        var source = reading
+        if case .known(let verdict) = gate { source = verdict.text }
+        // Oyun metninde olmayan yazı (tabela "SALE: ...") konuşan adı öğretmez.
+        if gate != .unknown { speakerLabels.learn(source) }
         lastRequested += 1
         let request = Request(number: lastRequested, source: source, box: box, session: session, read: read ?? currentRead,
                               enqueuedAt: now())
         lineOnScreen = request.number
-        if let shown = lastSent, shown.at > lastClearAt, now() - shown.at < LateReply.withinMs,
-           let head = LateReply.headLines(source: source, shown: shown.source) {
-            request.replyAt = head
-            log(request, "alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir")
+        // Oyun metninde olmayan okuma aşağıda atlanır: önceki kart sayılmaz, yoksa ardından gelen kartın süren cümlesi sanılıp
+        // onunla birlikte çevrilirdi ("USED LEONIDA AUTO GREAT and then…"). Windows ve Android aynı.
+        if gate != .unknown {
+            if let shown = lastSent, shown.at > lastClearAt, now() - shown.at < LateReply.withinMs,
+               let head = LateReply.headLines(source: source, shown: shown.source) {
+                request.replyAt = head
+                log(request, "alttaki satır başka konuşanın sözü (üstteki az önce tek başına gösterildi): ayrı çevrilir")
+            }
+            if request.replyAt == nil, let card = lastCard, now() - card.at < CardContinuation.withinMs,
+               let lead = CardContinuation.leadIn(source: source, shown: card.text) {
+                request.leadIn = lead
+                log(request, "önceki kartın süren cümlesi: iki kart birlikte çevrilir")
+            }
+            lastCard = (CardContinuation.cardText(source, leadIn: request.leadIn), now())
         }
-        if request.replyAt == nil, let card = lastCard, now() - card.at < CardContinuation.withinMs,
-           let lead = CardContinuation.leadIn(source: source, shown: card.text) {
-            request.leadIn = lead
-            log(request, "önceki kartın süren cümlesi: iki kart birlikte çevrilir")
-        }
-        lastCard = (CardContinuation.cardText(source, leadIn: request.leadIn), now())
-        lastSent = (source, Rereads.score(source), now())
+        // Yeniden okuma karşılaştırması okumanın kendisiyle yapılır (atılan satırlar dahil).
+        lastSent = (reading, Rereads.score(reading), now())
         // Türkçe satır (harfleri bozulmuş da olsa) pakette aranmaz: paket anahtarları İngilizcedir; PS5'in Türkçe menü
         // satırı ("Yakin zamanda olu...") paketteki bozuk bir parçayla eşleşip "Yakın zamanda öldü." gösteriliyordu.
         if skipsTurkish, TurkishText.looksTurkish(source) {
@@ -1236,6 +1267,19 @@ public final class SubtitlePipeline {
             settled.settle(source, box: box, target: true, shown: false, loose: true, at: now())
             log(request, "\(SubtitleLog.excerpt(source)) → zaten Türkçe, çevrilmedi")
             return
+        }
+        switch gate {
+        case .open: break
+        case .unknown:
+            // Pakette olsa da gösterilmez (havuzdan yapılan pakete tabela sızmış olabilir), havuza da önerilmez.
+            skip(request, "\(SubtitleLog.excerpt(source)) → oyun metninde yok, atlandı")
+            return
+        case .known(let verdict):
+            if !verdict.dropped.isEmpty {
+                log(request, "oyun metninde olmayan satır atıldı: "
+                    + verdict.dropped.map { SubtitleLog.excerpt($0) }.joined(separator: " | "))
+            }
+            if verdict.how != .exact { log(request, "oyun metninde bulundu (\(verdict.how))") }
         }
         // Yalnız ünlemden oluşan satır ("Hey!", "Oh.", "Lucia: Uh...") motora ve pakete gitmez: aslı gösterilir (#1576).
         if Interjection.isOnly(source) {
@@ -1247,14 +1291,11 @@ public final class SubtitlePipeline {
             return
         }
         onPackMiss?(source)
-        if packOnly {
-            lineOnScreen = nil
-            remember(request.number, source, nil)
-            if lastPair != nil {
-                clearScreen()
-                lastPair = nil
-            }
-            log(request, "\(SubtitleLog.excerpt(source)) → pakette yok, atlandı")
+        // Kapı satırı oyun metninde bulduysa "Yalnızca Oyun Paketi" onu atmaz: bu oyunda tabelayı kapı süzer, paket modu
+        // yalnız pakette henüz olmayan gerçek replikleri kaybettirirdi (canlı GTA 6 günlüğünde 875 replikten 30'u).
+        // Windows ve Android aynı.
+        if packOnly, !gate.isKnown {
+            skip(request, "\(SubtitleLog.excerpt(source)) → pakette yok, atlandı")
             return
         }
         // Çeviri sürerken TV'deki örtü yeni İngilizce satırı da kaplasın.
@@ -1282,6 +1323,17 @@ public final class SubtitlePipeline {
             current.superseded = true
             work?.cancel()
         }
+    }
+
+    /// Satır gösterilmez, çevrilmez: ekrandaki altyazı temizlenir ("Yalnızca Oyun Paketi" ve bilinen satırlar kapısı).
+    private func skip(_ request: Request, _ message: String) {
+        lineOnScreen = nil
+        remember(request.number, request.source, nil)
+        if lastPair != nil {
+            clearScreen()
+            lastPair = nil
+        }
+        log(request, message)
     }
 
     // Tam okuma geri gelirse aradaki kısalmış kayıtları birleştir; sıra ve okuma zamanı korunur.
