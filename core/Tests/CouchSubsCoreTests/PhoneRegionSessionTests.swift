@@ -214,6 +214,34 @@ final class PhoneRegionSessionTests: XCTestCase {
         XCTAssertEqual(watcher.passes, passes)
     }
 
+    /// Yapışık çeviride çapa yeni kuşağa geçince (tazeleme ya da yeniden kurulum) önceki düzen sıfırlanır; yeni kuşağın
+    /// okuması boş kalıp telefon kapanırsa TV'deki eski balonlar yine kaldırılır. Önceden boş gönderi "değişmedi" sayılıp
+    /// atlanıyor, balon TV'de asılı kalıyordu (6 Ara, "Lucia: Hayır.").
+    func testClosingPhoneClearsTheTvAfterAnchorGenerationChanged() async throws {
+        let reader = Reader(), translator = Translator(), server = Server()
+        var clock = 0
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
+        watcher.phonePanel = { PhonePanelOptions(enabled: false) }
+        let anchor = PhoneAnchorSession(clock: { clock })
+        watcher.phoneAnchor = anchor
+        let a = GamePhoneTestFrame.phone(), b = GamePhoneTestFrame.phone(patch: edit)
+        let pose = try XCTUnwrap(GamePhoneGeometry.locate(a))
+        reader.set([TextLine("Reply today.", box: first)])
+        watcher.offer(a, areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.filter { $0.id == "game-phone" }.last?.text, "Bugün yanıtla.")
+
+        anchor.reset(reason: "sınama")
+        reader.set([])
+        clock = 450
+        watcher.offer(b, areas: [], phone: pose)
+        try await wait { !watcher.isBusy }
+        clock = 900
+        watcher.offer(b, areas: [])
+        try await wait { !watcher.isBusy }
+        XCTAssertEqual(server.sent.filter { $0.id == "game-phone" }.last?.text, "")
+    }
+
     /// Uzun mesajda yan yana iki sözcükte harf oynaması bekletilir; aynı okuma sürse de aynı mesajın OCR'la biraz farklı
     /// okunuşudur (`PhoneSteady`): yeniden çevrilmez, ekrandaki çeviri değişmez. Önceden ikinci okumada yeniden çevriliyor,
     /// çeviri gidip geliyordu (Windows ile aynı).

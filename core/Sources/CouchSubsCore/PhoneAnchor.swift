@@ -113,6 +113,12 @@ public final class PhoneAnchorSession: @unchecked Sendable {
     /// Okumadaki telefon dörtgeni çapanın güncel yerinden bu kadar (dörtgen yüksekliğine oranla) uzaksa çapa yanlış yere
     /// yapışmıştır: o okumayla yeniden kurulur.
     static let rebaseShare = 0.25
+    /// Son `refreshFrames` izleme karesinin ortalama uyumu bunun altına inince sonraki okuma çapayı o kareyle tazeler
+    /// (şablon güncel görüntüden yeniden alınır; balonlar gizlenmez). Şablon hiç güncellenmediği için yayının sıkıştırması
+    /// ve ışık değiştikçe uyum %95'ten %70'e iniyor, izleme kayıyor, sayfa telefona dokunulmadan yeniden okunuyordu
+    /// (Mac, PS5'ten okurken, 6 Ara).
+    static let refreshShare = 0.85
+    static let refreshFrames = 15
     /// Okuma karesinin dönüşümü bu kadar ms içindeki izleme karesinden alınır.
     static let historyToleranceMs = 60
     static let historyCount = 90
@@ -132,6 +138,8 @@ public final class PhoneAnchorSession: @unchecked Sendable {
     private var size = (width: 0, height: 0)
     private var rect: ScreenAnchor.Rect?
     private var history: [(ms: Int, pose: AnchorPose)] = []
+    /// Son izleme karelerinin uyumu (`refreshShare`).
+    private var recentInliers: [Double] = []
     // İzleyici ve yumuşatıcı yalnız `queue`'da.
     private let tracker = ScreenAnchor.Tracker()
     private var smoother = ScreenAnchor.Smoother()
@@ -228,15 +236,30 @@ public final class PhoneAnchorSession: @unchecked Sendable {
             let dx = abs((shown.left + shown.right) - (region.left + region.right)) / 2
             let dy = abs((shown.top + shown.bottom) - (region.top + region.bottom)) / 2
             let dh = abs((shown.bottom - shown.top) - (region.bottom - region.top))
-            guard max(dx, dy, dh) <= Self.rebaseShare * height else { return nil }
+            guard max(dx, dy, dh) <= Self.rebaseShare * height, !weakFit else { return nil }
             return pose
         }
     }
 
+    /// `lock` altında: son karelerin uyumu tazelemeyi gerektirecek kadar düştü.
+    private var weakFit: Bool {
+        recentInliers.count >= Self.refreshFrames
+            && recentInliers.reduce(0, +) / Double(recentInliers.count) < Self.refreshShare
+    }
+
     /// `queue`'da.
     private func begin(_ gray: ScreenAnchor.Gray, region: CropRegion, at ms: Int) -> AnchorPose {
-        let wasActive = isActive
-        if wasActive { lose("okumadaki telefon çapanın yerinden uzak, yeniden kuruluyor") }
+        let (wasActive, refresh) = lock.withLock { (active, active && weakFit) }
+        if refresh {
+            // Tazeleme: eski kuşak kaybolmuş sayılmaz (TV balonları gizlemez); yeni kuşağın bölgesi gelince yerine geçer.
+            let (summary, fit, old) = lock.withLock {
+                (summaryLine(), recentInliers.reduce(0, +) / Double(max(1, recentInliers.count)), current?.generation ?? 0)
+            }
+            if let summary { onLog?(summary) }
+            event(String(format: "çapa tazelendi (kuşak %d; uyum %%%.0f)", old, fit * 100))
+        } else if wasActive {
+            lose("okumadaki telefon çapanın yerinden uzak, yeniden kuruluyor")
+        }
         let rect = ScreenAnchor.Rect(x: region.left * Double(gray.width), y: region.top * Double(gray.height),
                                      width: (region.right - region.left) * Double(gray.width),
                                      height: (region.bottom - region.top) * Double(gray.height))
@@ -250,6 +273,7 @@ public final class PhoneAnchorSession: @unchecked Sendable {
             size = (gray.width, gray.height)
             self.rect = rect
             history = [(ms, pose)]
+            recentInliers = []
             stats = Stats(since: clock())
             return pose
         }
@@ -290,6 +314,8 @@ public final class PhoneAnchorSession: @unchecked Sendable {
             if history.count > Self.historyCount { history.removeFirst(history.count - Self.historyCount) }
             stats.frames += 1
             stats.inliers += fix.inliers
+            recentInliers.append(fix.inliers)
+            if recentInliers.count > Self.refreshFrames { recentInliers.removeFirst(recentInliers.count - Self.refreshFrames) }
             stats.lowest = min(stats.lowest, fix.inliers)
             stats.totalMs += elapsed
             stats.worstMs = max(stats.worstMs, elapsed)
@@ -310,6 +336,7 @@ public final class PhoneAnchorSession: @unchecked Sendable {
             self.current = nil
             rect = nil
             history = []
+            recentInliers = []
             stats = Stats()
             return (current.generation, line)
         }

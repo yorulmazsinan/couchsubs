@@ -7,10 +7,17 @@ enum GamePhoneReader {
     /// Read the deskewed screen once. Keep its flat coordinates for grouping, and return real game coordinates for drawing.
     static func read(_ frame: CGImage, region: CropRegion, pose: GamePhoneGeometry.Pose, reader: any TextReader,
                      retry: GamePhoneRetry? = nil) throws -> Reading {
+        try readSurface(frame, region: region, pose: pose, reader: reader, retry: retry).reading
+    }
+
+    /// `read` ile aynı okuma; ayrıca düzleştirilmiş ekranın renkleri (koyu ekran düzeltmesinden önce): balonun sınırı ve
+    /// zemin rengi orada aranır (`GamePhoneSurface`; telefona yapışık çeviri).
+    static func readSurface(_ frame: CGImage, region: CropRegion, pose: GamePhoneGeometry.Pose, reader: any TextReader,
+                            retry: GamePhoneRetry? = nil) throws -> (reading: Reading, surface: GamePhoneSurface?) {
         let topX = pose.topX * Double(frame.width), topY = pose.topY * Double(frame.height)
         let dx = (pose.bottomX - pose.topX) * Double(frame.width), dy = (pose.bottomY - pose.topY) * Double(frame.height)
         guard dy > 0, dy.isFinite, dx.isFinite, topX.isFinite, topY.isFinite,
-              region.right > region.left, region.bottom > region.top else { return .empty }
+              region.right > region.left, region.bottom > region.top else { return (.empty, nil) }
         func point(_ u: Double, _ v: Double) -> CGPoint {
             let t = 0.04 + 0.915 * v, side = (u - 0.5) * 0.52
             return CGPoint(x: topX + dx * t + side * dy,
@@ -23,7 +30,7 @@ enum GamePhoneReader {
             return CGRect(x: x, y: y, width: max(a.x,b.x,c.x,d.x) - x, height: max(a.y,b.y,c.y,d.y) - y)
         }
         let whole = TextBox(left: 0, top: 0, right: 1, bottom: 1)
-        guard let pixels = GamePhonePixels(frame, in: rect(whole).insetBy(dx: -2, dy: -2)) else { return .empty }
+        guard let pixels = GamePhonePixels(frame, in: rect(whole).insetBy(dx: -2, dy: -2)) else { return (.empty, nil) }
         let scale = min(dy * 0.5 < 300 ? 1.5 : 1, 960 / (dy * 0.9))
         let width = max(1, Int((dy * 0.5 * scale).rounded(.toNearestOrEven)))
         let height = max(1, Int((dy * 0.9 * scale).rounded(.toNearestOrEven)))
@@ -53,13 +60,15 @@ enum GamePhoneReader {
                 }
             }
         }
+        // Balonların sınırı ve rengi özgün renklerde aranır (koyu ekran düzeltmesi yalnız yazı tanıma içindir).
+        let surface = GamePhoneSurface(rgba: rgba, width: width, height: height)
         // Koyu ekran (koyu tema, gece, kısılmış ekran): gri, gerilmiş ve ters çevrilmiş okunur (`PhoneDarkScreen`).
         rgba = darkScreenPrepared(rgba)
         guard let provider = CGDataProvider(data: rgba as CFData),
               let flat = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                                  space: pixels.space,
                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
-                                 provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return .empty }
+                                 provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return (.empty, nil) }
         func map(_ box: TextBox) -> TextBox {
             let q = rect(box)
             func x(_ n: CGFloat) -> Double { min(1,max(0,(n / Double(frame.width) - region.left) / (region.right - region.left))) }
@@ -67,14 +76,14 @@ enum GamePhoneReader {
             return TextBox(left: x(q.minX), top: y(q.minY), right: x(q.maxX), bottom: y(q.maxY))
         }
         let reading = try readMessages(flat, rgba: rgba, width: width, height: height, reader: reader, retry: retry)
-        return Reading(lines: reading.lines.map { original in
+        return (Reading(lines: reading.lines.map { original in
             var line = original
             line.phoneBox = original.box
             line.box = original.box.map(map)
             line.words = original.words?.map { TextWord($0.text, box: map($0.box)) }
             line.icons = original.icons?.map { IconSlot(box: map($0.box), text: $0.text, image: $0.image) }
             return line
-        })
+        }), surface)
     }
 
     /// Bir balonun alt satırı okunup üstü kaybolabilir (soluk yazı). Aynı karede o satırın üstünde harf izi varsa yalnız o
