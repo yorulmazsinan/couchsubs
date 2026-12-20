@@ -1134,9 +1134,10 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             return null;
         }
         // Araya başka satır girmiş olsa da az önce gösterilen satırlardan birinin bozuk adla okunuşu ("Lucia: Okay. Go time." →
-        // "Lucia: Okay. Go time. Zia." → "I-ucja: Okay. Go time."; #1735 g0049). Mac/iPhone ve Android aynı.
+        // "Lucia: Okay. Go time. Zia." → "I-ucja: Okay. Go time."; #1735 g0049). Aynı okunan satır sayılmaz: oyun araya başka
+        // satır girdikten sonra aynı repliği yeniden söyleyebilir (gta6-882-arama). Mac/iPhone ve Android aynı.
         var prefixed = recentSent.FindLastIndex(recent => recent.At > lastClearAt && now() - recent.At < RereadWithinMs
-            && IsPrefixedReread(source, recent.Source));
+            && TextMatch.Normalize(recent.Source) != TextMatch.Normalize(source) && IsPrefixedReread(source, recent.Source));
         if (prefixed >= 0)
         {
             recentSent[prefixed] = recentSent[prefixed] with { At = now() };

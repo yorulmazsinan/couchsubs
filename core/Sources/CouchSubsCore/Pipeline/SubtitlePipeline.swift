@@ -931,9 +931,11 @@ public final class SubtitlePipeline {
             return
         }
         // Araya başka satır girmiş olsa da az önce gösterilen satırlardan birinin bozuk adla okunuşu ("Lucia: Okay. Go time." →
-        // "Lucia: Okay. Go time. Zia." → "I-ucja: Okay. Go time."; #1735 g0049). Windows ve Android aynı.
+        // "Lucia: Okay. Go time. Zia." → "I-ucja: Okay. Go time."; #1735 g0049). Aynı okunan satır sayılmaz: oyun araya başka
+        // satır girdikten sonra aynı repliği yeniden söyleyebilir (gta6-882-arama). Windows ve Android aynı.
         if let index = recentSent.lastIndex(where: { sent in
-            sent.at > lastClearAt && now() - sent.at < Self.rereadWithinMs && Self.isPrefixedReread(source, of: sent.source)
+            sent.at > lastClearAt && now() - sent.at < Self.rereadWithinMs
+                && TextMatch.normalize(sent.source) != TextMatch.normalize(source) && Self.isPrefixedReread(source, of: sent.source)
         }) {
             recentSent[index].at = now()
             log("yeniden-okuma: \(SubtitleLog.excerpt(source)) az önce gösterilen satırın başına işaret ya da bozuk ad okunmuş hali, yeniden çevrilmedi")
