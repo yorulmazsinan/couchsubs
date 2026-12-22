@@ -534,6 +534,31 @@ public sealed partial class RegionWatcher
     /// boyda (5,6-6,4 × satır aralığı 4,8) çizilip komşu tuşların yazısını kapatıyordu (#1717). Mac/iPhone ve Android aynı.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// Bulunan kenar bildirimi kartı (<see cref="ScreenNotices"/>) kendi alanında okunur (#1897, CS-EDU9E4, Android
+    /// beta.131): kartı içine alan hazır alan (GTA 6 "Messages") o sırada okunmaz, kartın içinde kalan otomatik alan da
+    /// okunmaz. Eskiden kart hazır mesaj alanına yol veriyordu; mesaj alanı bir ekran yazısı alanına ya da menüye yol verince
+    /// kart kenar bildirimi alanına geçiyor, iki geçişte de okuma baştan başlıyordu (kararlı okuma iki tur ister). Lucia'nın
+    /// kartı bulunduktan 5 sn sonra çizildi, kart kalkmadan 2,5 sn önce. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static IReadOnlyList<WatchedArea> CardsFirst(IReadOnlyList<WatchedArea> areas)
+    {
+        var cards = areas.Where(a => ScreenNotices.IsNotice(a.Id)).Select(a => a.Region).ToList();
+        if (cards.Count == 0) return areas;
+        return [.. areas.Where(area =>
+            area.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId ? !cards.Any(c => Holds(area.Region, c))
+            : area.Auto && !area.Menu && !ScreenNotices.IsNotice(area.Id) ? !cards.Any(c => Holds(c, area.Region))
+            : true)];
+    }
+
+    /// <summary><paramref name="outer"/>, <paramref name="inner"/>'ın en az <see cref="PresetInsideShare"/>'ini içine alıyor mu.</summary>
+    internal static bool Holds(CropRegion outer, CropRegion inner)
+    {
+        var w = Math.Max(0, Math.Min(outer.Right, inner.Right) - Math.Max(outer.Left, inner.Left));
+        var h = Math.Max(0, Math.Min(outer.Bottom, inner.Bottom) - Math.Max(outer.Top, inner.Top));
+        return w * h >= PresetInsideShare * Math.Max(1e-9, (inner.Right - inner.Left) * (inner.Bottom - inner.Top));
+    }
+
     internal static IReadOnlyList<WatchedArea> YieldingPresets(IReadOnlyList<WatchedArea> areas, bool map = false)
     {
         static bool IsPreset(WatchedArea a) => a.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId;
@@ -551,6 +576,7 @@ public sealed partial class RegionWatcher
         }
         var owns = areas.Where(IsOwnArea).Select(a => a.Region).ToList();
         if (owns.Count > 0) areas = [.. areas.Where(a => !(ScreenNotices.IsNotice(a.Id) && Inside(a.Region, owns)))];
+        areas = CardsFirst(areas);
         var presets = areas.Where(IsPreset).Select(a => a.Region).ToList();
         if (presets.Count == 0) return areas;
         if (areas.Any(a => a.Auto && a.Menu)) return [.. areas.Where(a => !IsPreset(a))];
@@ -598,12 +624,20 @@ public sealed partial class RegionWatcher
         var yielded = offered.Where(area => !readIds.Contains(area.Id)).Select(area => area.Id).ToHashSet();
         if (!yielded.SetEquals(yieldLogged))
         {
+            var cards = areas.Where(a => ScreenNotices.IsNotice(a.Id)).Select(a => a.Region).ToList();
             foreach (var area in offered.Where(area => yielded.Contains(area.Id) && !yieldLogged.Contains(area.Id)))
-                Log?.Invoke(area.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId
+            {
+                var preset = area.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId;
+                Log?.Invoke(preset && cards.Any(c => Holds(area.Region, c))
+                    ? $"ek alan {area.Name}: kenar bildirimi kartı bu alanın içinde, kartı kendi alanı okuyor"
+                    : !preset && !ScreenNotices.IsNotice(area.Id) && cards.Any(c => Holds(c, area.Region))
+                    ? $"ek alan {area.Name}: yazı kenar bildirimi kartının içinde, kartın alanı okuyor"
+                    : preset
                     ? $"ek alan {area.Name}: ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
                     : ScreenNotices.IsNotice(area.Id) && !offered.Any(a => a.Id is GameAreaPresets.HelpId or GameAreaPresets.PhoneId)
                     ? $"ek alan {area.Name}: kart kendi ek alanınızın içinde, o alan okuyor"
                     : $"ek alan {area.Name}: yazı hazır alanın içinde, hazır alan okuyor");
+            }
             yieldLogged = yielded;
         }
         if (regularDue || phoneDue) Interlocked.Increment(ref passes);

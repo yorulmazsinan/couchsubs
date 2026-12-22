@@ -1344,6 +1344,28 @@ class RegionWatcher(
          * Menüdeki otomatik alanla kesişen hazır alan o turda okunmaz: haritanın tuş listesi iki alana bölünüp bölünme
          * yerindeki satır ("ADD MARKER") çevrilmiyordu (beta.100; Mac/Windows ile aynı).
          */
+        /**
+         * Bulunan kenar bildirimi kartı ([ScreenNotices]) kendi alanında okunur (#1897, CS-EDU9E4, Android beta.131): kartı
+         * içine alan hazır alan (GTA 6 "Messages") o sırada okunmaz, kartın içinde kalan otomatik alan da okunmaz. Eskiden
+         * kart hazır mesaj alanına yol veriyordu; mesaj alanı bir ekran yazısı alanına ya da menüye yol verince kart kenar
+         * bildirimi alanına geçiyor, iki geçişte de okuma baştan başlıyordu (kararlı okuma iki tur ister, tur 0,8-2,2 sn).
+         * Lucia'nın kartı 17:37:35,9'da bulundu, mesaj alanı yalnız adı okudu, 39,2'de menüye yol verdi; kart 41,1'de
+         * çizildi, 43,6'da kalktı: çeviri kartın 9 sn'sinin son 2,5 sn'sinde göründü. Mac/iPhone ve Windows aynı.
+         */
+        internal fun cardsFirst(
+            areas: List<ExtraArea>, inside: (CropRegion, List<CropRegion>) -> Boolean,
+        ): List<ExtraArea> {
+            val cards = areas.filter { ScreenNotices.isNotice(it.id) }.map { it.region }
+            if (cards.isEmpty()) return areas
+            return areas.filter { area ->
+                when {
+                    GameAreaPresets.isPreset(area.id) -> cards.none { inside(it, listOf(area.region)) }
+                    area.auto && !area.menu && !ScreenNotices.isNotice(area.id) -> !inside(area.region, cards)
+                    else -> true
+                }
+            }
+        }
+
         internal fun yieldingPresets(areas: List<ExtraArea>, map: Boolean = false): List<ExtraArea> {
             // Menü dışındaki otomatik alan da (#1391): hazır alanlar artık dedektörde dışlanmıyor; haritanın konum kartı
             // (dükkân, garaj açıklaması) sağdaki mesaj alanına taşınca kart iki alana bölünüyordu: otomatik alan cümlenin
@@ -1381,7 +1403,8 @@ class RegionWatcher(
                 }
             }
             val owns = areas.filter { isOwnArea(it) }.map { it.region }
-            val areas = if (owns.isEmpty()) areas else areas.filter { !(ScreenNotices.isNotice(it.id) && inside(it.region, owns)) }
+            val unowned = if (owns.isEmpty()) areas else areas.filter { !(ScreenNotices.isNotice(it.id) && inside(it.region, owns)) }
+            val areas = cardsFirst(unowned, ::inside)
             val presets = areas.filter { GameAreaPresets.isPreset(it.id) }.map { it.region }
             if (presets.isEmpty()) return areas
             if (areas.any { it.auto && it.menu }) return areas.filter { !GameAreaPresets.isPreset(it.id) }
@@ -1408,6 +1431,13 @@ class RegionWatcher(
 
         /** Otomatik alanın en az bu kadarı hazır alanın içindeyse hazır alan okur ([yieldingPresets]). */
         const val PRESET_INSIDE_SHARE = 0.8
+
+        /** [outer], [inner]'in en az [PRESET_INSIDE_SHARE]'ini içine alıyor mu (günlük: kartı içine alan hazır alan). */
+        internal fun holds(outer: CropRegion, inner: CropRegion): Boolean {
+            val w = maxOf(0.0, minOf(outer.right, inner.right) - maxOf(outer.left, inner.left))
+            val h = maxOf(0.0, minOf(outer.bottom, inner.bottom) - maxOf(outer.top, inner.top))
+            return w * h >= PRESET_INSIDE_SHARE * maxOf(1e-9, (inner.right - inner.left) * (inner.bottom - inner.top))
+        }
 
         /** Kullanıcının kendi ek alanı: otomatik bulunmamış, hazır alan ve görev satırı değil. */
         internal fun isOwnArea(area: ExtraArea): Boolean =
@@ -2067,7 +2097,12 @@ class RegionWatcher(
         val yielded = wantedAreas.filter { it.id !in kept }.map { it.id }.toSet()
         if (yielded != yieldLogged) {
             for (area in wantedAreas) if (area.id in yielded && area.id !in yieldLogged) {
-                onLog?.invoke(if (GameAreaPresets.isPreset(area.id)) "ek alan ${area.name}: ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
+                val cards = wantedAreas.filter { ScreenNotices.isNotice(it.id) && it.id in kept }.map { it.region }
+                val holdsCard = GameAreaPresets.isPreset(area.id) && cards.any { holds(area.region, it) }
+                val inCard = !GameAreaPresets.isPreset(area.id) && !ScreenNotices.isNotice(area.id) && cards.any { holds(it, area.region) }
+                onLog?.invoke(if (holdsCard) "ek alan ${area.name}: kenar bildirimi kartı bu alanın içinde, kartı kendi alanı okuyor"
+                    else if (inCard) "ek alan ${area.name}: yazı kenar bildirimi kartının içinde, kartın alanı okuyor"
+                    else if (GameAreaPresets.isPreset(area.id)) "ek alan ${area.name}: ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
                     else if (ScreenNotices.isNotice(area.id) && wantedAreas.none { GameAreaPresets.isPreset(it.id) })
                         "ek alan ${area.name}: kart kendi ek alanınızın içinde, o alan okuyor"
                     else "ek alan ${area.name}: yazı hazır alanın içinde, hazır alan okuyor")

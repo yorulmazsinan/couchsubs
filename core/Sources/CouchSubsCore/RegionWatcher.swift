@@ -503,8 +503,14 @@ public final class RegionWatcher {
         // Tanı (#1391): ekran yazısına yol veren hazır alan ve hazır alanın içinde kaldığı için okunmayan otomatik alan.
         let yielded = Set(offered.filter { !ids.contains($0.id) }.map(\.id))
         if yielded != yieldLogged {
+            let cards = areas.filter { ScreenNotices.isNotice(id: $0.id) }.map(\.region)
             for area in offered where yielded.contains(area.id) && !yieldLogged.contains(area.id) {
-                onLog?(GameAreaPresets.isPreset(area.id)
+                let holdsCard = GameAreaPresets.isPreset(area.id) && cards.contains { Self.holds(area.region, $0) }
+                let inCard = !GameAreaPresets.isPreset(area.id) && !ScreenNotices.isNotice(id: area.id)
+                    && cards.contains { Self.holds($0, area.region) }
+                onLog?(holdsCard ? "ek alan \(area.name): kenar bildirimi kartı bu alanın içinde, kartı kendi alanı okuyor"
+                       : inCard ? "ek alan \(area.name): yazı kenar bildirimi kartının içinde, kartın alanı okuyor"
+                       : GameAreaPresets.isPreset(area.id)
                        ? "ek alan \(area.name): ekran yazısı bu alana taşıyor, alan bu sırada okunmuyor"
                        : ScreenNotices.isNotice(id: area.id) && !offered.contains(where: { GameAreaPresets.isPreset($0.id) })
                        ? "ek alan \(area.name): kart kendi ek alanınızın içinde, o alan okuyor"
@@ -1290,6 +1296,28 @@ public final class RegionWatcher {
     /// otomatik alan hazır alanın içinde sayılmaz: haritanın sağ alttaki tuş çubuğu ("RECENTER … EXIT") beta.123'teki gibi
     /// otomatik alanda okunur. Uzatılan mesaj alanı onu okuyunca örtüler iki kat boyda (5,6-6,4 × satır aralığı 4,8) çizilip
     /// komşu tuşların yazısını kapatıyordu (#1717). Windows ve Android aynı.
+    /// Bulunan kenar bildirimi kartı (`ScreenNotices`) kendi alanında okunur (#1897, CS-EDU9E4, Android beta.131): kartı
+    /// içine alan hazır alan (GTA 6 "Messages") o sırada okunmaz, kartın içinde kalan otomatik alan da okunmaz. Eskiden kart
+    /// hazır mesaj alanına yol veriyordu; mesaj alanı bir ekran yazısı alanına ya da menüye yol verince kart kenar bildirimi
+    /// alanına geçiyor, iki geçişte de okuma baştan başlıyordu (kararlı okuma iki tur ister). Lucia'nın kartı bulunduktan
+    /// 5 sn sonra çizildi, kart kalkmadan 2,5 sn önce. Windows ve Android aynı.
+    static func cardsFirst(_ areas: [ExtraArea]) -> [ExtraArea] {
+        let cards = areas.filter { ScreenNotices.isNotice(id: $0.id) }.map(\.region)
+        guard !cards.isEmpty else { return areas }
+        return areas.filter { area in
+            if GameAreaPresets.isPreset(area.id) { return !cards.contains { holds(area.region, $0) } }
+            if area.auto && !area.menu && !ScreenNotices.isNotice(id: area.id) { return !cards.contains { holds($0, area.region) } }
+            return true
+        }
+    }
+
+    /// `outer`, `inner`'ın en az `presetInsideShare`'ini içine alıyor mu.
+    static func holds(_ outer: CropRegion, _ inner: CropRegion) -> Bool {
+        let w = max(0, min(outer.right, inner.right) - max(outer.left, inner.left))
+        let h = max(0, min(outer.bottom, inner.bottom) - max(outer.top, inner.top))
+        return w * h >= presetInsideShare * max(1e-9, (inner.right - inner.left) * (inner.bottom - inner.top))
+    }
+
     static func yieldingPresets(_ areas: [ExtraArea], map: Bool = false) -> [ExtraArea] {
         func overlap(_ a: CropRegion, _ b: CropRegion) -> (width: Double, height: Double) {
             (max(0, min(a.right, b.right) - max(a.left, b.left)), max(0, min(a.bottom, b.bottom) - max(a.top, b.top)))
@@ -1302,7 +1330,8 @@ public final class RegionWatcher {
             }
         }
         let owns = areas.filter { Self.isOwnArea($0) }.map(\.region)
-        let areas = owns.isEmpty ? areas : areas.filter { !(ScreenNotices.isNotice(id: $0.id) && inside($0.region, owns)) }
+        let unowned = owns.isEmpty ? areas : areas.filter { !(ScreenNotices.isNotice(id: $0.id) && inside($0.region, owns)) }
+        let areas = cardsFirst(unowned)
         let presets = areas.filter { GameAreaPresets.isPreset($0.id) }.map(\.region)
         guard !presets.isEmpty else { return areas }
         if areas.contains(where: { $0.auto && $0.menu }) { return areas.filter { !GameAreaPresets.isPreset($0.id) } }

@@ -29,7 +29,8 @@ public class GameAreaPresetsTests
     }
     /// <summary>
     /// Gerçek GTA 6 karelerinde sağ alttaki mesaj kartının yeri (günlükteki "bildirim kartı" satırları: #1717 Windows/Xbox,
-    /// CS-6KK497 Mac/PS5). Kart mesaj alanının içinde kalır; kenar bildirimi alanı hazır alana yol verir, kart tek yerde okunur.
+    /// CS-6KK497 Mac/PS5). Kart mesaj alanının içinde kalır; kart tek yerde, kendi alanında okunur, mesaj alanı o sırada
+    /// okunmaz (#1897).
     /// </summary>
     [Theory]
     [InlineData(0.79, 0.80, 0.98, 0.92)]
@@ -44,7 +45,7 @@ public class GameAreaPresetsTests
         var messages = presets[1].Region;
         Assert.True(left >= messages.Left && right <= messages.Right && top >= messages.Top && bottom <= messages.Bottom);
         var notice = new WatchedArea(ScreenNotices.IdPrefix + "1", "Notice", new CropRegion(top, bottom, left, right)) { Auto = true };
-        Assert.Equal(["preset-help", "preset-phone"], RegionWatcher.YieldingPresets([.. presets, notice]).Select(a => a.Id));
+        Assert.Equal(["preset-help", notice.Id], RegionWatcher.YieldingPresets([.. presets, notice]).Select(a => a.Id));
     }
 
     /// <summary>
@@ -75,7 +76,27 @@ public class GameAreaPresetsTests
         var card = new WatchedArea("auto-1", ScreenTextDetector.AreaName, new CropRegion(0.39, 0.64, 0.47, 0.81)) { Auto = true };
         var notice = new WatchedArea(ScreenNotices.IdPrefix + "1", "Notice", new CropRegion(0.86, 0.97, 0.80, 0.98)) { Auto = true };
         Assert.Equal(["preset-help", "auto-1", notice.Id], RegionWatcher.YieldingPresets([.. presets, card, notice]).Select(a => a.Id));
-        Assert.Equal(["preset-help", "preset-phone"], RegionWatcher.YieldingPresets([.. presets, notice]).Select(a => a.Id));
+        Assert.Equal(["preset-help", notice.Id], RegionWatcher.YieldingPresets([.. presets, notice]).Select(a => a.Id));
+    }
+
+    /// <summary>
+    /// #1897 (CS-EDU9E4, Android beta.131, GTA 6): Lucia'nın kartı (x 0,79-0,98, y 0,83-0,97) bulununca kenar bildirimi
+    /// alanı mesaj alanına yol veriyordu; mesaj alanı menü sanılan sahnede okunmayınca kart kenar bildirimine geçti, okuma
+    /// iki kez baştan başladı ve çeviri kart kalkmadan 2,5 sn önce çizildi. Kart artık her durumda kendi alanında okunur;
+    /// mesaj alanı o sırada okunmaz, kartın içinde kalan otomatik alan da okunmaz.
+    /// </summary>
+    [Fact]
+    public void FoundCardIsReadInItsOwnAreaWhateverTheMessagesAreaDoes()
+    {
+        var presets = GameAreaPresets.Areas("GTA 6");
+        var card = new WatchedArea(ScreenNotices.IdPrefix + "1", "Notice", new CropRegion(0.83, 0.97, 0.79, 0.98)) { Auto = true };
+        var inCard = new WatchedArea("auto-2", ScreenTextDetector.AreaName, new CropRegion(0.86, 0.95, 0.80, 0.96)) { Auto = true };
+        var elsewhere = new WatchedArea("auto-3", ScreenTextDetector.AreaName, new CropRegion(0.10, 0.30, 0.40, 0.60)) { Auto = true };
+        var menu = new WatchedArea("auto-4", ScreenTextDetector.AreaName, new CropRegion(0.20, 0.60, 0.05, 0.40)) { Auto = true, Menu = true };
+        Assert.Equal(["preset-help", card.Id, "auto-3"], RegionWatcher.YieldingPresets([.. presets, card, inCard, elsewhere]).Select(a => a.Id));
+        Assert.Equal([card.Id, "auto-4"], RegionWatcher.YieldingPresets([.. presets, card, menu]).Select(a => a.Id));
+        // Kart yokken mesaj alanı eskisi gibi okunur, içindeki otomatik alan ona yol verir.
+        Assert.Equal(["preset-help", "preset-phone", "auto-3"], RegionWatcher.YieldingPresets([.. presets, inCard, elsewhere]).Select(a => a.Id));
     }
 
     /// <summary>

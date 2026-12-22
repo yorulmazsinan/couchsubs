@@ -40,7 +40,8 @@ class GameAreaPresetsTest {
     }
     /**
      * Gerçek GTA 6 karelerinde sağ alttaki mesaj kartının yeri (günlükteki "bildirim kartı" satırları: #1717 Windows/Xbox,
-     * CS-6KK497 Mac/PS5). Kart mesaj alanının içinde kalır; kenar bildirimi alanı hazır alana yol verir, kart tek yerde okunur.
+     * CS-6KK497 Mac/PS5). Kart mesaj alanının içinde kalır; kart tek yerde, kendi alanında okunur, mesaj alanı o sırada
+     * okunmaz (#1897).
      */
     @Test
     fun messageCardFromRealFramesIsInsideTheMessagesArea() {
@@ -55,7 +56,7 @@ class GameAreaPresetsTest {
                 left >= messages.left && right <= messages.right && top >= messages.top && bottom <= messages.bottom)
             val notice = ExtraArea(ScreenNotices.ID_PREFIX + "1", "Notice",
                 CropRegion(top = top, bottom = bottom, left = left, right = right), auto = true)
-            assertEquals(ids, RegionWatcher.yieldingPresets(presets + notice).map { it.id })
+            assertEquals(listOf(GameAreaPresets.HELP_ID, notice.id), RegionWatcher.yieldingPresets(presets + notice).map { it.id })
         }
     }
 
@@ -83,7 +84,26 @@ class GameAreaPresetsTest {
         val card = ExtraArea("auto-1", "Screen text", CropRegion(top = 0.39, bottom = 0.64, left = 0.47, right = 0.81), auto = true)
         val notice = ExtraArea(ScreenNotices.ID_PREFIX + "1", "Notice", CropRegion(top = 0.86, bottom = 0.97, left = 0.80, right = 0.98), auto = true)
         assertEquals(listOf("preset-help", "auto-1", notice.id), RegionWatcher.yieldingPresets(presets + listOf(card, notice)).map { it.id })
-        assertEquals(listOf("preset-help", "preset-phone"), RegionWatcher.yieldingPresets(presets + listOf(notice)).map { it.id })
+        assertEquals(listOf("preset-help", notice.id), RegionWatcher.yieldingPresets(presets + listOf(notice)).map { it.id })
+    }
+
+    /**
+     * #1897 (CS-EDU9E4, Android beta.131, GTA 6): Lucia'nın kartı (x 0,79-0,98, y 0,83-0,97) bulununca kenar bildirimi
+     * alanı mesaj alanına yol veriyordu; mesaj alanı menü sanılan sahnede okunmayınca kart kenar bildirimine geçti, okuma
+     * iki kez baştan başladı ve çeviri kart kalkmadan 2,5 sn önce çizildi. Kart artık her durumda kendi alanında okunur;
+     * mesaj alanı o sırada okunmaz, kartın içinde kalan otomatik alan da okunmaz (kart iki yolda çizilmesin).
+     */
+    @Test
+    fun foundCardIsReadInItsOwnAreaWhateverTheMessagesAreaDoes() {
+        val presets = GameAreaPresets.areas("GTA 6")
+        val card = ExtraArea(ScreenNotices.ID_PREFIX + "1", "Notice", CropRegion(top = 0.83, bottom = 0.97, left = 0.79, right = 0.98), auto = true)
+        val inCard = ExtraArea("auto-2", "Screen text", CropRegion(top = 0.86, bottom = 0.95, left = 0.80, right = 0.96), auto = true)
+        val elsewhere = ExtraArea("auto-3", "Screen text", CropRegion(top = 0.10, bottom = 0.30, left = 0.40, right = 0.60), auto = true)
+        val menu = ExtraArea("auto-4", "Screen text", CropRegion(top = 0.20, bottom = 0.60, left = 0.05, right = 0.40), auto = true, menu = true)
+        assertEquals(listOf("preset-help", card.id, "auto-3"), RegionWatcher.yieldingPresets(presets + listOf(card, inCard, elsewhere)).map { it.id })
+        assertEquals(listOf(card.id, "auto-4"), RegionWatcher.yieldingPresets(presets + listOf(card, menu)).map { it.id })
+        // Kart yokken mesaj alanı eskisi gibi okunur, içindeki otomatik alan ona yol verir.
+        assertEquals(listOf("preset-help", "preset-phone", "auto-3"), RegionWatcher.yieldingPresets(presets + listOf(inCard, elsewhere)).map { it.id })
     }
 
     /** #1717 (CS-T5EBG4): harita ekrandayken sağ alttaki tuş çubuğu mesaj alanında değil, otomatik alanda okunur. */
