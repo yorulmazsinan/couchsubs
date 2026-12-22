@@ -1184,6 +1184,8 @@ final class PhoneModel: ObservableObject {
         guard isRunning else { return }
         if afterBackground { markBackground(false) }
         // Arka planda geçen süre (Resim içinde resim açıksa çeviri bu sürede de sürdü) ve şimdiki ısı günlüğe.
+        // Arka planda geçen süre: kısa geçişte (Bildirim Merkezi) canlı PS5 oturumu yeniden kurulmaz (#1920).
+        let awaySeconds = backgroundSince.map { Date().timeIntervalSince($0) }
         if let since = backgroundSince {
             // Android ile aynı satır (kopmaların arka planda mı olduğu görünsün).
             RemotePlayLog.write("uygulama öne geldi; arka planda \(Int(Date().timeIntervalSince(since))) sn kaldı")
@@ -1195,8 +1197,17 @@ final class PhoneModel: ObservableObject {
             // kalıyordu. Arka planda (PiP) görüntü çözülemeyince "görüntü gelmiyor" diye bırakılabiliyor; dönüşte yeni
             // oturum açılır. Kayıt ya da giriş şifresi sorununda açılmaz (aynı yere çıkar; düğme görünür).
             if Self.reconnectsOnReturn(after: sessionState) { return reconnect(reason: "öne dönüş; oturum yeniden denemeyi bırakmıştı") }
-        } else if afterBackground || !Self.isLive(sessionState) {
+        } else if !Self.isLive(sessionState) {
             session?.reconnectNow()
+        } else if afterBackground {
+            // #1920 (CS-K9DAPN): Bildirim Merkezi açılıp kapanınca uygulama 1-2 sn arka planda kalıyor, PS5 akışı sürüyordu;
+            // sağlam oturum kapatılıp 2 sn sonra açılınca PS5 eski oturumu hâlâ tuttuğu için "başka cihazda kullanılıyor"
+            // diyordu. Kısa geçişte oturuma dokunulmaz; gerçekten koptuysa görüntü bekçisi yeniden kurar.
+            if ResumeReconnect.needed(backgroundSeconds: awaySeconds, live: true) {
+                session?.reconnectNow()
+            } else if let awaySeconds {
+                RemotePlayLog.write("PS5 oturumu sürüyor; kısa arka plan geçişinden (\(Int(awaySeconds)) sn) sonra yeniden kurulmadı")
+            }
         }
         keeper?.reconnect()
     }
