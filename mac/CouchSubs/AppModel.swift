@@ -2886,6 +2886,7 @@ final class AppModel: ObservableObject {
     /// Oturumun olayları modele bağlanır. Yeniden bağlanırken kapatılan eski oturumun geç gelen olayı (Xbox'ta "durdu")
     /// yeni oturumun durumunu ezmez, eski oturumun karesi okunmaz (iPhone ile aynı).
     private func attach(_ session: StreamControlling) {
+        inUseRetry.reset()
         session.onState = { [weak self, weak session] state in
             Task { @MainActor in
                 guard let self, let session, self.session === session else { return }
@@ -4342,6 +4343,7 @@ final class AppModel: ObservableObject {
             }
         }
         let wasStreaming = sessionState == .streaming
+        inUseRetry.note(Self.inUseEvent(state))
         sessionState = state
         if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
@@ -4366,6 +4368,19 @@ final class AppModel: ObservableObject {
 
     /// PS5'e ulaşılamıyor notunun TV'de kalma süresi.
     static let unreachableNoteMs = 8000
+
+    /// PS5 "already in use" dedikten sonraki yeniden denemelerin sayımı (#1920): ilk denemelerde "PS5 önceki bağlantıyı
+    /// kapatıyor" denir, art arda sürerse "başka bir cihazda kullanılıyor" (iPhone, Windows, Android ile aynı).
+    private var inUseRetry = InUseRetry()
+
+    static func inUseEvent(_ state: SessionState) -> InUseRetry.Event {
+        switch state {
+        case .connecting: .connecting
+        case .streaming: .streaming
+        case .disconnected(.inUse): .inUse
+        case .disconnected: .otherDisconnect
+        }
+    }
 
     /// Okuma sırasının olayları günlüğe yazılır; takılınca okumalar yedek okuyucuya (uygulamanın `--ocr-helper` ile
     /// açılan ikinci süreci) geçer. Süreç boyunca bir kez kurulur.
@@ -4494,7 +4509,7 @@ final class AppModel: ObservableObject {
         // PS4 kayıtlıyken metinler "PS5" demez (#1648; iPhone, Windows, Android ile aynı).
         let kind = console?.kind ?? .ps5
         return kind.named(Self.statusText(sessionState, running: isRunning, pairedName: console.map { $0.name.isEmpty ? kind.displayName : $0.name },
-                                          connectingHint: connectingHint))
+                                          connectingHint: connectingHint, inUseReleasing: inUseRetry.releasing))
     }
 
     /// Bağlanma 30 sn'yi geçerse nedeni saniyede bir oturumun son adımından hesaplanır (iPhone, Windows, Android aynı).
@@ -4535,7 +4550,9 @@ final class AppModel: ObservableObject {
     /// PS5 durumunun kullanıcıya gösterilecek metni. `pairedName`: eşleşmiş PS5'in adı; çeviri başlamamışken eşleşmiş
     /// PS5 için "Bağlı değil" yerine "eşleşti, başlatınca bağlanır" denir (eskiden eşleştirme başarılı olsa da ana ekran
     /// "Bağlı değil" diyordu).
-    static func statusText(_ state: SessionState, running: Bool, pairedName: String? = nil, connectingHint: String? = nil) -> String {
+    /// `inUseReleasing`: PS5 "already in use" dedi ve yeniden deneme sürüyor; büyük olasılıkla kendi eski oturumumuz (#1920).
+    static func statusText(_ state: SessionState, running: Bool, pairedName: String? = nil, connectingHint: String? = nil,
+                           inUseReleasing: Bool = false) -> String {
         switch state {
         case .streaming: return String(localized: "Connected")
         case .connecting:
@@ -4546,13 +4563,15 @@ final class AppModel: ObservableObject {
                 guard let pairedName else { return String(localized: "Not connected") }
                 return String(format: String(localized: "Paired with %@. Connects when you start translating."), pairedName)
             }
-            return disconnectText(reason)
+            return disconnectText(reason, inUseReleasing: inUseReleasing)
         }
     }
 
-    private static func disconnectText(_ reason: DisconnectReason) -> String {
+    private static func disconnectText(_ reason: DisconnectReason, inUseReleasing: Bool) -> String {
         switch reason {
         case .consoleAsleep: return String(localized: "Turn on your PS5")
+        // İlk denemelerde reddin nedeni çoğu zaman kendi eski oturumumuzdur; kullanıcı "başka cihaz" görüp durduruyordu (#1920).
+        case .inUse where inUseReleasing: return String(localized: "The PS5 is closing the previous connection. Reconnecting in a few seconds…")
         case .inUse: return String(localized: "Remote Play is in use on another device")
         case .refused: return String(localized: "The PS5 did not accept the connection yet. It may still be starting up, or its network address may have changed. Reconnecting and searching for the PS5… If this keeps happening, make sure the PS5 is on and on the same network.")
         case .loginPasscode:

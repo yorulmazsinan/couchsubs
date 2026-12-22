@@ -1,0 +1,17 @@
+{
+  "releasingTries": 3,
+  "cases": [
+    {"name": "own old session: first in-use refusals say the PS5 is closing it",
+     "events": ["connecting", "inUse", "connecting", "inUse", "connecting", "streaming"],
+     "releasing": [false, true, true, true, true, false]},
+    {"name": "another device keeps Remote Play: after three tries the old explanation",
+     "events": ["connecting", "inUse", "connecting", "inUse", "connecting", "inUse", "connecting", "inUse", "inUse"],
+     "releasing": [false, true, true, true, true, true, true, false, false]},
+    {"name": "another disconnect reason starts the count again",
+     "events": ["inUse", "inUse", "inUse", "otherDisconnect", "connecting", "inUse"],
+     "releasing": [true, true, true, false, false, true]},
+    {"name": "streaming resets the count",
+     "events": ["inUse", "inUse", "inUse", "inUse", "streaming", "inUse"],
+     "releasing": [true, true, true, false, false, true]}
+  ]
+}

@@ -48,6 +48,7 @@ import com.couchsubs.mobile.remoteplay.ConsoleKind
 import com.couchsubs.mobile.remoteplay.DisconnectKind
 import com.couchsubs.mobile.remoteplay.FrameSource
 import com.couchsubs.mobile.remoteplay.FrameSourceFactory
+import com.couchsubs.mobile.remoteplay.InUseRetry
 import com.couchsubs.mobile.remoteplay.RegisteredConsole
 import com.couchsubs.mobile.remoteplay.FrameSources
 import com.couchsubs.mobile.remoteplay.NativeBridge
@@ -1377,6 +1378,7 @@ class TranslationService : Service() {
         }
         var wasUnreachable = false
         val onState: (SessionState) -> Unit = { state ->
+            inUseRetry.note(InUseRetry.eventOf(state))
             val wasStreaming = streaming
             streaming = state == SessionState.Streaming
             // "PS5 bağlantısı koptuğunda bildir" (iPhone ile aynı): uygulama ekranda değilken akış koparsa bildirim.
@@ -2051,6 +2053,9 @@ class TranslationService : Service() {
         XboxError.SERVER_CLOSED -> R.string.xbox_error_server_closed
     })
 
+    /** PS5 "already in use" dedikten sonraki yeniden denemelerin sayımı (#1920). */
+    private val inUseRetry = InUseRetry()
+
     /** Oturumun PlayStation'ı (PS5 ya da PS4): durum metinleri ve TV notu onun adıyla yazılır (#1648). */
     @Volatile private var psKind = ConsoleKind.PS5
 
@@ -2105,7 +2110,9 @@ class TranslationService : Service() {
         SessionState.Connecting -> connectingText()
         SessionState.Streaming -> getString(R.string.phase_streaming)
         is SessionState.Disconnected -> when (state.kind) {
-            DisconnectKind.IN_USE -> getString(R.string.phase_in_use)
+            // İlk denemelerde reddin nedeni çoğu zaman kendi eski oturumumuzdur; kullanıcı "başka cihaz" görüp durduruyordu
+            // (#1920, CS-K9DAPN). Art arda sürerse gerçekten başka bir cihaz bağlıdır (Mac, iPhone, Windows ile aynı).
+            DisconnectKind.IN_USE -> getString(if (inUseRetry.releasing) R.string.phase_in_use_releasing else R.string.phase_in_use)
             DisconnectKind.NOT_FOUND -> state.detail?.let { getString(R.string.phase_not_found_host, it) } ?: getString(R.string.phase_not_found)
             DisconnectKind.NETWORK -> getString(R.string.phase_network)
             DisconnectKind.REGISTRATION_INVALID -> getString(R.string.phase_registration_invalid)
@@ -2167,6 +2174,7 @@ class TranslationService : Service() {
     /** Kurulan parçaları kapatır; onDestroy'dan ve hizmet kurulum bitmeden durdurulduysa kurulum iş parçacığından çağrılır. */
     /** Yeni oturum açıldı: "Yeniden bağlan" düğmesinin süresi baştan sayılır. */
     private fun markReconnectStart() {
+        inUseRetry.reset()
         val now = System.currentTimeMillis()
         synchronized(reconnectOffer) { reconnectOffer.reset(now) }
         LiveState.update { it.copy(notLiveSince = now, gaveUp = false) }

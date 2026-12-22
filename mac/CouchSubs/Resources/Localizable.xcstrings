@@ -4138,6 +4138,7 @@
         }
       }
     },
+    "The PS5 is closing the previous connection. Reconnecting in a few seconds…": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"The PS5 is closing the previous connection. Reconnecting in a few seconds…"}},"tr":{"stringUnit":{"state":"translated","value":"PS5 önceki bağlantıyı kapatıyor; birkaç saniye içinde yeniden bağlanılıyor…"}}}},
     "Remote Play is in use on another device": {
       "localizations": {
         "en": {

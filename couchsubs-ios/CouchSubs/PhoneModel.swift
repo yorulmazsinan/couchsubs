@@ -958,6 +958,7 @@ final class PhoneModel: ObservableObject {
             consoleName = console.name.isEmpty ? console.host : console.name
         } else { return nil }
         // Yeniden bağlanırken kapatılan eski oturumun geç gelen olayı (Xbox'ta "durdu") yeni oturumun durumunu ezmez.
+        inUseRetry.reset()
         session.onState = { [weak self, weak session] state in
             Task { @MainActor in
                 guard let self, let session, self.session === session else { return }
@@ -1945,6 +1946,18 @@ final class PhoneModel: ObservableObject {
         }
     }
 
+    /// PS5 "already in use" dedikten sonraki yeniden denemelerin sayımı (#1920).
+    private var inUseRetry = InUseRetry()
+
+    static func inUseEvent(_ state: SessionState) -> InUseRetry.Event {
+        switch state {
+        case .connecting: .connecting
+        case .streaming: .streaming
+        case .disconnected(.inUse): .inUse
+        case .disconnected: .otherDisconnect
+        }
+    }
+
     private func sessionStateChanged(_ state: SessionState) {
         let wasStreaming = sessionState == .streaming
         let wasUnreachable = sessionState == .disconnected(.unreachable)
@@ -1960,6 +1973,7 @@ final class PhoneModel: ObservableObject {
         if state == .disconnected(.consoleRemotePlayCrashed), state != sessionState {
             SubtitleLog.write("PS5: Uzaktan Oynatma PS5'te çöktü (Remote Play on Console has crashed); PS5 tamamen kapatılıp açılmalı")
         }
+        inUseRetry.note(Self.inUseEvent(state))
         sessionState = state
         if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
@@ -3081,6 +3095,10 @@ final class PhoneModel: ObservableObject {
             guard isRunning else { return String(localized: "Not connected") }
             switch reason {
             case .consoleAsleep: return String(localized: "Turn on your PS5")
+            // İlk denemelerde reddin nedeni çoğu zaman kendi eski oturumumuzdur; kullanıcı "başka cihaz" görüp durduruyordu
+            // (#1920, CS-K9DAPN). Art arda sürerse gerçekten başka bir cihaz bağlıdır (Mac, Windows, Android ile aynı).
+            case .inUse where inUseRetry.releasing:
+                return String(localized: "The PS5 is closing the previous connection. Reconnecting in a few seconds…")
             case .inUse: return String(localized: "Remote Play is in use on another device")
             case .refused: return String(localized: "The PS5 did not accept the connection yet. It may still be starting up, or its network address may have changed. Reconnecting and searching for the PS5… If this keeps happening, make sure the PS5 is on and on the same network.")
             case .loginPasscode:

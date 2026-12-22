@@ -1341,6 +1341,11 @@ final class AppModelRunTests: XCTestCase {
     func testDisconnectReasonsAreExplained() {
         XCTAssertEqual(AppModel.statusText(.disconnected(.consoleAsleep), running: true), String(localized: "Turn on your PS5"))
         XCTAssertEqual(AppModel.statusText(.disconnected(.inUse), running: true), String(localized: "Remote Play is in use on another device"))
+        // Yeniden deneme sürerken (kendi eski oturumumuz) "başka cihaz" denmez (#1920).
+        XCTAssertEqual(AppModel.statusText(.disconnected(.inUse), running: true, inUseReleasing: true),
+                       String(localized: "The PS5 is closing the previous connection. Reconnecting in a few seconds…"))
+        XCTAssertEqual(AppModel.inUseEvent(.disconnected(.inUse)), .inUse)
+        XCTAssertEqual(AppModel.inUseEvent(.disconnected(.network)), .otherDisconnect)
         XCTAssertEqual(AppModel.statusText(.disconnected(.refused), running: true), String(localized: "The PS5 did not accept the connection yet. It may still be starting up, or its network address may have changed. Reconnecting and searching for the PS5… If this keeps happening, make sure the PS5 is on and on the same network."))
         XCTAssertEqual(AppModel.statusText(.disconnected(.network), running: true),
                        String(localized: "Lost the connection to the PS5. Reconnecting… If this keeps happening, connect the PS5 to the router with a cable."))

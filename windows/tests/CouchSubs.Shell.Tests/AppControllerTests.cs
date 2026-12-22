@@ -2517,6 +2517,11 @@ public class AppControllerRunTests
         var text = Localizer.ForLanguage("en");
         Assert.Equal("Turn on your PS5", AppController.StatusText(SessionState.Disconnected(DisconnectKind.ConsoleAsleep), true, text));
         Assert.Equal("Remote Play is in use on another device", AppController.StatusText(SessionState.Disconnected(DisconnectKind.InUse), true, text));
+        // Yeniden deneme sürerken (kendi eski oturumumuz) "başka cihaz" denmez (#1920).
+        Assert.Equal("The PS5 is closing the previous connection. Reconnecting in a few seconds…",
+            AppController.StatusText(SessionState.Disconnected(DisconnectKind.InUse), true, text, inUseReleasing: true));
+        Assert.Equal(InUseRetry.Event.InUse, AppController.InUseEvent(SessionState.Disconnected(DisconnectKind.InUse)));
+        Assert.Equal(InUseRetry.Event.OtherDisconnect, AppController.InUseEvent(SessionState.Disconnected(DisconnectKind.Network)));
         Assert.Equal("The PS5 did not accept the connection yet. It may still be starting up, or its network address may have changed. Reconnecting and searching for the PS5… If this keeps happening, make sure the PS5 is on and on the same network.", AppController.StatusText(SessionState.Disconnected(DisconnectKind.Refused), true, text));
         Assert.Equal("Lost the connection to the PS5. Reconnecting… If this keeps happening, connect the PS5 to the router with a cable.",
             AppController.StatusText(SessionState.Disconnected(DisconnectKind.Network), true, text));

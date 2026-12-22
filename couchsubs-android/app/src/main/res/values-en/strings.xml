@@ -24,6 +24,7 @@
     <string name="phase_reconnecting">Connection lost, reconnecting…</string>
     <string name="reconnect">Reconnect</string>
     <string name="phase_in_use">PS5 is in another Remote Play session. Close the other device.</string>
+    <string name="phase_in_use_releasing">The PS5 is closing the previous connection. Reconnecting in a few seconds…</string>
     <string name="phase_not_found_host">PS5 not found at %1$s. Searching the network for it. Make sure it is on and on the same network; if its address changed, use Enter IP Address in Settings &gt; Console. Reconnecting…</string>
     <string name="phase_network">Lost the connection to the PS5. Reconnecting… If this keeps happening, connect the PS5 to the router with a cable.</string>
     <string name="phase_remote_play_disabled">Remote Play is turned off on the PS5 (code %1$s). On the PS5, go to Settings › System › Remote Play and turn on Enable Remote Play.</string>
