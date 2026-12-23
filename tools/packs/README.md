@@ -150,3 +150,13 @@ yazıldı. v17 ve eski `index.json` yerelde yedekte.
 13 Aralık 2026: `gta-6` v20 yayınlandı (#1717): harita ekranındaki "STUDY" tuş eylemi "Çalışma Odası" değil "İncele"
 (paketteki "Examine"/"Inspect" ile aynı). Anahtarlar değişmedi; kanıt yeniden yüklendi. v19 ve eski `index.json`
 yerelde yedekte.
+
+23 Aralık 2026: havuzdan beş yeni elle paket yayınlandı (sürüm 1): `marvels-wolverine` (5.904 satır),
+`battlefield-6` (3.452), `split-fiction` (3.022), `resident-evil-requiem` (1.973), `mortal-kombat-1` (739). Kaynak
+yalnız ortak havuz (en az 2 kurulum); oyun adı elle seçildiği için havuzda başka oyunların (en çok GTA 6) satırları
+karışıktı: başka bir pakette zaten olan anahtarlar, GTA 6 konuşan adlı ve GTA adları geçen satırlar ayıklandı ("mortal
+kombat" adıyla gelen 3.535 satırın ~%75'i GTA 6'ydı; kalan satırlar Mortal Kombat 1: Khaos Reigns). Çeviri
+`claude-opus-5-5` Message Batches (effort medium, oyun başına terim listesi), toplam ~9 $. Her paketin kanıtı
+(`auto/evidence/<id>.bin`) yüklendi, `auto/known-keys.bin` yeni anahtarlarla birleştirildi (eski anahtarlar korundu).
+Death Stranding Director's Cut resmi Türkçe altyazılı olduğu için paket yapılmadı ve `server/pool/src/official-tr.js`
+listesine eklendi.
