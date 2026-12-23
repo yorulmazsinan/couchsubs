@@ -57,4 +57,14 @@ public enum PhoneSubtitleLayout {
         let wanted = desired.isFinite ? desired : 0
         return min(area - bottom, max(-top, wanted))
     }
+
+    /// iPhone "Bu telefonda" ekranı: altyazının taşınmamış yeri ölçülen yüksekliğinden bulunur (altyazı ekranın altına,
+    /// `bottomInset` boşlukla oturur) ve `shift` ile sınırlanır. Yer, `.offset` uygulanmış çerçeveden ölçülmemeli: ölçülen
+    /// çerçeve kaydırmayı da içerdiği için yeni kaydırma bir öncekine bağlanır, sınır devredeyken iki değer arasında gidip
+    /// gelir ve SwiftUI yerleşimi bitmez; uygulama donup iOS onu kapatıyordu (#1926, 1.0.30). Yükseklik kaydırmadan bağımsızdır.
+    public static func restingShift(_ desired: Double, height: Double, bottomInset: Double, area: Double) -> Double {
+        guard height.isFinite, height >= 0, bottomInset.isFinite, area.isFinite, area > 0 else { return desired.isFinite ? desired : 0 }
+        let bottom = area - bottomInset
+        return shift(desired, top: bottom - height, bottom: bottom, area: area)
+    }
 }
