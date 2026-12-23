@@ -62,6 +62,8 @@ public enum NoticeCard {
     public static let edgeReach = 3
     /// Kart yazının çevresinde en az bu kadar örnek (ağda) taşar: solda ve üstte ya da altta kart payı vardır.
     public static let margin = 2
+    /// GTA 6 mesaj kartının sağ kenarı (karede); aydınlık sahnede kart buraya uzatılır (`bounds`).
+    public static let cardRight = 0.98
 
     /// Altyazı hattı bildirim kartı arar mı (`SubtitlePipeline.findsNoticeCards`): çeviri sürüyor, oyun GTA 6 ve ekran
     /// yazısı ya da telefon çevirisi açık (Windows ve Android aynı).
@@ -114,6 +116,19 @@ public enum NoticeCard {
             if t > 0, isCard(row(t - 1)) { t -= 1; grew = true }
             if b + 1 < gh, isCard(row(b + 1)) { b += 1; grew = true }
         }
+        // Aydınlık sahnede yarı saydam kartın zemini arkasındaki ışıkla soldan sağa açılır, sağ kenarı duvardan ayrılmaz
+        // (#1897, CS-PKBKRJ, Android beta.132: Cal'ın kartı aydınlık merdiven duvarının önünde; zemin 185'ten 230'a). Kart
+        // büyürken yazı sütunlarında zeminden açık örnekler payı aşıyor, kart yazının ortasında (x 0,89-0,95) bitiyor ya da
+        // sağ kenarın dışı kart rengi sayılıp hiç bulunmuyordu; bulunan yer okumadan okumaya değiştiği için kart alanı da
+        // değişip baştan okunuyor, dar alan satırları kesiyordu. GTA 6'nın mesaj kartı karenin sağına `cardRight`'ta dayanır:
+        // kart oraya varmadan bittiyse ve aradaki sütunlar açıksa (kartın zemini ya da daha açık; karanlık sahne değil) kart
+        // oraya uzar, sağ kenarı o yerde kabul edilir (Windows ve Android aynı).
+        let anchor = max(0, min(gw - 1, Int(cardRight * Double(gw))))
+        let anchored = r < anchor && (r + 1...anchor).allSatisfy { gx in
+            let values = column(gx)
+            return Double(values.filter { $0 >= ground - tolerance }.count) >= edgeShare * Double(values.count)
+        }
+        if anchored { r = anchor }
         // Kart kapalıdır: karenin kenarına dayanmaz (açık gökyüzü, kar), yazının çevresinde kart payı vardır.
         guard l > 0, t > 0, r + 1 < gw, b + 1 < gh, l0 - l >= margin, (t0 - t) + (b - b0) >= margin else { return nil }
         func apart(_ values: [Int]) -> Bool {
@@ -124,7 +139,7 @@ public enum NoticeCard {
             (1...edgeReach).map { column(max(0, l - $0)) }, (1...edgeReach).map { column(min(gw - 1, r + $0)) },
             (1...edgeReach).map { row(max(0, t - $0)) }, (1...edgeReach).map { row(min(gh - 1, b + $0)) },
         ]
-        guard outside.allSatisfy({ $0.contains(where: apart) }) else { return nil }
+        guard outside.enumerated().allSatisfy({ (anchored && $0.offset == 1) || $0.element.contains(where: apart) }) else { return nil }
         let card = TextBox(left: Double(l) / Double(gw), top: Double(t) / Double(gh),
                            right: Double(r + 1) / Double(gw), bottom: Double(b + 1) / Double(gh))
         let w = card.right - card.left, h = card.bottom - card.top

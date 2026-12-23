@@ -50,6 +50,8 @@ public static class NoticeCard
     public const double EdgeShare = 0.5;
     public const int EdgeReach = 3;
     public const int Margin = 2;
+    /// <summary>GTA 6 mesaj kartının sağ kenarı (karede); aydınlık sahnede kart buraya uzatılır (<see cref="Bounds"/>).</summary>
+    public const double CardRight = 0.98;
 
     /// <summary>Altyazı hattı bildirim kartı arar mı: çeviri sürüyor, oyun GTA 6 ve ekran yazısı ya da telefon çevirisi açık.</summary>
     public static bool Enabled(bool running, string? game, bool screenText, bool phone) =>
@@ -104,6 +106,20 @@ public static class NoticeCard
             if (t > 0 && IsCard(Row(t - 1))) { t--; grew = true; }
             if (b + 1 < gh && IsCard(Row(b + 1))) { b++; grew = true; }
         }
+        // Aydınlık sahnede yarı saydam kartın zemini arkasındaki ışıkla soldan sağa açılır, sağ kenarı duvardan ayrılmaz
+        // (#1897, CS-PKBKRJ, Android beta.132: Cal'ın kartı aydınlık merdiven duvarının önünde; zemin 185'ten 230'a). Kart
+        // büyürken yazı sütunlarında zeminden açık örnekler payı aşıyor, kart yazının ortasında (x 0,89-0,95) bitiyor ya da
+        // sağ kenarın dışı kart rengi sayılıp hiç bulunmuyordu; bulunan yer okumadan okumaya değiştiği için kart alanı da
+        // değişip baştan okunuyor, dar alan satırları kesiyordu. GTA 6'nın mesaj kartı karenin sağına CardRight'ta dayanır:
+        // kart oraya varmadan bittiyse ve aradaki sütunlar açıksa (kartın zemini ya da daha açık; karanlık sahne değil) kart
+        // oraya uzar, sağ kenarı o yerde kabul edilir (Mac/iPhone ve Android aynı).
+        var anchor = Math.Clamp((int)(CardRight * gw), 0, gw - 1);
+        var anchored = r < anchor && Enumerable.Range(r + 1, anchor - r).All(gx =>
+        {
+            var values = Column(gx);
+            return values.Count(v => v >= ground - Tolerance) >= EdgeShare * values.Count;
+        });
+        if (anchored) r = anchor;
         // Kart kapalıdır: karenin kenarına dayanmaz (açık gökyüzü, kar), yazının çevresinde kart payı vardır.
         if (l <= 0 || t <= 0 || r + 1 >= gw || b + 1 >= gh || l0 - l < Margin || (t0 - t) + (b - b0) < Margin) return null;
         bool Apart(List<int> values) => values.Count(v => Math.Abs(v - ground) <= Tolerance) <= EdgeShare * values.Count;
@@ -114,7 +130,7 @@ public static class NoticeCard
             reach.Select(d => Column(Math.Max(0, l - d))), reach.Select(d => Column(Math.Min(gw - 1, r + d))),
             reach.Select(d => Row(Math.Max(0, t - d))), reach.Select(d => Row(Math.Min(gh - 1, b + d))),
         };
-        if (!outside.All(side => side.Any(Apart))) return null;
+        if (!outside.Select((side, i) => (anchored && i == 1) || side.Any(Apart)).All(ok => ok)) return null;
         var card = new TextBox((double)l / gw, (double)t / gh, (double)(r + 1) / gw, (double)(b + 1) / gh);
         double w = card.Right - card.Left, h = card.Bottom - card.Top;
         if (card.Right < MinRight || card.Right > MaxRight || card.Left < CardLeft

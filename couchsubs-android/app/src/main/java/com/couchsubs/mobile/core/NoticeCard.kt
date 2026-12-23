@@ -52,6 +52,8 @@ object NoticeCard {
     const val EDGE_SHARE = 0.5
     const val EDGE_REACH = 3
     const val MARGIN = 2
+    /** GTA 6 mesaj kartının sağ kenarı (karede); aydınlık sahnede kart buraya uzatılır ([bounds]). */
+    const val CARD_RIGHT = 0.98
 
     /** Altyazı hattı bildirim kartı arar mı: çeviri sürüyor, oyun GTA 6 ve ekran yazısı ya da telefon çevirisi açık. */
     fun enabled(running: Boolean, game: String?, screenText: Boolean, phone: Boolean): Boolean =
@@ -103,6 +105,18 @@ object NoticeCard {
             if (t > 0 && isCard(row(t - 1))) { t--; grew = true }
             if (b + 1 < gh && isCard(row(b + 1))) { b++; grew = true }
         }
+        // Aydınlık sahnede yarı saydam kartın zemini arkasındaki ışıkla soldan sağa açılır, sağ kenarı duvardan ayrılmaz
+        // (#1897, CS-PKBKRJ, Android beta.132: Cal'ın kartı aydınlık merdiven duvarının önünde; zemin 185'ten 230'a). Kart
+        // büyürken yazı sütunlarında zeminden açık örnekler payı aşıyor, kart yazının ortasında (x 0,89-0,95) bitiyor ya da
+        // sağ kenarın dışı kart rengi sayılıp hiç bulunmuyordu; bulunan yer okumadan okumaya değiştiği için kart alanı da
+        // değişip baştan okunuyor, dar alan satırları kesiyordu. GTA 6'nın mesaj kartı karenin sağına [CARD_RIGHT]'ta dayanır:
+        // kart oraya varmadan bittiyse ve aradaki sütunlar açıksa (kartın zemini ya da daha açık; karanlık sahne değil) kart
+        // oraya uzar, sağ kenarı o yerde kabul edilir.
+        val anchor = (CARD_RIGHT * gw).toInt().coerceIn(0, gw - 1)
+        val anchored = r < anchor && (r + 1..anchor).all { gx ->
+            column(gx).let { values -> values.count { it >= ground - TOLERANCE } >= EDGE_SHARE * values.size }
+        }
+        if (anchored) r = anchor
         // Kart kapalıdır: karenin kenarına dayanmaz (açık gökyüzü, kar), yazının çevresinde kart payı vardır.
         if (l <= 0 || t <= 0 || r + 1 >= gw || b + 1 >= gh || l0 - l < MARGIN || (t0 - t) + (b - b0) < MARGIN) return null
         fun apart(values: List<Int>) = values.count { abs(it - ground) <= TOLERANCE } <= EDGE_SHARE * values.size
@@ -112,7 +126,7 @@ object NoticeCard {
             reach.map { column(max(0, l - it)) }, reach.map { column(min(gw - 1, r + it)) },
             reach.map { row(max(0, t - it)) }, reach.map { row(min(gh - 1, b + it)) },
         )
-        if (!outside.all { side -> side.any { apart(it) } }) return null
+        if (!outside.withIndex().all { (side, values) -> (anchored && side == 1) || values.any { apart(it) } }) return null
         val card = TextBox(l.toDouble() / gw, t.toDouble() / gh, (r + 1).toDouble() / gw, (b + 1).toDouble() / gh)
         val w = card.right - card.left
         val h = card.bottom - card.top
