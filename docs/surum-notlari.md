@@ -6,12 +6,14 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Xbox:** Microsoft girişinin süresi dolunca uygulama bunu söyleyip yeniden giriş istiyor; "Xbox yayını kapattı" deyip boşuna yeniden bağlanmıyor.
-- **Samsung TV:** TV kendi konsol girişine geçip CouchSubs'ı kapatıyorsa (Anynet+) döngü tanınıyor; ana ekranda Anynet+'ı kapatma uyarısı çıkıyor, TV'deki ipucu okunacak kadar kalıyor.
-- **Telefon ve tablet:** "Bu telefonda" altyazısı ekranın tamamını kullanıyor; büyük yazıda uzun çeviri sığana dek küçülüyor, altı kesilmiyor.
-- **Android TV:** Katman TV'nin görüntü kipini değiştirmiyor.
-- **Altyazı:** Bozuk okunan konuşan adıyla aynı replik yeniden çevrilmiyor; ad sonrasındaki ve cümle sonundaki işaret kırıntıları atılıyor; oyundaki TV reklam şeridi altyazı sayılmıyor.
-- **Windows:** Bozuk okunan konuşan adı başka okumadan geri eklenmiyor.
+- **iPhone:** Altyazı telefon ekranında ("Bu telefonda") gösterilirken yeni satır gelince birkaç dakika sonra uygulamanın donması düzeltildi.
+- **Google TV / Android TV:** TV uygulaması TV'nin Play Store'undan kurulabiliyor; kurulum ekranları önce bu yolu gösteriyor. Play Store'dan kurulmuş TV uygulaması kaldırılmıyor, güncellemesi Play Store'dan geliyor.
+- **iPhone:** Bildirim Merkezi açılıp kapanınca sağlam PS5 bağlantısı kapatılıp açılmıyor; altyazı "başka cihazda kullanılıyor" deyip durmuyor.
+- **PS5:** PS5 önceki bağlantıyı henüz bırakmadıysa durum satırı bunu söylüyor ve birkaç saniye içinde yeniden bağlanıyor.
+- **GTA 6:** Sağ alttaki mesaj kartı bulununca kendi alanında okunuyor; çeviri geç gelip anlık görünmüyor. Sağ alttaki tuş ipuçları Android'de de çevriliyor.
+- **Altyazı:** Yükleme ekranındaki açık zeminli ipucu yazısının tek satırı altyazı diye çevrilmiyor.
+
+**beta.132'de gelenler:** Süresi dolan Microsoft girişi, Samsung TV Anynet+ döngüsü, "Bu telefonda" altyazısı tam ekran, Android TV katmanı, bozuk adla yeniden çevirme.
 
 **beta.131'de gelenler:** Üstünü örtsün iç boşluğu ve Sıkı örtü seçeneği, italik yazı onarımı, yan panel kesikleri, GTA 6 telefonu kartlı sayfa.
 
