@@ -20,8 +20,11 @@ okumada yeniden hesaplandığı için çeviri ayrıca büyüyüp küçülüyordu
    onun çevresinde ±3 piksellik (izleme karesinde ±24) tam piksel tarama; arabada sarsılan telefon karede 15–20 piksel
    gidebiliyor. Ağırlık sağlamdır: farkı 8 gri düzeye kadar tam, 24'e kadar azalan, ötesi sıfır (ekranda değişen yazı,
    önden geçen el izlemeyi çekmez). Parlaklık/karşıtlık her yinelemede eşitlenir (pozlama değişimi, ekran kararması).
-3. **Şablon hiç güncellenmez**: değişen parçayı yeniden örneklemek denendi, eğimli kenarlardaki küçük kayma şablona
-   işlenip birikti (yapay vakada 0,16 → 0,38 piksel); güncellemesiz hata 0,14'te sabit kaldı.
+3. **Şablon kare kare güncellenmez**: değişen parçayı yeniden örneklemek denendi, eğimli kenarlardaki küçük kayma şablona
+   işlenip birikti (yapay vakada 0,16 → 0,38 piksel); güncellemesiz hata 0,14'te sabit kaldı. Ama uzun oturumda yayının
+   sıkıştırması ve ışık değiştikçe uyum düşer (PS5'ten okurken yarım dakikada %95'ten %70'e): son 15 karenin ortalama
+   uyumu %85'in altına inince bir sonraki telefon okuması çapayı o kareyle **tazeler** (`PhoneAnchorSession.refreshShare`;
+   yeni kuşak, `lost` gönderilmez, balonlar gizlenmez; günlükte "çapa tazelendi").
 4. **Kayıp**: uyumlu nokta oranı %45'in altına inerse ya da dönüşüm akla yatkın değilse (ölçek 0,5–2 dışı, eksen oranı
    0,75–1,33 dışı, köşelerde %15'ten çok perspektif) çapa kaybolur; bir sonraki okumada yeniden kurulur. Telefon
    indirilirken izleyicinin bulanık kareye yapışıp telefonu "uzatması" böyle engellenir.
@@ -98,10 +101,10 @@ sabit), yalnız kart açılıp kapanınca ya da kayınca kaybolur. Oradaki titre
 ## Mac: "Ekranı yerinde Türkçe çiz" (önce yalnız Mac)
 
 Sinan Bey kararı (24 Kas): önce yalnız Mac'te, telefon önce; görev kartları ve menüler ikinci aşamada. Ayar Ayarlar ›
-Alanlar › "GTA 6 phone messages" kartında **Ekranı Yerinde Türkçe Çiz**, Mac'te varsayılan açık
-(`UserSettings.drawScreenInPlace`; öbür platformlar henüz okumaz, eşitlik denetiminde izinli). Yalnız oyun görüntüsü
-bu Mac'teki bir pencereden (PS Remote Play, chiaki-ng, seçilen OBS/oyun penceresi) okunurken çalışır; PS5'ten doğrudan
-okurken eski davranış.
+Okuma › "GTA 6 Telefonu" kartında **Yerinde Çiz** (`UserSettings.drawScreenInPlace`; öbür platformlar henüz okumaz,
+eşitlik denetiminde izinli). Oyun görüntüsü bu Mac'teki bir pencereden (PS Remote Play, chiaki-ng, seçilen OBS/oyun
+penceresi) okunurken çeviri oyunun üstünde, aşağıdaki Türkçe ikizle çizilir. PS5'ten doğrudan okurken çeviriyi TV çizer
+(aşağıda "TV çizimi"): kareler oturumdan saniyede ~15–20 gelir, her biri çapaya verilir.
 
 - **Çapa** (`PhoneAnchorSession`, core/PhoneAnchor.swift): telefon okuması (`PhoneRegionSession.read`) çapayı o karede,
   telefonun o karede bulunan dörtgeniyle kurar (`place`); kuruluysa o karenin dönüşümü 90 karelik geçmişten alınır.
@@ -121,7 +124,7 @@ okurken eski davranış.
   bir "çapa: kuşak N, … kare, uyum ort %…, kare başı ort … ms (en çok … ms)", her ikizde "telefon Türkçe çizildi (…)"
   (dakikada en çok 6).
 
-### Sunucu olayı (TV için tasarım; Mac göndericisi uygulandı, TV henüz okumuyor)
+### Sunucu olayı (Mac göndericisi ve TV okuyucusu uygulandı)
 
 - `region` (`id: "game-phone"`) blokları çapanın **başvuru koordinatında**dır ve `anchor: {"gen": N, "ref": {left, top,
   right, bottom}}` taşır.
@@ -130,6 +133,20 @@ okurken eski davranış.
   x' = cx + (a u + b v + dx) / w, y' = cy + (c u + d v + dy) / w. CSS'te kabın `transform`'u bundan kurulan `matrix3d`.
 - Çapa kaybolunca `{"gen": N, "lost": true}`: o kuşağın balonları hemen gizlenir. Son `anchor` olayı yeni bağlanan TV'ye
   bölgelerden sonra yinelenir. Olayı tanımayan TV blokları başvuru yerinde (çapanın kurulduğu okumadaki yerde) gösterir.
+- Telefon bloğu `quad: [x0, y0, x1, y1, x2, y2, x3, y3]` taşıyabilir: balonun eğik yeri, dört köşe (sol üst, sağ üst,
+  sağ alt, sol alt) `box`'a oranla, başvuru koordinatında (`Item.quad`). Balon düzleştirilmiş ekranda bulunur
+  (`GamePhoneSurface`: yazının zemin rengi sürdükçe balonun içi; renk de yazının dışındaki iç boşluğun ortanca renginden,
+  koyu ekran düzeltmesinden önceki özgün renklerle), köşeleri telefonun duruşuyla kareye, çapanın tersiyle başvuruya
+  taşınır. Aynı mesajın şekli okuma okuma oynamaz (`PhoneRegionSession.stableBlocks`, `quadSlack`). Eski TV yok sayar.
+
+### TV çizimi (tv-webos/app.js; Tizen ve Android TV aynı sayfa)
+
+- Telefon balonları tek kaptadır (`region-blocks`, sayfa boyunda). `anchor` olayı yalnız kabın `transform`'unu değiştirir
+  (`matrix3d`, `anchorMatrix`): OCR'ı beklemeden telefonla kayar, döner, eğilir. Son dört kuşağın çapası tutulur; geç
+  gelen eski kuşak olayı yeni kuşağın balonlarını oynatmaz. Kuşağın çapası henüz gelmediyse kap başvuru yerindedir.
+- `quad`'lı balon (`placeQuads`) önce kendi gerçek eninde ve boyunda (eğik kenarların ortalaması) dizilir, yazı sığana
+  kadar küçülür, sonra dikdörtgen dörtgene bükülür (birim kareden dörtgene izdüşüm, `squareToQuad`). Kutunun sınırına
+  sığdırılıp bükülen yazı eğik telefonda dikeyde eziliyordu. Çeviri uzunsa balon kendi ekseninde aşağı uzar.
 
 Not: TV'de çeviri, oyunu TV'ye doğrudan veren konsolun görüntüsünün üstünde durur; çapa, Remote Play/yakalama gecikmesi
 (tipik 50–100 ms) kadar geriden gelir. Titreme biter, ama hızlı sarsıntıda gecikme kadar geride kalabilir; bilgisayar ve
