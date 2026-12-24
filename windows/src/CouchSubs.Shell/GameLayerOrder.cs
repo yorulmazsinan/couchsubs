@@ -46,6 +46,14 @@ public static class GameLayerOrder
         var height = Math.Min(game.Bottom, other.Bottom) - Math.Max(game.Top, other.Top);
         return width > 0 && height > 0 && (double)width * height >= CoverShare * game.Width * game.Height;
     }
+
+    /// <summary>Katmanın penceresi ile oyun penceresinin kenarları arasındaki en büyük fark (ekran ölçeğinin yuvarlaması).</summary>
+    public const int PlaceTolerance = 4;
+
+    /// <summary>Katmanın penceresi oyun penceresinin tam üstünde mi.</summary>
+    public static bool InPlace(PixelRect layer, PixelRect target) =>
+        Math.Abs(layer.Left - target.Left) <= PlaceTolerance && Math.Abs(layer.Top - target.Top) <= PlaceTolerance
+        && Math.Abs(layer.Right - target.Right) <= PlaceTolerance && Math.Abs(layer.Bottom - target.Bottom) <= PlaceTolerance;
 }
 
 /// <summary>
@@ -60,6 +68,13 @@ public sealed record GameLayerState
     public bool GameTopmost { get; init; }
     public bool LayerTopmost { get; init; }
     public bool LayerAbove { get; init; }
+    /// <summary>Katmanın penceresinin gerçek yeri ve olması gereken yer (piksel).</summary>
+    public PixelRect? Layer { get; init; }
+    public PixelRect? Target { get; init; }
+    /// <summary>Katmanın penceresini Windows gizliyor (başka bir sanal masaüstünde kalmış olabilir).</summary>
+    public bool LayerCloaked { get; init; }
+    /// <summary>İçerik pencerenin boyunda değilse içeriğin boyu.</summary>
+    public (int Width, int Height)? Content { get; init; }
     /// <summary>Okunan karenin ve pencerenin boyu; yalnız <see cref="GameLayerReason.Shape"/> için.</summary>
     public (int Width, int Height) Frame { get; init; }
     public (int Width, int Height) Window { get; init; }
@@ -73,9 +88,15 @@ public sealed record GameLayerState
             if (Reason != GameLayerReason.None) return $"{name}kapalı ({Why})";
             var game = string.Join(", ", new[] { GameFullScreen ? "tam ekran" : null, GameTopmost ? "her zaman üstte" : null }.OfType<string>());
             return $"{name}açık, {Items} öğe; {Front}" + (game.Length > 0 ? $"; oyun penceresi {game}" : "")
-                + $"; katman oyunun {(LayerAbove ? "üstünde" : "ALTINDA")}{(LayerTopmost ? ", her zaman üstte" : "")}";
+                + $"; katman oyunun {(LayerAbove ? "üstünde" : "ALTINDA")}{(LayerTopmost ? ", her zaman üstte" : "")}"
+                + (Layer is not { } at || Target is not { } target ? ""
+                    : GameLayerOrder.InPlace(at, target) ? $"; yeri {Text(at)}" : $"; katman YERİNDE DEĞİL: {Text(at)}, hedef {Text(target)}")
+                + (LayerCloaked ? "; katmanı Windows gizliyor" : "") + (Content is { } content ? $"; içeriği {content.Width}x{content.Height}" : "");
         }
     }
+
+    /// <summary>Boy ve sol üst köşe: "1920x1080 (0,0)".</summary>
+    public static string Text(PixelRect rect) => $"{rect.Width}x{rect.Height} ({rect.Left},{rect.Top})";
 
     private string Front => Foreground switch
     {

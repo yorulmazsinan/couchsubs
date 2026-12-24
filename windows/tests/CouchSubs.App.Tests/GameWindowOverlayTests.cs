@@ -96,6 +96,88 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
         Eventually(() => Pixel() == Red && layer.Overlay.Status is { Foreground: GameLayerForeground.Game, LayerTopmost: true }, "oyuna dönülünce çeviri görünmedi");
     });
 
+    /// <summary>Oyun penceresi her zaman üstte ve kendini durmadan yeniden öne alıyor: katman her seferinde üstüne döner.</summary>
+    [Fact]
+    public void LayerReturnsAboveAGameThatKeepsRaisingItself() => OnStaThread(() =>
+    {
+        using var game = new Game(output, Blue, topmost: true, raiseEveryMs: 400);
+        using var layer = new Layer(game);
+        Eventually(() => Pixel() == Red, "çeviri görünmedi");
+        int seen = 0, samples = 0;
+        for (var watch = Stopwatch.StartNew(); watch.ElapsedMilliseconds < 4000; samples++)
+        {
+            Pump(20);
+            if (Pixel() == Red) seen++;
+        }
+        output.WriteLine($"{samples} bakışın {seen} tanesinde çeviri görünüyor");
+        Assert.True(seen >= samples * 0.5, $"{samples} bakışın yalnız {seen} tanesinde çeviri görünüyor");
+    });
+
+    /// <summary>Yazı kalkıp yeniden gelince (menü kapanıp açıldı) katman her seferinde yerinde ve doğru boyda görünür.</summary>
+    [Fact]
+    public void LayerComesBackInPlaceAfterEveryHide() => OnStaThread(() =>
+    {
+        using var game = new Game(output, Blue, topmost: false);
+        using var layer = new Layer(game);
+        for (var round = 0; round < 6; round++)
+        {
+            Eventually(() => Pixel() == Red, $"{round}. turda çeviri görünmedi");
+            Eventually(() => InPlace(layer.Overlay.Status), () => "yeri yanlış: " + layer.Overlay.Status?.Line);
+            // Kutu karenin %30-70'i: katmanın içeriği pencerenin bütününe yayılmış olmalı.
+            Assert.Equal((Red, Red), (Pixel(0.33, 0.35), Pixel(0.67, 0.65)));
+            Assert.Equal((Blue, Blue), (Pixel(0.2, 0.5), Pixel(0.8, 0.5)));
+            layer.Clear();
+            Eventually(() => Pixel() == Blue, $"{round}. turda çeviri kalkmadı");
+            layer.Draw();
+        }
+    });
+
+    /// <summary>
+    /// Uçtan uca: sunucunun gönderdiği ekran yazısı, altyazı bu bilgisayarda ve görüntü bir pencereden okunurken gerçek
+    /// altyazı penceresinden geçip oyun penceresinin üstünde çizilir.
+    /// </summary>
+    [Fact]
+    public void ScreenTextFromTheServerIsDrawnOverTheGame() => OnStaThread(() =>
+    {
+        using var game = new Game(output, Blue, topmost: false);
+        GetWindowRect(game.Window, out var rect);
+        CapturedWindow.Delivered(game.Window, rect.Right - rect.Left, rect.Bottom - rect.Top);
+        var controller = ScreenRenderer.Demo(OnboardingStep.Done);
+        controller.Settings = controller.Settings with
+        {
+            Output = SubtitleOutput.Computer, FrameSource = FrameSource.CaptureWindow, InPlaceOverGameWindow = true,
+        };
+        typeof(AppController).GetProperty(nameof(AppController.IsRunning))!.GetSetMethod(nonPublic: true)!.Invoke(controller, [true]);
+        var server = (SubtitleServer)typeof(AppController)
+            .GetField("server", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(controller)!;
+        var window = SubtitleOverlayWindow.Attach(controller);
+        try
+        {
+            for (var round = 0; round < 3; round++)
+            {
+                server.SendRegion("auto-1", Card.Translation, Card.Box, null, null, [Card]);
+                Eventually(() => Pixel() == Red, $"{round}. turda ekran yazısı çizilmedi");
+                server.SendRegion("auto-1", "", null);
+                Eventually(() => Pixel() == Blue, $"{round}. turda ekran yazısı kalkmadı");
+            }
+        }
+        finally
+        {
+            window.Detach();
+            CapturedWindow.Ended(game.Window);
+        }
+    });
+
+    private static bool InPlace(GameLayerState? state) =>
+        state is { Layer: { } layer, Target: { } target, LayerCloaked: false, Content: null } && GameLayerOrder.InPlace(layer, target);
+
+    /// <summary>Karenin ortasında, bütünüyle kırmızı bir çeviri kutusu.</summary>
+    private static readonly ScreenTranslation.Item Card = new("KART", "KART", new TextBox(0.3, 0.3, 0.7, 0.7), 0.2)
+    {
+        Look = new TextLook(true, false, "center", true, true),
+        Style = new PhoneTextStyle("#FF0000", "#FF0000"),
+    };
+
     /// <summary>Gerçek katman, ortasında kırmızı bir çeviri kutusuyla.</summary>
     private sealed class Layer : IDisposable
     {
@@ -108,12 +190,11 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
             CapturedWindow.Delivered(source, rect.Right - rect.Left, rect.Bottom - rect.Top);
             Overlay = new GameWindowOverlay();
             Overlay.Follow(true);
-            Overlay.Show(null, [new ScreenTranslation.Item("KART", "KART", new TextBox(0.3, 0.3, 0.7, 0.7), 0.2)
-            {
-                Look = new TextLook(true, false, "center", true, true),
-                Style = new PhoneTextStyle("#FF0000", "#FF0000"),
-            }], null);
+            Draw();
         }
+
+        public void Draw() => Overlay.Show(null, [Card], null);
+        public void Clear() => Overlay.Show(null, [], null);
 
         public GameWindowOverlay Overlay { get; }
         public IntPtr Handle => new WindowInteropHelper(Overlay).Handle;
@@ -132,7 +213,7 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
         private readonly Process process;
         private readonly double share;
 
-        public Game(ITestOutputHelper output, uint color, bool topmost, double share = 1)
+        public Game(ITestOutputHelper output, uint color, bool topmost, double share = 1, int raiseEveryMs = 0)
         {
             this.share = share;
             var watch = Stopwatch.StartNew();
@@ -149,6 +230,12 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
                 $form.Top = [int](($screen.Height - $form.Height) / 2)
                 $form.BackColor = [System.Drawing.ColorTranslator]::FromWin32({{color}})
                 $form.TopMost = ${{(topmost ? "true" : "false")}}
+                if ({{raiseEveryMs}} -gt 0) {
+                    $timer = New-Object System.Windows.Forms.Timer
+                    $timer.Interval = {{Math.Max(1, raiseEveryMs)}}
+                    $timer.Add_Tick({ $form.BringToFront() })
+                    $timer.Start()
+                }
                 [System.Windows.Forms.Application]::Run($form)
                 """;
             process = Process.Start(new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script])
@@ -205,11 +292,11 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
         return false;
     }
 
-    /// <summary>Ekranın ortasındaki piksel (0x00BBGGRR).</summary>
-    private static uint Pixel()
+    /// <summary>Ekranın verilen yerindeki (0…1; verilmezse ortası) piksel (0x00BBGGRR).</summary>
+    private static uint Pixel(double x = 0.5, double y = 0.5)
     {
         var context = GetDC(IntPtr.Zero);
-        try { return GetPixel(context, GetSystemMetrics(0) / 2, GetSystemMetrics(1) / 2); }
+        try { return GetPixel(context, (int)(GetSystemMetrics(0) * x), (int)(GetSystemMetrics(1) * y)); }
         finally { _ = ReleaseDC(IntPtr.Zero, context); }
     }
 

@@ -15,6 +15,12 @@
     { "name": "oyunu bütünüyle örten pencere", "game": [100, 100, 900, 550], "other": [0, 0, 1920, 1080], "expect": true },
     { "name": "boş dikdörtgen", "game": [0, 0, 0, 0], "other": [0, 0, 1920, 1080], "expect": false }
   ],
+  "place": [
+    { "name": "tam yerinde", "layer": [0, 0, 1920, 1080], "target": [0, 0, 1920, 1080], "expect": true },
+    { "name": "ölçek yuvarlaması", "layer": [101, 50, 1701, 1041], "target": [100, 50, 1700, 1042], "expect": true },
+    { "name": "açılış boyunda ve ekran dışında kalmış", "layer": [-32000, -32000, -31984, -31991], "target": [0, 0, 1920, 1080], "expect": false },
+    { "name": "yeri doğru, boyu eski", "layer": [0, 0, 1600, 992], "target": [0, 0, 1920, 1080], "expect": false }
+  ],
   "lines": [
     {
       "state": { "items": 5, "foreground": "game", "layerTopmost": true, "layerAbove": true },
@@ -31,6 +37,14 @@
     {
       "state": { "items": 1, "foreground": "unknown", "gameFullScreen": true, "gameTopmost": true, "layerAbove": true },
       "line": "oyun penceresi katmanı: açık, 1 öğe; ön plan bilinmiyor; oyun penceresi tam ekran, her zaman üstte; katman oyunun üstünde"
+    },
+    {
+      "state": { "items": 5, "foreground": "game", "layerTopmost": true, "layerAbove": true, "layer": [0, 0, 1920, 1080], "target": [0, 0, 1920, 1080] },
+      "line": "oyun penceresi katmanı: açık, 5 öğe; oyun penceresi ön planda; katman oyunun üstünde, her zaman üstte; yeri 1920x1080 (0,0)"
+    },
+    {
+      "state": { "items": 5, "foreground": "game", "layerTopmost": true, "layerAbove": true, "layer": [-32000, -32000, -31984, -31991], "target": [0, 0, 1920, 1080] },
+      "line": "oyun penceresi katmanı: açık, 5 öğe; oyun penceresi ön planda; katman oyunun üstünde, her zaman üstte; katman YERİNDE DEĞİL: 16x9 (-32000,-32000), hedef 1920x1080 (0,0)"
     },
     { "state": { "reason": "settingOff" }, "line": "oyun penceresi katmanı: kapalı (ayar kapalı)" },
     { "state": { "reason": "notOnComputer" }, "line": "oyun penceresi katmanı: kapalı (altyazı bilgisayar ekranında değil)" },

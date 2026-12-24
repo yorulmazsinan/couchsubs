@@ -200,7 +200,10 @@ final class GameWindowOverlayController {
         state.gameFullScreen = NSScreen.screens.contains { area.contains($0.frame) }
         state.gameTopmost = game.level > 0
         state.layerTopmost = panel.level.rawValue > 0
-        state.layerAbove = above.contains { $0.id == CGWindowID(panel.windowNumber) }
+        let mine = above.first { $0.id == CGWindowID(panel.windowNumber) }
+        state.layerAbove = mine != nil
+        state.layer = mine?.bounds
+        state.target = game.bounds
         write(state)
     }
 

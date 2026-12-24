@@ -120,6 +120,9 @@ internal sealed partial class GameWindowOverlay : Window
     private readonly GameLayerLog log = new();
     /// <summary>Son yoklamadaki durum (testler için).</summary>
     internal GameLayerState? Status { get; private set; }
+    /// <summary>"Katman yerinde değil" satırı en son ne zaman yazıldı (en çok yarım dakikada bir).</summary>
+    private long misplacedAt = -MisplacedLogMs;
+    private const long MisplacedLogMs = 30_000;
     /// <summary>Ekran başına DPI bağlamı bu Windows'ta yok: bir daha denenmez.</summary>
     private static bool noDpiContext;
 
@@ -228,6 +231,7 @@ internal sealed partial class GameWindowOverlay : Window
     {
         PixelRect? area;
         GameLayerState state;
+        var content = ContentSize();
         var dpi = EnterPixels();
         try
         {
@@ -239,10 +243,10 @@ internal sealed partial class GameWindowOverlay : Window
             front = !ScreenDimmed() && GameLayerOrder.Front(foreground, covers, front);
             if (area is { } moved && IsVisible)
             {
-                if (Area == area) KeepAbove();
+                if (Area == area && InPlace(moved)) KeepAbove();
                 else Place(moved);
             }
-            Status = state = State(probe, foreground);
+            Status = state = State(probe, foreground, content);
         }
         finally { LeavePixels(dpi); }
         // Bu yoklamada açılacak katmanın durumu bir sonrakinde yazılır (daha yerleşmedi).
@@ -277,9 +281,37 @@ internal sealed partial class GameWindowOverlay : Window
         if (!IsWindow(window)) return new GameWindowProbe(false, false, false, false, null, null, info.FrameWidth, info.FrameHeight);
         PixelRect? visual = DwmGetWindowAttribute(window, DwmwaExtendedFrameBounds, out var bounds, Marshal.SizeOf<NativeRect>()) == 0
             ? new PixelRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom) : null;
-        PixelRect? rect = GetWindowRect(window, out var r) ? new PixelRect(r.Left, r.Top, r.Right, r.Bottom) : null;
+        var rect = Bounds(window);
         var cloaked = DwmGetWindowAttributeInt(window, DwmwaCloaked, out var cloak, sizeof(int)) == 0 && cloak != 0;
         return new GameWindowProbe(true, IsWindowVisible(window), IsIconic(window), cloaked, visual, rect, info.FrameWidth, info.FrameHeight);
+    }
+
+    /// <summary>
+    /// Katmanın penceresi gerçekten oyun penceresinin üstünde mi: yer yalnız oyun penceresi taşınınca veriliyordu, WPF ya da
+    /// Windows katmanı başka yere/boya koyarsa çeviriler görünmeden kalırdı. Değilse çağıran yeniden yerleştirir.
+    /// </summary>
+    private bool InPlace(PixelRect target)
+    {
+        if (Bounds(handle) is not { } at || GameLayerOrder.InPlace(at, target)) return true;
+        if (Environment.TickCount64 - misplacedAt >= MisplacedLogMs)
+        {
+            misplacedAt = Environment.TickCount64;
+            SubtitleLog.Write($"oyun penceresi katmanı yerinde değil: {GameLayerState.Text(at)}, hedef {GameLayerState.Text(target)}; yeniden yerleştiriliyor");
+        }
+        return false;
+    }
+
+    private static PixelRect? Bounds(IntPtr window) =>
+        GetWindowRect(window, out var r) ? new PixelRect(r.Left, r.Top, r.Right, r.Bottom) : null;
+
+    /// <summary>İçerik pencerenin boyunda değilse içeriğin boyu (sistem birimiyle piksel); aynıysa null.</summary>
+    private (int Width, int Height)? ContentSize()
+    {
+        if (!IsVisible || Bounds(handle) is not { } window || Content is not FrameworkElement content) return null;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var (width, height) = ((int)Math.Round(content.ActualWidth * dpi.DpiScaleX), (int)Math.Round(content.ActualHeight * dpi.DpiScaleY));
+        return Math.Abs(width - window.Width) <= GameLayerOrder.PlaceTolerance && Math.Abs(height - window.Height) <= GameLayerOrder.PlaceTolerance
+            ? null : (width, height);
     }
 
     /// <summary>
@@ -369,12 +401,11 @@ internal sealed partial class GameWindowOverlay : Window
         GetWindowThreadProcessId(window, out var process);
         GetWindowThreadProcessId(source, out var game);
         if ((process == 0 || process != game) && GetAncestor(window, GaRootOwner) != source) return GameLayerForeground.Other;
-        covers = area is { } rect && GetWindowRect(window, out var r)
-            && GameLayerOrder.Covers(rect, new PixelRect(r.Left, r.Top, r.Right, r.Bottom));
+        covers = area is { } rect && Bounds(window) is { } other && GameLayerOrder.Covers(rect, other);
         return GameLayerForeground.Program;
     }
 
-    private GameLayerState State(GameWindowProbe? known, GameLayerForeground foreground)
+    private GameLayerState State(GameWindowProbe? known, GameLayerForeground foreground, (int Width, int Height)? content)
     {
         if (known is not { } probe) return new GameLayerState { Reason = GameLayerReason.NoFrame };
         var reason = GameWindowPlacement.Reason(probe);
@@ -392,7 +423,9 @@ internal sealed partial class GameWindowOverlay : Window
         return new GameLayerState
         {
             Items = items, Foreground = foreground, GameFullScreen = full, GameTopmost = IsTopmost(source),
-            LayerTopmost = IsTopmost(handle), LayerAbove = IsAbove(),
+            LayerTopmost = IsTopmost(handle), LayerAbove = IsAbove(), Layer = Bounds(handle), Target = GameWindowPlacement.Area(probe),
+            LayerCloaked = DwmGetWindowAttributeInt(handle, DwmwaCloaked, out var cloak, sizeof(int)) == 0 && cloak != 0,
+            Content = content,
         };
     }
 

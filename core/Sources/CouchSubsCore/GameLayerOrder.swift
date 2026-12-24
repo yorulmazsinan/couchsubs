@@ -36,6 +36,15 @@ public enum GameLayerOrder {
         guard !shared.isNull, shared.width > 0, shared.height > 0 else { return false }
         return shared.width * shared.height >= coverShare * game.width * game.height
     }
+
+    /// Katmanın penceresi ile oyun penceresinin kenarları arasındaki en büyük fark (yuvarlama).
+    public static let placeTolerance: CGFloat = 4
+
+    /// Katmanın penceresi oyun penceresinin tam üstünde mi.
+    public static func inPlace(layer: CGRect, target: CGRect) -> Bool {
+        abs(layer.minX - target.minX) <= placeTolerance && abs(layer.minY - target.minY) <= placeTolerance
+            && abs(layer.maxX - target.maxX) <= placeTolerance && abs(layer.maxY - target.maxY) <= placeTolerance
+    }
 }
 
 /// Katmanın bir yoklamadaki durumu, günlük için. Pencere başlığı ya da program adı yazılmaz.
@@ -52,6 +61,9 @@ public struct GameLayerState: Equatable, Sendable {
     public var gameTopmost = false
     public var layerTopmost = false
     public var layerAbove = false
+    /// Katmanın penceresinin gerçek yeri ve olması gereken yer (ekran koordinatı, sol üst başlangıç).
+    public var layer: CGRect?
+    public var target: CGRect?
     /// Okunan karenin ve pencerenin boyu; yalnız `shape` için.
     public var frame = CGSize.zero
     public var window = CGSize.zero
@@ -64,7 +76,18 @@ public struct GameLayerState: Equatable, Sendable {
         if let why { return "\(name)kapalı (\(why))" }
         let game = [gameFullScreen ? "tam ekran" : nil, gameTopmost ? "her zaman üstte" : nil].compactMap { $0 }.joined(separator: ", ")
         return "\(name)açık, \(items) öğe; \(front)" + (game.isEmpty ? "" : "; oyun penceresi \(game)")
-            + "; katman oyunun \(layerAbove ? "üstünde" : "ALTINDA")\(layerTopmost ? ", her zaman üstte" : "")"
+            + "; katman oyunun \(layerAbove ? "üstünde" : "ALTINDA")\(layerTopmost ? ", her zaman üstte" : "")" + place
+    }
+
+    private var place: String {
+        guard let layer, let target else { return "" }
+        return GameLayerOrder.inPlace(layer: layer, target: target) ? "; yeri \(Self.text(layer))"
+            : "; katman YERİNDE DEĞİL: \(Self.text(layer)), hedef \(Self.text(target))"
+    }
+
+    /// Boy ve sol üst köşe: "1920x1080 (0,0)".
+    private static func text(_ rect: CGRect) -> String {
+        "\(Int(rect.width))x\(Int(rect.height)) (\(Int(rect.minX)),\(Int(rect.minY)))"
     }
 
     private var front: String {

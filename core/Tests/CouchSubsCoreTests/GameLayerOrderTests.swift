@@ -13,7 +13,7 @@ final class GameLayerOrderTests: XCTestCase {
     private struct State: Decodable {
         let reason: GameLayerState.Reason?, items: Int?, foreground: GameLayerOrder.Foreground?
         let gameFullScreen: Bool?, gameTopmost: Bool?, layerTopmost: Bool?, layerAbove: Bool?
-        let frame: [CGFloat]?, window: [CGFloat]?
+        let frame: [CGFloat]?, window: [CGFloat]?, layer: [CGFloat]?, target: [CGFloat]?
 
         var value: GameLayerState {
             var state = GameLayerState(reason: reason ?? .none)
@@ -25,20 +25,23 @@ final class GameLayerOrderTests: XCTestCase {
             state.layerAbove = layerAbove ?? false
             if let frame { state.frame = CGSize(width: frame[0], height: frame[1]) }
             if let window { state.window = CGSize(width: window[0], height: window[1]) }
+            state.layer = layer.map(GameLayerOrderTests.rect)
+            state.target = target.map(GameLayerOrderTests.rect)
             return state
         }
     }
+    private struct Place: Decodable { let name: String, layer: [CGFloat], target: [CGFloat], expect: Bool }
     private struct Line: Decodable { let state: State, line: String }
     private struct Entry: Decodable { let at: Int, state: State, written: Bool }
     private struct Output: Decodable { let output: SubtitleOutput, over: Bool, line: String }
-    private struct Fixture: Decodable { let front: [Front], covers: [Cover], lines: [Line], log: [Entry], output: [Output] }
+    private struct Fixture: Decodable { let front: [Front], covers: [Cover], place: [Place], lines: [Line], log: [Entry], output: [Output] }
 
     private func fixture() throws -> Fixture {
         let url = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!.appendingPathComponent("game-layer.json")
         return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
     }
 
-    private func rect(_ sides: [CGFloat]) -> CGRect {
+    private static func rect(_ sides: [CGFloat]) -> CGRect {
         CGRect(x: sides[0], y: sides[1], width: sides[2] - sides[0], height: sides[3] - sides[1])
     }
 
@@ -47,7 +50,13 @@ final class GameLayerOrderTests: XCTestCase {
             XCTAssertEqual(GameLayerOrder.front(item.foreground, covers: item.covers, previous: item.previous), item.expect, item.name)
         }
         for item in try fixture().covers {
-            XCTAssertEqual(GameLayerOrder.covers(game: rect(item.game), other: rect(item.other)), item.expect, item.name)
+            XCTAssertEqual(GameLayerOrder.covers(game: Self.rect(item.game), other: Self.rect(item.other)), item.expect, item.name)
+        }
+    }
+
+    func testMisplacedLayerIsNoticed() throws {
+        for item in try fixture().place {
+            XCTAssertEqual(GameLayerOrder.inPlace(layer: Self.rect(item.layer), target: Self.rect(item.target)), item.expect, item.name)
         }
     }
 

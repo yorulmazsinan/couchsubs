@@ -33,6 +33,8 @@ public class GameLayerOrderTests
         LayerAbove = Bool(item, "layerAbove"),
         Frame = Size(item, "frame"),
         Window = Size(item, "window"),
+        Layer = item.TryGetProperty("layer", out var layer) ? Rect(layer) : null,
+        Target = item.TryGetProperty("target", out var target) ? Rect(target) : null,
     };
 
     [Fact]
@@ -44,6 +46,16 @@ public class GameLayerOrderTests
         foreach (var item in Fixture().GetProperty("covers").EnumerateArray())
             Assert.True(Bool(item, "expect") == GameLayerOrder.Covers(Rect(item.GetProperty("game")), Rect(item.GetProperty("other"))),
                 item.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void MisplacedLayerIsNoticed()
+    {
+        foreach (var item in Fixture().GetProperty("place").EnumerateArray())
+            Assert.True(Bool(item, "expect") == GameLayerOrder.InPlace(Rect(item.GetProperty("layer")), Rect(item.GetProperty("target"))),
+                item.GetProperty("name").GetString());
+        // Yalnız Windows: pencereyi Windows gizliyor, içerik pencere boyuna gelmemiş.
+        Assert.EndsWith("; katmanı Windows gizliyor; içeriği 16x9", new GameLayerState { Items = 1, LayerCloaked = true, Content = (16, 9) }.Line);
     }
 
     [Fact]
