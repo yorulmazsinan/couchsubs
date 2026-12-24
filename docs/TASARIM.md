@@ -193,7 +193,7 @@ açar). Süreler ve sayaçlar tablo rakamlıdır; bir saati geçen süre "1 sa 1
 **Telefon çeviri ekranı** (iPhone ve Android aynı): üstte TV ve bağlantı uyarıları, sonra "Bağlantı kopmasın diye" (başlık +
 üç numaralı madde), oynanan oyun, "Şimdi" ve önceki satırlar. Sabit alt bölümde tek satır küçük düğme (simge üstte, ad altta):
 Altyazı Ekranı, TV'de Dene, Ekranı Çevir, Ekranı Karart; altında ana düğme. Bu ikisi birlikte ekranın yaklaşık %15'ini
-geçmez, bu yüzden düğme satırında yazı büyümesi sınırlıdır. Bağlantı gecikince "Yeniden bağlan"ın yanında "Günlüğü Gönder" durur.
+geçmez: düğme adı hep tek satırdır, sığmayan ad kısalır (Altyazı, Dene, Çevir, Karart; ekran okuyucu tam adı okur). Bağlantı gecikince "Yeniden bağlan"ın yanında "Günlüğü Gönder" durur.
 Ayarlar › Uygulama'da "Ekran ve Arka Plan" kartı: çeviri başlayınca karart, arka planda sürdür, Android'de ekranı açık tut;
 "Bildirimler" kartında yalnız bildirimler.
 
