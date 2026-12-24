@@ -9,12 +9,12 @@ test("official Turkish list matches titles by normalized key and edition words o
     "The Witcher 3 (ek satırlar)", "Cyberpunk 2077", "Cyberpunk 2077: Phantom Liberty", "God of War",
     "God of War (2018)", "God of War Ragnarök", "God of War Ragnarok PS5", "Horizon Forbidden West Complete Edition",
     "The Last of Us Part I", "The Last of Us Part II Remastered", "Ghost of Tsushima Director's Cut",
-    "Assassin's Creed Mirage", "EA SPORTS FC™ 25", "FC 26", "FIFA 23",
+    "EA SPORTS FC™ 25", "FC 26", "FIFA 23",
     "Death Stranding", "Death Stranding Director's Cut", "DEATH STRANDING DIRECTOR'S CUT",
   ]) assert.ok(officialTurkishTitle(title), title);
   for (const title of [
     "God of War III", "God of War III Remastered", "Red Dead Redemption 2", "Grand Theft Auto VI",
-    "Marvel's Spider-Man 2", "Elden Ring", "Assassin's Creed Valhalla", "The Witcher 2", "Horizon Zero Dawn",
+    "Marvel's Spider-Man 2", "Elden Ring", "Assassin's Creed Valhalla", "Assassin's Creed Mirage", "The Witcher 2", "Horizon Zero Dawn",
     "Far Cry 6", "Death Stranding 2: On the Beach", "Ortak havuz (çeşitli oyunlar)", "", null,
   ]) assert.equal(officialTurkishTitle(title), null, String(title));
   assert.equal(isOfficialTurkish({ titleId: "ZAAB14811", game: null }), true);

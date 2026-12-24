@@ -21,7 +21,6 @@ export const OFFICIAL_TURKISH = Object.freeze([
   { name: "The Last of Us Part I", keys: ["last of us part 1", "last of us part i"] },
   { name: "The Last of Us Part II", keys: ["last of us part 2"] },
   { name: "Ghost of Tsushima", keys: ["ghost of tsushima"] },
-  { name: "Assassin's Creed Mirage", keys: ["assassins creed mirage"] },
   // Death Stranding (Director's Cut) resmi Türkçe altyazılı; Death Stranding 2'de Türkçe yok ("2" baskı sözcüğü değil).
   { name: "Death Stranding", keys: ["death stranding"] },
   // gameKey "EA SPORTS FC 25" → "fc 25", "FIFA 23" → "fifa 23".
