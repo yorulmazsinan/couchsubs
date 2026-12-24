@@ -1053,6 +1053,15 @@ final class AppModel: ObservableObject {
     @Published private(set) var reconnectOffer = ReconnectOffer()
     /// Bu çeviri PS5'e ya da Xbox'a doğrudan bağlanıyor (Remote Play ya da seçilen pencereden okumuyor).
     private var sessionIsConsole = false
+    /// Okunan pencerede oyunun görüntüsünün yeri (CS-BZR3ZC): yakalama kartı programının kendi paneli ekran yazısı sayılmaz.
+    /// Yerler pencere boyuna göre saklandığı için oturumlar arasında yaşar; konsoldan okunurken kullanılmaz (Windows aynı).
+    private let windowPicture: WindowPicture = {
+        let made = WindowPicture()
+        made.onLog = { SubtitleLog.write($0) }
+        return made
+    }()
+    /// Görüntü bu Mac'teki bir pencereden okunuyor (`windowPicture`).
+    private var sessionReadsWindow = false
     private var keeper: KeeperControlling?
     /// Her yeni bekçide artar: durdurulan bekçinin geç gelen açma sonucu yenisininkiyle karışmaz.
     private var keeperGeneration = 0
@@ -2999,6 +3008,8 @@ final class AppModel: ObservableObject {
             return
         }
         sessionIsConsole = !demoMode && !readsWindow && captureTarget == nil
+        windowPicture.restart()
+        sessionReadsWindow = readsWindow || captureTarget != nil
         attach(session)
         // Oturum başlamadan atanır: hemen gelen durum "eski oturumun" sayılıp atılmasın (bkz. `attach`).
         self.session = session
@@ -4856,6 +4867,7 @@ final class AppModel: ObservableObject {
         let thermal = ReadPace.thermalLevel()
         gamePhoneTracker?.thermal = thermal
         pipeline?.thermal = thermal
+        let picture = sessionReadsWindow ? autoreleasepool { windowPicture.observe(frame, now: capturedAt) } : nil
         let tracking = DispatchTime.now().uptimeNanoseconds
         let tracked = autoreleasepool { gamePhoneTracker?.sample(frame, now: capturedAt) }
         // Telefon izlemenin süresi ek alanların aşama süreleri satırına (StageTiming; Android ve Windows aynı).
@@ -4875,7 +4887,7 @@ final class AppModel: ObservableObject {
         // bildirim toptan kesilmez: yalnız telefona (payıyla) değen düşer, öbür yandaki çevrilir; telefonun yeri henüz
         // bilinmiyorsa hiçbiri okunmaz (Windows ScreenNotices.AreasToRead ve Android aynı; OutsidePhone eşitliği #1379).
         areas += ScreenNotices.areasToRead(noticeAreas, phonePresent: seen != nil, phone: seen?.bounds)
-        areas += screenTextAreas(frame, capturedAt: capturedAt, watched: areas, phone: seen?.bounds)
+        areas += screenTextAreas(frame, capturedAt: capturedAt, watched: areas, phone: seen?.bounds, picture: picture)
         if regionWatcher == nil, !areas.isEmpty || pose != nil, let pipeline {
             regionWatcher = makeRegionWatcher(packLookup: pipeline.packLookup)
         }
@@ -4884,6 +4896,7 @@ final class AppModel: ObservableObject {
         if let anchor = phoneAnchor, capturedWindow?.trackAnchor !== anchor { anchor.feed(frame, at: capturedAt) }
         // "Menülerde Türkçeyi yanına yaz" kapalıyken (varsayılan) arayüz yazısı yerinde örtülür (Windows ve Android aynı).
         regionWatcher?.writesBeside = settings.screenTextBeside
+        regionWatcher?.picture = picture
         // Telefon indirildi (yerindeki sahne değişti): TV'deki telefon kutusu beklemeden kalkar; başka kapanışta kutu kısa süre
         // tutulur, telefon aynı yerde yeniden açılınca yeniden gönderilmez (`PhoneRegionSession.closeHoldMs`; Windows ve Android aynı).
         if tracked?.sampled == true, gamePhoneTracker?.gone == true { regionWatcher?.closePhone() }
@@ -4924,7 +4937,9 @@ final class AppModel: ObservableObject {
     /// Kendiliğinden bulunan ekran yazıları (ayar açıkken, Tam ekran dışında; oyun telefonu açıkken telefonun dışında). Karo örneği
     /// kare akışını tutmaz: arka planda tek uçuşta alınır, sonuç sonraki karelerde kullanılır. Altyazı alanı ve okunan
     /// ek alanlar (hazır alanlar dahil) dışlanır.
-    private func screenTextAreas(_ frame: CGImage, capturedAt: Int, watched: [ExtraArea], phone: CropRegion?) -> [ExtraArea] {
+    /// Okunan pencerede oyunun görüntüsünün dışı da dışlanır (`picture`, `WindowPicture`).
+    private func screenTextAreas(_ frame: CGImage, capturedAt: Int, watched: [ExtraArea], phone: CropRegion?,
+                                 picture: CropRegion?) -> [ExtraArea] {
         guard settings.autoScreenText, !settings.extraAreasPausedByFullScreen else {
             screenTextDetector = nil
             return []
@@ -4947,7 +4962,7 @@ final class AppModel: ObservableObject {
             // Hazır alanlar (GTA 6 yardım/mesaj köşesi) dışlanmaz: üstlerine taşan yazı (haritanın konum kartı) tek alan
             // olarak bulunur, hazır alan o sırada okunmaz (`RegionWatcher.yieldingPresets`, #1391).
             let excluded = [settings.region] + watched.filter { !GameAreaPresets.isPreset($0.id) }.map(\.region)
-            let blocked = phone.map { [ScreenTextDetector.paddedPhone($0)] } ?? []
+            let blocked = (phone.map { [ScreenTextDetector.paddedPhone($0)] } ?? []) + WindowPicture.outside(picture)
             Task.detached(priority: .utility) { [weak self] in
                 autoreleasepool { _ = detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked) }
                 await MainActor.run { self?.screenTextBusy = false }

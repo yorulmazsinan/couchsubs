@@ -219,6 +219,45 @@ final class RegionWatcherTests: XCTestCase {
         XCTAssertEqual(translator.calls.last, "Use the notebook to set your next destination.")
     }
 
+    /// CS-BZR3ZC (Windows beta.134): yakalama kartı programının Türkçe paneli ("Toplam bit hızı", "Sanal kamera") konsolun
+    /// Türkçe arayüzü sanılıp bütün ekran yazısı kapanıyordu. Oyunun görüntü alanı bilinince (`RegionWatcher.picture`) panel
+    /// sayıma katılmaz ve çevrilmez, oyunun yazısı çevrilir; görüntünün içindeki PS5 Türkçe ana ekranı eskisi gibi tanınır.
+    /// Windows aynı.
+    func testPanelOfTheCapturedProgramDoesNotStopScreenText() async {
+        let reader = AreaReader(), translator = Translator(), server = Server()
+        let watcher = RegionWatcher(reader: reader, translator: translator, server: server)
+        var texts: [String] = []
+        watcher.onTextRead = { texts.append($0) }
+        let panel = ExtraArea(id: "auto-1", name: "Screen text", region: CropRegion(top: 0.0, bottom: 0.7, left: 0.8, right: 1.0))
+        let below = ExtraArea(id: "auto-2", name: "Screen text", region: CropRegion(top: 0.6, bottom: 1.0, left: 0.0, right: 0.75))
+        let hint = ExtraArea(id: "auto-3", name: "Screen text", region: CropRegion(top: 0.2, bottom: 0.4, left: 0.05, right: 0.55))
+        reader.lines[64] = [at("Sinyal", 0.05, 0.1, 0.5, 0.2), at("Toplam bit hızı", 0.05, 0.3, 0.9, 0.4), at("USB3 Video", 0.05, 0.6, 0.9, 0.7)]
+        reader.lines[240] = [at("Return to the vehicle.", 0.05, 0.05, 0.6, 0.15), at("Ekran görüntüsü Kaydet Sanal kamera", 0.05, 0.7, 0.9, 0.8)]
+        reader.lines[160] = [line("Restart Mission")]
+        // Görüntü alanı bilinmiyor: davranış eskisi gibi, panel konsolun arayüzü sanılır.
+        for _ in 0..<3 { await watcher.pass(frame(10), areas: [panel, below, hint]) }
+        XCTAssertTrue(watcher.consoleScreen)
+        XCTAssertFalse(translator.calls.contains("Restart Mission"))
+        // Alan bulundu: panel atılır, oyunun yazıları çevrilir.
+        watcher.picture = CropRegion(top: 0.12, bottom: 0.8, left: 0.025, right: 0.7625)
+        translator.calls.removeAll()
+        texts.removeAll()
+        for _ in 0..<3 { await watcher.pass(frame(10), areas: [panel, below, hint]) }
+        XCTAssertFalse(watcher.consoleScreen)
+        XCTAssertTrue(translator.calls.contains("Restart Mission"))
+        XCTAssertTrue(translator.calls.contains { $0.contains("Return to the vehicle.") })
+        XCTAssertFalse(translator.calls.contains { $0.contains("USB3") || $0.contains("Sanal") })
+        XCTAssertFalse(texts.contains { $0.contains("Sinyal") || $0.contains("Sanal") })
+        XCTAssertTrue(server.sent.contains { $0.id == "auto-3" && !$0.text.isEmpty })
+        // PS5'in Türkçe ana ekranı görüntünün içinde: konsolun arayüzü yine tanınır, kutu kalkar.
+        let tabs = ExtraArea(id: "auto-4", name: "Screen text", region: CropRegion(top: 0.13, bottom: 0.19, left: 0.05, right: 0.3))
+        reader.lines[80] = [line("Oyunlar")]
+        reader.lines[160] = [line("Yeni aylık oyunları keşfedin")]
+        for _ in 0..<3 { await watcher.pass(frame(60), areas: [panel, below, hint, tabs]) }
+        XCTAssertTrue(watcher.consoleScreen)
+        XCTAssertEqual(server.sent.last { $0.id == "auto-3" }?.text, "")
+    }
+
     /// PS5'in oyun sırasındaki Türkçe bildirimi ("…, Uzaktan Oynama'yı kullanarak bağlandı.") oyunun ekran yazısını
     /// durdurmaz (#1576).
     func testConsoleNoticeInGameDoesNotStopScreenText() async {

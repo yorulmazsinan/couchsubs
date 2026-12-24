@@ -1,0 +1,81 @@
+{
+  "_": "Okunan pencerede oyunun görüntü alanı (WindowPicture, CS-BZR3ZC): yakalama kartı programının Türkçe bilgi paneli konsolun Türkçe arayüzü sanılıyordu. Ölçüler günlükten: pencere 1600x992, programın kendi yazdığı görüntü boyu 1186x667, tam ekran 1920x1080. Dikdörtgenler ızgara gözüdür [sol, üst, sağ, alt] (80x50; sağ ve alt dahil değil). Her adım 'samples' örnek alır; 'game' gözleri 'moves' ise her örnekte değişir; dışarısı 'panel' numarasına göre sabit desendir, 'numbers' gözleri (akan sayılar, çizelge) hep değişir. 'expect' adımın son örneğinden sonraki yer, null ise bilinmiyor (davranış eskisi gibi).",
+  "scenarios": [
+    {
+      "name": "panelli pencere: oyun oynayınca bulunur, tam ekranda yok, aynı boya dönünce oyun dursa da hemen hatırlanır",
+      "steps": [
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": true, "panel": 1, "numbers": [64, 10, 70, 14], "samples": 2, "expect": null },
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": true, "panel": 1, "numbers": [64, 10, 70, 14], "samples": 4, "expect": [2, 6, 61, 40] },
+        { "size": [1920, 1080], "game": [0, 0, 80, 50], "moves": true, "panel": 1, "samples": 8, "expect": null },
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": false, "panel": 1, "numbers": [64, 10, 70, 14], "samples": 1, "expect": [2, 6, 61, 40] },
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": false, "panel": 1, "numbers": [64, 10, 70, 14], "samples": 90, "expect": [2, 6, 61, 40] },
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": true, "panel": 1, "numbers": [64, 10, 70, 14], "samples": 90, "expect": [2, 6, 61, 40] }
+      ]
+    },
+    {
+      "name": "oyun dururken yer bilinmez, oynayınca bulunur",
+      "steps": [
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": false, "panel": 1, "numbers": [64, 10, 70, 14], "samples": 40, "expect": null },
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": true, "panel": 1, "numbers": [64, 10, 70, 14], "samples": 6, "expect": [2, 6, 61, 40] }
+      ]
+    },
+    {
+      "name": "aynı boyda başka pencere (dışı başka): hatırlanan yer kullanılmaz",
+      "steps": [
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": true, "panel": 1, "samples": 6, "expect": [2, 6, 61, 40] },
+        { "size": [1920, 1080], "game": [0, 0, 80, 50], "moves": true, "panel": 1, "samples": 2, "expect": null },
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": false, "panel": 2, "samples": 4, "expect": null }
+      ]
+    },
+    {
+      "name": "panel kapandı, görüntü büyüdü: yer bırakılır, bütün pencere okunur",
+      "steps": [
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": true, "panel": 1, "samples": 6, "expect": [2, 6, 61, 40] },
+        { "size": [1600, 992], "game": [0, 0, 80, 50], "moves": true, "panel": 1, "samples": 12, "expect": null }
+      ]
+    },
+    {
+      "name": "pencerenin tamamı oyun: sonradan açılan menüdeki 16:9 önizleme programın görüntüsü sayılmaz",
+      "steps": [
+        { "size": [1600, 992], "game": [0, 0, 80, 50], "moves": true, "panel": 1, "samples": 8, "expect": null },
+        { "size": [1600, 992], "game": [2, 6, 61, 40], "moves": true, "panel": 1, "samples": 40, "expect": null }
+      ]
+    },
+    {
+      "name": "pencere 16:9 (tam ekran): içindeki oynayan kutu oyunun kendi önizlemesi olabilir, aranmaz",
+      "steps": [
+        { "size": [1920, 1080], "game": [2, 4, 62, 42], "moves": true, "panel": 1, "samples": 40, "expect": null }
+      ]
+    },
+    {
+      "name": "oynayan yer 16:9 değil: aranmaz",
+      "steps": [
+        { "size": [1600, 992], "game": [2, 2, 50, 48], "moves": true, "panel": 1, "samples": 40, "expect": null }
+      ]
+    },
+    {
+      "name": "oynayan yer küçük (PS5 ana ekranındaki fragman): aranmaz",
+      "steps": [
+        { "size": [1600, 992], "game": [10, 10, 45, 30], "moves": true, "panel": 1, "samples": 40, "expect": null }
+      ]
+    },
+    {
+      "name": "yalnız başlık çubuğu olan pencere (chiaki, OBS projektörü)",
+      "steps": [
+        { "size": [1280, 760], "game": [0, 3, 80, 50], "moves": true, "panel": 1, "samples": 6, "expect": [0, 3, 80, 50] }
+      ]
+    }
+  ],
+  "inside": {
+    "_": "Yer bilinince merkezi dışarıda kalan satır atılır; alanın kutusuna oranlı satır kutuları.",
+    "picture": [2, 6, 61, 40],
+    "area": { "left": 0.0, "top": 0.5, "right": 1.0, "bottom": 1.0 },
+    "lines": [
+      { "text": "LUCIA ONLY", "box": [0.1, 0.1, 0.3, 0.2], "kept": true },
+      { "text": "Yeni aylık oyunları keşfedin", "box": [0.3, 0.4, 0.6, 0.5], "kept": true },
+      { "text": "Toplam bit hızı 9.73 Mb/s", "box": [0.8, 0.1, 0.98, 0.2], "kept": false },
+      { "text": "Video gürültü azaltma ölçülmedi", "box": [0.1, 0.7, 0.4, 0.8], "kept": false },
+      { "text": "yeri bilinmeyen satır", "kept": true }
+    ]
+  }
+}

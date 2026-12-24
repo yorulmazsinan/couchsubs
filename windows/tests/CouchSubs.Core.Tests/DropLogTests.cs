@@ -31,4 +31,17 @@ public class DropLogTests
         drops.Note("SettledText", "neden", "yeni satır");
         Assert.Equal("düşen satır [SettledText] neden: \"yeni satır\" (+5 satır sınır yüzünden yazılmadı)", lines[^1]);
     }
+
+    /// <summary>Yakalama kartı programının akan değeri (CS-BZR3ZC) günlüğe dakikada bir yazılır.</summary>
+    [Fact]
+    public void LineThatDiffersOnlyInItsNumberIsTheSameLine()
+    {
+        long time = 0;
+        var drops = new DropLog(() => time, _ => { });
+        Assert.Equal("# Mb/s, # ms", DropLog.Digitless("3.06 Mb/s, 1.293,5 ms"));
+        Assert.NotNull(drops.Line("tuş ipucu", "simgesiz", DropLog.Digitless("3.06 Mb/s")));
+        time += 250;
+        Assert.Null(drops.Line("tuş ipucu", "simgesiz", DropLog.Digitless("9.73 Mb/s")));
+        Assert.NotNull(drops.Line("tuş ipucu", "simgesiz", DropLog.Digitless("Rest at site of grace")));
+    }
 }

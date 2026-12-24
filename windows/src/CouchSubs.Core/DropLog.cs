@@ -32,6 +32,10 @@ public sealed class DropLog(Func<long>? clock = null, Action<string>? sink = nul
     private int written;
     private int suppressed;
 
+    /// <summary>Sayıları "#" olan metin: yalnız sayısı değişen satır ("3.06 Mb/s", "9.73 Mb/s") aynı satır sayılsın.</summary>
+    public static string Digitless(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text, @"[0-9]+(?:[.,][0-9]+)*", "#");
+
     /// <summary>
     /// Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa null.
     /// <paramref name="detail"/> (kutunun yeri gibi her okumada biraz değişen ek bilgi) satırın sonuna yazılır, tekrar

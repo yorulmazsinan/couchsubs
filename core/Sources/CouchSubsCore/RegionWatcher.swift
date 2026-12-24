@@ -301,6 +301,14 @@ public final class RegionWatcher {
     private(set) var consoleScreen = false
     /// Konsolun arayüzündeyken çevrilmeyen alanlar; arayüz kalkınca yeniden okunur.
     private var consoleHeld: Set<String> = []
+    /// Görüntü bir pencereden okunurken programın oyunu gösterdiği yer (`WindowPicture`, CS-BZR3ZC); bilinmiyorsa ya da
+    /// görüntü konsoldan geliyorsa nil. Dışındaki satırlar programın kendi arayüzüdür: çevrilmez, konsolun Türkçe arayüzü
+    /// sayımına (`consoleLines`) ve oyun tanımaya girmez. Yer değişince ekran yazısı baştan okunur. Uygulama her karede verir;
+    /// Windows aynı.
+    public var picture: CropRegion? {
+        didSet { if picture != oldValue { pictureMoved = true } }
+    }
+    private var pictureMoved = false
     /// Denemeler: iz değişmese de her turda okunur (art arda okumaların oynatılması).
     var rereadsEveryPass = false
 
@@ -552,6 +560,10 @@ public final class RegionWatcher {
             }
             yieldLogged = yielded
         }
+        if pictureMoved {
+            pictureMoved = false
+            forgetForPicture()
+        }
         for (id, state) in states where !ids.contains(id) {
             if !state.shown.isEmpty { emit(id, text: "", box: nil, lineHeight: nil) }
             states[id] = nil
@@ -584,6 +596,26 @@ public final class RegionWatcher {
             }
             : nil
         deliver(screenLock.observe(blocks, at: now(), read: read))
+    }
+
+    /// Oyunun görüntü alanı bulundu ya da bırakıldı (`picture`): ekran yazısı kutuları kalkar, alanlar baştan okunur
+    /// (programın panelinden çevrilmiş kutu kalmasın, panel yüzünden sayılan konsol satırları unutulsun).
+    private func forgetForPicture() {
+        consoleLines.removeAll()
+        var cleared = Set<String>()
+        for (id, state) in states where !state.shown.isEmpty || !(state.renderedText ?? "").isEmpty { cleared.insert(id) }
+        cleared.formUnion(screenLock.displayed.keys)
+        states.removeAll()
+        screenLock.release(reason: "oyunun görüntü alanı değişti")
+        screenLock.dropCache()
+        observed.removeAll()
+        for id in cleared.sorted() {
+            if ScreenLock.covers(id) {
+                server.sendRegion(id: id, text: "", box: nil, lineHeight: nil)
+            } else {
+                emit(id, text: "", box: nil, lineHeight: nil)
+            }
+        }
     }
 
     /// Alanın son okumasındaki konsol arayüzü satırı sayısı (`consoleLines`); ekranın durumu yeniden değerlendirilir.
@@ -747,7 +779,7 @@ public final class RegionWatcher {
         if let placeless = read, placeless.lacksPlaces, Self.needsPlaces(area), placelessLogged.insert(area.id).inserted {
             onLog?("ek alan \(area.name): okuma satır yeri vermiyor (yedek okuyucu), alan çizilmiyor")
         }
-        guard let reading = read.map({ $0.lacksPlaces && Self.needsPlaces(area) ? Reading.empty : $0 }) else {
+        guard let whole = read.map({ $0.lacksPlaces && Self.needsPlaces(area) ? Reading.empty : $0 }) else {
             // OCR hatası boş alan değildir. Eski kutuyu koru; aynı kareyi sonraki normal turda yeniden oku.
             // Başarısız kare, önceki adayın kararlılığını da doğrulayamaz.
             state.signature = nil
@@ -759,6 +791,8 @@ public final class RegionWatcher {
         reads += 1
         onReadMs?(now() - started)
         timing.add(Self.stageRead, milliseconds: now() - started)
+        // Okunan pencerede oyunun görüntüsünün dışındaki satırlar programın kendi arayüzüdür (`WindowPicture`, CS-BZR3ZC).
+        let reading = WindowPicture.inside(whole, region: region, picture: picture).kept
         if !reading.lines.isEmpty { onTextRead?(reading.text) }
         if !reading.lines.isEmpty {
             await screen.prepare()
@@ -790,7 +824,8 @@ public final class RegionWatcher {
         }
         let own = ScreenTextKind.dropsButtonBar(area, allows: allows) ? ScreenTextKind.withoutButtonBar(source) : source
         // Okumadan önceki süzgeçlerin attığı satırlar da sayılır (#1774 tanısı; "yazı okunmadı" ret satırı).
-        let tally = ReadTally(read: reading.lines.count)
+        let tally = ReadTally(read: whole.lines.count)
+        tally.dropped("program arayüzü", before: whole.lines, after: reading.lines)
         tally.dropped("telefon", before: reading.lines, after: shielded.kept.lines)
         tally.dropped("altyazı", before: shielded.kept.lines, after: echoed.lines)
         tally.dropped("harita tuş çubuğu", before: echoed.lines, after: source.lines)

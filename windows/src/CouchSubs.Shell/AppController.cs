@@ -3378,6 +3378,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 stream = MakeConsoleStream();
             }
             sessionIsConsole = !demoMode && !readsWindow && !readsCapture;
+            windowPicture.Restart();
+            sessionReadsWindow = readsWindow || readsCapture;
             Attach(stream);
             // Oturum başlamadan atanır: bağlanır bağlanmaz gelen durum "eski oturumun" sayılıp atılmasın (bkz. Attach).
             session = stream;
@@ -3816,6 +3818,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private readonly ReconnectOffer reconnectOffer = new();
     /// <summary>Bu çeviri PS5'e ya da Xbox'a doğrudan bağlanıyor (Remote Play ya da seçilen pencereden okumuyor).</summary>
     private bool sessionIsConsole;
+    /// <summary>Görüntü bu bilgisayardaki bir pencereden okunuyor (<see cref="windowPicture"/>); kare iş parçacığından da okunur.</summary>
+    private volatile bool sessionReadsWindow;
 
     private void UpdateReconnectOffer() =>
         OffersReconnect = isRunning && !demoMode && sessionIsConsole && session is not null
@@ -4980,6 +4984,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>
+    /// Okunan pencerede oyunun görüntüsünün yeri (CS-BZR3ZC): yakalama kartı programının kendi paneli ekran yazısı sayılmaz.
+    /// Yerler pencere boyuna göre saklandığı için oturumlar arasında yaşar; konsoldan okunurken kullanılmaz (Mac aynı).
+    /// </summary>
+    private readonly WindowPicture windowPicture = new() { Log = SubtitleLog.Write };
+
     private void OfferWatchedAreas(Frame frame, long arrived)
     {
         if (Volatile.Read(ref regionWatcher) is null && Volatile.Read(ref phoneTracker) is null && Volatile.Read(ref screenText) is null) return;
@@ -5041,7 +5051,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                     requestWatcher = watcherRequested = true;
             }
             // "Menülerde Türkçeyi yanına yaz" kapalıyken (varsayılan) arayüz yazısı yerinde örtülür (Mac/iPhone ve Android aynı).
-            if (regionWatcher is { } watching) watching.WritesBeside = settings.ScreenTextBeside;
+            var picture = sessionReadsWindow ? windowPicture.Observe(frame, arrived) : null;
+            if (regionWatcher is { } watching)
+            {
+                watching.WritesBeside = settings.ScreenTextBeside;
+                watching.Picture = picture;
+            }
             regionWatcher?.Offer(frame, watchedAreas);
             // Çözücü kareleri reddederken bulucu seyrekleşir (#1803): kare işi çözücüyle aynı işlemciyi yoruyor.
             if (screenText is { } paced)
@@ -5064,7 +5079,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 IReadOnlyList<CropRegion> excluded = [.. savedWatchedAreas.Select(item => item.Region),
                                                       .. Volatile.Read(ref noticeAreas).Select(item => item.Region),
                                                       .. phoneArea is null or { Parked: true } ? [] : new[] { phoneArea.Region },
-                                                      .. phoneSeen && phoneBounds is { } bounds ? new[] { ScreenTextDetector.PaddedPhone(bounds) } : []];
+                                                      .. phoneSeen && phoneBounds is { } bounds ? new[] { ScreenTextDetector.PaddedPhone(bounds) } : [],
+                                                      .. WindowPicture.Outside(picture)];
                 var subtitle = settings.Region;
                 _ = Task.Run(() => SampleScreenText(detector, frame, arrived, excluded, subtitle));
             }

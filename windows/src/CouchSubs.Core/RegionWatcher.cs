@@ -338,6 +338,24 @@ public sealed partial class RegionWatcher
     private volatile bool consoleScreen;
     /// <summary>Ekran şu an konsolun Türkçe arayüzü (<see cref="consoleLines"/>).</summary>
     internal bool ConsoleScreen => consoleScreen;
+    /// <summary>
+    /// Görüntü bir pencereden okunurken programın oyunu gösterdiği yer (<see cref="WindowPicture"/>, CS-BZR3ZC); bilinmiyorsa
+    /// ya da görüntü konsoldan geliyorsa null. Dışındaki satırlar programın kendi arayüzüdür: çevrilmez, konsolun Türkçe
+    /// arayüzü sayımına (<see cref="consoleLines"/>) ve oyun tanımaya girmez. Yer değişince ekran yazısı baştan okunur.
+    /// Uygulama her karede verir; Mac aynı.
+    /// </summary>
+    public CropRegion? Picture
+    {
+        get => picture;
+        set
+        {
+            if (value == picture) return;
+            picture = value;
+            pictureMoved = true;
+        }
+    }
+    private volatile CropRegion? picture;
+    private volatile bool pictureMoved;
     /// <summary>Denemeler: iz değişmese de her turda okunur (art arda okumaların oynatılması).</summary>
     internal bool RereadsEveryPass { get; set; }
     public bool EnglishPhoneMessages { get; set; }
@@ -654,6 +672,11 @@ public sealed partial class RegionWatcher
             yieldLogged = yielded;
         }
         if (regularDue || phoneDue) Interlocked.Increment(ref passes);
+        if (pictureMoved)
+        {
+            pictureMoved = false;
+            ForgetForPicture(areas);
+        }
         var ids = areas.Select(area => area.Id).ToHashSet();
         List<string> removed;
         lock (map)
@@ -709,6 +732,34 @@ public sealed partial class RegionWatcher
                 new TextBox(area.Region.Left, area.Region.Top, area.Region.Right, area.Region.Bottom), ScreenLock.Rank(area.Id)))]
             : null;
         Deliver(screenLock.Observe(blocks, now(), read));
+    }
+
+    /// <summary>
+    /// Oyunun görüntü alanı bulundu ya da bırakıldı (<see cref="Picture"/>): ekran yazısı kutuları kalkar, alanlar baştan okunur
+    /// (programın panelinden çevrilmiş kutu kalmasın, panel yüzünden sayılan konsol satırları unutulsun).
+    /// </summary>
+    private void ForgetForPicture(IReadOnlyList<WatchedArea> areas)
+    {
+        lock (consoleLines) consoleLines.Clear();
+        // Telefon paneli kendi okuyucusunda; ona dokunulmaz.
+        var phones = areas.Where(area => area.PanelLifetime.HasValue).Select(area => area.Id).ToHashSet();
+        var map = states;
+        List<string> cleared;
+        lock (map)
+        {
+            var known = map.Keys.Where(id => !phones.Contains(id)).ToList();
+            cleared = [.. known.Where(id => map[id].Shown.Length > 0 || !string.IsNullOrEmpty(map[id].RenderedText))];
+            cleared = [.. cleared.Union(screenLock.DisplayedIds).Distinct().OrderBy(id => id, StringComparer.Ordinal)];
+            foreach (var id in known) map.Remove(id);
+        }
+        screenLock.Release("oyunun görüntü alanı değişti");
+        screenLock.DropCache();
+        lock (observedBlocks) observedBlocks.Clear();
+        foreach (var id in cleared)
+        {
+            if (ScreenLock.Covers(id)) server.SendRegion(id, "", null);
+            else Emit(id, "", null);
+        }
     }
 
     /// <summary>Alanın son okumasındaki konsol arayüzü satırı sayısı (<see cref="consoleLines"/>); ekranın durumu yeniden değerlendirilir.</summary>
@@ -1267,6 +1318,9 @@ public sealed partial class RegionWatcher
         Interlocked.Increment(ref reads);
         ReadMeasured?.Invoke(now() - clock);
         Timing.Add(StageRead, System.Diagnostics.Stopwatch.GetElapsedTime(readBegun));
+        // Okunan pencerede oyunun görüntüsünün dışındaki satırlar programın kendi arayüzüdür (WindowPicture, CS-BZR3ZC).
+        var whole = reading;
+        if (!area.PanelLifetime.HasValue) reading = WindowPicture.Inside(reading, area.Region, picture).Kept;
         if (TextRead is { } textRead && reading.Lines.Count > 0) textRead(reading.Text);
         state.Signature = signature;
         state.LastReadCrop = crop;
@@ -1275,7 +1329,8 @@ public sealed partial class RegionWatcher
         // Telefon açıkken telefonun alanındaki satırlar telefon okuyucusunundur; bu yol onları okumaz (PhoneShield, #1443).
         var shielded = area.PanelLifetime.HasValue ? (Kept: reading, Dropped: 0) : PhoneShield.Filter(reading, area.Region, phoneShield);
         // Okumadan önceki süzgeçlerin attığı satırlar da sayılır (#1774 tanısı; "yazı okunmadı" ret satırı).
-        var tally = new ReadTally(reading.Lines.Count);
+        var tally = new ReadTally(whole.Lines.Count);
+        tally.Dropped("program arayüzü", whole.Lines, reading.Lines);
         tally.Dropped("telefon", reading.Lines, shielded.Kept.Lines);
         if (shielded.Dropped > 0)
         {

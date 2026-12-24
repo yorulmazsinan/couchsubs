@@ -197,8 +197,6 @@ public final class SubtitlePipeline {
     private var stickyRows: StickyRows
     /// Tuş ipucu sayılmış yazılar; simgesiz okunuşları da çevrilmez (#1576). Hat sıfırlanınca unutulmaz.
     private var learnedPrompts = LearnedPrompts()
-    /// Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin).
-    private var loggedLearnedPrompt = ""
     /// Çeviriye giden satırlardan öğrenilen konuşan adları; bozuk okunan etiket bilinen ada düzeltilir ya da atılır
     /// (`SpeakerLabels`, #1735). Hat sıfırlanınca unutulmaz.
     private let speakerLabels: SpeakerLabels
@@ -224,6 +222,9 @@ public final class SubtitlePipeline {
     private var sentClearance: TextBox?
     /// Düşürülen ya da bekletilen satırın nedeni, sınırlı ve tekrarsız (`DropLog`).
     private let drops: DropLog
+    /// "tuş ipucu" satırlarının seyreltmesi: sayıları dışında aynı yazı dakikada bir yazılır. Yakalama kartı programının akan
+    /// değeri ("3.06 Mb/s", "9.73 Mb/s") günlüğe 1700'den fazla satır yazmıştı (CS-BZR3ZC).
+    private let promptLog: DropLog
     /// Bozuk okunduğu için çeviriye gönderilmeyen satırların günlüğü, seyreltilmiş (`ReadPlausibility.Log`; GitHub #1293).
     private let implausibleLog: ReadPlausibility.Log
     /// Kararlayıcının son "çevir" dediği satır: bozuk okuma reddedilince kararlayıcı onu gönderilmemiş sayar, satır yeniden okunur.
@@ -393,6 +394,7 @@ public final class SubtitlePipeline {
         self.stabilizer = SubtitleStabilizer(english: english, clock: clock)
         self.own = OwnSubtitles(clock: clock)
         self.drops = DropLog(clock: clock)
+        self.promptLog = DropLog(clock: clock)
         self.implausibleLog = ReadPlausibility.Log(clock: clock)
         sessionStart = clock()
         quiet = QuietReads(since: sessionStart)
@@ -593,12 +595,12 @@ public final class SubtitlePipeline {
         }
         var joined = repairingSpeakerLabels(learnedPrompts.filter(seen).withLatinLetters(english: english)
             .withoutOcrNoise(english: english).joiningRows().withoutLeadingMarks(english: english).withoutRepeatedNames())
-        for prompt in learnedPrompts.removed where prompt != loggedLearnedPrompt {
-            loggedLearnedPrompt = prompt
+        for prompt in learnedPrompts.removed
+        where promptLog.line("tuş ipucu", "simgesiz", DropLog.digitless(prompt)) != nil {
             log("tuş ipucu: \(SubtitleLog.excerpt(prompt)) daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor")
         }
-        for action in learnedPrompts.removedActions where action != loggedLearnedPrompt {
-            loggedLearnedPrompt = action
+        for action in learnedPrompts.removedActions
+        where promptLog.line("tuş ipucu", "eylem", DropLog.digitless(action)) != nil {
             log("tuş ipucu: \(SubtitleLog.excerpt(action)) yalnız menü tuş çubuğu eylemi, çevrilmiyor")
         }
         // Sağ alttaki bildirim kartı (#1443) görev/HUD, sahne yazısı ve koyu yazı (kâğıt/tabela) süzgeçlerinden önce ayrılır:

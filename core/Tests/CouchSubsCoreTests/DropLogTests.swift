@@ -37,4 +37,15 @@ final class DropLogTests: XCTestCase {
         XCTAssertEqual(AIRequest.screenIssue(source: "Open map", translation: "Haritayı şimdi aç", limit: 10),
                        "%115 sınırını aştı (17/10)")
     }
+
+    /// Yakalama kartı programının akan değeri (CS-BZR3ZC) günlüğe dakikada bir yazılır.
+    func testLineThatDiffersOnlyInItsNumberIsTheSameLine() {
+        var time = 0
+        let drops = DropLog(clock: { time }, sink: { _ in })
+        XCTAssertEqual(DropLog.digitless("3.06 Mb/s, 1.293,5 ms"), "# Mb/s, # ms")
+        XCTAssertNotNil(drops.line("tuş ipucu", "simgesiz", DropLog.digitless("3.06 Mb/s")))
+        time += 250
+        XCTAssertNil(drops.line("tuş ipucu", "simgesiz", DropLog.digitless("9.73 Mb/s")))
+        XCTAssertNotNil(drops.line("tuş ipucu", "simgesiz", DropLog.digitless("Rest at site of grace")))
+    }
 }

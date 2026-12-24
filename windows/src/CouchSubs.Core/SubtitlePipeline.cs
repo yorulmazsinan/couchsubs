@@ -166,8 +166,6 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private readonly StickyRows stickyRows = new(sourceLanguage == "en");
     /// <summary>Tuş ipucu sayılmış yazılar; simgesiz okunuşları da çevrilmez (#1576). Hat sıfırlanınca unutulmaz.</summary>
     private readonly LearnedPrompts learnedPrompts = new();
-    /// <summary>Günlüğe son yazılan, hatırlanan ipucu diye atılan satır (her karede yinelenmesin).</summary>
-    private string loggedLearnedPrompt = "";
     /// <summary>
     /// Çeviriye giden satırlardan öğrenilen konuşan adları; bozuk okunan etiket bilinen ada düzeltilir ya da atılır
     /// (SpeakerLabels, #1735). Hat sıfırlanınca unutulmaz.
@@ -360,6 +358,11 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private TextBox? sentClearance;
     /// <summary>Düşürülen ya da bekletilen satırın nedeni, sınırlı ve tekrarsız (<see cref="DropLog"/>).</summary>
     private readonly DropLog drops = new(clock ?? DefaultClock);
+    /// <summary>
+    /// "tuş ipucu" satırlarının seyreltmesi: sayıları dışında aynı yazı dakikada bir yazılır. Yakalama kartı programının akan
+    /// değeri ("3.06 Mb/s", "9.73 Mb/s") günlüğe 1700'den fazla satır yazmıştı (CS-BZR3ZC).
+    /// </summary>
+    private readonly DropLog promptLog = new(clock ?? DefaultClock);
     /// <summary>Bozuk okunduğu için çeviriye gönderilmeyen satırların günlüğü, seyreltilmiş (<see cref="ReadPlausibility.Log"/>; GitHub #1293).</summary>
     private readonly ReadPlausibility.Log implausibleLog = new(clock ?? DefaultClock);
     /// <summary>Kararlayıcının son "çevir" dediği satır: bozuk okuma reddedilince kararlayıcı onu gönderilmemiş sayar, satır yeniden okunur.</summary>
@@ -704,14 +707,12 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         var cleaned = learnedPrompts.Filter(seen).WithLatinLetters(English).WithoutOcrNoise(false, English);
         foreach (var prompt in learnedPrompts.Removed)
         {
-            if (prompt == loggedLearnedPrompt) continue;
-            loggedLearnedPrompt = prompt;
+            if (promptLog.Line("tuş ipucu", "simgesiz", DropLog.Digitless(prompt)) is null) continue;
             Write($"tuş ipucu: {SubtitleLog.Excerpt(prompt)} daha önce tuş ipucu sayılan yazının simgesiz okunuşu, çevrilmiyor");
         }
         foreach (var action in learnedPrompts.RemovedActions)
         {
-            if (action == loggedLearnedPrompt) continue;
-            loggedLearnedPrompt = action;
+            if (promptLog.Line("tuş ipucu", "eylem", DropLog.Digitless(action)) is null) continue;
             Write($"tuş ipucu: {SubtitleLog.Excerpt(action)} yalnız menü tuş çubuğu eylemi, çevrilmiyor");
         }
         // GTA ekran yazısı (silah adı, plaka, tabela, menü) altyazı değildir; konuşmaya yapışsa da çevrilmez.

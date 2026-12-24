@@ -33,6 +33,11 @@ public final class DropLog: @unchecked Sendable {
         self.sink = sink
     }
 
+    /// Sayıları "#" olan metin: yalnız sayısı değişen satır ("3.06 Mb/s", "9.73 Mb/s") aynı satır sayılsın.
+    public static func digitless(_ text: String) -> String {
+        text.replacingOccurrences(of: "[0-9]+(?:[.,][0-9]+)*", with: "#", options: .regularExpression)
+    }
+
     /// Yazılacak günlük satırı; aynı satır yakın zamanda yazıldıysa ya da dakikalık sınır dolduysa nil. `detail` (kutunun
     /// yeri gibi her okumada biraz değişen ek bilgi) satırın sonuna yazılır, tekrar denetimine girmez.
     public func line(_ component: String, _ reason: String, _ text: String, detail: String? = nil) -> String? {

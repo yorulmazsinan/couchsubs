@@ -1387,6 +1387,50 @@ public partial class RegionWatcherTests
     }
 
     /// <summary>
+    /// CS-BZR3ZC (Windows beta.134): yakalama kartı programının Türkçe paneli ("Toplam bit hızı", "Sanal kamera")
+    /// konsolun Türkçe arayüzü sanılıp bütün ekran yazısı kapanıyordu. Oyunun görüntü alanı bilinince
+    /// (<see cref="RegionWatcher.Picture"/>) panel sayıma katılmaz ve çevrilmez, oyunun yazısı çevrilir; görüntünün içindeki
+    /// PS5 Türkçe ana ekranı eskisi gibi tanınır. Mac aynı.
+    /// </summary>
+    [Fact]
+    public async Task PanelOfTheCapturedProgramDoesNotStopScreenText()
+    {
+        var reader = new AreaReader();
+        var translator = new Translator();
+        var server = new Server();
+        List<string> texts = [];
+        var watcher = new RegionWatcher(reader, translator, server) { TextRead = texts.Add };
+        var panel = new WatchedArea("auto-1", "Screen text", new CropRegion(0.0, 0.7, 0.8, 1.0));
+        var below = new WatchedArea("auto-2", "Screen text", new CropRegion(0.6, 1.0, 0.0, 0.75));
+        var hint = new WatchedArea("auto-3", "Screen text", new CropRegion(0.2, 0.4, 0.05, 0.55));
+        reader.Lines[64] = [At("Sinyal", 0.05, 0.1, 0.5, 0.2), At("Toplam bit hızı", 0.05, 0.3, 0.9, 0.4), At("USB3 Video", 0.05, 0.6, 0.9, 0.7)];
+        reader.Lines[240] = [At("Return to the vehicle.", 0.05, 0.05, 0.6, 0.15), At("Ekran görüntüsü Kaydet Sanal kamera", 0.05, 0.7, 0.9, 0.8)];
+        reader.Lines[160] = [Line("Restart Mission")];
+        // Görüntü alanı bilinmiyor: davranış eskisi gibi, panel konsolun arayüzü sanılır.
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(10), [panel, below, hint]);
+        Assert.True(watcher.ConsoleScreen);
+        Assert.DoesNotContain("Restart Mission", translator.Calls);
+        // Alan bulundu: panel atılır, oyunun yazıları çevrilir.
+        watcher.Picture = new CropRegion(0.12, 0.8, 0.025, 0.7625);
+        translator.Calls.Clear();
+        texts.Clear();
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(10), [panel, below, hint]);
+        Assert.False(watcher.ConsoleScreen);
+        Assert.Contains("Restart Mission", translator.Calls);
+        Assert.Contains(translator.Calls, call => call.Contains("Return to the vehicle."));
+        Assert.DoesNotContain(translator.Calls, call => call.Contains("USB3") || call.Contains("Sanal"));
+        Assert.DoesNotContain(texts, text => text.Contains("Sinyal") || text.Contains("Sanal"));
+        Assert.Contains(server.Sent, sent => sent.Id == "auto-3" && sent.Text.Length > 0);
+        // PS5'in Türkçe ana ekranı görüntünün içinde: konsolun arayüzü yine tanınır, kutu kalkar.
+        var tabs = new WatchedArea("auto-4", "Screen text", new CropRegion(0.13, 0.19, 0.05, 0.3));
+        reader.Lines[80] = [Line("Oyunlar")];
+        reader.Lines[160] = [Line("Yeni aylık oyunları keşfedin")];
+        for (var i = 0; i < 3; i++) await watcher.PassAsync(Shade(60), [panel, below, hint, tabs]);
+        Assert.True(watcher.ConsoleScreen);
+        Assert.Equal("", server.Sent.Last(sent => sent.Id == "auto-3").Text);
+    }
+
+    /// <summary>
     /// PS5'in oyun sırasındaki Türkçe bildirimi ("…, Uzaktan Oynama'yı kullanarak bağlandı.") oyunun ekran yazısını
     /// durdurmaz (#1576).
     /// </summary>
