@@ -259,6 +259,12 @@ jobs:
         run: node --test scripts/tv-discovery.test.js
       - name: Android TV sayfası testleri (katman)
         run: node --test scripts/tv-android-overlay.test.js scripts/tv-android-background.test.js
+      # Robolectric Android ortamını (~200 MB) her koşuda Maven'dan indiriyordu; indirme düşünce (429) testler kırmızı oluyordu.
+      - name: Robolectric önbelleği
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.14.1-sdk34
       - name: JVM testleri
         working-directory: couchsubs-android
         shell: bash

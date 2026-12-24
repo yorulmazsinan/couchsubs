@@ -3,6 +3,7 @@
 // (masaüstü uygulamaları aynı kütüphaneyi NuGet'ten kullanır; windows/src/CouchSubs.TvInstall).
 package com.couchsubs.mobile.tv.samsung
 
+import com.couchsubs.mobile.translation.TranslationLog
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.EOFException
@@ -20,8 +21,10 @@ import java.security.KeyPairGenerator
 import java.security.PrivateKey
 import java.security.Signature
 import java.security.interfaces.RSAPrivateCrtKey
+import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.RSAKeyGenParameterSpec
 import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
 
@@ -302,7 +305,7 @@ class SdbConnection private constructor(private val socket: Socket, private val 
  * sdb'nin (ADB gibi) kimlik doğrulama anahtarı: 2048 bit RSA, uygulamanın kendi klasöründe saklanır. Çoğu Samsung TV
  * istemez; isteyen TV'ye imza ve Android biçiminde açık anahtar gönderilir.
  */
-class AdbKey(private val privateKey: PrivateKey, val publicKey: RSAPublicKey) {
+class AdbKey(private val privateKey: RSAPrivateKey, val publicKey: RSAPublicKey) {
     // Android TV kurulumu da (tv/android) aynı anahtar biçimini kullanır; anahtar dosyası ayrıdır.
     companion object {
         /**
@@ -312,16 +315,14 @@ class AdbKey(private val privateKey: PrivateKey, val publicKey: RSAPublicKey) {
          * anahtar üretmesin diye eşzamanlanır.
          */
         @Synchronized fun loadOrCreate(file: File): AdbKey {
-            val factory = KeyFactory.getInstance("RSA")
             if (file.exists()) {
                 val bytes = file.readBytes()
                 runCatching {
-                    val key = factory.generatePrivate(PKCS8EncodedKeySpec(bytes)) as RSAPrivateCrtKey
-                    val publicKey = factory.generatePublic(RSAPublicKeySpec(key.modulus, key.publicExponent)) as RSAPublicKey
-                    return AdbKey(key, publicKey)
-                }
+                    return of(KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(bytes)) as RSAPrivateKey)
+                }.onFailure { TranslationLog.note("TV anahtarı (${file.parentFile?.name}) okunamadı, yenisi üretiliyor; TV izni yeniden sorar: $it") }
             }
-            val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            val pair = KeyPairGenerator.getInstance("RSA")
+                .apply { initialize(RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4)) }.generateKeyPair()
             file.parentFile?.mkdirs()
             val temporary = File(file.path + ".tmp")
             temporary.writeBytes(pair.private.encoded)
@@ -329,7 +330,19 @@ class AdbKey(private val privateKey: PrivateKey, val publicKey: RSAPublicKey) {
                 file.writeBytes(pair.private.encoded)
                 temporary.delete()
             }
-            return AdbKey(pair.private, pair.public as RSAPublicKey)
+            return AdbKey(pair.private as RSAPrivateKey, pair.public as RSAPublicKey)
+        }
+
+        /**
+         * Özel anahtar ve ondan bulunan açık anahtar. Eski Conscrypt (Haziran 2021 öncesi: Android 8-9, sistem bileşenleri
+         * güncellenmemiş 10-11) PKCS#8'den okunan anahtarı [RSAPrivateCrtKey] olarak vermez, açık üssü söylemez. Okunan anahtar
+         * bozuk sayılıp her seferinde yenisi üretiliyor, TV hata ayıklama iznini (Android 11+ TV eşleştirme kodunu) yeniden
+         * istiyordu. Anahtarları hep [RSAKeyGenParameterSpec.F4] ile ürettiğimizden üs bilinir.
+         */
+        internal fun of(key: RSAPrivateKey): AdbKey {
+            val exponent = (key as? RSAPrivateCrtKey)?.publicExponent ?: RSAKeyGenParameterSpec.F4
+            val spec = RSAPublicKeySpec(key.modulus, exponent)
+            return AdbKey(key, KeyFactory.getInstance("RSA").generatePublic(spec) as RSAPublicKey)
         }
 
         /**
@@ -375,7 +388,7 @@ class AdbKey(private val privateKey: PrivateKey, val publicKey: RSAPublicKey) {
      * Samsung'un sdbd'si onu bekler.)
      */
     fun signAdbToken(token: ByteArray): ByteArray {
-        val key = privateKey as RSAPrivateCrtKey
+        val key = privateKey
         val size = (key.modulus.bitLength() + 7) / 8
         val digestInfo = byteArrayOf(0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14) + token
         require(digestInfo.size <= size - 11) { "jeton çok uzun" }
