@@ -421,6 +421,16 @@ CAPABILITIES = {
         ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"public bool XboxReadsWindow =>"),
         ("windows", "windows/src/CouchSubs.App/Views/Steps/XboxLoginStep.xaml.cs", r"Controller\.UseXboxWindow\(\)"),
     ],
+    # Yalnız masaüstü (#1909): OBS projektörü ikinci monitörde okunurken altyazı penceresi ana ekranda açılıyordu. Telefonlarda
+    # altyazı penceresi yoktur.
+    "Kayıtlı yer yokken altyazı penceresi okunan oyun penceresinin ekranında açılır (yalnız masaüstü; #1909; overlay-screen.json)": [
+        ("mac", _CORE + "OverlayScreenChoice.swift", r"public static func choose\(saved: Bool, readsWindow: Bool"),
+        ("windows", "windows/src/CouchSubs.Shell/OverlayPlacement.cs", r"public static OverlayScreenChoice ChooseScreen\(bool saved, bool readsWindow"),
+        ("mac", "mac/CouchSubs/UI/SubtitleOverlay.swift", r"OverlayScreenChoice\.choose\("),
+        ("windows", "windows/src/CouchSubs.App/Views/SubtitleOverlayWindow.cs", r"GameWindowOverlay\.ChooseScreen\("),
+        ("mac", _CORE_TESTS + "OverlayScreenChoiceTests.swift", r"func testSharedOverlayScreenCases"),
+        ("windows", "windows/tests/CouchSubs.Shell.Tests/OverlayPlacementTests.cs", r"void SharedOverlayScreenCases"),
+    ],
     # GitHub #854/#882: HUD kırıntısı görev sayılmaz, kırıntı konuşmayı attırmaz, ilk karede bozuk sözcük düzeltilir.
     "Okuma kırıntısı (isCrumb) ve bozuk sözcük düzeltmesi (repairsWords)": [
         ("mac", _CORE + "OcrNoise.swift", r"static func isCrumb\("),

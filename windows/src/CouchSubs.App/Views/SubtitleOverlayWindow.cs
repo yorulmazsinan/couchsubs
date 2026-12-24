@@ -63,6 +63,17 @@ public sealed partial class SubtitleOverlayWindow : Window
     /// bu pencerede.
     /// </summary>
     private readonly GameWindowOverlay gameLayer = new();
+    /// <summary>
+    /// Kayıtlı yer yokken okunan oyun penceresinin ekranını yoklar (<see cref="WatchGameScreen"/>, #1909). Üstteki katmanın
+    /// ayarına bağlı değildir; yalnız çeviri sürerken ve görüntü bir pencereden okunurken çalışır.
+    /// </summary>
+    private readonly DispatcherTimer screenWatch = new() { Interval = OverlayPlacement.ScreenCheckInterval };
+    /// <summary>Bu çevirideki son ekran kararı; çeviri durunca ya da yer kaydedilince sıfırlanır.</summary>
+    private OverlayScreenChoice screenChoice;
+    /// <summary>Pencerenin varsayılan yerde durduğu oyun ekranı (aygıt adı); ana ekranda ya da kayıtlı yerdeyse null.</summary>
+    private string? placedDisplay;
+    /// <summary>Günlüğe en son yazılan ekran ve neden; aynı karar yeniden yazılmaz.</summary>
+    private (ScreenArea Screen, OverlayScreenReason Reason)? loggedScreen;
     private IntPtr handle;
     /// <summary>Pencere bir kez açılamadı ya da çizilemedi: bu oturumda bir daha denenmez, çeviri pencere olmadan sürer.</summary>
     private bool broken;
@@ -117,6 +128,13 @@ public sealed partial class SubtitleOverlayWindow : Window
             timer.Stop();
             Refresh();
         });
+        screenWatch.Tick += (_, _) => Guard("oyun penceresinin ekranı", () =>
+        {
+            WatchGameScreen();
+            if (!screenWatch.IsEnabled || !FollowGameScreen()) return;
+            LogScreen();
+            Refresh();
+        });
         SourceInitialized += (_, _) => Guard("pencere tutamağı", () =>
         {
             handle = new WindowInteropHelper(this).Handle;
@@ -135,8 +153,11 @@ public sealed partial class SubtitleOverlayWindow : Window
                 Commit();
                 return;
             }
+            var from = (Left, Top);
             try { DragMove(); }
             catch (InvalidOperationException) { return; /* düğme bu arada bırakıldı */ }
+            // Yalnız tıklandı, taşınmadı: varsayılan yer kullanıcının seçtiği yer sayılıp pencereyi o ekrana bağlamasın (#1909).
+            if (controller.Settings.Overlay is null && !controller.OverlayAdjusting && from == (Left, Top)) return;
             SaveBounds();
         });
         // Konumlandırılırken Enter kaydeder, Esc vazgeçer (pencere o sırada odağı alabilir).
@@ -154,6 +175,7 @@ public sealed partial class SubtitleOverlayWindow : Window
         Closed += (_, _) =>
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
+            screenWatch.Stop();
             chiakiFullscreen.Dispose();
             gameLayer.Detach();
         };
@@ -166,6 +188,7 @@ public sealed partial class SubtitleOverlayWindow : Window
         controller.PropertyChanged -= OnChanged;
         SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
         timer.Stop();
+        screenWatch.Stop();
         topmost.Dispose();
         chiakiFullscreen.Dispose();
         gameLayer.Detach();
@@ -288,6 +311,7 @@ public sealed partial class SubtitleOverlayWindow : Window
             {
                 gameLayer.Follow(false);
                 timer.Stop();
+                screenWatch.Stop();
                 if (IsVisible) Hide();
             }
             catch (Exception hideError)
@@ -320,7 +344,13 @@ public sealed partial class SubtitleOverlayWindow : Window
         var split = gameLayer.Area is not null ? GameWindowItems.Split(regions, autoRegions) : null;
         var listed = split?.Listed ?? regions;
         var visible = controller.ShowsOnComputer && (lines.Count > 0 || listed.Count > 0);
-        if (visible && !IsVisible) Show();
+        WatchGameScreen();
+        if (visible && !IsVisible)
+        {
+            FollowGameScreen();
+            Show();
+            LogScreen();
+        }
         if ((visible || controller.IsRunning) && controller.ShowsOnComputer
             && controller.Settings.FrameSource == FrameSource.RemotePlayWindow)
             chiakiFullscreen.Refresh(controller.Settings.RemotePlayApp);
@@ -612,23 +642,64 @@ public sealed partial class SubtitleOverlayWindow : Window
     }
 
     /// <summary>
-    /// Kayıtlı yer (ekranlardan birinde yeterince görünüyorsa) ya da ana ekranın altında ortada, %70 genişlikte. Kayıt
-    /// bozuksa ya da o ekran artık bağlı değilse pencere ekran dışında ya da sıfır genişlikte açılmaz.
+    /// Kayıtlı yer (ekranlardan birinde yeterince görünüyorsa) ya da okunan oyun penceresinin ekranının (bilinmiyorsa ana
+    /// ekranın) altında ortada, %70 genişlikte. Kayıt bozuksa ya da o ekran artık bağlı değilse pencere ekran dışında ya da
+    /// sıfır genişlikte açılmaz.
     /// </summary>
     private void PlaceFromSettings()
     {
         var work = SystemParameters.WorkArea;
         var saved = (controller.OverlayAdjusting ? controller.OverlayDraft : null) ?? controller.Settings.Overlay;
+        placedDisplay = saved is null ? screenChoice.Display : null;
         var (place, on) = OverlayPlacement.PlaceOnScreen(saved,
             new ScreenArea(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
                 SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight),
-            new ScreenArea(work.Left, work.Top, work.Width, work.Height), PrimaryScreen, controller.Settings.Style.FontSize, Displays.All(this));
+            new ScreenArea(work.Left, work.Top, work.Width, work.Height), PrimaryScreen, controller.Settings.Style.FontSize, Displays.All(this),
+            placedDisplay);
         UseScreen(on);
         heightScale = place.HeightScale;
         Height = Math.Round(BaseHeight * heightScale);
         Width = place.Width;
         Left = place.Left;
         Top = place.Top;
+    }
+
+    /// <summary>
+    /// Yoklama yalnız gerektiğinde açık: kayıtlı yer yok, altyazı bu bilgisayarda, çeviri sürüyor ve görüntü bir pencereden
+    /// okunuyor. Kapanınca karar unutulur; sonraki çeviri eski oturumun ekranını kullanmaz.
+    /// </summary>
+    private void WatchGameScreen()
+    {
+        if (!controller.IsRunning) loggedScreen = null;
+        if (controller.Settings.Overlay is null && controller.ShowsOnComputer && controller.IsRunning && ReadsWindow)
+        {
+            if (!screenWatch.IsEnabled) screenWatch.Start();
+            return;
+        }
+        screenWatch.Stop();
+        screenChoice = default;
+    }
+
+    /// <summary>
+    /// Kayıtlı yer yoksa pencere, görüntünün okunduğu oyun penceresinin ekranında durur (<see cref="OverlayPlacement.ChooseScreen"/>,
+    /// #1909). Yalnız ekran değişince yeniden yerleşir; açık pencere konumlandırılırken yerinden oynamaz. Taşındıysa true.
+    /// </summary>
+    private bool FollowGameScreen()
+    {
+        if (controller.OverlayAdjusting && IsVisible) return false;
+        screenChoice = GameWindowOverlay.ChooseScreen(controller.Settings.Overlay is not null, screenWatch.IsEnabled, screenChoice);
+        if (screenChoice.Reason == OverlayScreenReason.Saved || screenChoice.Display == placedDisplay) return false;
+        PlaceFromSettings();
+        return true;
+    }
+
+    /// <summary>Pencerenin açıldığı ekran ve nedeni günlüğe bir kez yazılır; karar değişince yeniden.</summary>
+    private void LogScreen()
+    {
+        if (!IsVisible || loggedScreen == (screen, screenChoice.Reason)) return;
+        loggedScreen = (screen, screenChoice.Reason);
+        var number = Displays.All(this).Select(d => d.Area).ToList().IndexOf(screen) + 1;
+        SubtitleLog.Write(OverlayPlacement.ScreenLog(number, screen.Width, screen.Height, screenChoice.Reason));
     }
 
     /// <summary>

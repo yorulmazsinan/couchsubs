@@ -45,8 +45,7 @@ public struct OverlayFrameMemory: Codable, Equatable, Sendable {
     /// Pencerenin en çok üstünde kaldığı ekrana göre kayıt; hiçbir ekranda değilse nil.
     public init?(frame: CGRect, baseHeight: Double, displays: [Display]) {
         guard frame.width.isFinite, frame.height.isFinite, frame.minX.isFinite, frame.minY.isFinite, frame.width > 0,
-              let display = displays.max(by: { Self.overlap(frame, $0.frame) < Self.overlap(frame, $1.frame) }),
-              Self.overlap(frame, display.frame) > 0 else { return nil }
+              let display = Self.display(under: frame, displays: displays) else { return nil }
         screenID = display.id
         screenName = display.name
         x = (frame.minX - display.frame.minX).rounded()
@@ -68,6 +67,11 @@ public struct OverlayFrameMemory: Codable, Equatable, Sendable {
         guard !visible.isNull, visible.width >= min(Self.visiblePart, frame.width), visible.height >= min(Self.visiblePart, frame.height)
         else { return nil }
         return frame
+    }
+
+    /// Çerçevenin en çok üstünde kaldığı ekran; hiçbirinde değilse nil (Windows: OverlayPlacement.DisplayOf).
+    static func display(under frame: CGRect, displays: [Display]) -> Display? {
+        displays.max { overlap(frame, $0.frame) < overlap(frame, $1.frame) }.flatMap { overlap(frame, $0.frame) > 0 ? $0 : nil }
     }
 
     private static func overlap(_ a: CGRect, _ b: CGRect) -> Double {

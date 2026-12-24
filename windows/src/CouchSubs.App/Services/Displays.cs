@@ -8,8 +8,8 @@ using CouchSubs.Shell;
 namespace CouchSubs.App.Services;
 
 /// <summary>
-/// Bağlı ekranlar: aygıt adı (<c>\\.\DISPLAY1</c>) ve alanı, WPF birimine çevrilmiş. Altyazı penceresi hangi ekranda
-/// kaydedildiğini bununla hatırlar. Okunamazsa boş liste (pencere eskisi gibi tüm ekranlardaki yere göre açılır).
+/// Bağlı ekranlar: aygıt adı (<c>\\.\DISPLAY1</c>), alanı ve çalışma alanı, WPF birimine çevrilmiş. Altyazı penceresi hangi
+/// ekranda kaydedildiğini bununla hatırlar. Okunamazsa boş liste (pencere eskisi gibi tüm ekranlardaki yere göre açılır).
 /// </summary>
 internal static class Displays
 {
@@ -17,23 +17,11 @@ internal static class Displays
     {
         try
         {
-            var raw = new List<(string Name, NativeRect Rect, bool Primary)>();
-            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (monitor, _, _, _) =>
-            {
-                var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
-                if (GetMonitorInfo(monitor, ref info) && !string.IsNullOrEmpty(info.Device))
-                    raw.Add((info.Device, info.Monitor, (info.Flags & MonitorInfoPrimary) != 0));
-                return true;
-            }, IntPtr.Zero);
+            var raw = Read();
             // Piksel → WPF birimi: pencere henüz açılmadıysa (kaynağı yok) ana ekranın piksel genişliğinden hesaplanır.
             var fromDevice = (reference is null ? null : PresentationSource.FromVisual(reference)?.CompositionTarget?.TransformFromDevice)
                              ?? PrimaryScale(raw);
-            return [.. raw.Select(m =>
-            {
-                var topLeft = fromDevice.Transform(new Point(m.Rect.Left, m.Rect.Top));
-                var bottomRight = fromDevice.Transform(new Point(m.Rect.Right, m.Rect.Bottom));
-                return new DisplayArea(m.Name, new ScreenArea(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y));
-            })];
+            return [.. raw.Select(m => new DisplayArea(m.Name, Area(m.Rect, fromDevice)) { Work = Area(m.Work, fromDevice) })];
         }
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
         {
@@ -41,9 +29,45 @@ internal static class Displays
         }
     }
 
+    /// <summary>
+    /// Bağlı ekranlar çevrilmeden, çağıran iş parçacığının DPI bağlamındaki piksellerle: aynı bağlamda ölçülen pencere
+    /// dikdörtgeniyle karşılaştırılır (<see cref="Views.GameWindowOverlay.ChooseScreen"/>).
+    /// </summary>
+    public static IReadOnlyList<DisplayArea> InPixels()
+    {
+        try
+        {
+            return [.. Read().Select(m => new DisplayArea(m.Name, Area(m.Rect, Matrix.Identity)) { Work = Area(m.Work, Matrix.Identity) })];
+        }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return [];
+        }
+    }
+
+    private static List<(string Name, NativeRect Rect, NativeRect Work, bool Primary)> Read()
+    {
+        var raw = new List<(string Name, NativeRect Rect, NativeRect Work, bool Primary)>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (monitor, _, _, _) =>
+        {
+            var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
+            if (GetMonitorInfo(monitor, ref info) && !string.IsNullOrEmpty(info.Device))
+                raw.Add((info.Device, info.Monitor, info.Work, (info.Flags & MonitorInfoPrimary) != 0));
+            return true;
+        }, IntPtr.Zero);
+        return raw;
+    }
+
+    private static ScreenArea Area(NativeRect rect, Matrix scale)
+    {
+        var topLeft = scale.Transform(new Point(rect.Left, rect.Top));
+        var bottomRight = scale.Transform(new Point(rect.Right, rect.Bottom));
+        return new ScreenArea(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
+    }
+
     private const uint MonitorInfoPrimary = 1;
 
-    private static Matrix PrimaryScale(List<(string Name, NativeRect Rect, bool Primary)> monitors)
+    private static Matrix PrimaryScale(List<(string Name, NativeRect Rect, NativeRect Work, bool Primary)> monitors)
     {
         var primary = monitors.FirstOrDefault(m => m.Primary);
         var pixels = primary.Rect.Right - primary.Rect.Left;

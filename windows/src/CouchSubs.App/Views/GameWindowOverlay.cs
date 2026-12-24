@@ -210,6 +210,24 @@ internal sealed partial class GameWindowOverlay : Window
         AreaChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Kayıtlı yeri olmayan altyazı penceresinin ekranı (<see cref="OverlayPlacement.ChooseScreen"/>, #1909). Okunan pencere ve
+    /// ekranlar aynı DPI bağlamında, pikselle ölçülür: farklı ölçekli monitörlerde de doğru ekran seçilir. Bu katmanın
+    /// açık olmasına (ayarına) bağlı değildir.
+    /// </summary>
+    internal static OverlayScreenChoice ChooseScreen(bool saved, bool readsWindow, OverlayScreenChoice previous)
+    {
+        if (saved || !readsWindow) return OverlayPlacement.ChooseScreen(saved, readsWindow, null, [], previous);
+        var dpi = EnterPixels();
+        try
+        {
+            var window = CapturedWindow.Current is { } info && GameWindowPlacement.OnScreen(Probe(info)) is { } rect
+                ? new ScreenArea(rect.Left, rect.Top, rect.Width, rect.Height) : (ScreenArea?)null;
+            return OverlayPlacement.ChooseScreen(saved, readsWindow, window, Displays.InPixels(), previous);
+        }
+        finally { LeavePixels(dpi); }
+    }
+
     private static GameWindowProbe Probe(CapturedWindow.Info info)
     {
         var window = info.Window;

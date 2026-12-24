@@ -116,7 +116,11 @@ public sealed record OverlayBounds(double Left, double Top, double Width)
 }
 
 /// <summary>Bağlı bir ekran: aygıt adı ve tüm ekranları kapsayan düzlemdeki alanı (WPF birimiyle).</summary>
-public readonly record struct DisplayArea(string Name, ScreenArea Area);
+public readonly record struct DisplayArea(string Name, ScreenArea Area)
+{
+    /// <summary>Görev çubuğu dışında kalan çalışma alanı; okunamadıysa boş (<see cref="ScreenArea.IsUsable"/> false).</summary>
+    public ScreenArea Work { get; init; }
+}
 
 /// <summary>
 /// Ayarlardaki çeviri motoru seçimi. Ücretsiz olan cihaz üstü modeldir; bulut motorları kullanıcının kendi anahtarıyla

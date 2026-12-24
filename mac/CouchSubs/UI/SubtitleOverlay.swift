@@ -38,6 +38,15 @@ final class SubtitleOverlayController {
     /// Düzenleme başlarken pencerenin yeri ve oranı; Esc ile buraya dönülür.
     private var editStart: (frame: NSRect, heightScale: Double)?
     private var committed = false
+    /// Kayıtlı yer yokken okunan oyun penceresinin ekranını yoklar (#1909; bkz. `watchGameScreen`). Yalnız çeviri sürerken ve
+    /// görüntü bir pencereden okunurken çalışır.
+    private var screenWatch: Timer?
+    /// Bu çevirideki son ekran kararı; çeviri durunca ya da yer kaydedilince sıfırlanır.
+    private var screenChoice = OverlayScreenChoice.primary
+    /// Pencerenin varsayılan yerde durduğu oyun ekranı; ana ekranda ya da kayıtlı yerdeyse nil.
+    private var placedDisplay: UInt32?
+    /// Günlüğe en son yazılan satır; aynı karar yeniden yazılmaz.
+    private var loggedScreen: String?
 
     func attach(_ model: AppModel) {
         guard self.model == nil else { return }
@@ -53,6 +62,7 @@ final class SubtitleOverlayController {
 
     private func update() {
         guard let model else { return }
+        watchGameScreen(model)
         let visible = model.overlayVisible
         let ignoresMouse = model.overlayIgnoresMouse
         let fontSize = model.settings.style.fontSize
@@ -73,17 +83,93 @@ final class SubtitleOverlayController {
             panel?.orderOut(nil)
             return
         }
+        let opening = self.panel?.isVisible != true
+        if opening { followGameScreen(model) }
         let panel = self.panel ?? makePanel(model)
         panel.ignoresMouseEvents = ignoresMouse
         panel.adjusting = model.overlayAdjusting
         fit(panel, fontSize: fontSize)
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        if opening {
+            panel.orderFrontRegardless()
+            // Gizli pencerenin ekranı bilinmeyebilir: yazı boyu bir kez de açıldığı ekrana göre.
+            fit(panel, fontSize: fontSize)
+            logScreen(panel)
+        }
         if state.adjusting, !wasAdjusting {
             editStart = (panel.frame, heightScale)
             committed = false
             // Enter ve Esc için klavye bu panele gelir (uygulama öne gelmez, oyun arkada kalır).
             panel.makeKey()
         }
+    }
+
+    /// Kullanıcının (ya da eski sürümün) kaydettiği yer var mı; varsa pencere hiç taşınmaz.
+    private static var hasSavedPlace: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.data(forKey: frameKey) != nil || defaults.string(forKey: "NSWindow Frame \(autosaveName)") != nil
+    }
+
+    /// Yoklama yalnız gerektiğinde açık: kayıtlı yer yok, altyazı bu Mac'te, çeviri sürüyor ve görüntü bir pencereden okunuyor.
+    /// Oyun penceresinin üstündeki katmanın ayarına bağlı değildir. Kapanınca karar unutulur; sonraki çeviri eski oturumun
+    /// ekranını kullanmaz.
+    private func watchGameScreen(_ model: AppModel) {
+        if !model.isRunning { loggedScreen = nil }
+        guard model.isRunning, model.settings.output.showsOnComputer, model.readsWindowSource, !Self.hasSavedPlace else {
+            screenWatch?.invalidate()
+            screenWatch = nil
+            screenChoice = .primary
+            return
+        }
+        guard screenWatch == nil else { return }
+        screenWatch = Timer.scheduledTimer(withTimeInterval: OverlayScreenChoice.checkInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let model = self.model else { return }
+                self.watchGameScreen(model)
+                guard self.screenWatch != nil, self.followGameScreen(model), let panel = self.panel, panel.isVisible else { return }
+                self.logScreen(panel)
+            }
+        }
+    }
+
+    /// Kayıtlı yer yoksa pencere, görüntünün okunduğu oyun penceresinin ekranında durur (`OverlayScreenChoice`, #1909). Yalnız
+    /// ekran değişince yeniden yerleşir; açık pencere konumlandırılırken yerinden oynamaz. Taşındıysa true. Pencere henüz
+    /// yoksa yalnız karar verilir, `makePanel` o ekranda açar.
+    @discardableResult
+    private func followGameScreen(_ model: AppModel) -> Bool {
+        if model.overlayAdjusting, panel?.isVisible == true { return false }
+        let watching = screenWatch != nil
+        screenChoice = OverlayScreenChoice.choose(saved: Self.hasSavedPlace, readsWindow: watching,
+                                                  window: watching ? Self.gameWindowFrame(model) : nil,
+                                                  displays: Self.displays(), previous: screenChoice)
+        guard let panel, screenChoice.reason != .saved, screenChoice.display != placedDisplay else { return false }
+        placeByDefault(panel)
+        fit(panel, fontSize: model.settings.style.fontSize)
+        return true
+    }
+
+    /// Okunan pencerenin AppKit çerçevesi; küçültülmüş, kapanmış ya da başka masaüstündeyse nil.
+    private static func gameWindowFrame(_ model: AppModel) -> CGRect? {
+        guard let id = model.capturedWindow?.windowID, let primary = NSScreen.screens.first,
+              let info = GameWindowOverlayController.windowInfo(id), info.onScreen else { return nil }
+        return GameWindowPlacement.appKitFrame(info.bounds, primaryScreenHeight: primary.frame.maxY)
+    }
+
+    /// Varsayılan yer: karar verilen oyun ekranının, yoksa ana ekranın altında ortada.
+    private func placeByDefault(_ panel: NSPanel) {
+        let screen = screenChoice.display.flatMap { id in NSScreen.screens.first { Self.id($0) == id } }
+        placedDisplay = screen == nil ? nil : screenChoice.display
+        let work = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        panel.setFrame(OverlayScreenChoice.defaultFrame(workArea: work, height: 400), display: panel.isVisible)
+    }
+
+    /// Pencerenin açıldığı ekran ve nedeni günlüğe bir kez yazılır; karar değişince yeniden.
+    private func logScreen(_ panel: NSPanel) {
+        guard let screen = panel.screen else { return }
+        let number = (NSScreen.screens.firstIndex { Self.id($0) == Self.id(screen) } ?? -1) + 1
+        let line = OverlayScreenChoice.log(number: number, size: screen.frame.size, reason: screenChoice.reason)
+        guard line != loggedScreen else { return }
+        loggedScreen = line
+        SubtitleLog.write(line)
     }
 
     /// Yeni yeri, ekranı ve boyu kaydeder (Bitti, çift tık, Enter).
@@ -99,10 +185,12 @@ final class SubtitleOverlayController {
 
     /// Bağlı ekranlar: kimlik (CGDirectDisplayID), ad ve çerçeve.
     private static func displays() -> [OverlayFrameMemory.Display] {
-        NSScreen.screens.map { screen in
-            let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
-            return OverlayFrameMemory.Display(id: id, name: screen.localizedName, frame: screen.frame)
-        }
+        NSScreen.screens.map { OverlayFrameMemory.Display(id: id($0), name: $0.localizedName, frame: $0.frame) }
+    }
+
+    /// Ekranın kimliği (CGDirectDisplayID).
+    private static func id(_ screen: NSScreen) -> UInt32 {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
     }
 
     private func makePanel(_ model: AppModel) -> OverlayPanel {
@@ -130,7 +218,8 @@ final class SubtitleOverlayController {
         panel.contentView = host
         panel.onCommit = { [weak model] in model?.commitOverlayEdit() }
         panel.onCancel = { [weak model] in model?.overlayAdjusting = false }
-        // Kayıtlı ekran bağlıysa ona göre; yoksa eski sürümün pencere kaydı; o da yoksa ana ekranın altında ortada.
+        // Kayıtlı ekran bağlıysa ona göre; yoksa eski sürümün pencere kaydı; o da yoksa okunan oyun penceresinin ekranının
+        // (bilinmiyorsa ana ekranın) altında ortada.
         // Pencere artık her taşınışta kendiliğinden kaydedilmez: yalnız Bitti, çift tık ya da Enter kaydeder.
         let base = Double(baseHeight(panel, fontSize: model.settings.style.fontSize))
         if let data = UserDefaults.standard.data(forKey: Self.frameKey),
@@ -139,7 +228,7 @@ final class SubtitleOverlayController {
             heightScale = OverlayFrameMemory.clampHeightScale(memory.heightScale)
             panel.setFrame(frame, display: false)
         } else if !panel.setFrameUsingName(Self.autosaveName) || !Self.isOnScreen(panel.frame) {
-            panel.setFrame(Self.defaultFrame(), display: false)
+            placeByDefault(panel)
         }
         screenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: panel,
                                                                 queue: .main) { [weak self] _ in
@@ -215,13 +304,6 @@ final class SubtitleOverlayController {
         frame.origin.x = start.frame.midX - width / 2
         frame.size.width = width
         panel.setFrame(frame, display: true)
-    }
-
-    /// İlk açılışta ana ekranın altında, ortada, ekranın %70'i genişliğinde.
-    private static func defaultFrame() -> NSRect {
-        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let width = (screen.width * 0.7).rounded()
-        return NSRect(x: screen.midX - width / 2, y: screen.minY + screen.height * 0.04, width: width, height: 400)
     }
 
     /// Kayıtlı yer artık bağlı olmayan bir ekrandaysa pencere ana ekrana döner.

@@ -230,7 +230,8 @@ Play dahil) üstünde; odağı almaz, görev çubuğunda / Dock'ta görünmez. A
 en çok üç satır). Altyazı yokken pencere gizlenir. "Tıklamalar geçsin" kapalıyken yazıdan tutup sürüklenir; açıkken
 fare alttaki pencereye gider, geri almak için Num 7 (ya da sayı tuş takımı olmayan
 klavyede Ctrl+Shift+7, Mac'te ⌃⇧7; Ayarlar › Okuma › Klavye kısayolları'ndan değişir), Mac'te menü çubuğundaki CouchSubs simgesi ya da ana ekran. "Altyazı penceresini ayarla": `accent` kesik çizgili çerçeve (parıltısız), üstte açıklama ve "Bitti" (birincil),
-iki yanda genişletme tutamakları; yer, genişlik ve ekran hatırlanır.
+iki yanda genişletme tutamakları; yer, genişlik ve ekran hatırlanır. Kayıtlı yer yoksa pencere, görüntünün okunduğu oyun
+ya da OBS penceresinin ekranında (pencere yoksa ana ekranda) altta ortada açılır; o pencere başka ekrana taşınınca geçer.
 
 **Hakkında**: 88 pt logo, ad, sürüm, lisans, teşekkür, bağlantılar, Sony ile ilişkisizlik notu.
 

@@ -13,9 +13,16 @@ public readonly record struct ScreenArea(double Left, double Top, double Width, 
                             && Width > 0 && Height > 0;
 }
 
+/// <summary>Altyazı penceresi neden o ekranda (<see cref="OverlayPlacement.ChooseScreen"/>).</summary>
+public enum OverlayScreenReason { Primary, GameWindow, Saved }
+
+/// <summary>Altyazı penceresinin ekran kararı; <paramref name="Display"/> yalnız <see cref="OverlayScreenReason.GameWindow"/>'da dolu.</summary>
+public readonly record struct OverlayScreenChoice(OverlayScreenReason Reason, string? Display = null);
+
 /// <summary>
-/// Bilgisayar ekranındaki altyazı penceresinin yeri ve boyu. Kayıtlı yer bozuksa (NaN, sıfır genişlik) ya da artık
-/// bağlı olmayan bir ekrandaysa pencere ana ekranın altında ortada açılır; WPF'e hiçbir zaman geçersiz değer verilmez.
+/// Bilgisayar ekranındaki altyazı penceresinin yeri ve boyu. Kayıtlı yer yoksa pencere, görüntünün okunduğu oyun
+/// penceresinin ekranında (<see cref="ChooseScreen"/>); o da yoksa, kayıt bozuksa (NaN, sıfır genişlik) ya da artık bağlı
+/// olmayan bir ekrandaysa ana ekranın altında ortada açılır; WPF'e hiçbir zaman geçersiz değer verilmez.
 /// </summary>
 public static class OverlayPlacement
 {
@@ -99,6 +106,46 @@ public static class OverlayPlacement
     public static bool TightCoverShown(CouchSubs.Core.SubtitlePlacement placement) =>
         placement == CouchSubs.Core.SubtitlePlacement.Cover;
 
+    /// <summary>Okunan oyun penceresinin ekranı en çok bu sıklıkla yoklanır.</summary>
+    public static readonly TimeSpan ScreenCheckInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Altyazı penceresi hangi ekranda dursun (#1909: OBS projektörü ikinci monitörde okunurken altyazı dizüstünün ana
+    /// ekranında açılmıştı, kullanıcı "altyazı gelmiyor" sandı). Kayıtlı yer her zaman önce gelir. Kayıt yoksa ve görüntü bir
+    /// pencereden okunuyorsa o pencerenin en çok bulunduğu ekran; pencerenin yeri o an okunamıyorsa (küçültüldü, kapandı,
+    /// başka masaüstünde) çeviri sürerken son bilinen ekran, hiç bilinmiyorsa ana ekran. Ekran aynı kaldıkça karar da aynıdır:
+    /// pencere yalnız karar değişince yeniden yerleşir. Mac'te aynı kural <c>OverlayScreenChoice.choose</c> (CouchSubsCore);
+    /// ortak vakalar Fixtures/overlay-screen.json.
+    /// </summary>
+    /// <param name="window">Okunan pencerenin dikdörtgeni; <paramref name="displays"/> ile aynı birimde (piksel ya da WPF).</param>
+    /// <param name="previous">Bu çevirideki son karar; çeviri yeni başladıysa varsayılan (ana ekran).</param>
+    public static OverlayScreenChoice ChooseScreen(bool saved, bool readsWindow, ScreenArea? window, IReadOnlyList<DisplayArea> displays,
+        OverlayScreenChoice previous)
+    {
+        if (saved) return new(OverlayScreenReason.Saved);
+        if (!readsWindow) return new(OverlayScreenReason.Primary);
+        if (window is { IsUsable: true } w && DisplayOf(w.Left, w.Top, w.Width, w.Height, displays) is { } on)
+            return new(OverlayScreenReason.GameWindow, on.Name);
+        return previous.Reason == OverlayScreenReason.GameWindow && displays.Any(d => d.Name == previous.Display)
+            ? previous : new(OverlayScreenReason.Primary);
+    }
+
+    /// <summary>
+    /// Kararın günlük satırı: ekranın sırası (1'den; bilinmiyorsa 0), boyu ve neden. Pencere başlığı ya da monitör adı
+    /// yazılmaz (kişisel olabilir).
+    /// </summary>
+    public static string ScreenLog(int number, double width, double height, OverlayScreenReason reason)
+    {
+        var why = reason switch
+        {
+            OverlayScreenReason.GameWindow => "oyun penceresi",
+            OverlayScreenReason.Saved => "kayıtlı yer",
+            _ => "ana ekran",
+        };
+        var size = FormattableString.Invariant($"{Math.Round(width):0}x{Math.Round(height):0}");
+        return $"altyazı penceresi: {(number > 0 ? $"{number}. ekran" : "ekran")} ({size}), neden: {why}";
+    }
+
     /// <summary>
     /// Kayıtlı yer ya da çalışma alanının altında ortada, %70 genişlikte. Kayıt bir ekranın adını taşıyorsa ve o ekran
     /// bağlıysa yer o ekrana göre hesaplanır (ekranların dizilişi değişse de pencere aynı ekranda kalır); ekran artık
@@ -136,9 +183,19 @@ public static class OverlayPlacement
     /// göredir: 1080p ana ekranın yanındaki 4K ekranda altyazı yarı boyda kalıyordu. Ekran takılıp çıkarılınca ve
     /// çözünürlük değişince yeniden çağrılır.
     /// </summary>
+    /// <param name="gameDisplay">
+    /// Kayıtlı yer yokken varsayılan yerin ekranı (<see cref="ChooseScreen"/>: okunan oyun penceresinin ekranı); null ya da
+    /// artık bağlı değilse ana ekran. Kayıt varsa bakılmaz.
+    /// </param>
     public static (OverlayBounds Bounds, ScreenArea Screen) PlaceOnScreen(OverlayBounds? saved, ScreenArea virtualScreen, ScreenArea workArea,
-        ScreenArea primary, int fontSize, IReadOnlyList<DisplayArea> displays)
+        ScreenArea primary, int fontSize, IReadOnlyList<DisplayArea> displays, string? gameDisplay = null)
     {
+        if (saved is null && gameDisplay is not null
+            && displays.FirstOrDefault(d => d.Name == gameDisplay && d.Area.IsUsable) is { Name: not null } game)
+        {
+            primary = game.Area;
+            workArea = game.Work.IsUsable ? game.Work : game.Area;
+        }
         // Yükseklik ekrana, ekran yere, yer yüksekliğe bağlı: önce kaydın gösterdiği ekranla, pencere başka ekrana
         // düştüyse (o ekran küçülmüş) bir kez de o ekranla.
         var named = displays.FirstOrDefault(d => d.Name is not null && d.Name == saved?.Screen && d.Area.IsUsable);

@@ -1,0 +1,88 @@
+{
+  "comment": "Bilgisayardaki altyazı penceresi, kayıtlı yeri yokken okunan oyun penceresinin ekranında açılır (#1909). Mac OverlayScreenChoiceTests (OverlayScreenChoice), Windows OverlayPlacementTests (OverlayPlacement.ChooseScreen) aynı vakaları okur. Dikdörtgenler [sol, üst, genişlik, yükseklik], y aşağı doğru artar. Her adımın kararı sonraki adımın önceki kararıdır; ilk adımın önceki kararı ana ekrandır.",
+  "sequences": [
+    {
+      "name": "OBS projektörü ikinci monitörde (#1909)",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [1920, 0, 2560, 1440] }],
+      "steps": [
+        { "saved": false, "reads": true, "window": [1920, 0, 2560, 1440], "reason": "gameWindow", "display": 2 }
+      ]
+    },
+    {
+      "name": "Kayıtlı yer her zaman önce gelir",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [1920, 0, 2560, 1440] }],
+      "steps": [
+        { "saved": true, "reads": true, "window": [1920, 0, 2560, 1440], "reason": "saved" },
+        { "saved": true, "reads": false, "window": null, "reason": "saved" }
+      ]
+    },
+    {
+      "name": "Görüntü PS5 ya da Xbox bağlantısından: ana ekran",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [1920, 0, 2560, 1440] }],
+      "steps": [
+        { "saved": false, "reads": false, "window": null, "reason": "primary" },
+        { "saved": false, "reads": false, "window": [2000, 100, 1280, 720], "reason": "primary" }
+      ]
+    },
+    {
+      "name": "Pencere hiç bulunamadı: ana ekran; bulununca onun ekranı",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [1920, 0, 2560, 1440] }],
+      "steps": [
+        { "saved": false, "reads": true, "window": null, "reason": "primary" },
+        { "saved": false, "reads": true, "window": [9000, 9000, 1280, 720], "reason": "primary" },
+        { "saved": false, "reads": true, "window": [2000, 100, 0, 0], "reason": "primary" },
+        { "saved": false, "reads": true, "window": [2000, 100, 1280, 720], "reason": "gameWindow", "display": 2 }
+      ]
+    },
+    {
+      "name": "Aynı ekranda gezinen pencere kararı değiştirmez, öbür ekrana geçince değişir",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [1920, 0, 2560, 1440] }],
+      "steps": [
+        { "saved": false, "reads": true, "window": [100, 100, 1280, 720], "reason": "gameWindow", "display": 1 },
+        { "saved": false, "reads": true, "window": [600, 300, 1280, 720], "reason": "gameWindow", "display": 1 },
+        { "saved": false, "reads": true, "window": [1200, 100, 1280, 720], "reason": "gameWindow", "display": 1 },
+        { "saved": false, "reads": true, "window": [1300, 100, 1280, 720], "reason": "gameWindow", "display": 2 },
+        { "saved": false, "reads": true, "window": [2400, 400, 1280, 720], "reason": "gameWindow", "display": 2 }
+      ]
+    },
+    {
+      "name": "Çeviri sürerken küçültülen ya da kapanan pencere altyazıyı yerinden oynatmaz",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [1920, 0, 2560, 1440] }],
+      "steps": [
+        { "saved": false, "reads": true, "window": [2000, 100, 1280, 720], "reason": "gameWindow", "display": 2 },
+        { "saved": false, "reads": true, "window": null, "reason": "gameWindow", "display": 2 },
+        { "saved": false, "reads": true, "window": [2000, 100, 1280, 720], "reason": "gameWindow", "display": 2 },
+        { "saved": false, "reads": false, "window": null, "reason": "primary" },
+        { "saved": false, "reads": true, "window": null, "reason": "primary" }
+      ]
+    },
+    {
+      "name": "Oyunun monitörü çıkarıldı: ana ekran, pencere öbür ekrana düşünce o ekran",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [1920, 0, 2560, 1440] }],
+      "steps": [
+        { "saved": false, "reads": true, "window": [2000, 100, 1280, 720], "reason": "gameWindow", "display": 2 },
+        { "saved": false, "reads": true, "window": null, "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }], "reason": "primary" },
+        { "saved": false, "reads": true, "window": [100, 100, 1280, 720], "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }], "reason": "gameWindow", "display": 1 }
+      ]
+    },
+    {
+      "name": "Ana ekranın solundaki ve üstündeki ekranlar (eksi koordinat)",
+      "displays": [{ "id": 1, "area": [0, 0, 1920, 1080] }, { "id": 2, "area": [-2560, 0, 2560, 1440] }, { "id": 3, "area": [0, -1080, 1920, 1080] }],
+      "steps": [
+        { "saved": false, "reads": true, "window": [-2560, 0, 2560, 1440], "reason": "gameWindow", "display": 2 },
+        { "saved": false, "reads": true, "window": [100, -900, 1280, 720], "reason": "gameWindow", "display": 3 }
+      ]
+    }
+  ],
+  "defaultPlaces": [
+    { "work": [0, 0, 1920, 1032], "height": 500, "left": 288, "width": 1344, "gap": 41.28 },
+    { "work": [1920, 0, 2560, 1400], "height": 600, "left": 2304, "width": 1792, "gap": 56 },
+    { "work": [-2560, 25, 2560, 1400], "height": 600, "left": -2176, "width": 1792, "gap": 56 }
+  ],
+  "log": [
+    { "number": 2, "size": [2560, 1440], "reason": "gameWindow", "line": "altyazı penceresi: 2. ekran (2560x1440), neden: oyun penceresi" },
+    { "number": 1, "size": [1920, 1080], "reason": "primary", "line": "altyazı penceresi: 1. ekran (1920x1080), neden: ana ekran" },
+    { "number": 1, "size": [1512, 982], "reason": "saved", "line": "altyazı penceresi: 1. ekran (1512x982), neden: kayıtlı yer" },
+    { "number": 0, "size": [1920, 1080], "reason": "primary", "line": "altyazı penceresi: ekran (1920x1080), neden: ana ekran" }
+  ]
+}

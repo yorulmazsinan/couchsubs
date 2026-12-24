@@ -65,6 +65,21 @@ public class GameWindowPlacementTests
         Assert.Null(GameWindowPlacement.Area(Probe(1602, 932, exists: false)));
     }
 
+    /// <summary>Altyazı penceresinin ekranı için pencerenin yeri (#1909): kare oranı aranmaz, görünmeyen pencere sayılmaz.</summary>
+    [Fact]
+    public void ScreenLookupIgnoresTheFrameShapeButNotVisibility()
+    {
+        Assert.Equal(WindowRect, GameWindowPlacement.OnScreen(Probe(0, 0)));
+        Assert.Equal(WindowRect, GameWindowPlacement.OnScreen(Probe(640, 480)));
+        Assert.Equal(Visual, GameWindowPlacement.OnScreen(new GameWindowProbe(true, true, false, false, Visual, null, 1602, 932)));
+        Assert.Null(GameWindowPlacement.OnScreen(Probe(1602, 932, window: new PixelRect(5, 5, 5, 5))));
+        Assert.Null(GameWindowPlacement.OnScreen(Probe(1602, 932, minimized: true)));
+        Assert.Null(GameWindowPlacement.OnScreen(Probe(1602, 932, cloaked: true)));
+        Assert.Null(GameWindowPlacement.OnScreen(Probe(1602, 932, visible: false)));
+        Assert.Null(GameWindowPlacement.OnScreen(Probe(1602, 932, exists: false)));
+        Assert.Null(GameWindowPlacement.OnScreen(new GameWindowProbe(true, true, false, false, null, null, 1602, 932)));
+    }
+
     [Fact]
     public void ResizedWindowWaitsForTheFrameOfTheNewSize()
     {

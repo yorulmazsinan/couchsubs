@@ -263,6 +263,94 @@ public class OverlayPlacementTests
         Assert.Equal(large.Area, OverlayPlacement.PlaceOnScreen(new OverlayBounds(2400, 1300, 2000), all, Work, Main.Area, 46, [Main, large]).Screen);
     }
 
+    private static ScreenArea Rect(System.Text.Json.JsonElement item)
+    {
+        var values = item.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+        return new ScreenArea(values[0], values[1], values[2], values[3]);
+    }
+
+    private static List<DisplayArea> FixtureDisplays(System.Text.Json.JsonElement item) =>
+        [.. item.EnumerateArray().Select(d => new DisplayArea(d.GetProperty("id").GetInt32().ToString(), Rect(d.GetProperty("area"))))];
+
+    /// <summary>
+    /// Ortak vakalar core/Tests/CouchSubsCoreTests/Fixtures/overlay-screen.json (Mac OverlayScreenChoiceTests aynı): kayıtlı yer
+    /// yokken altyazı penceresi okunan oyun penceresinin ekranında açılır (#1909), günlük satırı pencere adı taşımaz.
+    /// </summary>
+    [Fact]
+    public void SharedOverlayScreenCases()
+    {
+        var path = System.IO.Path.GetFullPath(System.IO.Path.Combine(FixtureDirectory(), "overlay-screen.json"));
+        using var fixture = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        var sequences = fixture.RootElement.GetProperty("sequences").EnumerateArray().ToList();
+        Assert.NotEmpty(sequences);
+        foreach (var sequence in sequences)
+        {
+            var name = sequence.GetProperty("name").GetString();
+            var connected = FixtureDisplays(sequence.GetProperty("displays"));
+            var choice = default(OverlayScreenChoice);
+            Assert.Equal(OverlayScreenReason.Primary, choice.Reason);
+            var index = 0;
+            foreach (var step in sequence.GetProperty("steps").EnumerateArray())
+            {
+                var displays = step.TryGetProperty("displays", out var changed) ? FixtureDisplays(changed) : connected;
+                var window = step.GetProperty("window");
+                choice = OverlayPlacement.ChooseScreen(step.GetProperty("saved").GetBoolean(), step.GetProperty("reads").GetBoolean(),
+                    window.ValueKind == System.Text.Json.JsonValueKind.Null ? null : Rect(window), displays, choice);
+                var expected = new OverlayScreenChoice(Enum.Parse<OverlayScreenReason>(step.GetProperty("reason").GetString()!, ignoreCase: true),
+                    step.TryGetProperty("display", out var display) ? display.GetInt32().ToString() : null);
+                Assert.True(expected == choice, $"{name}, adım {index}: {choice}");
+                index++;
+            }
+        }
+        foreach (var item in fixture.RootElement.GetProperty("defaultPlaces").EnumerateArray())
+        {
+            var work = Rect(item.GetProperty("work"));
+            var height = item.GetProperty("height").GetDouble();
+            var placed = OverlayPlacement.Place(null, work, work, height);
+            Assert.Equal(item.GetProperty("left").GetDouble(), placed.Left, 6);
+            Assert.Equal(item.GetProperty("width").GetDouble(), placed.Width, 6);
+            Assert.Equal(item.GetProperty("gap").GetDouble(), work.Bottom - (placed.Top + height), 6);
+        }
+        foreach (var item in fixture.RootElement.GetProperty("log").EnumerateArray())
+        {
+            var size = item.GetProperty("size");
+            Assert.Equal(item.GetProperty("line").GetString(), OverlayPlacement.ScreenLog(item.GetProperty("number").GetInt32(),
+                size[0].GetDouble(), size[1].GetDouble(),
+                Enum.Parse<OverlayScreenReason>(item.GetProperty("reason").GetString()!, ignoreCase: true)));
+        }
+    }
+
+    /// <summary>
+    /// Kayıtlı yer yok, oyun penceresi ikinci ekranda (#1909): pencere o ekranın çalışma alanının altında ortada, yazı boyu o
+    /// ekrana göre. Ekran çıkarıldıysa ana ekran; kayıt varsa oyun ekranına bakılmaz.
+    /// </summary>
+    [Fact]
+    public void NothingSavedOpensOnTheGameWindowsScreen()
+    {
+        var large = new DisplayArea(@"\\.\DISPLAY2", new ScreenArea(1920, 0, 3840, 2160)) { Work = new ScreenArea(1920, 0, 3840, 2100) };
+        var all = new ScreenArea(0, 0, 5760, 2160);
+        var height = OverlayPlacement.Height(46, 2);
+        var placed = OverlayPlacement.PlaceOnScreen(null, all, Work, Main.Area, 46, [Main, large], large.Name);
+        Assert.Equal(large.Area, placed.Screen);
+        Assert.Equal(2688, placed.Bounds.Width);
+        Assert.Equal(1920 + (3840 - 2688) / 2.0, placed.Bounds.Left);
+        Assert.Equal(2100 - 2100 * 0.04 - height, placed.Bounds.Top, 6);
+        // Çalışma alanı okunamadıysa ekranın tamamı.
+        var bare = OverlayPlacement.PlaceOnScreen(null, all, Work, Main.Area, 46, [Main, large with { Work = default }], large.Name);
+        Assert.Equal(2160 - 2160 * 0.04 - height, bare.Bounds.Top, 6);
+        // Oyun ana ekrandaysa ya da ekranı artık bağlı değilse bugünkü yer.
+        var today = OverlayPlacement.PlaceOnScreen(null, all, Work, Main.Area, 46, [Main, large]);
+        Assert.Equal(today, OverlayPlacement.PlaceOnScreen(null, all, Work, Main.Area, 46, [Main with { Work = Work }, large], Main.Name));
+        Assert.Equal(OverlayPlacement.PlaceOnScreen(null, Screen, Work, Main.Area, 46, [Main]),
+            OverlayPlacement.PlaceOnScreen(null, Screen, Work, Main.Area, 46, [Main], large.Name));
+        // Kayıtlı yer her zaman önce gelir, bozuk kayıt da ana ekrana döner (eskisi gibi).
+        var saved = OverlayPlacement.ToSave(200, 500, 1200, 500, 500, [Main, large])!;
+        Assert.Equal(OverlayPlacement.PlaceOnScreen(saved, all, Work, Main.Area, 46, [Main, large]),
+            OverlayPlacement.PlaceOnScreen(saved, all, Work, Main.Area, 46, [Main, large], large.Name));
+        var broken = new OverlayBounds(double.NaN, 10, 900);
+        Assert.Equal(Main.Area, OverlayPlacement.PlaceOnScreen(broken, all, Work, Main.Area, 46, [Main, large], large.Name).Screen);
+    }
+
     /// <summary>Çeviri sürerken ekran çıkarılınca pencere görünmeyen yerde kalmaz: ana ekrana, ana ekranın boyuyla döner.</summary>
     [Fact]
     public void DisconnectedScreenBringsTheWindowBackToThePrimaryScreen()
