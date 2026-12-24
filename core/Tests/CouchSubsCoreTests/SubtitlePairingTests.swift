@@ -17,6 +17,7 @@ final class SubtitlePairingTests: XCTestCase {
                 case "session": pairing.setSession(step["value"] as! Bool)
                 case "open": pairing.open()
                 case "reset": pairing.reset()
+                case "closeWindow": pairing.closeWindow()
                 case "advance": time += Int64(step["ms"] as! Int)
                 case "begin":
                     let ticket = pairing.begin()

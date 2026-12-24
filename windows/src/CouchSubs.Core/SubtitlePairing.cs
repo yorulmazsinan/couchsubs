@@ -30,6 +30,13 @@ public sealed class SubtitlePairing(Func<long>? clock = null)
     public bool InSession { get { lock (gate) return session; } }
     public void SetSession(bool active) { lock (gate) { session = active; if (!active) Clear(); } }
     public void Open() { lock (gate) manualUntil = now() + 120000; }
+    /// <summary>
+    /// Elle açılan iki dakika biter (kurulumun TV adımından çıkıldı). Yeni istek alınmaz; onay bekleyen ya da onaylanıp TV'nin
+    /// henüz almadığı istek korunur. Çeviri sürüyorsa eşleştirme açık kalır.
+    /// </summary>
+    public void CloseWindow() { lock (gate) manualUntil = 0; }
+    /// <summary>Kurulumun TV adımı ekranda kaldıkça süre bu arayla yenilenir (iki dakikanın yarısı).</summary>
+    public static readonly TimeSpan RenewEvery = TimeSpan.FromSeconds(60);
     public void Reset() { lock (gate) Clear(); }
     private void Clear() { ticket = null; approved = false; delivered = false; manualUntil = 0; cooldown = 0; rejected = null; }
     /// <summary>

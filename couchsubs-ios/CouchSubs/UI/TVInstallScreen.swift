@@ -247,11 +247,11 @@ struct SamsungInstallSection: View {
         guard !typedTarget.isEmpty else { return }
         phase = .working(.connecting)
         working = true
-        UIApplication.shared.isIdleTimerDisabled = true
+        model.installStarted()
         Task {
             defer {
                 working = false
-                UIApplication.shared.isIdleTimerDisabled = false
+                model.installEnded()
             }
             // Kayıtlı TV'nin adresi hiç yanıt vermiyorsa TV ağda yeniden aranır; bulunursa kurulum yeni adresle sürer (LG ile aynı).
             guard let target = await model.relocateForInstall(host: typedTarget, brand: .samsung) else {
@@ -542,11 +542,11 @@ struct AndroidTVInstallSection: View {
         offerWireless = false
         phase = .working(pairing != nil ? .pairing : .connecting)
         working = true
-        UIApplication.shared.isIdleTimerDisabled = true
+        model.installStarted()
         Task {
             defer {
                 working = false
-                UIApplication.shared.isIdleTimerDisabled = false
+                model.installEnded()
             }
             // Kayıtlı Android TV'nin adresi hiç yanıt vermiyorsa ağda hata ayıklaması açık TV aranır (LG ve Samsung ile aynı).
             // Kablosuz hata ayıklamada port TV'den yazıldığı için adres değiştirilmez.

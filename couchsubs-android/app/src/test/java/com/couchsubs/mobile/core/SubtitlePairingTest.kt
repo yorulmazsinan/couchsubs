@@ -33,6 +33,7 @@ class SubtitlePairingTest {
                     "session" -> pairing.setSession(step.getBoolean("value"))
                     "open" -> pairing.open()
                     "reset" -> pairing.reset()
+                    "closeWindow" -> pairing.closeWindow()
                     "advance" -> time += step.getLong("ms")
                     "begin" -> { val ticket = pairing.begin(); assertEquals(name, step.getBoolean("ok"), ticket != null)
                         if (ticket != null) { assertEquals(22, ticket.id.length); assertEquals(6, ticket.code.length); previous = id; id = ticket.id } }

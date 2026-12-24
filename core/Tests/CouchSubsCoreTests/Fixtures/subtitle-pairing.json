@@ -413,5 +413,72 @@
         "value": true
       }
     ]
+  },
+  {
+    "name": "close-window",
+    "steps": [
+      {
+        "op": "open"
+      },
+      {
+        "op": "begin",
+        "ok": true
+      },
+      {
+        "op": "closeWindow"
+      },
+      {
+        "op": "isOpen",
+        "value": false
+      },
+      {
+        "op": "pending",
+        "state": "current"
+      },
+      {
+        "op": "poll",
+        "state": "pending"
+      },
+      {
+        "op": "resolve",
+        "accept": true,
+        "ok": true
+      },
+      {
+        "op": "poll",
+        "state": "approved"
+      },
+      {
+        "op": "advance",
+        "ms": 2000
+      },
+      {
+        "op": "begin",
+        "ok": false
+      }
+    ]
+  },
+  {
+    "name": "close-window-keeps-session",
+    "steps": [
+      {
+        "op": "session",
+        "value": true
+      },
+      {
+        "op": "open"
+      },
+      {
+        "op": "closeWindow"
+      },
+      {
+        "op": "isOpen",
+        "value": true
+      },
+      {
+        "op": "begin",
+        "ok": true
+      }
+    ]
   }
 ]

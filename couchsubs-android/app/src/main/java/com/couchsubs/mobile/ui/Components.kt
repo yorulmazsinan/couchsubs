@@ -39,8 +39,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -228,6 +231,33 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                 ) {
                     ShrinkText(option, Tokens.Type.tab, if (on) Tokens.Color.text else Tokens.Color.secondary)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Açılır seçim kutusu (iPhone DSSelect): seçili ad ve aşağı ok; dokununca seçenekler menüde, seçili olan işaretli. Sekmelere
+ * sığmayan çok seçenekli ayarlar için (Oyunun Dili).
+ */
+@Composable
+fun Select(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(Tokens.Radius.control)
+    Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = Tokens.Control.touch).clip(shape).background(Tokens.Color.raised, shape)
+            .border(1.dp, Tokens.Color.border, shape).clickable(role = Role.DropdownList) { open = true }
+            .padding(horizontal = Tokens.Space.gap),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.inline)) {
+            Text(options.getOrElse(selected) { "" }, style = Tokens.Type.body, color = Tokens.Color.text, modifier = Modifier.weight(1f))
+            Icon(Icons.Filled.KeyboardArrowDown, null, tint = Tokens.Color.secondary, modifier = Modifier.size(Tokens.Control.tileIcon))
+        }
+        DropdownMenu(open, { open = false }) {
+            options.forEachIndexed { index, option ->
+                DropdownMenuItem(text = { Text(option) }, onClick = {
+                    open = false
+                    if (index != selected) onSelect(index)
+                }, trailingIcon = if (index == selected) ({ Icon(Icons.Filled.Check, stringResource(R.string.selected)) }) else null)
             }
         }
     }

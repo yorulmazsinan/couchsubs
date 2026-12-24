@@ -713,6 +713,31 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(services.pairCount, 1)
     }
 
+    /// Kurulumun TV adımı ekrandayken TV'nin eşleşme isteği alınır (eskiden 409); adımdan çıkınca yeni istek alınmaz ama
+    /// bekleyen istek yine onaylanabilir.
+    func testTVStepKeepsPairingOpenUntilLeft() async throws {
+        let services = FakeServices()
+        let model = AppModel(services: services, store: MemoryStore(), defaults: .isolated())
+        func ask() async -> Int? {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(model.serverPort)/pair")!)
+            request.httpMethod = "POST"
+            return try? await (URLSession.shared.data(for: request).1 as? HTTPURLResponse)?.statusCode
+        }
+        model.holdTVPairing()
+        for _ in 0..<100 where model.tvPairingRequest == nil {
+            _ = await ask()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let pending = try XCTUnwrap(model.tvPairingRequest)
+        model.releaseTVPairing()
+        try await Task.sleep(nanoseconds: 2_100_000_000)
+        let closed = await ask()
+        XCTAssertEqual(closed, 409)
+        model.resolveTVPairing(SubtitlePairing.Ticket(id: pending.id, code: pending.code, host: "192.168.1.40"), accept: true)
+        for _ in 0..<100 where !model.hasTV { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertTrue(model.hasTV)
+    }
+
     /// "TV'de test et": TV uygulaması bağlı değilse önce TV'de açılır (Samsung 65S95F'de TV'ye hiçbir şey gelmiyordu);
     /// çeviri sürmüyorsa geçici bekçi bekleme bitince kapanır.
     func testTestOnTVOpensTheTVAppWhenItIsNotConnected() async {

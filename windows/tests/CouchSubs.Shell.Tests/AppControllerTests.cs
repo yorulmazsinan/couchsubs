@@ -1914,6 +1914,37 @@ public class AppControllerRunTests
         controller.Dispose();
     }
 
+    /// Kurulumun TV adımı ekrandayken TV'nin eşleşme isteği alınır (eskiden 409); adımdan çıkınca yeni istek alınmaz ama
+    /// bekleyen istek yine onaylanabilir (Mac testTVStepKeepsPairingOpenUntilLeft).
+    [Fact]
+    public async Task TvStepKeepsPairingOpenUntilLeft()
+    {
+        var controller = AppControllerTests.Make(new FakeServices(), new MemoryStore());
+        SubtitlePairing.Ticket? asked = null;
+        controller.TvPairingRequested += ticket => asked = ticket;
+        var hold = controller.HoldTvPairingAsync();
+        using var http = new HttpClient();
+        for (var i = 0; i < 100 && asked is null; i++)
+        {
+            try { (await http.PostAsync($"http://127.0.0.1:{controller.ServerPort}/pair", null)).Dispose(); }
+            catch (HttpRequestException) { }
+            if (asked is null) await Task.Delay(20);
+        }
+        Assert.NotNull(asked);
+        // Adıma hızlıca geri dönüldü: eski ekran kalkınca eşleştirme kapanmaz.
+        var second = controller.HoldTvPairingAsync();
+        controller.ReleaseTvPairing();
+        Assert.False(hold.IsCompleted);
+        controller.ReleaseTvPairing();
+        await hold;
+        await second;
+        await Task.Delay(TimeSpan.FromMilliseconds(SubtitlePairing.SupersedeAfterMs + 100));
+        using (var closed = await http.PostAsync($"http://127.0.0.1:{controller.ServerPort}/pair", null))
+            Assert.Equal(System.Net.HttpStatusCode.Conflict, closed.StatusCode);
+        Assert.True(controller.ResolveTvPairing(asked!.Id, true));
+        controller.Dispose();
+    }
+
     /// #40: bekçinin bağlantısında TV yeni jeton verirse saklanır; sonraki açılışta TV yeniden izin sormaz.
     [Fact]
     public async Task KeeperSavesNewTvToken()

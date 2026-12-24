@@ -338,6 +338,39 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         // Eşli TV yanıt vermiyorsa kart bunu söyler (adres değişmiş olabilir); önceden düğme hiçbir şey göstermiyordu.
         await EnsureTvReachableAsync();
     }
+    private CancellationTokenSource? pairingHold;
+    private int pairingHolders;
+    /// <summary>
+    /// Kurulumun TV adımı ekrandayken sunucu ve eşleştirme açık tutulur, iki dakikalık süre yenilenir: TV'de CouchSubs
+    /// açılınca kodu "TV'de görünen kod" kartına gelir. Eskiden bu adımda eşleştirmeyi açan yoktu; TV 409 alıp kod
+    /// göstermiyordu. Kodu yine kullanıcı onaylar (Mac ile aynı).
+    /// </summary>
+    public async Task HoldTvPairingAsync()
+    {
+        // Adıma hızlıca geri dönülünce yeni ekran eskisi kalkmadan açılabilir; son ekran kalkınca kapanır.
+        pairingHolders++;
+        if (pairingHold is not null) return;
+        var hold = pairingHold = new CancellationTokenSource();
+        try { await StartServerAsync(); }
+        catch (SocketException error) { SubtitleLog.Write($"TV eşleştirme sunucusu açılamadı: {error.SocketErrorCode}"); }
+        if (hold.IsCancellationRequested) return;
+        SubtitleLog.Write($"TV eşleştirme açık (kurulumun TV adımı); port={ServerPort}");
+        while (!hold.IsCancellationRequested)
+        {
+            server.Pairing.Open();
+            try { await Task.Delay(SubtitlePairing.RenewEvery, hold.Token); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>TV adımından çıkıldı: yeni eşleşme isteği alınmaz; bekleyen istek sonraki adımlarda da onaylanabilir.</summary>
+    public void ReleaseTvPairing()
+    {
+        if (pairingHolders == 0 || --pairingHolders > 0 || pairingHold is not { } hold) return;
+        pairingHold = null;
+        hold.Cancel();
+        server.Pairing.CloseWindow();
+    }
     public bool LegacyTvWarning => server.HasLegacyClient;
     public string ObsAddress => $"http://localhost:{ServerPort}/obs?k={server.AccessKey}";
 
@@ -3704,6 +3737,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         services.Translation.EngineFailure -= OnEngineFailure;
         services.Translation.GpuFallback -= OnGpuFallback;
         if (services.Xbox is { } xbox) xbox.TokenUpdated -= OnXboxTokenUpdated;
+        pairingHold?.Cancel();
         var exiting = StopSession(closeTvApp: true);
         if (services.Xbox is IDisposable disposableXbox) disposableXbox.Dispose();
         // Sunucu kapanmadan TV'ye çıkış mesajı yazılsın; TV yanıt vermiyorsa kapanış en çok bir saniye bekler.

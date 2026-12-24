@@ -55,6 +55,9 @@ struct TVSetupStep: View {
             if model.hasTV, model.tvApp == .unknown { Task { await model.refreshTVApp() } }
             await search()
         }
+        // TV'de CouchSubs açılınca kodu karta gelsin diye eşleştirme adım boyunca açık tutulur.
+        .onAppear { if Self.preview == nil { model.holdTVPairing() } }
+        .onDisappear { model.releaseTVPairing() }
     }
 
     private var currentPairingHost: String? { pairingHost }

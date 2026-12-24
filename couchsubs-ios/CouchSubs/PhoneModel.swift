@@ -100,13 +100,8 @@ final class PhoneModel: ObservableObject {
                 let (pool, enabled) = (pool, settings.sharePool)
                 Task { await pool.setEnabled(enabled) }
             }
-            let translationChanged = settings.onlineTranslation != oldValue.onlineTranslation
-                || settings.onlineEngine != oldValue.onlineEngine || settings.geminiModel != oldValue.geminiModel
-                || settings.openAIModel != oldValue.openAIModel || settings.claudeModel != oldValue.claudeModel
-                || settings.deepSeekModel != oldValue.deepSeekModel
-                || settings.localAIBaseURL != oldValue.localAIBaseURL || settings.localAIModel != oldValue.localAIModel
-                || settings.aiInstruction != oldValue.aiInstruction || settings.geminiPaidTier != oldValue.geminiPaidTier
-            if translationChanged { Task { await refreshTranslatorStatus() } }
+            let change = PipelineChange(from: oldValue, to: settings)
+            if change.changesTranslatorStatus { Task { await refreshTranslatorStatus() } }
             if settings.readsGamePhone != oldValue.readsGamePhone { configureGamePhone() }
             if settings.readsGamePhone { showsGamePhoneHint = false }
             if settings.dubbing != oldValue.dubbing { dubbingSettingsChanged() }
@@ -115,11 +110,10 @@ final class PhoneModel: ObservableObject {
             if settings.misreadWaitMs != oldValue.misreadWaitMs || settings.partialWaitMs != oldValue.partialWaitMs {
                 pipeline?.applyWaits(from: settings)
             }
-            // "Yalnızca Oyun Paketi" değişti: hat yeniden kurulur (Mac ile aynı).
-            let packOnlyChanged = settings.usesPackOnlySubtitles != oldValue.usesPackOnlySubtitles
-            if isRunning, translationChanged || packOnlyChanged || settings.fastSubtitleDetection != oldValue.fastSubtitleDetection {
+            // Motor, oyunun dili ya da "Yalnızca Oyun Paketi" değişti: hat yeniden kurulur, bağlantı sürer (Mac ile aynı).
+            if isRunning, change.rebuildsPipeline {
                 makePipeline()
-                if packOnlyChanged {
+                if change.packOnly {
                     SubtitleLog.write("yalnızca oyun paketi: \(settings.usesPackOnlySubtitles ? "açık" : "kapalı")")
                 }
             }
@@ -271,6 +265,20 @@ final class PhoneModel: ObservableObject {
 
     /// Çeviri sürerken ekran kararmasın (iOS uygulamayı askıya alınca bağlantı da durur). Uygulama UIKit'e bağlar.
     var keepScreenAwake: (Bool) -> Void = { _ in }
+    private var awake = ScreenAwake()
+
+    /// TV'ye uygulama kurulurken ekran açık kalır. Kurulum bitince yalnız çeviri de sürmüyorsa bırakılır: eskiden kurulum
+    /// ekranı zamanlayıcıyı doğrudan açıyor, çeviri sürerken telefon kilitleniyordu.
+    func installStarted() {
+        awake.installStarted()
+        keepScreenAwake(awake.isOn)
+    }
+
+    func installEnded() {
+        awake.installEnded()
+        keepScreenAwake(awake.isOn)
+    }
+
     /// "Ekranı Karart" (#1584): ekranın parlaklığını okur ve yazar. Uygulama UIScreen'e bağlar; testlerde kayıt.
     var readBrightness: () -> Double? = { nil }
     var setBrightness: (Double) -> Void = { _ in }
@@ -929,7 +937,8 @@ final class PhoneModel: ObservableObject {
         sessionLines = 0
         sessionPackLines = 0
         packInUse = nil
-        keepScreenAwake(true)
+        awake.translation(true)
+        keepScreenAwake(awake.isOn)
         // Görüntü çeviri "açık" sayılmadan geldiyse (deneme modu hemen bağlanır) kendiliğinden karartma şimdi.
         if sessionState == .streaming { autoDimIfWanted() }
         startHealth()
@@ -1090,7 +1099,8 @@ final class PhoneModel: ObservableObject {
         updateSubtitleOffTip()
         phoneHide()
         wakeScreen(.translationStopped)
-        keepScreenAwake(false)
+        awake.translation(false)
+        keepScreenAwake(awake.isOn)
         stopMarkTask?.cancel()
         stopMarkTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(SessionHealth.stopGrace))

@@ -29,6 +29,11 @@ class SubtitlePairing(private val now: () -> Long = { System.nanoTime() / 1_000_
     val inSession: Boolean @Synchronized get() = session
     @Synchronized fun setSession(active: Boolean) { session = active; if (!active) clear() }
     @Synchronized fun open() { manualUntil = now() + 120000 }
+    /**
+     * Elle açılan iki dakika biter. Yeni istek alınmaz; onay bekleyen ya da onaylanıp TV'nin henüz almadığı istek korunur.
+     * Çeviri sürüyorsa eşleştirme açık kalır.
+     */
+    @Synchronized fun closeWindow() { manualUntil = 0 }
     @Synchronized fun reset() { clear() }
     private fun clear() { ticket = null; approved = false; delivered = false; manualUntil = 0; cooldown = 0; rejected = null }
     /**

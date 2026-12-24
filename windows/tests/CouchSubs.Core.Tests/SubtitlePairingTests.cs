@@ -39,6 +39,7 @@ public class SubtitlePairingTests
                     case "session": pairing.SetSession(step.GetProperty("value").GetBoolean()); break;
                     case "open": pairing.Open(); break;
                     case "reset": pairing.Reset(); break;
+                    case "closeWindow": pairing.CloseWindow(); break;
                     case "advance": time += step.GetProperty("ms").GetInt64(); break;
                     case "begin":
                         var ticket = pairing.Begin();

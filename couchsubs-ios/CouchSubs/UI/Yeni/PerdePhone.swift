@@ -110,7 +110,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Kullanım turunun "Profil ve ayarlar" adımı Ayarlar sekmesini gösterir.
+/// Kullanım turunun "Ayarlar" adımı Ayarlar sekmesini gösterir.
 private struct TabTourAnchor: ViewModifier {
     let tab: PhoneTab
 

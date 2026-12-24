@@ -878,14 +878,8 @@ final class AppModel: ObservableObject {
                 let (pool, enabled) = (pool, settings.sharePool)
                 Task { await pool.setEnabled(enabled) }
             }
-            let translationChanged = settings.onlineTranslation != oldValue.onlineTranslation
-                || settings.onlineEngine != oldValue.onlineEngine || settings.geminiModel != oldValue.geminiModel
-                || settings.geminiPaidTier != oldValue.geminiPaidTier
-                || settings.openAIModel != oldValue.openAIModel || settings.claudeModel != oldValue.claudeModel
-                || settings.deepSeekModel != oldValue.deepSeekModel
-                || settings.localAIBaseURL != oldValue.localAIBaseURL || settings.localAIModel != oldValue.localAIModel
-                || settings.aiInstruction != oldValue.aiInstruction
-            if translationChanged { Task { await refreshTranslatorStatus() } }
+            let change = PipelineChange(from: oldValue, to: settings)
+            if change.changesTranslatorStatus { Task { await refreshTranslatorStatus() } }
             if settings.readsGamePhone != oldValue.readsGamePhone
                 || settings.drawScreenInPlace != oldValue.drawScreenInPlace { configureGamePhone() }
             if settings.drawScreenInPlace != oldValue.drawScreenInPlace {
@@ -895,13 +889,9 @@ final class AppModel: ObservableObject {
             if settings.misreadWaitMs != oldValue.misreadWaitMs || settings.partialWaitMs != oldValue.partialWaitMs {
                 pipeline?.applyWaits(from: settings)
             }
-            let languageChanged = settings.sourceLanguage != oldValue.sourceLanguage
-                || settings.targetLanguage != oldValue.targetLanguage
-            let packOnlyChanged = settings.usesPackOnlySubtitles != oldValue.usesPackOnlySubtitles
-            if isRunning, languageChanged || translationChanged || packOnlyChanged || settings.fastSubtitleDetection != oldValue.fastSubtitleDetection {
-                if languageChanged { Task { await refreshTranslatorStatus() } }
+            if isRunning, change.rebuildsPipeline {
                 makePipeline()
-                if packOnlyChanged {
+                if change.packOnly {
                     SubtitleLog.write("yalnızca oyun paketi: \(settings.usesPackOnlySubtitles ? "açık" : "kapalı")")
                 }
             }
@@ -1475,6 +1465,36 @@ final class AppModel: ObservableObject {
     func openTVPairing() async {
         do { try await startServer(); server.pairing.open() }
         catch { SubtitleLog.write("TV eşleştirme sunucusu açılamadı.") }
+    }
+
+    /// Kurulumun TV adımı ekrandayken sunucu ve eşleştirme açık tutulur, iki dakikalık süre yenilenir: TV'de CouchSubs
+    /// açılınca kodu "TV'de görünen kod" kartına gelir. Eskiden bu adımda eşleştirmeyi açan yoktu; TV 409 alıp kod göstermiyordu.
+    /// Kodu yine kullanıcı onaylar (Windows ile aynı).
+    private var pairingHold: Task<Void, Never>?
+    /// Adıma hızlıca geri dönülünce yeni ekran eskisi kalkmadan açılır; son ekran kalkınca kapanır.
+    private var pairingHolders = 0
+    func holdTVPairing() {
+        pairingHolders += 1
+        guard pairingHold == nil else { return }
+        pairingHold = Task { [weak self] in
+            do { try await self?.startServer() } catch { SubtitleLog.write("TV eşleştirme sunucusu açılamadı.") }
+            guard !Task.isCancelled else { return }
+            SubtitleLog.write("TV eşleştirme açık (kurulumun TV adımı)")
+            while !Task.isCancelled {
+                self?.server.pairing.open()
+                try? await Task.sleep(for: SubtitlePairing.renewEvery)
+            }
+        }
+    }
+
+    /// TV adımından çıkıldı: yeni eşleşme isteği alınmaz; bekleyen istek sonraki adımlarda da onaylanabilir.
+    func releaseTVPairing() {
+        guard pairingHolders > 0 else { return }
+        pairingHolders -= 1
+        guard pairingHolders == 0, let hold = pairingHold else { return }
+        hold.cancel()
+        pairingHold = nil
+        server.pairing.closeWindow()
     }
 
     func rotateSubtitleKey() {

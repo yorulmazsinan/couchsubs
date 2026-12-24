@@ -27,6 +27,8 @@ struct WizardView: View {
         .dsMotionGate(translating: model.isRunning)
         .environment(\.dsMotionOff, !model.settings.transitionAnimations)
         .newLook()
+        // TV'nin kodu sihirbazın her adımında onaylanabilir ("Deneyelim" eşleştirmeyi açıyor ama pencere yalnız ana ekrandaydı).
+        .tvPairingAlert(model, shown: model.step != .tv)
     }
 }
 

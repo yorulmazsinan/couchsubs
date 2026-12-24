@@ -158,7 +158,7 @@ fun MainScreen(
     val paired = if (xbox) settings.xboxConsole != null && Services.xboxAuth.signedIn else settings.console != null
     fun mark(step: TourStep) = Modifier.onGloballyPositioned { bounds[step] = it.boundsInRoot() }
     // Perde (iPhone ile aynı): üstte logo; çeviri sürerken sağda canlı süre hapı. Boşta durum tek yerde, büyük başlıkta
-    // ("Hazır"). Geçmiş ve Ayarlar alttaki cam sekme çubuğunda; turun "Profil ve ayarlar" adımı Ayarlar sekmesini gösterir.
+    // ("Hazır"). Geçmiş ve Ayarlar alttaki cam sekme çubuğunda; turun "Ayarlar" adımı Ayarlar sekmesini gösterir.
     val topBar: @Composable () -> Unit = {
         TopBar {
             if (status.running) {

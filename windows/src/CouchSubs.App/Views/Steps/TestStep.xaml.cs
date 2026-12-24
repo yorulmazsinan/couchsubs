@@ -79,9 +79,21 @@ public partial class TestStep : UserControl
         AutoOpenNote.Visibility = Visibility.Collapsed;
     }
 
-    private void OnSend(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Mac TryItStep ile aynı: altyazı sunucusu ve eşleştirme açılır, TV uygulaması bağlı değilse açılıp beklenir, sonra deneme
+    /// yazısı gider. Eskiden yazı beklemeden gönderiliyordu; TV bağlı değilse hiçbir yere gitmiyor, TV'nin kodu reddediliyordu.
+    /// </summary>
+    private async void OnSend(object sender, RoutedEventArgs e)
     {
-        Controller.SendTestSubtitle();
+        var text = Localizer.Current;
+        Send.IsEnabled = false;
+        Send.Content = text["Testing…"];
+        try { await Controller.SendTestSubtitleAsync(); }
+        catch (Exception error) { StartupGuard.Log("Deneme altyazısı gönderilemedi", error); }
+        Send.IsEnabled = true;
+        Send.Content = text["Try Again"];
+        // Beklerken adımdan çıkıldıysa DataContext boştur.
+        if (DataContext is not AppController) return;
         sent = true;
         Send.Style = (Style)FindResource("SecondaryButton");
         Question.Visibility = Visibility.Visible;

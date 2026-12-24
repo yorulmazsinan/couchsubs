@@ -143,6 +143,12 @@ public partial class ShellWindow : Window
         finally { pairingShown = false; }
     }
 
+    /// <summary>TV adımının kartında onaylanmadan geçilen istek sonraki adımda (ya da ana ekranda) onay penceresiyle sorulur.</summary>
+    private void AskPendingPairing() => Dispatcher.BeginInvoke(() =>
+    {
+        if (controller.PendingTvPairing is { } pending) OnTvPairing(pending);
+    }, System.Windows.Threading.DispatcherPriority.Background);
+
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(AppController.Step) or nameof(AppController.DemoMode))
@@ -150,6 +156,7 @@ public partial class ShellWindow : Window
             // Ana ekrandan kuruluma dönülünce (TV Bağla, Yeniden Kur) erteleme biter, sihirbaz açılır.
             if (e.PropertyName is nameof(AppController.Step) && setupDeferred && controller.Step != OnboardingStep.Done) setupDeferred = false;
             ShowScreen();
+            if (e.PropertyName is nameof(AppController.Step)) AskPendingPairing();
         }
         if (e.PropertyName is nameof(AppController.IsRunning) or nameof(AppController.IsStarting) or nameof(AppController.DemoMode)
             or nameof(AppController.Step) or nameof(AppController.Ps5Tone) or nameof(AppController.TvTone) or nameof(AppController.SessionState)
@@ -221,6 +228,7 @@ public partial class ShellWindow : Window
         if (current is not { } window) return;
         window.setupDeferred = true;
         window.ShowScreen();
+        window.AskPendingPairing();
     }
 
     /// <summary>Yalnız ekran görüntüsü aracı (--render-screens): pencere gösterilmeden sekme ve Ayarlar sayfası seçilir.</summary>

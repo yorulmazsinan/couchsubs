@@ -98,6 +98,8 @@ class TranslationService : Service() {
         const val TV_RECONNECT_MS = 60_000L
         /** Çeviri başlayınca TV uygulaması bu sürede bağlanmazsa ne yapılacağı gösterilir (iPhone `tvWaitLimit` ile aynı). */
         const val TV_WAIT_MS = 30_000L
+        /** Ayar değişikliğinden sonra okuma hattı bu kadar sonra yeniden kurulur (art arda değişiklikler birleşsin). */
+        private const val REBUILD_DELAY_MS = 300L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, TranslationService::class.java))
@@ -541,6 +543,21 @@ class TranslationService : Service() {
     @Volatile private var pool: LinePool? = null
     @Volatile private var freeTranslator: MlKitTranslator? = null
     @Volatile private var packs: GamePackLibrary? = null
+    /** Paketlerin adları (kimlik → ad); paketler kullanılmıyorsa null (ayar kapalı, oyunun dili İngilizce değil, deneme modu). */
+    @Volatile private var packTitles: Map<String, String>? = null
+    @Volatile private var identifyFromPacks = false
+    /** Kareler oyundan geliyor (deneme modu ya da kayıtlı klip değil): satırlar havuza önerilir, oyun tanınır. */
+    @Volatile private var readsGame = true
+    /** Çalışan okuma hattının kurulduğu ayarlar; kurulmadıysa null. */
+    @Volatile private var pipelineInputs: PipelineInputs? = null
+    /** Ayar değişince hattı yeniden kuran iş parçacığı ([rebuildReading]; paketlerin açılması saniyeler sürebilir). */
+    private val rebuildWork = Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs settings").apply { isDaemon = true } }
+    /** Yeniden kurulan hatların henüz kapatılmamış eski parçaları; çeviri bu 10 sn içinde durursa [releaseParts] kapatır. */
+    private val retiredParts = java.util.concurrent.CopyOnWriteArraySet<AutoCloseable>()
+    /** Yeniden kurulan hatlardan öncekilerin paketten gelen satır sayısı (oturum sonu ölçümü). */
+    @Volatile private var earlierPackHits = 0
+    /** Her kurulumda artar: önceki çevirmenlerin geç gelen hatası yok sayılır. */
+    @Volatile private var translatorGeneration = 0
     private val ocr = Executors.newSingleThreadExecutor { Thread(it, "CouchSubs OCR").apply { isDaemon = true } }
     private val background = Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs background").apply { isDaemon = true } }
     private val reading = AtomicBoolean(false)
@@ -668,6 +685,8 @@ class TranslationService : Service() {
     @Volatile private var styleListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var targetListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     @Volatile private var xboxAudioListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+    @Volatile private var poolListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+    @Volatile private var translationListener: AutoCloseable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -955,14 +974,7 @@ class TranslationService : Service() {
         val library = Services.packLibrary(this)
         packs = library
         // Terim sözlüğü ve kalıcı önbellek (iPhone ile aynı biçim): önceki oturumlarda çevrilen cümleler hemen gelir.
-        val glossary = Glossary.load(this)
-        glossaryInUse = glossary
-        // Oyunun dili İngilizce değilse ücretsiz çeviri o dilden çevirir; önbellek dile göre ayrıdır, terim sözlüğü yalnız İngilizcede.
-        val english = settings.sourceLanguage == "en"
-        val free = MlKitTranslator(if (english) cache(MlKitTranslator.ENGINE_ID)
-            else TranslationCache.shared(File(filesDir, "Translations"), MlKitTranslator.ENGINE_ID, settings.sourceLanguage),
-            if (english) glossary else Glossary.Empty, settings.sourceLanguage).also { freeTranslator = it }
-        val translator = engineTranslator(free)
+        glossaryInUse = Glossary.load(this)
         val subtitleServer = SubtitleServer(instanceId = installationId(this), key = settings.subtitleAccessKey, obsOverlay = assets.open("obs-overlay.html").bufferedReader().use { it.readText() },
             secondScreenPage = assets.open("second-screen.html").bufferedReader().use { it.readText() }).also { server = it }
         subtitleServer.pairing.setSession(true)
@@ -1068,22 +1080,14 @@ class TranslationService : Service() {
         }
 
         // Klipten okunan satırlar ortak havuza gönderilmez (oyun yazısı değildir).
+        readsGame = replacement == null
         val linePool = LinePool(File(filesDir, "line-pool.json"), "CouchSubs Android ${BuildConfig.VERSION_NAME}",
-            enabled = settings.sharePool && replacement == null)
+            enabled = settings.sharePool && readsGame)
+        // Havuz kapalıyken önceki oturumdan kalan satırlar da silinir (kapatılınca hiçbir şey gitmez; iPhone ile aynı).
+        if (!settings.sharePool) linePool.setEnabled(false)
         pool = linePool
-        // Paketler burada açılır (ilk altyazı beklemesin); kapalıysa hiç açılmaz. Bellek yetmezse paketsiz sürülür:
-        // çeviri motoru çalışır, uygulama kapanmaz ve PS5 bağlantısı kopmaz.
-        // Deneme satırları paketlerde aranmaz.
-        // Paketler İngilizce→Türkçedir: oyunun dili başkaysa aranmaz (Mac/iPhone ile aynı).
-        var packTitles = if (!settings.packsEnabled || demo || settings.sourceLanguage != "en") null else try {
-            library.infos.associate { it.id to it.title }
-        } catch (error: OutOfMemoryError) {
-            Log.e(TAG, "packs", error)
-            null
-        }
-        Backend.breadcrumb("çeviri: paketler ${packTitles?.size ?: "yok"}")
-        // Paketler kapalıyken de oyun okunan satırlardan tanınır (#1443): GTA 6 telefonu oyun bilinmeden aranmaz.
-        var identifyFromPacks = !demo && settings.sourceLanguage == "en"
+        // "Ortak havuz" çeviri sürerken kapatılınca gönderim hemen durur (iPhone ve Mac ile aynı).
+        poolListener = settings.onSharePoolChanged { pool?.setEnabled(settings.sharePool && readsGame) }
         // Ayarlardan paket içe aktarılınca ya da silinince bu oturumun paketleri hemen yeniden okunur.
         Services.onLocalPacksChanged = {
             try {
@@ -1093,167 +1097,12 @@ class TranslationService : Service() {
                 Log.e(TAG, "packs reload", error)
             }
         }
-        reader = SubtitleReader(settings.sourceLanguage)
-        // Ekranda menü varken altyazı bekletilir; menü kapanınca bekletilen konuşma satırı gönderilir (#1240). Ek alanlar
-        // haritanın yazısını okuduysa da harita menü sayılır (RegionWatcher.mapRecentlyRead, #1735): yer adları altyazıya
-        // karışmaz.
-        val held = com.couchsubs.mobile.core.MenuHeldSender(
-            subtitleServer, { detector.menu || regionWatcher?.mapRecentlyRead == true }, { diag(it) })
-        menuSender = held
-        pipeline =SubtitlePipeline(translator, held).apply {
-            // GTA 6'nın altyazısı beyazdır: telefon bulunamasa da sohbet balonları (açık zeminde koyu yazı) altyazı olmaz.
-            lightInkGame = playsGta6
-            // Paketler hiç kullanılmıyorsa nedeni kaynak özetinde bir kez (oyun dili İngilizce değil, ayar kapalı; CS-23K2TN).
-            packsUnusedReason = if (demo) null else com.couchsubs.mobile.core.PackLogSummary.unusedReason(settings.sourceLanguage, settings.packsEnabled)
-            // Altyazı alanında konuşan adıyla satır okundu: ekranda menü yok (#1240).
-            onDialogue = { detector.noteDialogue() }
-            // Altyazı alanında menünün geçmiş listesi okundu: menü sürer, listeden bekletilen satır gönderilmez.
-            onList = {
-                detector.noteList()
-                held.forget()
-            }
-            echoPaused = { detector.menu }
-            // Yarım ya da bozuk okuma hemen çevrilmez; aynı satırın en iyi okuması çevrilir (Windows ve iPhone ile aynı).
-            holdReadings = true
-            // "Yalnızca Oyun Paketi" (#1431): paketler bu oturumda açıksa ve ayar açıksa; deneme modunda kapalı (Mac ile aynı).
-            packOnly = { packTitles != null && settings.usesPackOnlySubtitles }
-            applyWaits(settings.misreadWaitMs, settings.partialWaitMs)
-            echo = com.couchsubs.mobile.core.SubtitleEcho.shared
-            packLookup = { text ->
-                if (packTitles != null && settings.packsEnabled) {
-                    library.setDisabled(settings.disabledPacks)
-                    PackLookup.match(library, text)
-                } else null
-            }
-            showSpeakerNames = { settings.showSpeakerNames }
-            // Görev satırı altyazıya girmez; "auto-mission" ek alanı olarak kendi yerinde ve özgün stilinde gösterilir. Görev
-            // satırı altyazı alanının içindedir: "Ekran yazılarını otomatik çevir" kapalıyken de çevrilir (yalnız açıkken
-            // "Görev ve hedef yazısı" türüne bakılır). Kullanıcı bildirimi (X, beta.100–104): görev satırı altyazıdan ayrılıyor
-            // ama ayar kapalı olduğu için hiç çevrilmiyordu (Windows ve Mac ile aynı).
-            missionAreas = emptyList()
-            onMissionChanged = { region ->
-                missionAreas = if (region != null && settings.screenTextAllows(com.couchsubs.mobile.core.ScreenTextKind.MISSION))
-                    listOf(com.couchsubs.mobile.core.ExtraArea(com.couchsubs.mobile.core.MissionLine.AREA_ID, "Mission", region, auto = true))
-                else emptyList()
-            }
-            // "Tam ekran" alanda ekranın kenarındaki bildirim kartı (sağ altta mesaj önizlemesi, solda kayan bildirim) altyazıya
-            // girmez; kendi yerinde ve özgün stilinde gösterilir, ekranın ortasına çizilmez (Windows ve Mac ile aynı).
-            noticeAreas = emptyList()
-            onNoticesChanged = { areas -> noticeAreas = areas }
-            onPackMissed = { text -> linePool.offer(text) }
-            // Telefon ayarı kapalıyken GTA 6 telefonunun listesi altyazı yolunda sahne yazısı sayılırsa oturumda bir kez ipucu.
-            onSceneTextDropped = { reason ->
-                if (synchronized(gamePhoneHint) { gamePhoneHint.observe(reason, settings.readsGamePhone, playedGame) }) {
-                    diag("telefon çevirisi kapalı: telefon listesi altyazı sayılmadı ($reason), ipucu gösterildi")
-                    LiveState.update { it.copy(gamePhoneHint = true) }
-                }
-            }
-            // Altyazı alanında okunup sahne yazısı sayılan bloklar nedeniyle günlüğe (GitHub #822).
-            onLog = { Log.i(TAG, it) }
-            // Altyazının gecikme dökümü 30 sn'de bir tek satır (kare aralığı, yazı tanıma, kararlılık, bekletme, sıra, çeviri).
-            onTiming = { Log.i(TAG, it) }
-            // Satırların kaynağı (paket/önbellek/sözlük/motor) 30 sn'de bir kalıcı günlüğe (CS-UPX35S: ceviri.log altyazı
-            // satırı yazmadığı için "paket varken çeviri bozuk" bildirimi günlükten çözülemiyordu).
-            onSourceSummary = { line -> com.couchsubs.mobile.translation.TranslationLog.write(line) }
-            onPairShown = { pair ->
-                LiveState.shown(pair, pair.packId?.let { packTitles?.get(it) ?: it })
-                // Türkçe dublaj (iPhone ve masaüstüyle aynı): yeni altyazının cümleleri telefonun Türkçe sesiyle okunur. Aslıyla
-                // gösterilen ünlem ("Hey!", #1576) seslendirilmez (iPhone ve masaüstünde de konuşma gitmez).
-                if (settings.dubbingEnabled && pair.origin != com.couchsubs.mobile.core.SubtitlePipeline.ORIGINAL) Services.dubber.apply {
-                    server = this@TranslationService.server
-                    onCastChanged = { json -> settings.dubbingCast = json }
-                }.speak(com.couchsubs.mobile.core.SpokenLine.of(pair.source, pair.translation), settings.dubbingCast, settings.dubbingOutput)
-                if (replacement == null) {
-                    // Paketler kapalıyken satır pakette yalnız oyunu tanımak için aranır (#1443; PlayedGame.noteLine). Paketler
-                    // ilk kez burada açılır; bellek yetmezse bu oturumda bir daha denenmez.
-                    val packsOn = packTitles != null && settings.packsEnabled
-                    val identify = if (pair.origin != "paket" && identifyFromPacks && !packsOn) pair.source else null
-                    try {
-                        if (identify != null) library.setDisabled(settings.disabledPacks)
-                        PlayedGame.noteLine(pair.origin == "paket", library, identify)
-                    } catch (error: OutOfMemoryError) {
-                        identifyFromPacks = false
-                        Log.e(TAG, "packs identify", error)
-                    }
-                }
-                Services.addToHistory(pair.source, pair.translation,
-                    if (pair.origin == "paket") com.couchsubs.mobile.core.SubtitleHistory.PACK else com.couchsubs.mobile.core.SubtitleHistory.ENGINE)
-                // Paket başına oturumda bir kez (her satırda olay göndermeyelim); toplam sayı oturum sonunda gider.
-                pair.packId?.let { id -> if (packsUsed.add(id)) Telemetry.event(Telemetry.PACK_HIT, "pack" to id) }
-            }
-            onTranslationResult = { error ->
-                LiveState.update { it.copy(error = error?.let { getString(R.string.error_translation) }) }
-            }
-        }
-        // Ek alanlar aynı paketlerle ve aynı motorla (ayrı bir örnekle; altyazının bağlamına karışmasın) çevrilir; satırları
-        // ortak havuza önerilmez (arayüz yazıları havuzu kirletmesin). Mac ve iPhone ile aynı.
-        val areaReader = SubtitleReader(settings.sourceLanguage).also { regionReader = it }
-        // Ön okuma, bulut kotasını tüketmemeli veya paketin son eşleşmesini (oyun tanıma) değiştirmemeli.
-        val areaTranslator = engineTranslator(free.separate())
-        val earlyTranslator = if (settings.engine == EngineChoice.FREE && packTitles == null) engineTranslator(free.separate()) else null
-        regionWatcher = com.couchsubs.mobile.core.RegionWatcher({ crop -> (regionReader ?: areaReader).read(crop.pixels as RegionPixels) },
-            areaTranslator, subtitleServer,
-            prefetchWork = regionPrefetch,
-            prefetchTranslator = earlyTranslator ?: areaTranslator,
-            readPhone = { flat -> (regionReader ?: areaReader).read(RegionPixels(flat.nv21, flat.width, flat.height, 0L)) }).apply {
-            prefetchesTranslations = earlyTranslator != null
-            // Kendi ek alandaki tuş çubuğu da arayüz sözlüğünden (#1606; Mac/iPhone ve Windows gibi, hedef dil Türkçe).
-            translatesUiCommands = settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
-            subtitleEcho = com.couchsubs.mobile.core.SubtitleEcho.shared
-            // Aşama süreleri (okuma, çizim, telefon izleme, bütün kare kopyası) 30 sn'de bir (beta.103 yavaşlık bildirimi).
-            onTiming = { Log.i(TAG, it) }
-            // Ek alanda (telefon mesajı, görev, bildirim) okunup çevrilmeyen yazının nedeni, telefon satırları ve düzeni altyazı
-            // günlüğüne; kalıcı günlüğe de seyreltilerek ([diag], #1654).
-            onLog = { diag(it) }
-            // Ayarlar'daki ekran yazısı türleri (telefon, görev, yardım/eylemler, menüler, diğer).
-            allows = { kind -> settings.screenTextAllows(kind) }
-            // "GTA 6 Telefon Mesajları: Yanda Panel / Balonların Üstünde"; panelin yazısı altyazı boyutuyla (Mac ile aynı).
-            phonePanel = {
-                com.couchsubs.mobile.core.PhonePanelOptions(settings.phoneMessagesPanel,
-                    com.couchsubs.mobile.core.ScreenPhoneCard.textScale(settings.style.fontSize))
-            }
-            // Altyazı okuması yavaşsa ya da uzun süredir bitmediyse ek alanlar seyrek okunur (Mac, iPhone ve Windows ile aynı).
-            slowdown = {
-                val since = readStartedAt
-                com.couchsubs.mobile.core.ReadPressure.slowdown(lastOcrMs,
-                    if (since == 0L) 0L else com.couchsubs.mobile.core.monotonicClock() - since)
-            }
-            // Okunup yazı bulunamayan ya da gürültü çıkan otomatik alan: bulucu o görüntüyü bir daha önermez.
-            onAutoRejected = { id ->
-                detector.rejected(id)
-                autoAreas = detector.areas
-            }
-            // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
-            onAutoHud = { id -> detector.markHud(id) }
-            // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576; Windows, Mac ve iPhone aynı).
-            onTextRead = { text -> if (!demo) PlayedGame.noteScreenText(text) }
-            packLookup = { text ->
-                if (packTitles != null && settings.packsEnabled) {
-                    library.setDisabled(settings.disabledPacks)
-                    PackLookup.match(library, text)
-                } else null
-            }
-        }
+        // Motor, model, anahtar, oyunun dili ve paket ayarı çeviri sürerken değişince okuma hattı yeniden kurulur.
+        translationListener = settings.onTranslationChanged { readingSettingsChanged() }
+        val parts = buildReading(library, linePool, subtitleServer)
+        installReading(parts)
         background.scheduleWithFixedDelay({ linePool.flush() }, LinePool.FLUSH_INTERVAL_MS, LinePool.FLUSH_INTERVAL_MS, TimeUnit.MILLISECONDS)
-        // Ücretsiz modelin ilk indirilmesi (yaklaşık 30 MB); oyun paketleri beklemeden çalışır.
-        background.execute {
-            try {
-                free.prepare()
-            } catch (error: Exception) {
-                Log.w(TAG, "ML Kit model", error)
-                // Deneme modu model olmadan da hazır çeviriyle sürer; uyarı gösterilmez.
-                if (!demo) {
-                    val message = when (ModelDownloadRecovery.classify(error)) {
-                        ModelDownloadProblem.NETWORK -> R.string.error_model_network
-                        ModelDownloadProblem.STORAGE -> R.string.error_model_storage
-                        ModelDownloadProblem.UNAVAILABLE -> R.string.error_model_unavailable
-                        ModelDownloadProblem.TIMEOUT -> R.string.error_model_timeout
-                        ModelDownloadProblem.UNKNOWN -> R.string.error_model
-                    }
-                    LiveState.update { it.copy(error = getString(message)) }
-                }
-            }
-        }
+        prepareModel(parts.free)
 
         val onFrame: (com.couchsubs.mobile.remoteplay.VideoFrame) -> Unit = onFrame@{ frame ->
             val now = System.currentTimeMillis()
@@ -1525,6 +1374,8 @@ class TranslationService : Service() {
             source.start()
         }
         markReconnectStart()
+        // Kurulum sürerken ayar değiştiyse.
+        readingSettingsChanged()
         background.scheduleWithFixedDelay({
             // Kare sayacıyla "oyunun kendi altyazısını açın" ipucu da güncellenir (SubtitleOffTip; GitHub #503, #566).
             session?.let { s -> LiveState.update { it.withFrames(s.framesReceived, System.currentTimeMillis()) } }
@@ -1535,6 +1386,284 @@ class TranslationService : Service() {
         background.scheduleWithFixedDelay({ writeMemoryRise() }, SessionHealth.RISE_INTERVAL_MS, SessionHealth.RISE_INTERVAL_MS,
             TimeUnit.MILLISECONDS)
         watchThermal()
+    }
+
+    /**
+     * Ayarlara bağlı okuma hattı: ücretsiz ve seçili çevirmen, paketler, altyazı ve ek alan okuyucuları. Kurulumda bir kez,
+     * sonra [PipelineInputs] değiştikçe yeniden kurulur ([installReading]); konsol oturumu, sunucu ve havuz aynı kalır.
+     */
+    private class ReadingParts(
+        val inputs: PipelineInputs, val packTitles: Map<String, String>?, val free: MlKitTranslator,
+        val sender: com.couchsubs.mobile.core.MenuHeldSender, val reader: SubtitleReader, val pipeline: SubtitlePipeline,
+        val regionReader: SubtitleReader, val regionWatcher: com.couchsubs.mobile.core.RegionWatcher,
+    )
+
+    private fun buildReading(library: GamePackLibrary, linePool: LinePool, sender: SubtitleServer): ReadingParts {
+        // Eski hattın süren isteklerinin hatası yeni motorun uyarısı sayılmaz (bkz. onlineTranslator).
+        translatorGeneration++
+        val inputs = PipelineInputs.of(settings)
+        // Oyunun dili İngilizce değilse ücretsiz çeviri o dilden çevirir; önbellek dile göre ayrıdır, terim sözlüğü yalnız İngilizcede.
+        val english = settings.sourceLanguage == "en"
+        val free = MlKitTranslator(if (english) cache(MlKitTranslator.ENGINE_ID)
+            else TranslationCache.shared(File(filesDir, "Translations"), MlKitTranslator.ENGINE_ID, settings.sourceLanguage),
+            if (english) glossaryInUse else Glossary.Empty, settings.sourceLanguage)
+        // Paketler burada açılır (ilk altyazı beklemesin); kapalıysa hiç açılmaz. Bellek yetmezse paketsiz sürülür:
+        // çeviri motoru çalışır, uygulama kapanmaz ve PS5 bağlantısı kopmaz.
+        // Deneme satırları paketlerde aranmaz.
+        // Paketler İngilizce→Türkçedir: oyunun dili başkaysa aranmaz (Mac/iPhone ile aynı).
+        val titles = if (!settings.packsEnabled || demo || settings.sourceLanguage != "en") null else try {
+            library.infos.associate { it.id to it.title }
+        } catch (error: OutOfMemoryError) {
+            Log.e(TAG, "packs", error)
+            null
+        }
+        Backend.breadcrumb("çeviri: paketler ${titles?.size ?: "yok"}")
+        val reader = SubtitleReader(settings.sourceLanguage)
+        // Ekranda menü varken altyazı bekletilir; menü kapanınca bekletilen konuşma satırı gönderilir (#1240). Ek alanlar
+        // haritanın yazısını okuduysa da harita menü sayılır (RegionWatcher.mapRecentlyRead, #1735): yer adları altyazıya
+        // karışmaz.
+        val held = com.couchsubs.mobile.core.MenuHeldSender(
+            sender, { detector.menu || regionWatcher?.mapRecentlyRead == true }, { diag(it) })
+        val pipeline = SubtitlePipeline(engineTranslator(free), held).apply {
+            // GTA 6'nın altyazısı beyazdır: telefon bulunamasa da sohbet balonları (açık zeminde koyu yazı) altyazı olmaz.
+            lightInkGame = playsGta6
+            // Paketler hiç kullanılmıyorsa nedeni kaynak özetinde bir kez (oyun dili İngilizce değil, ayar kapalı; CS-23K2TN).
+            packsUnusedReason = if (demo) null else com.couchsubs.mobile.core.PackLogSummary.unusedReason(settings.sourceLanguage, settings.packsEnabled)
+            // Altyazı alanında konuşan adıyla satır okundu: ekranda menü yok (#1240).
+            onDialogue = { detector.noteDialogue() }
+            // Altyazı alanında menünün geçmiş listesi okundu: menü sürer, listeden bekletilen satır gönderilmez.
+            onList = {
+                detector.noteList()
+                held.forget()
+            }
+            echoPaused = { detector.menu }
+            // Yarım ya da bozuk okuma hemen çevrilmez; aynı satırın en iyi okuması çevrilir (Windows ve iPhone ile aynı).
+            holdReadings = true
+            // "Yalnızca Oyun Paketi" (#1431): paketler bu oturumda açıksa ve ayar açıksa; deneme modunda kapalı (Mac ile aynı).
+            packOnly = { packTitles != null && settings.usesPackOnlySubtitles }
+            applyWaits(settings.misreadWaitMs, settings.partialWaitMs)
+            echo = com.couchsubs.mobile.core.SubtitleEcho.shared
+            packLookup = { text ->
+                if (packTitles != null && settings.packsEnabled) {
+                    library.setDisabled(settings.disabledPacks)
+                    PackLookup.match(library, text)
+                } else null
+            }
+            showSpeakerNames = { settings.showSpeakerNames }
+            // Görev satırı altyazıya girmez; "auto-mission" ek alanı olarak kendi yerinde ve özgün stilinde gösterilir. Görev
+            // satırı altyazı alanının içindedir: "Ekran yazılarını otomatik çevir" kapalıyken de çevrilir (yalnız açıkken
+            // "Görev ve hedef yazısı" türüne bakılır). Kullanıcı bildirimi (X, beta.100–104): görev satırı altyazıdan ayrılıyor
+            // ama ayar kapalı olduğu için hiç çevrilmiyordu (Windows ve Mac ile aynı).
+            missionAreas = emptyList()
+            onMissionChanged = { region ->
+                missionAreas = if (region != null && settings.screenTextAllows(com.couchsubs.mobile.core.ScreenTextKind.MISSION))
+                    listOf(com.couchsubs.mobile.core.ExtraArea(com.couchsubs.mobile.core.MissionLine.AREA_ID, "Mission", region, auto = true))
+                else emptyList()
+            }
+            // "Tam ekran" alanda ekranın kenarındaki bildirim kartı (sağ altta mesaj önizlemesi, solda kayan bildirim) altyazıya
+            // girmez; kendi yerinde ve özgün stilinde gösterilir, ekranın ortasına çizilmez (Windows ve Mac ile aynı).
+            noticeAreas = emptyList()
+            onNoticesChanged = { areas -> noticeAreas = areas }
+            onPackMissed = { text -> linePool.offer(text) }
+            // Telefon ayarı kapalıyken GTA 6 telefonunun listesi altyazı yolunda sahne yazısı sayılırsa oturumda bir kez ipucu.
+            onSceneTextDropped = { reason ->
+                if (synchronized(gamePhoneHint) { gamePhoneHint.observe(reason, settings.readsGamePhone, playedGame) }) {
+                    diag("telefon çevirisi kapalı: telefon listesi altyazı sayılmadı ($reason), ipucu gösterildi")
+                    LiveState.update { it.copy(gamePhoneHint = true) }
+                }
+            }
+            // Altyazı alanında okunup sahne yazısı sayılan bloklar nedeniyle günlüğe (GitHub #822).
+            onLog = { Log.i(TAG, it) }
+            // Altyazının gecikme dökümü 30 sn'de bir tek satır (kare aralığı, yazı tanıma, kararlılık, bekletme, sıra, çeviri).
+            onTiming = { Log.i(TAG, it) }
+            // Satırların kaynağı (paket/önbellek/sözlük/motor) 30 sn'de bir kalıcı günlüğe (CS-UPX35S: ceviri.log altyazı
+            // satırı yazmadığı için "paket varken çeviri bozuk" bildirimi günlükten çözülemiyordu).
+            onSourceSummary = { line -> com.couchsubs.mobile.translation.TranslationLog.write(line) }
+            onPairShown = { pair ->
+                LiveState.shown(pair, pair.packId?.let { packTitles?.get(it) ?: it })
+                // Türkçe dublaj (iPhone ve masaüstüyle aynı): yeni altyazının cümleleri telefonun Türkçe sesiyle okunur. Aslıyla
+                // gösterilen ünlem ("Hey!", #1576) seslendirilmez (iPhone ve masaüstünde de konuşma gitmez).
+                if (settings.dubbingEnabled && pair.origin != com.couchsubs.mobile.core.SubtitlePipeline.ORIGINAL) Services.dubber.apply {
+                    server = this@TranslationService.server
+                    onCastChanged = { json -> settings.dubbingCast = json }
+                }.speak(com.couchsubs.mobile.core.SpokenLine.of(pair.source, pair.translation), settings.dubbingCast, settings.dubbingOutput)
+                if (readsGame) {
+                    // Paketler kapalıyken satır pakette yalnız oyunu tanımak için aranır (#1443; PlayedGame.noteLine). Paketler
+                    // ilk kez burada açılır; bellek yetmezse bu oturumda bir daha denenmez.
+                    val packsOn = packTitles != null && settings.packsEnabled
+                    val identify = if (pair.origin != "paket" && identifyFromPacks && !packsOn) pair.source else null
+                    try {
+                        if (identify != null) library.setDisabled(settings.disabledPacks)
+                        PlayedGame.noteLine(pair.origin == "paket", library, identify)
+                    } catch (error: OutOfMemoryError) {
+                        identifyFromPacks = false
+                        Log.e(TAG, "packs identify", error)
+                    }
+                }
+                Services.addToHistory(pair.source, pair.translation,
+                    if (pair.origin == "paket") com.couchsubs.mobile.core.SubtitleHistory.PACK else com.couchsubs.mobile.core.SubtitleHistory.ENGINE)
+                // Paket başına oturumda bir kez (her satırda olay göndermeyelim); toplam sayı oturum sonunda gider.
+                pair.packId?.let { id -> if (packsUsed.add(id)) Telemetry.event(Telemetry.PACK_HIT, "pack" to id) }
+            }
+            onTranslationResult = { error ->
+                LiveState.update { it.copy(error = error?.let { getString(R.string.error_translation) }) }
+            }
+        }
+        // Ek alanlar aynı paketlerle ve aynı motorla (ayrı bir örnekle; altyazının bağlamına karışmasın) çevrilir; satırları
+        // ortak havuza önerilmez (arayüz yazıları havuzu kirletmesin). Mac ve iPhone ile aynı.
+        val areaReader = SubtitleReader(settings.sourceLanguage)
+        // Ön okuma, bulut kotasını tüketmemeli veya paketin son eşleşmesini (oyun tanıma) değiştirmemeli.
+        val areaTranslator = engineTranslator(free.separate())
+        val earlyTranslator = if (settings.engine == EngineChoice.FREE && titles == null) engineTranslator(free.separate()) else null
+        val watcher = com.couchsubs.mobile.core.RegionWatcher({ crop -> (regionReader ?: areaReader).read(crop.pixels as RegionPixels) },
+            areaTranslator, sender,
+            prefetchWork = regionPrefetch,
+            prefetchTranslator = earlyTranslator ?: areaTranslator,
+            readPhone = { flat -> (regionReader ?: areaReader).read(RegionPixels(flat.nv21, flat.width, flat.height, 0L)) }).apply {
+            prefetchesTranslations = earlyTranslator != null
+            // Kendi ek alandaki tuş çubuğu da arayüz sözlüğünden (#1606; Mac/iPhone ve Windows gibi, hedef dil Türkçe).
+            translatesUiCommands = settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
+            subtitleEcho = com.couchsubs.mobile.core.SubtitleEcho.shared
+            // Aşama süreleri (okuma, çizim, telefon izleme, bütün kare kopyası) 30 sn'de bir (beta.103 yavaşlık bildirimi).
+            onTiming = { Log.i(TAG, it) }
+            // Ek alanda (telefon mesajı, görev, bildirim) okunup çevrilmeyen yazının nedeni, telefon satırları ve düzeni altyazı
+            // günlüğüne; kalıcı günlüğe de seyreltilerek ([diag], #1654).
+            onLog = { diag(it) }
+            // Ayarlar'daki ekran yazısı türleri (telefon, görev, yardım/eylemler, menüler, diğer).
+            allows = { kind -> settings.screenTextAllows(kind) }
+            // "GTA 6 Telefon Mesajları: Yanda Panel / Balonların Üstünde"; panelin yazısı altyazı boyutuyla (Mac ile aynı).
+            phonePanel = {
+                com.couchsubs.mobile.core.PhonePanelOptions(settings.phoneMessagesPanel,
+                    com.couchsubs.mobile.core.ScreenPhoneCard.textScale(settings.style.fontSize))
+            }
+            // Altyazı okuması yavaşsa ya da uzun süredir bitmediyse ek alanlar seyrek okunur (Mac, iPhone ve Windows ile aynı).
+            slowdown = {
+                val since = readStartedAt
+                com.couchsubs.mobile.core.ReadPressure.slowdown(lastOcrMs,
+                    if (since == 0L) 0L else com.couchsubs.mobile.core.monotonicClock() - since)
+            }
+            // Okunup yazı bulunamayan ya da gürültü çıkan otomatik alan: bulucu o görüntüyü bir daha önermez.
+            onAutoRejected = { id ->
+                detector.rejected(id)
+                autoAreas = detector.areas
+            }
+            // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
+            onAutoHud = { id -> detector.markHud(id) }
+            // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576; Windows, Mac ve iPhone aynı).
+            onTextRead = { text -> if (!demo) PlayedGame.noteScreenText(text) }
+            packLookup = { text ->
+                if (packTitles != null && settings.packsEnabled) {
+                    library.setDisabled(settings.disabledPacks)
+                    PackLookup.match(library, text)
+                } else null
+            }
+        }
+        return ReadingParts(inputs, titles, free, held, reader, pipeline, areaReader, watcher)
+    }
+
+    /**
+     * Kurulan hat kullanılmaya başlar. Çeviri sürerken altyazı okumasının iş parçacığında ([ocr]) çağrılır: süren okuma eski
+     * hatla biter, sonraki yenisiyle yapılır. Eski parçalar süren istekler bitsin diye 10 sn sonra kapatılır.
+     */
+    private fun installReading(next: ReadingParts) {
+        val oldPipeline = pipeline
+        val oldWatcher = regionWatcher
+        val retired = listOfNotNull<AutoCloseable>(reader, regionReader, freeTranslator)
+        val installed = synchronized(lifecycle) {
+            if (destroyed) return@synchronized false
+            packTitles = next.packTitles
+            // Paketler kapalıyken de oyun okunan satırlardan tanınır (#1443): GTA 6 telefonu oyun bilinmeden aranmaz.
+            identifyFromPacks = !demo && next.inputs.language == "en"
+            freeTranslator = next.free
+            menuSender = next.sender
+            reader = next.reader
+            pipeline = next.pipeline
+            regionReader = next.regionReader
+            regionWatcher = next.regionWatcher
+            pipelineInputs = next.inputs
+            true
+        }
+        if (!installed) {
+            next.pipeline.shutdown()
+            listOf<AutoCloseable>(next.reader, next.regionReader, next.free).forEach { runCatching { it.close() } }
+            return
+        }
+        if (oldPipeline == null) return
+        oldPipeline.onTranslationResult = null
+        earlierPackHits += oldPipeline.packHits
+        oldPipeline.reset()
+        oldWatcher?.reset()
+        lastSignature = 0L
+        lastReading = com.couchsubs.mobile.core.Reading.Empty
+        reusedReads = 0
+        resetGamePhone()
+        resetScreenText()
+        LiveState.update { it.copy(engineLabel = engineLabel(), onlineIssue = null) }
+        runCatching {
+            // "Ekranı çevir" okuyucusu da oyunun diliyle kurulur; sıradaki istekte yenisi açılır.
+            screenWork.execute { screenReader?.close(); screenReader = null }
+            val closing = AutoCloseable {
+                oldPipeline.shutdown()
+                retired.forEach { runCatching { it.close() } }
+            }
+            retiredParts.add(closing)
+            background.schedule({ if (retiredParts.remove(closing)) closing.close() }, 10, TimeUnit.SECONDS)
+        }
+        prepareModel(next.free)
+    }
+
+    /** Okuma hattını etkileyen ayar değişti: yazılırken art arda gelen değişiklikler tek kurulumda birleşir. */
+    private fun readingSettingsChanged() {
+        try {
+            rebuildWork.schedule(::rebuildReading, REBUILD_DELAY_MS, TimeUnit.MILLISECONDS)
+        } catch (_: java.util.concurrent.RejectedExecutionException) { }
+    }
+
+    /**
+     * Çeviri sürerken motor, model, anahtar, oyunun dili ya da paket ayarı değişince hat yeniden kurulur; PS5/Xbox ve TV
+     * bağlantısı kopmaz (Mac ve iPhone `makePipeline` ile aynı). Eskiden yeni seçim çeviri yeniden başlayana dek geçersizdi.
+     */
+    private fun rebuildReading() {
+        try {
+            // Kurulum sürüyorsa biter bitmez yeniden bakılır (setup'ın sonu).
+            val before = pipelineInputs ?: return
+            val now = PipelineInputs.of(settings)
+            if (destroyed || now == before) return
+            val library = packs ?: return
+            val parts = buildReading(library, pool ?: return, server ?: return)
+            val line = "ayar değişti (${now.changeFrom(before)}): okuma hattı yeniden kuruldu, bağlantı sürüyor"
+            Log.i(TAG, line)
+            com.couchsubs.mobile.translation.TranslationLog.write(line)
+            // Sonraki değişiklik bu kurulumla karşılaştırılır.
+            pipelineInputs = parts.inputs
+            // Çeviri bu sırada durdurulduysa yeni parçalar burada kapanır (installReading `destroyed` iken yalnız kapatır).
+            try { ocr.execute { installReading(parts) } } catch (_: java.util.concurrent.RejectedExecutionException) { installReading(parts) }
+        } catch (error: Throwable) {
+            // Bellek yetmezse eski hat sürer; uygulama kapanmaz.
+            Log.e(TAG, "reading rebuild", error)
+        }
+    }
+
+    /** Ücretsiz modelin ilk indirilmesi (yaklaşık 30 MB); oyun paketleri beklemeden çalışır. */
+    private fun prepareModel(free: MlKitTranslator) {
+        background.execute {
+            try {
+                free.prepare()
+            } catch (error: Exception) {
+                Log.w(TAG, "ML Kit model", error)
+                // Deneme modu model olmadan da hazır çeviriyle sürer; uyarı gösterilmez.
+                if (!demo) {
+                    val message = when (ModelDownloadRecovery.classify(error)) {
+                        ModelDownloadProblem.NETWORK -> R.string.error_model_network
+                        ModelDownloadProblem.STORAGE -> R.string.error_model_storage
+                        ModelDownloadProblem.UNAVAILABLE -> R.string.error_model_unavailable
+                        ModelDownloadProblem.TIMEOUT -> R.string.error_model_timeout
+                        ModelDownloadProblem.UNKNOWN -> R.string.error_model
+                    }
+                    LiveState.update { it.copy(error = getString(message)) }
+                }
+            }
+        }
     }
 
     /**
@@ -1909,7 +2038,7 @@ class TranslationService : Service() {
             }
             return
         }
-        val memoryKey = "${settings.target}|${settings.engine}|${settings.localAiServer?.engineId}"
+        val memoryKey = "${settings.sourceLanguage}|${settings.target}|${settings.engine}|${settings.localAiServer?.engineId}"
         if (memoryKey != screenMemoryKey) {
             screenMemoryKey = memoryKey
             screenMemory = PhoneChatMemory()
@@ -2016,15 +2145,18 @@ class TranslationService : Service() {
         }
     }
 
-    /** Çevrimiçi motor seçilip anahtarı girildiyse o, hatada yerel motor; yoksa null. */
     /** Seçili motor; deneme modunda motor çeviremezse örnek satırların hazır çevirisi ([DemoTranslator]). */
     private fun engineTranslator(free: TextTranslator): TextTranslator =
         (onlineTranslator(free) ?: free).let { if (demo) DemoTranslator(it) else it }
 
+    /** Çevrimiçi motor seçilip anahtarı girildiyse o, hatada yerel motor; yoksa null. */
     private fun onlineTranslator(free: TextTranslator): TextTranslator? =
         onlineEngine(free)?.also { online ->
             // Motor çeviremeyince nedeni ana ekranda söylenir, düzelince kalkar (GitHub #1322; Mac/iPhone/Windows ile aynı).
-            online.onFailureChanged = { state ->
+            val generation = translatorGeneration
+            online.onFailureChanged = failed@{ state ->
+                // Ayar değişti, bu çevirmen artık kullanılmıyor.
+                if (generation != translatorGeneration) return@failed
                 if (state != null) "çevrimiçi motor çeviremedi: ${settings.engine} $state; yedek: ücretsiz çeviri".let { line ->
                     Log.i(TAG, line)
                     com.couchsubs.mobile.translation.TranslationLog.write(line)
@@ -2248,6 +2380,10 @@ class TranslationService : Service() {
         xboxAudioListener = null
         areasListener?.let(settings::removeListener)
         areasListener = null
+        poolListener?.let(settings::removeListener)
+        poolListener = null
+        translationListener?.close()
+        translationListener = null
         resetGamePhone()
         regionWatcher?.reset()
         regionWatcher = null
@@ -2269,6 +2405,7 @@ class TranslationService : Service() {
         reader = null
         freeTranslator?.close()
         freeTranslator = null
+        for (old in retiredParts) if (retiredParts.remove(old)) runCatching { old.close() }
         pool?.let { linePool -> Thread { linePool.flush() }.start() }
         pool = null
     }
@@ -2282,9 +2419,10 @@ class TranslationService : Service() {
         Services.dubberIfCreated?.server = null
         if (startedAt > 0) settings.lastSessionMs = System.currentTimeMillis() - startedAt
         if (startedAt > 0) Telemetry.event(Telemetry.SESSION_STOP, "seconds" to (System.currentTimeMillis() - startedAt) / 1000,
-            "pack_lines" to (pipeline?.packHits ?: 0), "lines" to LiveState.status.value.recent.size)
+            "pack_lines" to earlierPackHits + (pipeline?.packHits ?: 0), "lines" to LiveState.status.value.recent.size)
         releaseParts()
         background.shutdownNow()
+        rebuildWork.shutdownNow()
         ocr.shutdownNow()
         regionWork.shutdownNow()
         detectorWork.shutdownNow()

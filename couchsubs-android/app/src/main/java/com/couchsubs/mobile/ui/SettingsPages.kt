@@ -243,7 +243,7 @@ private fun TranslationPage(onOpen: (SettingsPageId) -> Unit, actions: SettingsA
             stringResource(if (engine != EngineChoice.FREE) R.string.set_language_note else R.string.ss_translated_into),
             extraNote = if (language != "en") stringResource(R.string.ss_packs_english_only) else null) {
             val languages = AppSettings.GAME_LANGUAGES
-            Segmented(languages.map { code -> stringResource(when (code) {
+            Select(languages.map { code -> stringResource(when (code) {
                 "ja" -> R.string.set_lang_ja
                 "de" -> R.string.set_lang_de
                 "fr" -> R.string.set_lang_fr

@@ -154,6 +154,13 @@ class SecretStore(context: Context) {
         prefs.edit().putString(name, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
     }
 
+    /** Bir değer yazılınca ya da silinince çağrılır (ad; hepsi silindiyse null). Kapatılınca dinleme biter. */
+    fun onChanged(action: (String?) -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, name -> action(name) }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     /** Bütün şifreli değerler ve anahtarın kendisi silinir. */
     fun clear() {
         prefs.edit().clear().commit()
@@ -827,6 +834,28 @@ class AppSettings(context: Context) : AreaStore {
         return listener
     }
 
+    /** "Ortak havuz" değişince çağrılır: çeviri sürerken kapatılınca satır gönderimi hemen durur. */
+    fun onSharePoolChanged(action: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "sharePool") action()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return listener
+    }
+
+    /** Çeviri motoru, modeli, anahtarı, oyunun dili ya da paket ayarı değişince çağrılır; kapatılınca dinleme biter. */
+    fun onTranslationChanged(action: () -> Unit): AutoCloseable {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key in TRANSLATION_KEYS) action()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        val keys = secrets.onChanged { name -> if (name == null || name.startsWith("key.")) action() }
+        return AutoCloseable {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            keys.close()
+        }
+    }
+
     /** Görünüm ayarı değişince (ölçek, renk) çağrılır; çeviri sürerken TV'ye yeni görünüm gider. */
     fun onStyleChanged(action: () -> Unit): SharedPreferences.OnSharedPreferenceChangeListener {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -840,6 +869,10 @@ class AppSettings(context: Context) : AreaStore {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
 
     companion object {
+        /** [onTranslationChanged]: okuma hattını yeniden kurduran ayarlar (service.PipelineInputs). */
+        private val TRANSLATION_KEYS = setOf("engine", "geminiModel", "openAIModel", "claudeModel", "deepSeekModel", "localAIModel",
+            "localAIBaseURL", "geminiPaidTier", "sourceLanguage", "packsEnabled")
+
         /** Otomatik ekran yazısı bu süreçte göçle kapatıldı: ana ekranda bir kez bilgi görünür. */
         @Volatile
         var autoScreenTextNotice = false

@@ -215,7 +215,7 @@ enum ConnectionAlert {
         content.title = String(localized: "Subtitles paused")
         content.body = pipEnabled
             ? String(localized: "The small Picture in Picture window closed, so iPhone paused CouchSubs. Open CouchSubs to continue; it reconnects by itself.")
-            : String(localized: "iPhone pauses CouchSubs in the background. Open CouchSubs to continue; it reconnects by itself. To keep translating in a small window, turn on “Keep translating in the background” in Profile.")
+            : String(localized: "iPhone pauses CouchSubs in the background. Open CouchSubs to continue; it reconnects by itself. To keep translating in a small window, turn on “Keep translating in the background (Picture in Picture)” in Settings › App.")
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: pausedDelay, repeats: false)
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: pausedIdentifier, content: content, trigger: trigger))

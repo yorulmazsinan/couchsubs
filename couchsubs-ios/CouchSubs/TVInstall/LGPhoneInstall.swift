@@ -745,11 +745,11 @@ struct LGInstallSection: View {
         let running = model.runningTVAppVersion
         phase = .working(.connecting)
         working = true
-        UIApplication.shared.isIdleTimerDisabled = true
+        model.installStarted()
         Task {
             defer {
                 working = false
-                UIApplication.shared.isIdleTimerDisabled = false
+                model.installEnded()
             }
             // Kayıtlı TV'nin adresi hiç yanıt vermiyorsa TV ağda yeniden aranır (beta.89: modem TV'ye yeni adres vermişti,
             // eski adrese gidilip "Key Server kapalı" deniyordu). Bulunursa kurulum yeni adresle sürer.

@@ -314,6 +314,27 @@ final class PhoneModelTests: XCTestCase {
         XCTAssertEqual(awake, [true, false])
     }
 
+    /// Çeviri sürerken TV'ye kurulum bitince ekran zamanlayıcısı açılıyor, telefon kilitlenip çeviri duruyordu.
+    func testInstallEndingWhileTranslatingKeepsTheScreenOn() async throws {
+        let model = makeModel()
+        var awake = false
+        model.keepScreenAwake = { awake = $0 }
+        try await model.completePSNLogin(redirect: URL(string: "https://example.com")!)
+        try await model.register(host: "192.168.1.20", pin: "12345678")
+        model.settings.output = .computer
+        await model.start()
+        model.installStarted()
+        model.installEnded()
+        XCTAssertTrue(awake)
+        model.stop()
+        XCTAssertFalse(awake)
+        // Çeviri yokken kurulum bitince ekran bırakılır.
+        model.installStarted()
+        XCTAssertTrue(awake)
+        model.installEnded()
+        XCTAssertFalse(awake)
+    }
+
     /// "Ekranı Karart" (#1584): parlaklık saklanır ve en aza iner; dokununca, arka plana geçince, çeviri durunca eski değer
     /// geri gelir. Altyazı bu telefonda gösterilirken kararmaz; "Çeviri Başlayınca" açıksa görüntü gelince kendiliğinden kararır.
     func testDimScreenRestoresBrightness() async throws {

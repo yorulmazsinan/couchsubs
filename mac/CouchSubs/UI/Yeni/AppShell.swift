@@ -112,7 +112,15 @@ struct AppShell: View {
             popupAd = running ? nil : PopupAdSchedule.next(model: model)
         }
         .newLook()
-        .alert(item: $model.tvPairingRequest) { ticket in
+        .tvPairingAlert(model)
+    }
+}
+
+extension View {
+    /// TV eşleşmek istiyor: kodu gösteren onay penceresi (ana pencere ve kurulum). Kurulumun TV adımında kod kartta onaylanır
+    /// (`PairingCodeCard`); orada `shown` false verilir, aynı soru iki kez sorulmaz.
+    @MainActor func tvPairingAlert(_ model: AppModel, shown: Bool = true) -> some View {
+        alert(item: Binding(get: { shown ? model.tvPairingRequest : nil }, set: { if shown { model.tvPairingRequest = $0 } })) { ticket in
             Alert(title: Text("Pair this TV?"),
                   message: Text(String(format: String(localized: "TV code: %@. You don't type this code anywhere: if your TV shows the same code, approve it here."), ticket.code)),
                   primaryButton: .default(Text("Approve")) { model.resolveTVPairing(ticket, accept: true) },

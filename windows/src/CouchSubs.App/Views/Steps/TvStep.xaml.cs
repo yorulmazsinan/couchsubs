@@ -35,6 +35,8 @@ public partial class TvStep : UserControl
     private string? pairError;
     private int activeStep = -1;
     private DateTime activeSince = DateTime.Now;
+    /// <summary>Bu ekran eşleştirmeyi açık tutuyor (<see cref="AppController.HoldTvPairingAsync"/>).</summary>
+    private bool holdsPairing;
 
     /// <summary>Olası nedenler (boş durum). Windows'a özgü ağ izni ve güvenlik duvarı maddeleri dahil.</summary>
     private static readonly string[] ReasonKeys =
@@ -68,6 +70,12 @@ public partial class TvStep : UserControl
                 ShowList();
                 return;
             }
+            // TV'de CouchSubs açılınca kodu karta gelsin diye eşleştirme adım boyunca açık tutulur (Mac ile aynı).
+            if (!holdsPairing)
+            {
+                holdsPairing = true;
+                _ = Controller.HoldTvPairingAsync();
+            }
             // Kurulum yarıda kaldıysa (ör. TV uygulaması kurulurken kapatıldı) eşleşmiş TV'deki uygulamaya yeniden bakılır.
             if (Controller.HasTv && Controller.TvApp.Kind == TvAppKind.Unknown) _ = Controller.RefreshTvAppAsync();
             await SearchAsync();
@@ -76,6 +84,8 @@ public partial class TvStep : UserControl
         {
             tipClock.Stop();
             if (controller is not null) controller.PropertyChanged -= OnChanged;
+            if (holdsPairing) controller?.ReleaseTvPairing();
+            holdsPairing = false;
         };
     }
 

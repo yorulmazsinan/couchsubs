@@ -32,6 +32,11 @@ public final class SubtitlePairing: @unchecked Sendable {
     public var inSession: Bool { lock.lock(); defer { lock.unlock() }; return session }
     public func setSession(_ active: Bool) { lock.lock(); defer { lock.unlock() }; session = active; if !active { clear() } }
     public func open() { lock.lock(); defer { lock.unlock() }; manualUntil = now() + 120000 }
+    /// Elle açılan iki dakika biter (kurulumun TV adımından çıkıldı). Yeni istek alınmaz; onay bekleyen ya da onaylanıp TV'nin
+    /// henüz almadığı istek korunur. Çeviri sürüyorsa eşleştirme açık kalır.
+    public func closeWindow() { lock.lock(); defer { lock.unlock() }; manualUntil = 0 }
+    /// Kurulumun TV adımı ekranda kaldıkça süre bu arayla yenilenir (iki dakikanın yarısı).
+    public static let renewEvery: Duration = .seconds(60)
     public func reset() { lock.lock(); defer { lock.unlock() }; clear() }
     private func clear() { ticket = nil; approved = false; delivered = false; manualUntil = 0; cooldown = 0; rejected = nil }
     /// Süresi dolan isteğin bekleme süresi dolduğu andan sayılır. Eskiden ilk bakıldığı andan sayılıyordu: TV'de

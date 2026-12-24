@@ -192,18 +192,7 @@ struct HomeScreen: View {
             if model.translatorStatus == .needsDownload, #available(iOS 26, *) {
                 LanguagePackTile()
             }
-            if model.readingStuck {
-                MobileNote(text: String(localized: "Text reading got stuck. It usually recovers within a minute or two: the system prepares its text model after the first launch or an update. Keep CouchSubs open. If it doesn't recover, close CouchSubs and open it again."))
-            }
-            // Çevrimiçi motor (DeepL, yapay zekâ) çeviremiyorsa gerçek nedeni söylenir; yerel yedeğin bu iPhone'da
-            // olmaması onu gizlemez (GitHub #1322, Mac ile aynı).
-            if model.isRunning, model.onlineIssue != nil {
-                MobileNote(text: OnlineIssueText.notice(model.onlineIssue, engine: model.settings.onlineEngine, server: model.settings.localAIServer,
-                                                        keychainFailure: String(localized: "The API key could not be saved to this iPhone's keychain."),
-                                                        freeTranslation: Translator.isAvailable))
-            } else if model.translatorStatus == .unsupported, !Translator.isAvailable {
-                MobileNote(text: String(localized: "Apple's free translation needs iOS 26 or later. Game packs, DeepL and AI translation work on this device."))
-            }
+            TranslationProblemNotes()
             LogShareButton()
             DeveloperSignature()
         } bottom: {
@@ -337,6 +326,10 @@ struct RunningScreen: View {
                         }
                     }
                 }
+                // Sorunlar "Şimdi" karosunun üstünde (Android ile aynı sıra): eskiden okuma ve çevrimiçi motor uyarıları yalnız
+                // çeviri dururken görülen ana ekrandaydı, TV kartı geçmiş satırlarının altında kalıyordu.
+                RunningTVNotes(path: $path)
+                TranslationProblemNotes()
                 // İlk altyazı gelene kadar ve bağlantı koptuğunda: kolu açınca PS5'te ana hesap seçilmeli (GitHub #231).
                 if MainAccountTip.isVisible(ps5: !model.isXbox, demo: model.demoMode, hasSubtitle: !model.recentLines.isEmpty,
                                             streaming: model.sessionState == .streaming) {
@@ -438,65 +431,11 @@ struct RunningScreen: View {
                         .font(Mobile.TypeScale.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            // TV uygulaması sürümünü çeviri başında, altyazı akışına bağlanınca bildirir: eskiyse güncelleme önerisi çeviri
-            // ekranında da görünür. Önceden yalnız ana ekrandaydı, çeviri sürerken hiç görülmüyordu; TV'de 0.9.71 kalmıştı
-            // (GitHub #1199). Mac, Windows ve Android ile aynı.
-            if model.settings.output.showsOnTV, !model.demoMode {
-                if let running = model.tvAppStaleRunning {
-                    MobileNote(text: String(format: String(localized: "CouchSubs on the TV is still running an old version (%@). On the TV, close CouchSubs and open it again."), running))
-                } else if let update = model.tvAppUpdate {
-                    TVAppUpdateTile(update: update) { path.append(.tvUpdate) }
-                }
-            }
-            // TV uygulaması bağlı değil: CouchSubs TV'de nerede bulunur (markaya göre), otomatik açma neden olmadı ve
-            // "Otomatik açmayı dene" (Windows, Mac ve Android ile aynı).
-            if model.settings.output.showsOnTV, !model.demoMode, model.tvClients == 0, let tv = model.tv {
-                Tile {
-                    Text(LocalizedStringKey(TVOpenText.openOnTV(tv.brand))).font(Mobile.TypeScale.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                    // 8787 başka bir uygulamadaysa TV bu telefonu adres verilmeden bulamayabilir (#1709; Mac, Windows, Android ile aynı).
-                    if model.serverPortBusy {
-                        MobileNote(text: String(localized: String.LocalizationValue(TVOpenText.serverPortBusyReason)))
-                    }
-                    // Samsung uygulamayı açılır açılmaz kendi konsol girişine geçip kapatıyor: Anynet+ uyarısı (CS-NP2RR2).
-                    if model.sourceSwitchLoop {
-                        MobileNote(text: String(localized: String.LocalizationValue(SamsungSourceSwitch.warning)))
-                    } else if model.tvOpenProblem != nil, let drift = model.hostPcDrift {
-                        // Samsung'da Host PC IP bu telefonun şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
-                        MobileNote(text: String(format: String(localized: String.LocalizationValue(TVOpenText.hostPcChangedReason)), drift.device, drift.hostPcIp))
-                    } else if model.tvOpenProblem != nil, model.lgDevModeExpired {
-                        // LG'de TV yanıt verdiği hâlde geliştirici modu kapalı: Developer Mode süresi dolmuş olabilir (#1725).
-                        MobileNote(text: String(localized: String.LocalizationValue(TVOpenText.lgDevModeExpiredReason)))
-                    } else if let reason = TVOpenText.reason(model.tvOpenProblem) {
-                        MobileNote(text: String(localized: String.LocalizationValue(reason)))
-                    }
-                    // Adresi bilinmeyen TV'yi (Play Store'dan kurulan Android TV) telefon açamaz; düğme yok.
-                    if !PairedTV.awaitsTV(tv) {
-                        Button { model.retryTVOpen() } label: { Label(LocalizedStringKey(TVOpenText.tryButton), systemImage: "arrow.clockwise") }
-                            .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
-                    }
-                }
-            }
-            // TV uygulaması 30 saniyede bağlanmadıysa ne yapılacağı (tanı satırı günlüklere yazılır).
-            if model.settings.output.showsOnTV, model.tvWaitingLong, model.tvClients == 0 {
-                MobileNote(text: String(localized: "The TV app has not connected. Open CouchSubs on the TV and keep the phone and the TV on the same Wi-Fi (not a guest network). If the TV shows a 6-digit code, approve it in the window that opens on this phone. If it still waits, check that CouchSubs is allowed in Settings › Privacy & Security › Local Network on this iPhone, then stop and start translating again."))
-            } else if model.settings.output.showsOnTV, model.testTVNotConnected, model.tvClients == 0 {
-                // "Test on TV" TV'ye gitmedi: TV'deki 6 haneli kod bir yere yazılmaz, bu telefonda onaylanır.
-                MobileNote(text: String(localized: "The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don't type it anywhere: approve it in the “Pair this TV?” window that opens on this phone, then test again."))
-            }
-            // #1303: arka plandayken TV bağlantısı koptu; altyazı yalnız telefonda kalıyordu (Android ile aynı not).
-            if model.settings.output.showsOnTV, model.tvLostWhileAway, !model.demoMode {
-                Tile {
-                    MobileNote(text: String(localized: "Keep CouchSubs open: the TV lost the connection while CouchSubs was in the background, so subtitles stayed on the phone. Keep the app on screen while you play; it reconnects to the TV by itself."))
-                    Button { model.dismissTVLostWhileAway() } label: { Text("OK") }
-                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
-                }
-            }
             // "Arka planda sürdür (Resim içinde resim)": bu önizleme uygulamadan çıkınca küçük pencereye geçer (BackgroundPiP).
             if model.backgroundPiP && BackgroundPiP.isSupported {
                 BackgroundPiPTile()
             } else {
-                Text("Keep CouchSubs open on the screen while you play, or turn on “Keep translating in the background” in Profile. iOS stops the connection when the app goes to the background; the screen stays on while translating.")
+                Text("Keep CouchSubs open on the screen while you play, or turn on “Keep translating in the background (Picture in Picture)” in Settings › App. iOS stops the connection when the app goes to the background; the screen stays on while translating.")
                     .dsMuted()
             }
             LogShareButton()
@@ -552,6 +491,93 @@ struct RunningScreen: View {
     private func elapsed(at date: Date) -> String {
         let seconds = max(0, Int(date.timeIntervalSince(model.runningSince ?? date)))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// Okuma ve çeviri motorunun sorunları: ana ekranda ve çeviri ekranında.
+private struct TranslationProblemNotes: View {
+    @EnvironmentObject private var model: PhoneModel
+
+    var body: some View {
+        Group {
+            if model.readingStuck {
+                MobileNote(text: String(localized: "Text reading got stuck. It usually recovers within a minute or two: the system prepares its text model after the first launch or an update. Keep CouchSubs open. If it doesn't recover, close CouchSubs and open it again."))
+            }
+            // Çevrimiçi motor (DeepL, yapay zekâ) çeviremiyorsa gerçek nedeni söylenir; yerel yedeğin bu iPhone'da
+            // olmaması onu gizlemez (GitHub #1322, Mac ile aynı).
+            if model.isRunning, model.onlineIssue != nil {
+                MobileNote(text: OnlineIssueText.notice(model.onlineIssue, engine: model.settings.onlineEngine, server: model.settings.localAIServer,
+                                                        keychainFailure: String(localized: "The API key could not be saved to this iPhone's keychain."),
+                                                        freeTranslation: Translator.isAvailable))
+            } else if model.translatorStatus == .unsupported, !Translator.isAvailable {
+                MobileNote(text: String(localized: "Apple's free translation needs iOS 26 or later. Game packs, DeepL and AI translation work on this device."))
+            }
+        }
+    }
+}
+
+/// Çeviri ekranında TV'nin durumu: eski sürüm, bağlı olmayan TV uygulaması ve ne yapılacağı.
+private struct RunningTVNotes: View {
+    @EnvironmentObject private var model: PhoneModel
+    @Binding var path: [Route]
+
+    var body: some View {
+        Group {
+            // TV uygulaması sürümünü çeviri başında, altyazı akışına bağlanınca bildirir: eskiyse güncelleme önerisi çeviri
+            // ekranında da görünür. Önceden yalnız ana ekrandaydı, çeviri sürerken hiç görülmüyordu; TV'de 0.9.71 kalmıştı
+            // (GitHub #1199). Mac, Windows ve Android ile aynı.
+            if model.settings.output.showsOnTV, !model.demoMode {
+                if let running = model.tvAppStaleRunning {
+                    MobileNote(text: String(format: String(localized: "CouchSubs on the TV is still running an old version (%@). On the TV, close CouchSubs and open it again."), running))
+                } else if let update = model.tvAppUpdate {
+                    TVAppUpdateTile(update: update) { path.append(.tvUpdate) }
+                }
+            }
+            // TV uygulaması bağlı değil: CouchSubs TV'de nerede bulunur (markaya göre), otomatik açma neden olmadı ve
+            // "Otomatik açmayı dene" (Windows, Mac ve Android ile aynı).
+            if model.settings.output.showsOnTV, !model.demoMode, model.tvClients == 0, let tv = model.tv {
+                Tile {
+                    Text(LocalizedStringKey(TVOpenText.openOnTV(tv.brand))).font(Mobile.TypeScale.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // 8787 başka bir uygulamadaysa TV bu telefonu adres verilmeden bulamayabilir (#1709; Mac, Windows, Android ile aynı).
+                    if model.serverPortBusy {
+                        MobileNote(text: String(localized: String.LocalizationValue(TVOpenText.serverPortBusyReason)))
+                    }
+                    // Samsung uygulamayı açılır açılmaz kendi konsol girişine geçip kapatıyor: Anynet+ uyarısı (CS-NP2RR2).
+                    if model.sourceSwitchLoop {
+                        MobileNote(text: String(localized: String.LocalizationValue(SamsungSourceSwitch.warning)))
+                    } else if model.tvOpenProblem != nil, let drift = model.hostPcDrift {
+                        // Samsung'da Host PC IP bu telefonun şimdiki adresi değilse genel neden yerine iki adres ve sabit IP önerisi.
+                        MobileNote(text: String(format: String(localized: String.LocalizationValue(TVOpenText.hostPcChangedReason)), drift.device, drift.hostPcIp))
+                    } else if model.tvOpenProblem != nil, model.lgDevModeExpired {
+                        // LG'de TV yanıt verdiği hâlde geliştirici modu kapalı: Developer Mode süresi dolmuş olabilir (#1725).
+                        MobileNote(text: String(localized: String.LocalizationValue(TVOpenText.lgDevModeExpiredReason)))
+                    } else if let reason = TVOpenText.reason(model.tvOpenProblem) {
+                        MobileNote(text: String(localized: String.LocalizationValue(reason)))
+                    }
+                    // Adresi bilinmeyen TV'yi (Play Store'dan kurulan Android TV) telefon açamaz; düğme yok.
+                    if !PairedTV.awaitsTV(tv) {
+                        Button { model.retryTVOpen() } label: { Label(LocalizedStringKey(TVOpenText.tryButton), systemImage: "arrow.clockwise") }
+                            .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                    }
+                }
+            }
+            // TV uygulaması 30 saniyede bağlanmadıysa ne yapılacağı (tanı satırı günlüklere yazılır).
+            if model.settings.output.showsOnTV, model.tvWaitingLong, model.tvClients == 0 {
+                MobileNote(text: String(localized: "The TV app has not connected. Open CouchSubs on the TV and keep the phone and the TV on the same Wi-Fi (not a guest network). If the TV shows a 6-digit code, approve it in the window that opens on this phone. If it still waits, check that CouchSubs is allowed in Settings › Privacy & Security › Local Network on this iPhone, then stop and start translating again."))
+            } else if model.settings.output.showsOnTV, model.testTVNotConnected, model.tvClients == 0 {
+                // "Test on TV" TV'ye gitmedi: TV'deki 6 haneli kod bir yere yazılmaz, bu telefonda onaylanır.
+                MobileNote(text: String(localized: "The test subtitle did not reach the TV because the TV app is not connected. Open CouchSubs on the TV. If the TV shows a 6-digit code, don't type it anywhere: approve it in the “Pair this TV?” window that opens on this phone, then test again."))
+            }
+            // #1303: arka plandayken TV bağlantısı koptu; altyazı yalnız telefonda kalıyordu (Android ile aynı not).
+            if model.settings.output.showsOnTV, model.tvLostWhileAway, !model.demoMode {
+                Tile {
+                    MobileNote(text: String(localized: "Keep CouchSubs open: the TV lost the connection while CouchSubs was in the background, so subtitles stayed on the phone. Keep the app on screen while you play; it reconnects to the TV by itself."))
+                    Button { model.dismissTVLostWhileAway() } label: { Text("OK") }
+                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                }
+            }
+        }
     }
 }
 
@@ -957,7 +983,7 @@ struct CoachTour: View {
             ("Start translating here", LocalizedStringKey(ConsoleText.tourStart(xbox: xbox))),
             ("Where the subtitles appear", "On the TV over the game, or on this phone. Tap to change it."),
             ("Ready packs", "In popular games the subtitles come from ready translations, without waiting."),
-            ("Profile and settings", "Your devices, PSN account and translation settings are here."),
+            ("Settings", "Your devices, PSN account and translation settings are here."),
         ]
     }
 
