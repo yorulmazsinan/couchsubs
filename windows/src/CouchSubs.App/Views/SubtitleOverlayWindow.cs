@@ -62,7 +62,7 @@ public sealed partial class SubtitleOverlayWindow : Window
     /// kendi yerinde çizildiği katman (#1479, #1616). Kullanılamıyorsa (ayar kapalı, pencere küçültülmüş) öğeler eskisi gibi
     /// bu pencerede.
     /// </summary>
-    private readonly GameWindowOverlay gameLayer = new();
+    private readonly GameWindowOverlay gameLayer;
     /// <summary>
     /// Kayıtlı yer yokken okunan oyun penceresinin ekranını yoklar (<see cref="WatchGameScreen"/>, #1909). Üstteki katmanın
     /// ayarına bağlı değildir; yalnız çeviri sürerken ve görüntü bir pencereden okunurken çalışır.
@@ -110,6 +110,7 @@ public sealed partial class SubtitleOverlayWindow : Window
         Focusable = false;
         Title = "CouchSubs";
         topmost = new TopmostKeeper(this);
+        gameLayer = new GameWindowOverlay { ScreenDimmed = () => controller.ScreenDimmed };
 
         var root = new Grid();
         regionsPanel = new DesktopRegionsPanel(linesPanel);
@@ -171,6 +172,8 @@ public sealed partial class SubtitleOverlayWindow : Window
         controller.OverlayHidden += OnHidden;
         controller.PropertyChanged += OnChanged;
         gameLayer.AreaChanged += () => Guard("oyun penceresi katmanı", Refresh);
+        // Katman her zaman üstte olanların en üstüne kondu: altyazı satırları yine onun üstünde.
+        gameLayer.Raised += topmost.Raise;
         SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
         Closed += (_, _) =>
         {
@@ -339,8 +342,12 @@ public sealed partial class SubtitleOverlayWindow : Window
 
         // Görüntü bir pencereden okunuyorsa yerinde çevrilen öğeler o pencerenin üstündeki katmanda (#1479); bu pencerede
         // yalnız kalanlar (altyazı satırları, stili bilinmeyen ek alan kutuları).
-        gameLayer.Follow(GameWindowPlacement.Applies(controller.Settings.InPlaceOverGameWindow, controller.ShowsOnComputer,
-            ReadsWindow, controller.IsRunning));
+        var applies = GameWindowPlacement.Applies(controller.Settings.InPlaceOverGameWindow, controller.ShowsOnComputer,
+            ReadsWindow, controller.IsRunning);
+        gameLayer.Follow(applies);
+        if (!controller.IsRunning) gameLayer.ResetLog();
+        else if (!applies && ReadsWindow)
+            gameLayer.NotUsed(controller.ShowsOnComputer ? GameLayerReason.SettingOff : GameLayerReason.NotOnComputer);
         var split = gameLayer.Area is not null ? GameWindowItems.Split(regions, autoRegions) : null;
         var listed = split?.Listed ?? regions;
         var visible = controller.ShowsOnComputer && (lines.Count > 0 || listed.Count > 0);

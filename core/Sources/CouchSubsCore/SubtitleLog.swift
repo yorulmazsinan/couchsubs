@@ -79,6 +79,19 @@ public enum SubtitleLog {
             + "menülerde yanına yaz: \(on(settings.screenTextBeside))"
     }
 
+    /// Altyazının nerede gösterildiği ve yerinde çevirilerin oyun penceresinin üstünde çizilip çizilmediği (Mac'in "oturum
+    /// başladı" satırı; CS-BZR3ZC: "çeviriler görünmüyor" günlüğünde ikisi de yoktu). Windows SessionSummary.Output aynı;
+    /// telefonlarda yok.
+    public static func outputSummary(_ settings: UserSettings) -> String {
+        let place = switch settings.output {
+        case .tv: "TV"
+        case .computer: "bu bilgisayar"
+        case .both: "TV ve bu bilgisayar"
+        case .obs: "OBS"
+        }
+        return "altyazı: \(place), yerinde çeviriler oyun penceresinin üstünde: \(settings.inPlaceOverGameWindow ? "açık" : "kapalı")"
+    }
+
     /// Günlük paylaşımının ve "oturum başladı" satırının ayar kısmı: `areaSummary`, `screenTextKinds` ve paket özeti
     /// (`PackLogSummary.line`: oyun dili, paketlerin durumu, yüklü paketler, seçili oyun; CS-23K2TN).
     public static func settingsSummary(_ settings: UserSettings) -> String {

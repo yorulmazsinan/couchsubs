@@ -137,16 +137,20 @@ struct PhoneTwinLayer: View {
 /// satırları altyazı penceresinde kalır. Yakalama yalnız oyun penceresini aldığı için bu panel okunmaz.
 ///
 /// Pencerenin yeri saniyede 10 kez yoklanır (`GameWindowPlacement.trackInterval`): taşınınca, boyu değişince, başka ekrana
-/// geçince panel de gider. Panel her zaman üstte değildir: oyun penceresinin hemen önüne konur (`order(.above, relativeTo:)`),
-/// önüne başka bir pencere gelince panel de onun arkasında kalır; oyun penceresi öne alınınca (tıklandı) yeniden üstüne
-/// geçer. Pencere küçültülür, başka bir masaüstüne geçer ya da kapanırsa panel gizlenir ve öğeler eskisi gibi altyazı
-/// penceresinde gösterilir (`AppModel.drawsOverGameWindow`).
+/// geçince panel de gider. Oyunun programı ön plandayken panel yüzen kattadır (`.floating`: tam ekran alanında da oyunun
+/// üstünde, altyazı penceresinin altında); öne başka bir program gelince oyun penceresinin katına inip hemen önüne konur
+/// (`order(.above, relativeTo:)`) ve öndeki pencerenin arkasında kalır (`GameLayerOrder`, CS-BZR3ZC). Pencere küçültülür,
+/// başka bir masaüstüne geçer ya da kapanırsa panel gizlenir ve öğeler eskisi gibi altyazı penceresinde gösterilir
+/// (`AppModel.drawsOverGameWindow`).
 @MainActor
 final class GameWindowOverlayController {
     private weak var model: AppModel?
     private var panel: NSPanel?
     private var timer: Timer?
     private var changes: AnyCancellable?
+    /// Oyunun programı ön planda: panel yüzen katta (`GameLayerOrder.front`).
+    private var front = false
+    private var log = GameLayerLog()
 
     func attach(_ model: AppModel) {
         guard self.model == nil else { return }
@@ -170,23 +174,78 @@ final class GameWindowOverlayController {
               let primary = NSScreen.screens.first else {
             setOver(false)
             panel?.orderOut(nil)
+            note(unused: model, applies: applies)
             return
         }
         let info = Self.windowInfo(id)
         let frame = GameWindowPlacement.area(window: info?.bounds, onScreen: info?.onScreen == true, captured: stream.capturedSize,
                                              primaryScreenHeight: primary.frame.maxY)
         setOver(applies && frame != nil)
-        let hasItems = !model.overlayPhoneItems.isEmpty || !model.layeredItems.isEmpty
-        guard let frame, twin || hasItems else {
+        let items = model.overlayPhoneItems.count + model.layeredItems.count
+        guard let area = frame, let game = info, twin || items > 0 else {
             panel?.orderOut(nil)
+            write(Self.hiddenState(drawable: frame != nil, info: info, captured: stream.capturedSize))
             return
         }
         let panel = self.panel ?? makePanel(model)
-        if panel.frame != frame { panel.setFrame(frame, display: true) }
-        // Oyun penceresinin hemen önünde dur: önüne başka pencere gelince arkasında kal, oyun öne alınınca yeniden üstüne geç.
-        if !panel.isVisible || Self.nearestAbove(id) != CGWindowID(panel.windowNumber) {
+        if panel.frame != area { panel.setFrame(area, display: true) }
+        let above = Self.windowsAbove(id)
+        let (foreground, covers) = Self.foreground(of: game, above: above)
+        front = GameLayerOrder.front(foreground, covers: covers, previous: front)
+        // Yeri bu yoklamada değiştiyse durumu bir sonrakinde yazılır (pencere sunucusu sırayı sonra günceller).
+        guard !arrange(panel, over: id, level: game.level, above: above) else { return }
+        var state = GameLayerState()
+        state.items = items
+        state.foreground = foreground
+        state.gameFullScreen = NSScreen.screens.contains { area.contains($0.frame) }
+        state.gameTopmost = game.level > 0
+        state.layerTopmost = panel.level.rawValue > 0
+        state.layerAbove = above.contains { $0.id == CGWindowID(panel.windowNumber) }
+        write(state)
+    }
+
+    /// Panelin katı ve sırası: oyunun programı öndeyken yüzen kat (oyun penceresinin kendi katı daha yüksekse o); değilken
+    /// oyun penceresinin katında, hemen önünde. Değişiklik gerektiyse true.
+    private func arrange(_ panel: NSPanel, over id: CGWindowID, level: Int, above: [WindowAbove]) -> Bool {
+        let number = CGWindowID(panel.windowNumber)
+        let wanted = NSWindow.Level(rawValue: front ? max(NSWindow.Level.floating.rawValue, level) : level)
+        let moved = panel.level != wanted
+        if moved { panel.level = wanted }
+        if front {
+            guard moved || !panel.isVisible || !above.contains(where: { $0.id == number }) else { return false }
+            panel.orderFrontRegardless()
+        } else {
+            guard moved || !panel.isVisible || above.last?.id != number else { return false }
             panel.order(.above, relativeTo: Int(id))
         }
+        return true
+    }
+
+    /// Katman hiç kullanılmıyorsa nedeni günlüğe (yalnız görüntü bir pencereden okunurken); çeviri durunca sıfırlanır.
+    private func note(unused model: AppModel, applies: Bool) {
+        guard model.isRunning else {
+            log.reset()
+            return
+        }
+        guard model.readsWindowSource else { return }
+        write(GameLayerState(reason: applies ? .noFrame : !model.settings.output.showsOnComputer ? .notOnComputer
+            : !model.settings.inPlaceOverGameWindow ? .settingOff : .noFrame))
+    }
+
+    /// Panel gizliyken durumu: çizilecek öğe yok ya da pencerenin yeri kullanılamıyor.
+    private static func hiddenState(drawable: Bool, info: GameWindow?, captured: CGSize?) -> GameLayerState {
+        if drawable { return GameLayerState(reason: .nothing) }
+        guard let info else { return GameLayerState(reason: .closed) }
+        guard info.onScreen else { return GameLayerState(reason: .hidden) }
+        guard let captured else { return GameLayerState(reason: .noFrame) }
+        var state = GameLayerState(reason: .shape)
+        state.frame = captured
+        state.window = info.bounds.size
+        return state
+    }
+
+    private func write(_ state: GameLayerState) {
+        if let line = log.next(state, now: SubtitleStabilizer.uptimeMs()) { SubtitleLog.write(line) }
     }
 
     /// Altyazı penceresi telefonu ve yerinde çizilen öğeleri ancak katman gerçekten çizerken bırakır.
@@ -214,19 +273,40 @@ final class GameWindowOverlayController {
         return panel
     }
 
-    /// Pencerenin ekrandaki çerçevesi (Core Graphics: ana ekranın sol üstü başlangıç) ve ekranda olup olmadığı (küçültülmüş ya
-    /// da başka masaüstündeyse değil).
-    static func windowInfo(_ id: CGWindowID) -> (bounds: CGRect, onScreen: Bool)? {
+    typealias GameWindow = (bounds: CGRect, onScreen: Bool, level: Int, process: pid_t)
+
+    /// Pencerenin ekrandaki çerçevesi (Core Graphics: ana ekranın sol üstü başlangıç), ekranda olup olmadığı (küçültülmüş ya
+    /// da başka masaüstündeyse değil), katı ve programı.
+    static func windowInfo(_ id: CGWindowID) -> GameWindow? {
         guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
               let bounds = info[kCGWindowBounds as String] as? NSDictionary,
               let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
-        return (rect, (info[kCGWindowIsOnscreen as String] as? Bool) == true)
+        return (rect, (info[kCGWindowIsOnscreen as String] as? Bool) == true,
+                (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0,
+                (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0)
     }
 
-    /// Ekranda pencerenin hemen önündeki pencere (yoksa nil). Liste önden arkaya sıralıdır; sonuncusu en yakını.
-    static func nearestAbove(_ id: CGWindowID) -> CGWindowID? {
-        let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements], id) as? [[String: Any]]
-        return (above?.last?[kCGWindowNumber as String] as? NSNumber).map { CGWindowID($0.uint32Value) }
+    private struct WindowAbove { let id: CGWindowID, process: pid_t, level: Int, bounds: CGRect }
+
+    /// Ekranda pencerenin önündeki pencereler, önden arkaya; sonuncusu hemen önündeki.
+    private static func windowsAbove(_ id: CGWindowID) -> [WindowAbove] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements], id) as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            guard let number = info[kCGWindowNumber as String] as? NSNumber else { return nil }
+            let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+            return WindowAbove(id: CGWindowID(number.uint32Value), process: (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0,
+                               level: (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0, bounds: bounds ?? .null)
+        }
+    }
+
+    /// Öndeki program oyununki mi; öyleyse aynı programın başka bir olağan penceresi oyunun önüne geçip onu örtüyor mu.
+    private static func foreground(of game: GameWindow, above: [WindowAbove]) -> (GameLayerOrder.Foreground, covers: Bool) {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return (.unknown, false) }
+        guard app.processIdentifier == game.process else { return (.other, false) }
+        let covered = above.contains {
+            $0.process == game.process && $0.level == 0 && GameLayerOrder.covers(game: game.bounds, other: $0.bounds)
+        }
+        return covered ? (.program, true) : (.game, false)
     }
 }
 

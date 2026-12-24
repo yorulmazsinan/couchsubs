@@ -375,6 +375,22 @@ public static class SessionSummary
     public static string Packs(UserSettings settings) => PackLogSummary.Line(settings.SourceLanguage, settings.GamePacks);
 
     /// <summary>
+    /// Altyazının nerede gösterildiği ve yerinde çevirilerin oyun penceresinin üstünde çizilip çizilmediği ("oturum başladı"
+    /// satırı; CS-BZR3ZC: "çeviriler görünmüyor" günlüğünde ikisi de yoktu). Mac SubtitleLog.outputSummary aynı; telefonlarda yok.
+    /// </summary>
+    public static string Output(UserSettings settings)
+    {
+        var place = settings.Output switch
+        {
+            SubtitleOutput.Computer => "bu bilgisayar",
+            SubtitleOutput.Both => "TV ve bu bilgisayar",
+            SubtitleOutput.Obs => "OBS",
+            _ => "TV",
+        };
+        return $"altyazı: {place}, yerinde çeviriler oyun penceresinin üstünde: {(settings.InPlaceOverGameWindow ? "açık" : "kapalı")}";
+    }
+
+    /// <summary>
     /// Hangi yazı tanımanın okuduğu (#1913, Metro 2033 Redux: günlükten Windows'un mu gelişmiş okuyucunun mu okuduğu
     /// anlaşılamıyordu; bozuk okumaların kaynağı ayrılamadı). Gelişmiş seçili ama açılamadıysa (model yok ya da ekran kartı
     /// oturumu kurulamadı) Windows'unki okur; sonradan art arda hatada bırakılması FallbackTextReader'ın kendi satırıyla. Yalnız Windows'ta seçim var; Mac/iPhone/Android'de tek okuyucu.

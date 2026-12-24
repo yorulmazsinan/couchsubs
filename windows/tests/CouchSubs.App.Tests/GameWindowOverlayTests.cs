@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using CouchSubs.App.Services;
+using CouchSubs.App.Views;
+using CouchSubs.Core;
+using CouchSubs.Shell;
+using Xunit.Abstractions;
+
+namespace CouchSubs.App.Tests;
+
+/// <summary>
+/// CS-BZR3ZC: yerinde çevirilerin katmanı, başka bir sürecin öndeki tam ekran penceresinin üstünde gerçekten görünüyor mu.
+/// Oyun penceresi ayrı bir süreçtir (PowerShell'in WinForms penceresi), öne fareyle tıklanarak alınır; Z sırası Win32'den,
+/// görünen renk ekrandan okunur. Etkileşimli masaüstü ister (GitHub'ın windows-latest koşucusunda var); Mac'te yalnız
+/// derlenir.
+/// </summary>
+public sealed class GameWindowOverlayTests(ITestOutputHelper output)
+{
+    private const uint Blue = 0xFF0000, Green = 0x00FF00, Red = 0x0000FF;
+    private const uint GwHwndNext = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr parent);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtrW(IntPtr window, int index);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint x, uint y, uint data, nuint extra);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr context);
+    [DllImport("gdi32.dll")] private static extern uint GetPixel(IntPtr context, int x, int y);
+
+    /// <summary>Tam ekran oyun öndeyken çeviri görünür; oyunun kendini yeniden öne alması onu bir an bile örtmez.</summary>
+    [Fact]
+    public void LayerStaysVisibleOverTheFullScreenGameInFront() => OnStaThread(() =>
+    {
+        using var game = new Game(output, Blue, topmost: false);
+        using var layer = new Layer(game);
+        Eventually(() => Pixel() == Red, "çeviri görünmedi");
+        // Yoklama çalışmadan (ileti döngüsü durur) oyun yeniden öne alınır: katman hâlâ üstte olmalı.
+        game.Raise();
+        Thread.Sleep(300);
+        Assert.True(layer.IsAbove(game.Window), "oyun yeniden öne alınınca katman altta kaldı");
+        Assert.Equal(Red, Pixel());
+        Eventually(() => layer.Overlay.Status is { Foreground: GameLayerForeground.Game, GameFullScreen: true, LayerTopmost: true, LayerAbove: true, Items: 1 },
+            () => "durum: " + layer.Overlay.Status?.Line);
+    });
+
+    /// <summary>Oyun penceresi "her zaman üstte" ve kendini yeniden en üste alıyor: katman yine onun üstüne çıkar.</summary>
+    [Fact]
+    public void LayerIsAboveAnAlwaysOnTopGame() => OnStaThread(() =>
+    {
+        using var game = new Game(output, Blue, topmost: true);
+        using var layer = new Layer(game);
+        Eventually(() => Pixel() == Red, "çeviri görünmedi");
+        game.Raise();
+        Eventually(() => layer.IsAbove(game.Window) && Pixel() == Red, "oyun yeniden en üste alınınca katman altta kaldı");
+        Eventually(() => layer.Overlay.Status is { GameTopmost: true, LayerAbove: true }, () => "durum: " + layer.Overlay.Status?.Line);
+    });
+
+    /// <summary>
+    /// Başka bir programın penceresi öne gelince çeviri onun üstüne çizilmez: katman oyun penceresinin hemen üstüne iner.
+    /// Oyuna dönülünce yeniden her zaman üstte.
+    /// </summary>
+    [Fact]
+    public void LayerGoesBehindAnotherProgramInFront() => OnStaThread(() =>
+    {
+        using var game = new Game(output, Blue, topmost: false);
+        using var layer = new Layer(game);
+        Eventually(() => Pixel() == Red, "çeviri görünmedi");
+        using (var other = new Game(output, Green, topmost: false, share: 0.7))
+        {
+            Eventually(() => Pixel() == Green, "çeviri öndeki başka programın üstüne çizildi");
+            Eventually(() => !IsTopmost(layer.Handle) && layer.IsAbove(game.Window) && IsAbove(other.Window, layer.Handle), "Z sırası");
+            // Yerine oturdu: sıra her yoklamada yeniden değişmez.
+            for (var i = 0; i < 10; i++)
+            {
+                Pump(100);
+                Assert.False(IsTopmost(layer.Handle));
+                Assert.Equal(Green, Pixel());
+            }
+            Assert.Equal(GameLayerForeground.Other, layer.Overlay.Status?.Foreground);
+        }
+        game.Click();
+        Eventually(() => Pixel() == Red && layer.Overlay.Status is { Foreground: GameLayerForeground.Game, LayerTopmost: true }, "oyuna dönülünce çeviri görünmedi");
+    });
+
+    /// <summary>Gerçek katman, ortasında kırmızı bir çeviri kutusuyla.</summary>
+    private sealed class Layer : IDisposable
+    {
+        private readonly IntPtr source;
+
+        public Layer(Game game)
+        {
+            source = game.Window;
+            GetWindowRect(source, out var rect);
+            CapturedWindow.Delivered(source, rect.Right - rect.Left, rect.Bottom - rect.Top);
+            Overlay = new GameWindowOverlay();
+            Overlay.Follow(true);
+            Overlay.Show(null, [new ScreenTranslation.Item("KART", "KART", new TextBox(0.3, 0.3, 0.7, 0.7), 0.2)
+            {
+                Look = new TextLook(true, false, "center", true, true),
+                Style = new PhoneTextStyle("#FF0000", "#FF0000"),
+            }], null);
+        }
+
+        public GameWindowOverlay Overlay { get; }
+        public IntPtr Handle => new WindowInteropHelper(Overlay).Handle;
+        public bool IsAbove(IntPtr window) => GameWindowOverlayTests.IsAbove(Handle, window);
+
+        public void Dispose()
+        {
+            Overlay.Detach();
+            CapturedWindow.Ended(source);
+        }
+    }
+
+    /// <summary>Ayrı süreçte kenarsız, tek renk pencere: tam ekran ya da ortada; açılınca tıklanıp öne alınır.</summary>
+    private sealed class Game : IDisposable
+    {
+        private readonly Process process;
+        private readonly double share;
+
+        public Game(ITestOutputHelper output, uint color, bool topmost, double share = 1)
+        {
+            this.share = share;
+            var watch = Stopwatch.StartNew();
+            var script = $$"""
+                Add-Type -AssemblyName System.Windows.Forms
+                $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+                $form = New-Object System.Windows.Forms.Form
+                $form.FormBorderStyle = 'None'
+                $form.StartPosition = 'Manual'
+                $form.ShowInTaskbar = $false
+                $form.Width = [int]($screen.Width * {{share.ToString(System.Globalization.CultureInfo.InvariantCulture)}})
+                $form.Height = [int]($screen.Height * {{share.ToString(System.Globalization.CultureInfo.InvariantCulture)}})
+                $form.Left = [int](($screen.Width - $form.Width) / 2)
+                $form.Top = [int](($screen.Height - $form.Height) / 2)
+                $form.BackColor = [System.Drawing.ColorTranslator]::FromWin32({{color}})
+                $form.TopMost = ${{(topmost ? "true" : "false")}}
+                [System.Windows.Forms.Application]::Run($form)
+                """;
+            process = Process.Start(new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script])
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+            })!;
+            Eventually(() => (Window = Find()) != IntPtr.Zero, "oyun penceresi açılmadı", 60);
+            Pump(500);
+            Click();
+            Eventually(() => GetForegroundWindow() == Window, "oyun penceresi öne alınamadı");
+            output.WriteLine($"{(share < 1 ? "öbür program" : "oyun")}: {watch.Elapsed.TotalSeconds:0.0} sn'de öne alındı, her zaman üstte: {IsTopmost(Window)}");
+        }
+
+        public IntPtr Window { get; private set; }
+
+        /// <summary>Pencerenin sol üst köşesine tıklar: çeviri kutusunun ve ortadaki pencerenin dışı.</summary>
+        public void Click()
+        {
+            GetWindowRect(Window, out var rect);
+            SetCursorPos(rect.Left + 20, rect.Top + 20);
+            mouse_event(2, 0, 0, 0, 0);
+            mouse_event(4, 0, 0, 0, 0);
+        }
+
+        /// <summary>Program kendini yeniden öne aldı: pencere kendi bandının (olağan ya da "her zaman üstte") en üstüne geçer.</summary>
+        public void Raise() => SetWindowPos(Window, IsTopmost(Window) ? new IntPtr(-1) : IntPtr.Zero, 0, 0, 0, 0, 0x0013);
+
+        private IntPtr Find()
+        {
+            for (var window = GetTopWindow(IntPtr.Zero); window != IntPtr.Zero; window = GetWindow(window, GwHwndNext))
+            {
+                GetWindowThreadProcessId(window, out var owner);
+                if (owner != process.Id || !IsWindowVisible(window)) continue;
+                GetWindowRect(window, out var rect);
+                if (rect.Right - rect.Left >= GetSystemMetrics(0) * share * 0.9) return window;
+            }
+            return IntPtr.Zero;
+        }
+
+        public void Dispose()
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+            process.Dispose();
+        }
+    }
+
+    private static bool IsTopmost(IntPtr window) => ((long)GetWindowLongPtrW(window, -20) & 8) != 0;
+
+    private static bool IsAbove(IntPtr window, IntPtr below)
+    {
+        for (var next = GetWindow(window, GwHwndNext); next != IntPtr.Zero; next = GetWindow(next, GwHwndNext))
+            if (next == below) return true;
+        return false;
+    }
+
+    /// <summary>Ekranın ortasındaki piksel (0x00BBGGRR).</summary>
+    private static uint Pixel()
+    {
+        var context = GetDC(IntPtr.Zero);
+        try { return GetPixel(context, GetSystemMetrics(0) / 2, GetSystemMetrics(1) / 2); }
+        finally { _ = ReleaseDC(IntPtr.Zero, context); }
+    }
+
+    private static void Eventually(Func<bool> condition, string message, int seconds = 10) => Eventually(condition, () => message, seconds);
+
+    private static void Eventually(Func<bool> condition, Func<string> message, int seconds = 10)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (watch.Elapsed.TotalSeconds > seconds) Assert.Fail($"{message()} (orta piksel {Pixel():X6})");
+            Pump(50);
+        }
+    }
+
+    /// <summary>Arayüz iş parçacığının ileti döngüsünü verilen süre çalıştırır.</summary>
+    private static void Pump(int ms)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static void OnStaThread(Action test)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { test(); }
+            catch (Exception error) { failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error); }
+            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
+    }
+}

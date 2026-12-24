@@ -1,0 +1,66 @@
+{
+  "about": "Oyun penceresinin üstündeki yerinde çeviri katmanı: her zaman üstte olma kuralı ve günlük satırları (CS-BZR3ZC). Windows GameLayerOrderTests, Mac GameLayerOrderTests.",
+  "front": [
+    { "name": "oyun penceresi ön planda", "foreground": "game", "covers": false, "previous": false, "expect": true },
+    { "name": "aynı programın oyunu örtmeyen penceresi (kumanda paneli)", "foreground": "program", "covers": false, "previous": false, "expect": true },
+    { "name": "aynı programın oyunun önüne gelen penceresi (OBS ana penceresi)", "foreground": "program", "covers": true, "previous": true, "expect": false },
+    { "name": "tarayıcı öne geldi", "foreground": "other", "covers": false, "previous": true, "expect": false },
+    { "name": "ön plan geçiş anında bilinmiyor, katman üstteydi", "foreground": "unknown", "covers": false, "previous": true, "expect": true },
+    { "name": "ön plan bilinmiyor, katman üstte değildi", "foreground": "unknown", "covers": false, "previous": false, "expect": false }
+  ],
+  "covers": [
+    { "name": "üst üste değil", "game": [0, 0, 1920, 1080], "other": [1920, 0, 3840, 1080], "expect": false },
+    { "name": "tam ekranın üst araç çubuğu", "game": [0, 0, 1920, 1080], "other": [0, 0, 1920, 52], "expect": false },
+    { "name": "küçük iletişim kutusu", "game": [0, 0, 1920, 1080], "other": [700, 300, 1200, 700], "expect": true },
+    { "name": "oyunu bütünüyle örten pencere", "game": [100, 100, 900, 550], "other": [0, 0, 1920, 1080], "expect": true },
+    { "name": "boş dikdörtgen", "game": [0, 0, 0, 0], "other": [0, 0, 1920, 1080], "expect": false }
+  ],
+  "lines": [
+    {
+      "state": { "items": 5, "foreground": "game", "layerTopmost": true, "layerAbove": true },
+      "line": "oyun penceresi katmanı: açık, 5 öğe; oyun penceresi ön planda; katman oyunun üstünde, her zaman üstte"
+    },
+    {
+      "state": { "items": 2, "foreground": "other", "gameTopmost": true, "layerAbove": false },
+      "line": "oyun penceresi katmanı: açık, 2 öğe; başka pencere ön planda; oyun penceresi her zaman üstte; katman oyunun ALTINDA"
+    },
+    {
+      "state": { "items": 1, "foreground": "program", "gameFullScreen": true, "layerAbove": true },
+      "line": "oyun penceresi katmanı: açık, 1 öğe; programın başka penceresi ön planda; oyun penceresi tam ekran; katman oyunun üstünde"
+    },
+    {
+      "state": { "items": 1, "foreground": "unknown", "gameFullScreen": true, "gameTopmost": true, "layerAbove": true },
+      "line": "oyun penceresi katmanı: açık, 1 öğe; ön plan bilinmiyor; oyun penceresi tam ekran, her zaman üstte; katman oyunun üstünde"
+    },
+    { "state": { "reason": "settingOff" }, "line": "oyun penceresi katmanı: kapalı (ayar kapalı)" },
+    { "state": { "reason": "notOnComputer" }, "line": "oyun penceresi katmanı: kapalı (altyazı bilgisayar ekranında değil)" },
+    { "state": { "reason": "noFrame" }, "line": "oyun penceresi katmanı: kapalı (pencereden kare gelmedi)" },
+    { "state": { "reason": "closed" }, "line": "oyun penceresi katmanı: kapalı (pencere kapandı)" },
+    { "state": { "reason": "hidden" }, "line": "oyun penceresi katmanı: kapalı (pencere görünmüyor)" },
+    { "state": { "reason": "minimized" }, "line": "oyun penceresi katmanı: kapalı (pencere küçültülmüş)" },
+    { "state": { "reason": "otherDesktop" }, "line": "oyun penceresi katmanı: kapalı (pencere başka masaüstünde)" },
+    {
+      "state": { "reason": "shape", "frame": [1600, 992], "window": [1920, 1080] },
+      "line": "oyun penceresi katmanı: kapalı (kare oranı uymuyor: kare 1600x992, pencere 1920x1080)"
+    },
+    { "state": { "reason": "nothing", "foreground": "game" }, "line": "oyun penceresi katmanı: gizli (çizilecek öğe yok)" }
+  ],
+  "log": [
+    { "at": 0, "state": { "reason": "nothing" }, "written": true },
+    { "at": 100, "state": { "reason": "nothing" }, "written": false },
+    { "at": 6000, "state": { "items": 1, "foreground": "game", "layerTopmost": true, "layerAbove": true }, "written": true },
+    { "at": 20000, "state": { "items": 9, "foreground": "game", "layerTopmost": true, "layerAbove": true }, "written": false },
+    { "at": 20100, "state": { "items": 9, "foreground": "other", "layerAbove": true }, "written": true },
+    { "at": 20200, "state": { "items": 9, "foreground": "game", "layerTopmost": true, "layerAbove": true }, "written": false },
+    { "at": 25100, "state": { "items": 9, "foreground": "game", "layerTopmost": true, "layerAbove": true }, "written": true },
+    { "at": 25200, "state": { "items": 9, "foreground": "other", "layerAbove": true }, "written": false },
+    { "at": 26000, "state": { "items": 9, "foreground": "game", "layerTopmost": true, "layerAbove": true }, "written": false },
+    { "at": 40000, "state": { "items": 9, "foreground": "game", "layerTopmost": true, "layerAbove": true }, "written": false }
+  ],
+  "output": [
+    { "output": "tv", "over": true, "line": "altyazı: TV, yerinde çeviriler oyun penceresinin üstünde: açık" },
+    { "output": "computer", "over": true, "line": "altyazı: bu bilgisayar, yerinde çeviriler oyun penceresinin üstünde: açık" },
+    { "output": "both", "over": false, "line": "altyazı: TV ve bu bilgisayar, yerinde çeviriler oyun penceresinin üstünde: kapalı" },
+    { "output": "obs", "over": true, "line": "altyazı: OBS, yerinde çeviriler oyun penceresinin üstünde: açık" }
+  ]
+}
