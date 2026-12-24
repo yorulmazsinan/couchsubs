@@ -21,7 +21,7 @@ namespace CouchSubs.App.Tests;
 public sealed class GameWindowOverlayTests(ITestOutputHelper output)
 {
     private const uint Blue = 0xFF0000, Green = 0x00FF00, Red = 0x0000FF;
-    private const uint GwHwndNext = 2;
+    private const uint GwHwndNext = 2, SrcCopy = 0x00CC0020, CaptureBlt = 0x40000000;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
@@ -40,6 +40,12 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr context);
     [DllImport("gdi32.dll")] private static extern uint GetPixel(IntPtr context, int x, int y);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr context);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr context, int width, int height);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr context, IntPtr item);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr item);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr context);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr target, int x, int y, int width, int height, IntPtr source, int left, int top, uint operation);
 
     /// <summary>Tam ekran oyun öndeyken çeviri görünür; oyunun kendini yeniden öne alması onu bir an bile örtmez.</summary>
     [Fact]
@@ -153,12 +159,20 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
         var window = SubtitleOverlayWindow.Attach(controller);
         try
         {
-            for (var round = 0; round < 3; round++)
+            var measured = new TextPaint("#FF0000", 0.2, Card.Box);
+            ScreenTranslation.Item[] kinds =
+            [
+                Card,
+                // Kareden ölçülmüş yazının üstünü örten kutu ve örtmeyen, yanına yazılan Türkçe.
+                Card with { Paint = measured },
+                Card with { Paint = measured with { Mode = PaintMode.Beside, Spot = Card.Box }, Style = new PhoneTextStyle("#000000", "#FFFFFF") },
+            ];
+            for (var round = 0; round < kinds.Length; round++)
             {
-                server.SendRegion("auto-1", Card.Translation, Card.Box, null, null, [Card]);
-                Eventually(() => Pixel() == Red, $"{round}. turda ekran yazısı çizilmedi");
+                server.SendRegion("auto-1", Card.Translation, Card.Box, null, null, [kinds[round]]);
+                Eventually(AnythingDrawn, $"{round}. ekran yazısı çizilmedi");
                 server.SendRegion("auto-1", "", null);
-                Eventually(() => Pixel() == Blue, $"{round}. turda ekran yazısı kalkmadı");
+                Eventually(() => !AnythingDrawn(), $"{round}. ekran yazısı kalkmadı");
             }
         }
         finally
@@ -167,6 +181,35 @@ public sealed class GameWindowOverlayTests(ITestOutputHelper output)
             CapturedWindow.Ended(game.Window);
         }
     });
+
+    /// <summary>
+    /// Kartın yerinde oyunun mavisinden başka renk var mı. Ekran bir kez belleğe kopyalanır: ekrandan tek tek okunan her
+    /// piksel milisaniyeler sürüyor.
+    /// </summary>
+    private static bool AnythingDrawn()
+    {
+        int left = (int)(GetSystemMetrics(0) * 0.32), top = (int)(GetSystemMetrics(1) * 0.4);
+        int width = (int)(GetSystemMetrics(0) * 0.36), height = (int)(GetSystemMetrics(1) * 0.2);
+        var screen = GetDC(IntPtr.Zero);
+        var memory = CreateCompatibleDC(screen);
+        var bitmap = CreateCompatibleBitmap(screen, width, height);
+        var previous = SelectObject(memory, bitmap);
+        try
+        {
+            Assert.True(BitBlt(memory, 0, 0, width, height, screen, left, top, SrcCopy | CaptureBlt));
+            for (var y = 0; y < height; y += 8)
+                for (var x = 0; x < width; x += 4)
+                    if (GetPixel(memory, x, y) != Blue) return true;
+            return false;
+        }
+        finally
+        {
+            _ = SelectObject(memory, previous);
+            _ = DeleteObject(bitmap);
+            _ = DeleteDC(memory);
+            _ = ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
 
     private static bool InPlace(GameLayerState? state) =>
         state is { Layer: { } layer, Target: { } target, LayerCloaked: false, Content: null } && GameLayerOrder.InPlace(layer, target);

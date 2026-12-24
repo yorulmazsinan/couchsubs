@@ -107,7 +107,7 @@ internal sealed class ScreenTextCanvas : Canvas
             var translation = look.Upper ? item.Translation.ToUpper(Turkish) : item.Translation;
             double Measure(string text) =>
                 new FormattedText(text, Turkish, FlowDirection.LeftToRight, typeface, baseSize, Brushes.White, dpi).WidthIncludingTrailingWhitespace;
-            double left = item.Box.Left * width, boxWidth = Math.Max(1, item.Box.Right - item.Box.Left) * width;
+            double left = item.Box.Left * width, boxWidth = Math.Max(1, (item.Box.Right - item.Box.Left) * width);
             var fit = ScreenFit.Layout(translation, boxWidth, item.Rows, Measure, ScreenFit.Floor(baseSize, height));
             var fontSize = baseSize * fit.Scale;
             // Kenar payı yalnız bilgisayarın verdiği alanda: yandaki tuş simgesinin üstüne binmez (#1203).
