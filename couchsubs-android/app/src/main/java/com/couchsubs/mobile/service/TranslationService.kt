@@ -1454,7 +1454,6 @@ class TranslationService : Service() {
             // satırı altyazı alanının içindedir: "Ekran yazılarını otomatik çevir" kapalıyken de çevrilir (yalnız açıkken
             // "Görev ve hedef yazısı" türüne bakılır). Kullanıcı bildirimi (X, beta.100–104): görev satırı altyazıdan ayrılıyor
             // ama ayar kapalı olduğu için hiç çevrilmiyordu (Windows ve Mac ile aynı).
-            missionAreas = emptyList()
             onMissionChanged = { region ->
                 missionAreas = if (region != null && settings.screenTextAllows(com.couchsubs.mobile.core.ScreenTextKind.MISSION))
                     listOf(com.couchsubs.mobile.core.ExtraArea(com.couchsubs.mobile.core.MissionLine.AREA_ID, "Mission", region, auto = true))
@@ -1462,7 +1461,6 @@ class TranslationService : Service() {
             }
             // "Tam ekran" alanda ekranın kenarındaki bildirim kartı (sağ altta mesaj önizlemesi, solda kayan bildirim) altyazıya
             // girmez; kendi yerinde ve özgün stilinde gösterilir, ekranın ortasına çizilmez (Windows ve Mac ile aynı).
-            noticeAreas = emptyList()
             onNoticesChanged = { areas -> noticeAreas = areas }
             onPackMissed = { text -> linePool.offer(text) }
             // Telefon ayarı kapalıyken GTA 6 telefonunun listesi altyazı yolunda sahne yazısı sayılırsa oturumda bir kez ipucu.
@@ -1593,6 +1591,9 @@ class TranslationService : Service() {
         earlierPackHits += oldPipeline.packHits
         oldPipeline.reset()
         oldWatcher?.reset()
+        // Eski hattın bulduğu görev ve bildirim alanları; yeni hat kendi bulduğunu bildirir.
+        missionAreas = emptyList()
+        noticeAreas = emptyList()
         lastSignature = 0L
         lastReading = com.couchsubs.mobile.core.Reading.Empty
         reusedReads = 0
