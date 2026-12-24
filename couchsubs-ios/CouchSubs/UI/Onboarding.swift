@@ -588,7 +588,13 @@ struct TargetScreen: View {
     @State private var manualBrand = TVBrand.lg
     /// Elle yazılan adres geçersizse sayfada gösterilen ileti.
     @State private var manualError: String?
-    @State private var showInstall = false
+    /// Açık TV kurulumu sayfası ve açılacağı marka ("Android TV / Google TV" satırı; nil: sayfa kendisi seçer).
+    @State private var install: InstallSheet?
+
+    private struct InstallSheet: Identifiable {
+        let brand: TVBrand?
+        var id: String { brand?.rawValue ?? "" }
+    }
 
     var body: some View {
         MobileScreen {
@@ -619,6 +625,13 @@ struct TargetScreen: View {
                         SearchAgainButton(searching: searching) { Task { await search() } }
                     }
                 }
+                // Android TV / Google TV ağ aramasında çıkmaz (uygulaması telefonu kendisi bulur): Play Store'dan kurulum
+                // adımları ve "TV'de kurdum, devam" buradan açılır.
+                if !allTVs.contains(where: { $0.brand == .androidTV }) {
+                    RowDivider()
+                    Button { install = InstallSheet(brand: .androidTV) } label: { googleTVRow }
+                        .buttonStyle(.plain).disabled(working != nil)
+                }
             }
             BentoGrid {
                 Button { model.settings.output = .computer } label: {
@@ -646,7 +659,7 @@ struct TargetScreen: View {
                 .buttonStyle(.plain)
             }
             // TV uygulaması yoksa ya da eskiyse bu telefondan kurulur (ilk kurulumda da).
-            Button { showInstall = true } label: {
+            Button { install = InstallSheet(brand: nil) } label: {
                 InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone", caption: "Samsung · LG · Android TV",
                          emphasis: model.tvAppMissing ? .warning : .none, chevron: true)
             }
@@ -666,10 +679,10 @@ struct TargetScreen: View {
         }
         .task { await search() }
         .sheet(isPresented: $showManual) { manualSheet }
-        .sheet(isPresented: $showInstall, onDismiss: { Task { await search() } }) {
+        .sheet(item: $install, onDismiss: { Task { await search() } }) { sheet in
             // Kurulum bitince sayfa kapanır ve TV eşlendiyse bu adım da geçilir (Android'de ana ekrana geçilir, #113).
-            TVInstallScreen(onDone: {
-                showInstall = false
+            TVInstallScreen(preferred: sheet.brand, onDone: {
+                install = nil
                 if !setup || model.canAdvance { onDone() }
             }).environmentObject(model)
         }
@@ -679,6 +692,19 @@ struct TargetScreen: View {
         var list = tvs
         if let tv = model.tv, model.hasTV, !list.contains(where: { $0.host == tv.host && $0.brand == tv.brand }) { list.insert(tv, at: 0) }
         return list
+    }
+
+    private var googleTVRow: some View {
+        HStack(spacing: Mobile.Space.gap) {
+            VStack(alignment: .leading, spacing: Mobile.Space.hair) {
+                Text("Android TV / Google TV").font(Mobile.TypeScale.headline)
+                Text(verbatim: TVText.androidPlayTitle).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
+            }
+            Spacer()
+            RowChevron()
+        }
+        .frame(minHeight: Mobile.Control.row)
+        .contentShape(Rectangle())
     }
 
     private func tvRow(_ tv: LGTV) -> some View {

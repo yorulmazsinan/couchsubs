@@ -11,6 +11,8 @@ struct TVInstallScreen: View {
     @EnvironmentObject private var model: PhoneModel
     /// Ana ekrandaki "TV uygulamasını güncelle": o TV'nin kurulumu kendiliğinden başlar.
     var update: TVAppUpdate?
+    /// Altyazı hedefi ekranındaki "Android TV / Google TV" satırı: ekran o markayla açılır.
+    var preferred: TVBrand?
     /// Kurulum bitince "Ana ekrana geç" (Android'deki onDone); verilmezse ekran kapanır.
     var onDone: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -56,7 +58,7 @@ struct TVInstallScreen: View {
         .task {
             guard brand == nil else { return }
             // Marka: güncellenen TV, bu telefonun kurduğu TV, eşlenen TV; yoksa ağda ilk görülen TV.
-            if let known = update?.brand ?? model.installedTVApp?.brand ?? model.tv?.brand {
+            if let known = update?.brand ?? preferred ?? model.installedTVApp?.brand ?? model.tv?.brand {
                 brand = known
             } else {
                 brand = await model.discoverTVs().first?.brand ?? .samsung
@@ -391,6 +393,9 @@ struct AndroidTVInstallSection: View {
 
     /// Kullanıcı "Play Store yok mu? Hata ayıklamayla kur"a bastı.
     @State private var showDebug = false
+    /// "TV'de kurdum, devam" sürüyor / altyazı sunucusu açılamadı.
+    @State private var storeWorking = false
+    @State private var storeFailed = false
 
     /// Önerilen yol TV'nin Play Store'u (22 Ara); hata ayıklama bölümü güncellemeden ya da hata ayıklamayla kurulmuş TV'den
     /// gelindiyse açık başlar (Android'deki AndroidTvSetup.opensDebugPath ile aynı).
@@ -405,11 +410,23 @@ struct AndroidTVInstallSection: View {
             debugSection
         } else {
             Button(TVText.androidDebugOpen) { showDebug = true }.buttonStyle(.mobileSecondary)
+            if storeFailed { MobileNote(text: TVText.serverFailed) }
             Button(TVText.androidPlayDone) {
-                model.tvAppInstalledFromStore()
-                onDone()
+                storeFailed = false
+                storeWorking = true
+                Task {
+                    do {
+                        try await model.tvAppInstalledFromStore()
+                        onDone()
+                    } catch {
+                        InstallLog.shared.write("TV kurulumu (Android TV): altyazı sunucusu açılamadı: \(error)")
+                        storeFailed = true
+                    }
+                    storeWorking = false
+                }
             }
             .buttonStyle(.mobilePrimary)
+            .disabled(storeWorking)
         }
     }
 

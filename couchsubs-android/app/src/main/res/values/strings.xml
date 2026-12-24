@@ -303,6 +303,7 @@
     <string name="target_unlisted_body">CouchSubs LG (webOS 4+), Samsung (Tizen, 2019+) ve Android TV / Google TV ile çalışır. TV\'nin IP adresini yaz ya da Android TV\'yi seç: oradaki CouchSubs uygulaması bu telefonu kendisi bulur.</string>
     <string name="target_ip_hint">IP adresi, ör. 192.168.1.20</string>
     <string name="target_connect">Bağlan</string>
+    <string name="target_google_tv">Android TV / Google TV</string>
     <string name="target_search_again">Yeniden ara</string>
     <string name="target_tv_selected_note">Çeviride bu TV kullanılır. İlk seferde TV izin ister: kumandayla onayla.</string>
     <string name="target_android_tv_found">Android TV\'deki CouchSubs uygulaması açılınca bu telefonu kendisi bulur.</string>
@@ -775,6 +776,8 @@
     <string name="tvinstall_host_pc_fixed">Bu telefonun adresi sürekli değişiyorsa modemde ona sabit IP verin (DHCP rezervasyonu); telefonda bu Wi-Fi ağı için rastgele (özel) MAC adresini de kapatın. Böylece Host PC IP\'yi bir daha değiştirmeniz gerekmez.</string>
     <string name="tv_open_not_installed">Otomatik açılamadı: TV, CouchSubs TV uygulamasının kurulu olduğunu doğrulamadı; açma komutu gönderilmedi. TV uygulamasını kurup tekrar deneyin. TV\'de “Samsung sunucusuna bağlanılamıyor” (AS400) yazıyorsa TV, Samsung sunucularına ulaşamıyor: TV\'nin internet bağlantısını kontrol edin ve TV\'yi 30 sn fişten çekin.</string>
     <string name="tv_open_try">Otomatik açmayı dene</string>
+    <string name="tv_waiting">TV bekleniyor…</string>
+    <string name="tv_waiting_long">TV uygulaması bağlanmadı. TV\'de CouchSubs\'ı açın; telefon ve TV aynı Wi-Fi\'da olsun (misafir ağı olmasın). TV\'de 6 haneli kod çıkarsa bu telefonda açılan pencerede onaylayın. Yine bekliyorsa çeviriyi durdurup yeniden başlatın.</string>
     <string name="tv_reconnecting">TV bağlantısı koptu, yeniden bağlanılıyor…</string>
     <string name="tv_open_wizard_note">Her oyunda çeviriyi başlattığınızda CouchSubs TV uygulamasını kendisi açmaya çalışır; açılmazsa TV\'den CouchSubs\'ı açın.</string>
     <string name="engine_local">Yerel model</string>

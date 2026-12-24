@@ -263,7 +263,9 @@ internal fun AndroidTvInstallScreen(onBack: () -> Unit, onDone: () -> Unit, bran
         if (state is AndroidState.Done) PrimaryButton(stringResource(R.string.tvinstall_go_home), onClick = onDone)
         // Play Store yolu: TV uygulamasını kullanıcı TV'de kurar; telefon yalnız altyazıyı TV'ye yollamaya geçer.
         else if (!debugPath) PrimaryButton(stringResource(R.string.tvinstall_android_play_done)) {
-            TvAppUpdate.installedFromStore()
+            TvAppUpdate.installedFromStore(context)
+            // TV'de CouchSubs şimdi açılıyor: eşleşme iki dakika açık kalır, TV'nin kodu bu telefonda onaylanır (iPhone ile aynı).
+            com.couchsubs.mobile.service.TranslationService.openPairing(context)
             onDone()
         }
         else PrimaryButton(stringResource(if (state is AndroidState.Failed) R.string.tvinstall_retry else R.string.tvinstall_button),

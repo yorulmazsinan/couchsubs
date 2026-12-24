@@ -96,6 +96,8 @@ class TranslationService : Service() {
         private const val GAME_PROBE_MS = 2 * 60 * 1000L
         /** TV bağlantısı koptuktan sonra en çok bu kadar "yeniden bağlanılıyor" gösterilir (Mac/iPhone/Windows ile aynı). */
         const val TV_RECONNECT_MS = 60_000L
+        /** Çeviri başlayınca TV uygulaması bu sürede bağlanmazsa ne yapılacağı gösterilir (iPhone `tvWaitLimit` ile aynı). */
+        const val TV_WAIT_MS = 30_000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, TranslationService::class.java))
@@ -258,12 +260,32 @@ class TranslationService : Service() {
 
         /**
          * Deneme altyazısı (iPhone'daki "Deneme altyazısı gönder"): TV'de ya da telefon ekranında yazının nasıl
-         * göründüğü. Çeviri çalışmıyorsa (TV bağlı değil) false.
+         * göründüğü. Çeviri çalışmıyorsa (TV bağlı değil) false. TV uygulaması bağlı değilse çeviri ekranı bunu söyler; iki
+         * dakika içinde bağlanırsa yazı bir kez daha gider (iPhone ile aynı).
          */
         fun sendTestSubtitle(text: String): Boolean {
             val server = liveServer ?: return false
             server.sendSubtitle(text, 8000)
+            val missed = Services.settings.target.showsOnTv && server.connectedClients == 0
+            if (missed) {
+                pendingTest = text
+                pendingTestUntil = System.currentTimeMillis() + STANDBY_MS
+            }
+            LiveState.update { it.copy(testTvNotConnected = missed) }
             return true
+        }
+
+        /** TV bağlandı: bekleyen deneme altyazısı gönderilir. TV önce görünümü (style) alır. */
+        private fun deliverPendingTest(server: SubtitleServer) {
+            val text = pendingTest ?: return
+            pendingTest = null
+            if (System.currentTimeMillis() > pendingTestUntil) return
+            Thread({ Thread.sleep(500); server.sendSubtitle(text, 8000) }, "CouchSubs test subtitle").apply { isDaemon = true }.start()
+        }
+
+        /** Altyazı hedefi olan TV değişti: çeviri sürüyorsa eski TV'nin bekçisi biter, yenisininki kurulur. */
+        fun tvChanged() {
+            current?.let { service -> service.server?.accessKey?.let { key -> service.launchTv(key) } }
         }
 
         /** Altyazı sunucusuna bağlı TV sayısı (telefonun kendi altyazı ekranı sayılmaz); çeviri çalışmıyorsa 0. */
@@ -279,6 +301,7 @@ class TranslationService : Service() {
         private var standbyClose: java.util.concurrent.ScheduledFuture<*>? = null
         /** Bekleme sunucusuna TV bağlanınca gönderilecek deneme altyazısı. */
         @Volatile private var pendingTest: String? = null
+        @Volatile private var pendingTestUntil = 0L
         const val STANDBY_MS = 120_000L
 
         /** "TV'yi eşle": çeviri sürüyorsa onun sunucusunda, değilse bekleme sunucusunda 2 dakikalık eşleşme açılır. */
@@ -307,6 +330,7 @@ class TranslationService : Service() {
                 return true
             }
             pendingTest = text
+            pendingTestUntil = System.currentTimeMillis() + STANDBY_MS
             return openStandby(context)
         }
 
@@ -325,12 +349,8 @@ class TranslationService : Service() {
             server.onPairingRequest = { _ -> syncPairing(server.pairing) }
             server.sendsToTv = true
             server.onClientsChanged = { count ->
-                LiveState.update { it.copy(connectedTvs = count) }
-                if (count > 0) pendingTest?.let { text ->
-                    pendingTest = null
-                    // Bağlanan TV önce görünümü (style) alır, sonra deneme altyazısını.
-                    Thread({ Thread.sleep(500); server.sendSubtitle(text, 8000) }, "CouchSubs test subtitle").apply { isDaemon = true }.start()
-                }
+                LiveState.update { it.withTvs(count) }
+                if (count > 0) deliverPendingTest(server)
             }
             try {
                 server.start()
@@ -492,6 +512,22 @@ class TranslationService : Service() {
         tvReconnectTimer = try {
             background.schedule({ LiveState.update { it.copy(tvReconnecting = false) } }, TV_RECONNECT_MS, TimeUnit.MILLISECONDS)
         } catch (_: java.util.concurrent.RejectedExecutionException) { null }
+    }
+
+    /**
+     * Çeviri başladıktan [TV_WAIT_MS] sonra TV uygulaması hâlâ bağlanmadıysa çeviri ekranı ne yapılacağını söyler, kalıcı
+     * günlüğe bir satır yazılır (iPhone `watchTVConnection` ile aynı). Play Store'dan kurulan TV uygulamasını telefon açamaz.
+     */
+    private fun watchTvConnection() {
+        if (!settings.target.showsOnTv || demo) return
+        try {
+            background.schedule({
+                if (destroyed) return@schedule
+                LiveState.update { it.afterTvWait(settings.target.showsOnTv) }
+                if (LiveState.status.value.tvWaitingLong) com.couchsubs.mobile.translation.TranslationLog.write(
+                    "TV bağlanmadı (${TV_WAIT_MS / 1000} sn): port=$subtitlePort TV=${settings.installedTv?.let { "${it.brand} ${it.host}" } ?: settings.tvName ?: "-"}")
+            }, TV_WAIT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: java.util.concurrent.RejectedExecutionException) { }
     }
     @Volatile private var session: FrameSource? = null
     /** Konsol oturumunu yeniden kuran üretici ("Yeniden bağlan"); her yeni oturum [sourceGeneration]'ı artırır. */
@@ -976,9 +1012,11 @@ class TranslationService : Service() {
         }
         subtitleServer.onClientsChanged = { count ->
             val before = LiveState.status.value.connectedTvs
-            LiveState.update { it.copy(connectedTvs = count, tvOpenProblem = if (count > 0) null else it.tvOpenProblem,
-                tvReconnecting = if (count > 0) false else it.tvReconnecting) }
-            if (count > 0) tvReconnectTimer?.cancel(false)
+            LiveState.update { it.withTvs(count) }
+            if (count > 0) {
+                tvReconnectTimer?.cancel(false)
+                deliverPendingTest(subtitleServer)
+            }
             else if (before > 0 && LiveState.status.value.running && settings.target.showsOnTv) {
                 markTvReconnecting()
                 TvAwayAlert.lost(this, "bağlantı kapandı")
@@ -1023,6 +1061,7 @@ class TranslationService : Service() {
             liveServer = subtitleServer
             launchTv(subtitleServer.accessKey)
             watchSenderAddress()
+            watchTvConnection()
         } catch (error: Exception) {
             Log.e(TAG, "SSE server", error)
             LiveState.update { it.copy(error = getString(R.string.error_port)) }
@@ -2265,7 +2304,7 @@ class TranslationService : Service() {
         wifiLocks.forEach { lock -> runCatching { if (lock.isHeld) lock.release() } }
         wifiLocks = emptyList()
         tvReconnectTimer?.cancel(false)
-        LiveState.update { it.copy(running = false, phase = "", streaming = false, framesSince = null, subtitleOffTip = false, tvOpenProblem = null, tvReconnecting = false, tvLostWhileAway = false, current = "", previous = "", regions = emptyList(), screen = emptyList(), screenState = LiveStatus.ScreenState.IDLE) }
+        LiveState.update { it.copy(running = false, phase = "", streaming = false, framesSince = null, subtitleOffTip = false, tvOpenProblem = null, tvReconnecting = false, tvWaitingLong = false, testTvNotConnected = false, tvLostWhileAway = false, current = "", previous = "", regions = emptyList(), screen = emptyList(), screenState = LiveStatus.ScreenState.IDLE) }
         TvAwayAlert.reset(this)
         // Çeviri izi durdurma işi bittikten sonra silinir (önceden onDestroy'un başındaydı): durdurma sırasında çöken
         // süreç açılışta "önceki oturum beklenmedik bitti" olarak raporlanır (CS-K8SY6V; iPhone SessionHealth.stopping).

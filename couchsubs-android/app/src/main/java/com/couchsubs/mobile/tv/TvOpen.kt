@@ -45,7 +45,7 @@ enum class TvOpenProblem {
             }
 
         /** TV markasına göre tek cümle: CouchSubs TV'de nerede bulunur. */
-        fun openOnTv(brand: TvBrand): Int =
+        fun openOnTv(brand: TvBrand?): Int =
             if (brand == TvBrand.ANDROID_TV) R.string.tv_open_on_tv_android else R.string.tv_open_on_tv_app_list
 
         /** Otomatik açmanın neden olmadığı (bilinmiyorsa null). */

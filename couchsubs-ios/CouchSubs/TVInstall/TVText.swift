@@ -115,6 +115,8 @@ enum TVText {
     static var androidPlayStep3: String { String(localized: "3. Open CouchSubs on the TV. With the phone and the TV on the same Wi-Fi, start translating on this phone; the TV app finds the phone by itself. If the TV asks to connect, approve it on the phone.") }
     static var androidPlayNote: String { String(localized: "The Play Store on the TV brings the updates; no debugging is needed. The TV app installed from the Play Store has no Overlay mode: for subtitles over the TV's own HDMI picture (or for the phone to open the TV app by itself), use the debugging way below.") }
     static var androidPlayDone: String { String(localized: "Installed on the TV, continue") }
+    /// "TV'de kurdum, devam": altyazı sunucusu açılamadı, TV telefona bağlanamaz.
+    static var serverFailed: String { String(localized: "CouchSubs could not open the connection for the TV on this phone. Close CouchSubs completely, open it again and try again.") }
     static var androidDebugOpen: String { String(localized: "No Play Store? Install with debugging") }
     static var androidDebugTitle: String { String(localized: "Install with debugging (TVs without the Play Store, Overlay mode)") }
     static var androidSupported: String { String(localized: "Debugging must be on in the TV's developer options. Leave it on so updates can be installed.") }

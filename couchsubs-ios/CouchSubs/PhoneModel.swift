@@ -3266,16 +3266,34 @@ final class PhoneModel: ObservableObject {
         tvAppStaleRunning = running
     }
 
-    /// Telefondan kurulum ya da sürüm denetimi bitti: TV hatırlanır. Android TV onaysız eşlendiği için altyazı hedefi olur.
     /// Android TV uygulaması TV'nin Play Store'undan kuruldu (kurulum ekranındaki önerilen yol, 22 Ara): telefon TV'ye bağlanıp
-    /// kurmadı, TV kaydı yok. Altyazı TV'ye gider; TV uygulaması telefonu ağda kendisi bulur ve eşleşmek ister. Android'deki
-    /// TvAppUpdate.installedFromStore ile aynı.
-    func tvAppInstalledFromStore() {
+    /// kurmadı. "TV'm listede yok › Android TV" gibi adressiz Android TV kaydı oluşur; kayıt yokken "Devam" ve "Çeviriyi
+    /// Başlat" kapalı kalıyor, sunucu açılmadığı için TV de telefonu bulamıyordu (1.0.31). Kayıtlı Android TV korunur.
+    /// Sunucu açılamazsa hata fırlatır. Android'deki TvAppUpdate.installedFromStore ile aynı.
+    func tvAppInstalledFromStore() async throws {
         InstallLog.shared.write("TV kurulumu (Android TV): kullanıcı TV uygulamasını TV'nin Play Store'undan kurdu")
+        if let record = PairedTV.storeInstallRecord(saved: tv, hasKey: tvKeySaved) {
+            try await pair(record)
+            tvNotResponding = false
+            tvUnreachableHost = nil
+            if keeper != nil {
+                // Çeviri sürüyorsa eski TV'nin bekçisi bırakılır.
+                keeper?.stop()
+                keeper = nil
+                startKeeper()
+            }
+        } else {
+            try await startServer()
+        }
         tvAppMissing = false
         if !settings.output.showsOnTV { settings.output = .tv }
+        // TV'de CouchSubs şimdi açılıyor: eşleşme iki dakika açık kalır, TV'nin kodu bu telefonda onaylanır.
+        server.pairing.open()
+        tvPairingOpened = true
+        syncTVPairing()
     }
 
+    /// Telefondan kurulum ya da sürüm denetimi bitti: TV hatırlanır. Android TV onaysız eşlendiği için altyazı hedefi olur.
     func tvAppInstalled(brand: TVBrand, host: String, port: UInt16?, version: String) async {
         // LG: kurulum (ya da kapat-aç) açık uygulamayı kapatıp açtı; açılan uygulamanın bildirdiği sürüm denetlenir.
         if brand == .lg {

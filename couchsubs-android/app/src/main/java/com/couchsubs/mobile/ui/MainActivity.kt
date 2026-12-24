@@ -270,7 +270,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun TargetRoute(navigation: NavHostController, onboarding: Boolean) {
         val settings = Services.settings
-        TargetScreen(onBack = back(navigation), onTvInstall = { navigation.navigate(Routes.TV_INSTALL) }) {
+        TargetScreen(onBack = back(navigation), onTvInstall = { brand ->
+            TvAppUpdate.openBrand = brand
+            navigation.navigate(Routes.TV_INSTALL)
+        }) {
             if (onboarding) Telemetry.event(Telemetry.ONBOARDING_DONE, "target" to settings.target.name.lowercase())
             // Kurulumu yeni bitiren yeni Ayarlar düzenini zaten görür: "Ayarlar yenilendi" notu çıkmaz.
             if (onboarding) settings.settingsLayoutNoticeSeen = true

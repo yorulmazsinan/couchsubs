@@ -146,7 +146,7 @@ fun MainScreen(
     onProfile: () -> Unit,
     onSettings: () -> Unit,
     onHistory: () -> Unit = {},
-    onTvUpdate: (InstalledTv) -> Unit = {},
+    onTvUpdate: (InstalledTv?) -> Unit = {},
     /** Ana ekran en üstte (geçişte ya da üstünde başka ekran varken false): tanıtım popup'ı yalnız o zaman açılır. */
     onHome: Boolean = true,
 ) {
@@ -231,11 +231,14 @@ fun MainScreen(
                     // Telefon ana ekranı: PS5 ve Altyazı durum karoları ilgili ayarı açar; altlarında durum hapı.
                     val tv = settings.installedTv
                     val targetReady = settings.target == SubtitleTarget.PHONE || settings.target == SubtitleTarget.OBS || tv != null || settings.tvName != null
+                    // TV seçildi (ör. Play Store'dan kurulan Google TV) ama TV uygulaması henüz bağlanıp eşleşmedi (iPhone ile aynı).
+                    val awaitsTv = settings.target.showsOnTv && status.connectedTvs == 0 && com.couchsubs.mobile.tv.TvChoice.awaitsTv(tv, settings.tvName)
                     // Altyazı karosunun rozeti "Hazır" değil, anlamlı kısa bilgi: TV'nin markası ya da yeri; TV yoksa "Kurulmadı".
                     val targetStatus = when {
                         settings.target == SubtitleTarget.PHONE -> stringResource(R.string.perde_on_this_screen)
                         settings.target == SubtitleTarget.OBS -> "OBS"
                         tv != null -> brandName(tv.brand)
+                        awaitsTv -> stringResource(R.string.tv_waiting)
                         targetReady -> stringResource(R.string.main_ready)
                         else -> stringResource(R.string.perde_not_set_up)
                     }
@@ -250,7 +253,7 @@ fun MainScreen(
                             onClick = onPairing) },
                         { StatusTile(if (settings.target.showsOnTv) CouchIcons.Tv else CouchIcons.Smartphone, subtitlesLabel, targetLabel,
                             it.then(mark(TourStep.TARGET)), status = targetStatus,
-                            statusOk = targetReady, iconTone = IconTone.AMBER, onClick = onTarget) },
+                            statusOk = targetReady && !awaitsTv, iconTone = IconTone.AMBER, onClick = onTarget) },
                     )
                     // Paket karosu: kapak yığını, başlık ve not tek satır, sağda `›`; paketler kapalıysa nötr "Kapalı" etiketi.
                     Box(mark(TourStep.PACKS)) {
@@ -352,7 +355,7 @@ private fun DemoHeader(onExit: () -> Unit) {
 /** Çeviri sürerken (tuval Telefon-Calisiyor): süre, paket, canlı satır ve önceki satırlar, sayılar. */
 @Composable
 private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, onStop: () -> Unit, onPhoneView: () -> Unit,
-                          onTvInstall: (InstalledTv) -> Unit = {}) {
+                          onTvInstall: (InstalledTv?) -> Unit = {}) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -402,8 +405,16 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
         if (!status.demo && Services.settings.target.showsOnTv) TvAppUpdateCard(onTvInstall)
         // TV uygulaması bağlı değil: CouchSubs TV'de nerede bulunur (markaya göre), otomatik açma neden olmadı ve
         // "Otomatik açmayı dene" (Windows, Mac ve iPhone ile aynı).
-        if (!status.demo && Services.settings.target.showsOnTv && status.connectedTvs == 0)
-            Services.settings.installedTv?.let { tv -> TvOpenCard(tv.brand, status.tvOpenProblem, status.tvReconnecting, status.hostPcDrift, status.lgDevModeExpired, status.serverPortBusy, status.sourceSwitchLoop) { onTvInstall(tv) } }
+        // Adresi bilinmeyen TV'de de gösterilir: Play Store'dan kurulan TV uygulamasını kullanıcı açar.
+        if (!status.demo && Services.settings.target.showsOnTv && status.connectedTvs == 0) {
+            val tv = Services.settings.installedTv
+            val brand = tv?.brand ?: com.couchsubs.mobile.tv.TvBrand.ANDROID_TV.takeIf { com.couchsubs.mobile.tv.TvChoice.awaitsTv(tv, Services.settings.tvName) }
+            TvOpenCard(brand, status.tvOpenProblem, status.tvReconnecting, status.hostPcDrift, status.lgDevModeExpired, status.serverPortBusy,
+                status.sourceSwitchLoop, canOpen = tv != null) { onTvInstall(tv) }
+            // TV uygulaması 30 saniyede bağlanmadıysa ne yapılacağı; değilse "TV'de test et"in TV'ye gitmediği (iPhone ile aynı).
+            if (status.tvWaitingLong) NoteTile(stringResource(R.string.tv_waiting_long))
+            else if (status.testTvNotConnected) NoteTile(stringResource(R.string.settings_test_tv_not_connected))
+        }
         // #1303: arka plandayken TV bağlantısı koptu; altyazı yalnız telefonda kalıyordu (iPhone ile aynı not).
         if (!status.demo && Services.settings.target.showsOnTv && status.tvLostWhileAway) {
             Tile(Modifier.fillMaxWidth()) {
@@ -508,9 +519,9 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
  * ("ilk başta olmadı, TV'den de uygulamayı açmak lazımmış", 21 Kas). Düğme açma döngüsünü beklemeden yeniden denetir.
  */
 @Composable
-private fun TvOpenCard(brand: com.couchsubs.mobile.tv.TvBrand, problem: com.couchsubs.mobile.tv.TvOpenProblem?, reconnecting: Boolean,
+private fun TvOpenCard(brand: com.couchsubs.mobile.tv.TvBrand?, problem: com.couchsubs.mobile.tv.TvOpenProblem?, reconnecting: Boolean,
                        drift: com.couchsubs.mobile.tv.SamsungHostPcDrift?, lgDevModeExpired: Boolean, serverPortBusy: Boolean,
-                       sourceSwitchLoop: Boolean, onInstall: () -> Unit) {
+                       sourceSwitchLoop: Boolean, canOpen: Boolean, onInstall: () -> Unit) {
     Tile(Modifier.fillMaxWidth()) {
         // TV bağlantısı koptu ya da TV alındı göndermeyi bıraktı: "Bağlı" yerine "yeniden bağlanılıyor"; bekçi uygulamayı
         // kendisi yeniden açar, 60 sn içinde bağlanmazsa yalnız "TV'de açın" kalır (Mac/iPhone/Windows ile aynı).
@@ -530,7 +541,8 @@ private fun TvOpenCard(brand: com.couchsubs.mobile.tv.TvBrand, problem: com.couc
         } else com.couchsubs.mobile.tv.TvOpenProblem.reason(problem)?.let {
             Text(stringResource(it), style = Tokens.Type.caption, color = Tokens.Color.warning)
         }
-        SecondaryButton(stringResource(R.string.tv_open_try)) {
+        // Adresi bilinmeyen TV'yi telefon açamaz; düğme yok.
+        if (canOpen) SecondaryButton(stringResource(R.string.tv_open_try)) {
             com.couchsubs.mobile.tv.TvOpenRetry.request()
             com.couchsubs.mobile.service.LiveState.update { it.copy(tvOpenProblem = null, hostPcDrift = null, lgDevModeExpired = false,
                 sourceSwitchLoop = false) }

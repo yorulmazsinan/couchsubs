@@ -293,7 +293,7 @@ fun registrationErrors(): (RegistrationFailure) -> String {
 }
 
 @Composable
-fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: (() -> Unit)? = null, onDone: () -> Unit) {
+fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: ((TvBrand?) -> Unit)? = null, onDone: () -> Unit) {
     val context = LocalContext.current
     val settings = Services.settings
     var target by remember { mutableStateOf(settings.target) }
@@ -309,16 +309,19 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: (() -> Unit)? = null
     }
     fun choose(tv: FoundTv) {
         // Android TV'nin adresi bilinmiyorsa (elle seçildi) TV uygulaması telefonu kendisi bulur; kayıt yalnız adla olur.
-        if (tv.host.isNotBlank()) chosen = com.couchsubs.mobile.tv.TvChoice.select(chosen, tv).also { settings.installedTv = it }
-        chosenName = tv.name
-        settings.tvName = tv.name
+        if (tv.host.isNotBlank()) {
+            chosen = com.couchsubs.mobile.tv.TvChoice.select(chosen, tv).also { settings.installedTv = it }
+            settings.tvName = tv.name
+        } else com.couchsubs.mobile.tv.TvAppUpdate.chooseAndroidTv(context)
+        chosen = settings.installedTv
+        chosenName = settings.tvName
         if (!target.showsOnTv) target = SubtitleTarget.TV
     }
     ScreenScaffold(top = { TopBar(onBack = onBack) }, bottom = {
         PrimaryButton(stringResource(R.string.next_continue)) {
             settings.target = target
-            // Seçim yapılmadıysa ağda görülen ilk TV kullanılır (eski davranış).
-            if (chosen == null && target.showsOnTv) tvs?.firstOrNull()?.let { choose(it) }
+            // Seçim yapılmadıysa ağda görülen ilk TV kullanılır (eski davranış); adressiz seçilen Android TV de seçimdir.
+            if (chosen == null && chosenName == null && target.showsOnTv) tvs?.firstOrNull()?.let { choose(it) }
             settings.onboarded = true
             onDone()
         }
@@ -352,11 +355,22 @@ fun TargetScreen(onBack: (() -> Unit)? = null, onTvInstall: (() -> Unit)? = null
                     else if (tvs?.any { it.host == tv.host && it.brand == tv.brand } == true) StatusLabel(stringResource(R.string.target_tv_on_network))
                 }
             }
+            // Google TV ağ aramasında çıkmayabilir (uygulaması telefonu kendisi bulur): Play Store'dan kurulum adımları ve
+            // "TV'de kurdum, devam" buradan açılır (iPhone ile aynı satır).
+            if (onTvInstall != null && listed.none { it.brand == TvBrand.ANDROID_TV })
+                Row(Modifier.fillMaxWidth().clickable { onTvInstall(TvBrand.ANDROID_TV) }.padding(vertical = Tokens.Space.inline),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.target_google_tv), style = Tokens.Type.body, color = Tokens.Color.text)
+                        Text(stringResource(R.string.tvinstall_android_play_title), style = Tokens.Type.caption, color = Tokens.Color.secondary)
+                    }
+                    if (com.couchsubs.mobile.tv.TvChoice.awaitsTv(chosen, chosenName)) SelectedCheck() else Chevron()
+                }
             if (tvs != null) GhostButton(stringResource(R.string.target_search_again)) { searchVersion++ }
             if (chosen != null) Text(stringResource(R.string.target_tv_selected_note), style = Tokens.Type.caption, color = Tokens.Color.secondary)
             Text(stringResource(R.string.target_tv_body), style = Tokens.Type.caption, color = Tokens.Color.secondary)
             // TV uygulamasını bilgisayarsız, bu telefondan kurmak (ilk kurulumda da).
-            if (onTvInstall != null) GhostButton(stringResource(R.string.tvinstall_entry), onClick = onTvInstall)
+            if (onTvInstall != null) GhostButton(stringResource(R.string.tvinstall_entry)) { onTvInstall(null) }
         }
         // Mac ve Windows'taki "İkisi de": altyazı hem TV'de hem bu telefonda görünür.
         Tile(Modifier.fillMaxWidth(), style = if (target == SubtitleTarget.BOTH) TileStyle.ACTIVE else TileStyle.NORMAL, onClick = { target = SubtitleTarget.BOTH }) {

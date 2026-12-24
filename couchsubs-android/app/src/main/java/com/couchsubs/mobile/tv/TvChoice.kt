@@ -15,6 +15,16 @@ object TvChoice {
                 .takeIf { it != current } ?: current
         else InstalledTv(tv.brand, tv.host, uuid = TvIdentity.normalizedUuid(tv.uuid), mac = TvIdentity.normalizedMac(tv.mac))
 
+    /**
+     * Adresi bilinmeyen Android TV seçildi (elle ya da TV'nin Play Store'undan kuruldu: "TV'de kurdum, devam"): kayıtlı Android
+     * TV korunur; başka markanın kaydı bırakılır (yoksa çeviride eski TV açılıyordu). TV uygulaması telefonu kendisi bulur,
+     * onaylanınca kayıt [PairedTv.shouldAdopt] ile tamamlanır (iPhone `PairedTV.storeInstallRecord` ile aynı kural).
+     */
+    fun withoutAddress(current: InstalledTv?): InstalledTv? = current?.takeIf { it.brand == TvBrand.ANDROID_TV }
+
+    /** TV seçildi ama TV uygulaması henüz eşleşmedi, adresi yok: ana ekran "TV bekleniyor" der (iPhone ile aynı). */
+    fun awaitsTv(current: InstalledTv?, name: String?): Boolean = current == null && name != null
+
     /** Gösterilecek liste: kayıtlı TV ağda görünmüyorsa (kapalı olabilir) yine en üstte durur. */
     fun list(found: List<FoundTv>, current: InstalledTv?, currentName: String?): List<FoundTv> {
         if (current == null || found.any { it.brand == current.brand && it.host == current.host }) return found

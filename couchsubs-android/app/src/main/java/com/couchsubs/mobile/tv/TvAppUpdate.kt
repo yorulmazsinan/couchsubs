@@ -58,6 +58,11 @@ object TvAppUpdate {
      */
     @Volatile var pending: InstalledTv? = null
 
+    /** Altyazı hedefi ekranındaki "Android TV / Google TV" satırı: kurulum ekranı bu markayla açılır; okununca bırakılır. */
+    @Volatile var openBrand: TvBrand? = null
+
+    fun takeOpenBrand(): TvBrand? = openBrand.also { openBrand = null }
+
     fun takePending(): InstalledTv? = pending.also { pending = null }
 
     /** Telefondaki TV paketinin sürümü; paket yoksa null. */
@@ -84,13 +89,31 @@ object TvAppUpdate {
     }
 
     /**
-     * Android TV uygulaması TV'nin Play Store'undan kuruldu (kurulum ekranındaki önerilen yol): telefon TV'ye bağlanıp kurmadı,
-     * TV kaydı yok. Altyazı TV'ye gider ve kurulum biter; TV uygulaması telefonu ağda kendisi bulur.
+     * Android TV uygulaması TV'nin Play Store'undan kuruldu (kurulum ekranındaki önerilen yol): telefon TV'ye bağlanıp kurmadı.
+     * Adressiz Android TV seçilmiş olur ([TvChoice.withoutAddress]), altyazı TV'ye gider ve kurulum biter; TV uygulaması
+     * telefonu ağda kendisi bulur. Eskiden hiçbir şey kaydedilmiyor, ana ekran "Kurulmadı" diyordu (iPhone ile aynı).
      */
-    fun installedFromStore() {
+    fun installedFromStore(context: Context) {
         val settings = Services.settings
+        TvRelocation.log(context).write("TV kurulumu (Android TV): kullanıcı TV uygulamasını TV'nin Play Store'undan kurdu")
+        chooseAndroidTv(context)
         if (!settings.target.showsOnTv) settings.target = SubtitleTarget.TV
         settings.onboarded = true
+    }
+
+    /** Adresi bilinmeyen Android TV altyazı hedefi olur; başka markanın kaydı ve sürüm önerisi bırakılır. */
+    fun chooseAndroidTv(context: Context) {
+        val settings = Services.settings
+        val saved = settings.installedTv
+        val kept = TvChoice.withoutAddress(saved)
+        if (kept != null) return
+        if (saved != null) {
+            TvRelocation.log(context).write("Altyazı hedefi Android TV oldu; önceki TV kaydı bırakıldı: ${saved.brand} ${saved.host}")
+            settings.installedTv = null
+            forget()
+        }
+        settings.tvName = "Android TV"
+        com.couchsubs.mobile.service.TranslationService.tvChanged()
     }
 
     /** Eşli TV kaldırıldı: sürüm önerisi de kalkar. */

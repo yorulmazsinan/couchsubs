@@ -117,7 +117,7 @@ fun TvInstallScreen(onBack: () -> Unit, onDone: () -> Unit = onBack) {
     val settings = Services.settings
     // Ana ekrandaki "TV uygulamasını güncelle": bu TV seçilir ve kurulum kendiliğinden başlar.
     val preset = remember { TvAppUpdate.takePending() }
-    var brand by remember { mutableStateOf(preset?.brand ?: settings.installedTv?.brand ?: settings.tvInstallBrand) }
+    var brand by remember { mutableStateOf(preset?.brand ?: TvAppUpdate.takeOpenBrand() ?: settings.installedTv?.brand ?: settings.tvInstallBrand) }
     val brands = listOf(TvBrand.SAMSUNG, TvBrand.LG, TvBrand.ANDROID_TV)
     val picker: @Composable () -> Unit = {
         Segmented(listOf(stringResource(R.string.tvinstall_brand_samsung), stringResource(R.string.tvinstall_brand_lg),

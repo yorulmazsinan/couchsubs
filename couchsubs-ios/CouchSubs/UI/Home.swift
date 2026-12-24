@@ -160,7 +160,8 @@ struct HomeScreen: View {
                 Button { path.append(.target) } label: {
                     // Durum rozeti "Hazır" değil, anlamlı kısa bilgi: TV'nin markası (LG, Samsung, Android TV) ya da yeri.
                     StatTile(symbol: model.settings.output == .computer ? "iphone" : "tv", tint: .accent, label: "Subtitles",
-                             value: targetName, status: targetStatus, statusOK: targetReady)
+                             value: targetName, status: targetStatus,
+                             statusOK: targetReady && !(model.settings.output.showsOnTV && awaitsTV))
                 }
                 .buttonStyle(DSFocusPlainStyle())
                 .tourTarget(.target)
@@ -263,6 +264,7 @@ struct HomeScreen: View {
         case .obs: return "OBS"
         default:
             guard targetReady, let tv = model.tv else { return String(localized: "Not set up") }
+            if awaitsTV { return String(localized: "Waiting for the TV…") }
             return TargetScreen.brandName(tv.brand)
         }
     }
@@ -271,6 +273,9 @@ struct HomeScreen: View {
     private var targetReady: Bool {
         model.settings.output == .computer || model.settings.output == .obs || model.hasTV
     }
+
+    /// TV seçildi (ör. Play Store'dan kurulan Android TV) ama TV uygulaması henüz bağlanıp eşleşmedi (Android ile aynı).
+    private var awaitsTV: Bool { PairedTV.awaitsTV(model.tv) && model.tvClients == 0 }
 
     private var targetName: String {
         if model.settings.output == .computer { return String(localized: "This phone") }
@@ -465,8 +470,11 @@ struct RunningScreen: View {
                     } else if let reason = TVOpenText.reason(model.tvOpenProblem) {
                         MobileNote(text: String(localized: String.LocalizationValue(reason)))
                     }
-                    Button { model.retryTVOpen() } label: { Label(LocalizedStringKey(TVOpenText.tryButton), systemImage: "arrow.clockwise") }
-                        .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                    // Adresi bilinmeyen TV'yi (Play Store'dan kurulan Android TV) telefon açamaz; düğme yok.
+                    if !PairedTV.awaitsTV(tv) {
+                        Button { model.retryTVOpen() } label: { Label(LocalizedStringKey(TVOpenText.tryButton), systemImage: "arrow.clockwise") }
+                            .buttonStyle(MobileButtonStyle(kind: .secondary, compact: true))
+                    }
                 }
             }
             // TV uygulaması 30 saniyede bağlanmadıysa ne yapılacağı (tanı satırı günlüklere yazılır).

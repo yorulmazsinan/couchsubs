@@ -35,4 +35,26 @@ final class PairedTVTests: XCTestCase {
         XCTAssertFalse(PairedTV.shouldAdopt(host: "192.168.1.30", saved: lg, hasKey: true))
         XCTAssertFalse(PairedTV.shouldAdopt(host: "", saved: nil, hasKey: false))
     }
+
+    /// 1.0.31 gerilemesi: "TV'de kurdum, devam" (Play Store) TV kaydı oluşturmuyordu; "Devam" ve "Çeviriyi Başlat" kapalıydı.
+    func testStoreInstallMakesAnAddresslessAndroidTV() {
+        let record = LGTV(name: "Android TV", host: "", brand: .androidTV)
+        XCTAssertEqual(PairedTV.storeInstallRecord(saved: nil, hasKey: false), record)
+        // İzni alınmamış kayıt ve başka markanın TV'si: kullanıcı Google TV'ye kurdu, ona geçilir.
+        XCTAssertEqual(PairedTV.storeInstallRecord(saved: LGTV(name: "LG", host: "192.168.1.30"), hasKey: false), record)
+        XCTAssertEqual(PairedTV.storeInstallRecord(saved: LGTV(name: "LG", host: "192.168.1.30"), hasKey: true), record)
+        // Kayıtlı Android TV'nin adresi korunur.
+        let saved = LGTV(name: "Salon", host: "192.168.1.40", brand: .androidTV)
+        XCTAssertNil(PairedTV.storeInstallRecord(saved: saved, hasKey: true))
+        XCTAssertNil(PairedTV.storeInstallRecord(saved: record, hasKey: true))
+        // Kayıtla altyazının gideceği yer hazır sayılır ("Devam", "Çeviriyi Başlat"); TV uygulaması eşleşince tamamlanır.
+        XCTAssertTrue(SubtitleOutput.tv.hasDestination(hasTV: true))
+        XCTAssertTrue(PairedTV.shouldAdopt(host: "192.168.1.40", saved: record, hasKey: true))
+    }
+
+    func testAwaitsTVUntilTheAddressIsKnown() {
+        XCTAssertTrue(PairedTV.awaitsTV(LGTV(name: "Android TV", host: "", brand: .androidTV)))
+        XCTAssertFalse(PairedTV.awaitsTV(LGTV(name: "Android TV", host: "192.168.1.40", brand: .androidTV)))
+        XCTAssertFalse(PairedTV.awaitsTV(nil))
+    }
 }

@@ -296,6 +296,7 @@
     <string name="target_unlisted_body">CouchSubs works with LG (webOS 4+), Samsung (Tizen, 2019+) and Android TV / Google TV. Type the TV\'s IP address, or choose Android TV: its CouchSubs app finds this phone by itself.</string>
     <string name="target_ip_hint">IP address, e.g. 192.168.1.20</string>
     <string name="target_connect">Connect</string>
+    <string name="target_google_tv">Android TV / Google TV</string>
     <string name="target_search_again">Search again</string>
     <string name="target_tv_selected_note">This TV is used when translating. The first time, the TV asks for permission: accept it with the remote.</string>
     <string name="target_android_tv_found">The CouchSubs app on Android TV finds this phone by itself when it is opened.</string>
@@ -766,6 +767,8 @@
     <string name="tvinstall_host_pc_fixed">If this phone\'s address keeps changing, give it a fixed IP in the modem (DHCP reservation); on the phone, also turn off the random (private) MAC address for this Wi-Fi network. Then Host PC IP doesn\'t need changing again.</string>
     <string name="tv_open_not_installed">Couldn\'t open it automatically: the TV didn\'t confirm that the CouchSubs TV app is installed, so no open command was sent. Install the TV app, then try again. If the TV shows “Unable to connect to Samsung server” (AS400), the TV can\'t reach Samsung\'s servers: check its internet connection and unplug it for 30 seconds.</string>
     <string name="tv_open_try">Try opening automatically</string>
+    <string name="tv_waiting">Waiting for the TV…</string>
+    <string name="tv_waiting_long">The TV app has not connected. Open CouchSubs on the TV and keep the phone and the TV on the same Wi-Fi (not a guest network). If the TV shows a 6-digit code, approve it in the window that opens on this phone. If it still waits, stop and start translating again.</string>
     <string name="tv_reconnecting">Lost the TV connection, reconnecting…</string>
     <string name="tv_open_wizard_note">Every time you start translating, CouchSubs tries to open the TV app by itself. If it doesn\'t open, open CouchSubs on the TV.</string>
     <string name="engine_local">Local model</string>

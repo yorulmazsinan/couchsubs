@@ -42,6 +42,10 @@ data class LiveStatus(
     val sourceSwitchLoop: Boolean = false,
     /** 8787 başka bir uygulamada, sunucu başka bir portta: TV adres verilmeden bu telefonu bulamayabilir (#1709). */
     val serverPortBusy: Boolean = false,
+    /** Çeviri [TranslationService.TV_WAIT_MS] süredir TV'ye gönderiyor ama TV uygulaması hiç bağlanmadı: ne yapılacağı söylenir (iPhone ile aynı). */
+    val tvWaitingLong: Boolean = false,
+    /** "TV'de test et"e basıldı ama TV uygulaması bağlı değildi; TV bağlanınca kalkar ve yazı yeniden gider (iPhone ile aynı). */
+    val testTvNotConnected: Boolean = false,
     /** Son gösterilen çeviriler, yeniden eskiye. */
     val recent: List<ShownPair> = emptyList(),
     /** Telefon ekranında şu an gösterilen altyazı (yoksa boş). */
@@ -111,6 +115,14 @@ data class LiveStatus(
             subtitleOffTip = running && !demo &&
                 com.couchsubs.mobile.remoteplay.SubtitleOffTip.visible(streaming, shownLines > 0, since?.let { now - it }))
     }
+
+    /** Bağlı TV sayısı değişti; TV bağlanınca açma nedeni ve "bağlanmadı" notları kalkar. */
+    fun withTvs(count: Int): LiveStatus = if (count <= 0) copy(connectedTvs = 0) else
+        copy(connectedTvs = count, tvOpenProblem = null, tvReconnecting = false, tvWaitingLong = false, testTvNotConnected = false)
+
+    /** Çeviri başlayalı [TranslationService.TV_WAIT_MS] oldu: TV hâlâ bağlı değilse ne yapılacağı gösterilir. */
+    fun afterTvWait(targetsTv: Boolean): LiveStatus =
+        if (running && !demo && targetsTv && connectedTvs == 0) copy(tvWaitingLong = true) else this
 
     /** Bağlantı durumu değişti: koptuysa görüntü süresi baştan sayılır, ipucu kalkar. */
     fun withStreaming(streaming: Boolean): LiveStatus =

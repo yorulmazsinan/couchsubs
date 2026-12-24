@@ -683,6 +683,27 @@ final class TVRelocationTests: XCTestCase {
         XCTAssertEqual(model.tv, LGTV(name: "LG TV", host: new, brand: .lg))
     }
 
+    /// "TV'de kurdum, devam" (Play Store): adressiz Android TV kaydı oluşur, kurulum ilerler; sunucu açık, eşleşme açık.
+    func testStoreInstallPairsAnAddresslessAndroidTV() async throws {
+        let model = makeModel()
+        XCTAssertFalse(model.hasTV)
+        try await model.tvAppInstalledFromStore()
+        XCTAssertEqual(model.tv, LGTV(name: "Android TV", host: "", brand: .androidTV))
+        XCTAssertTrue(model.hasTV)
+        XCTAssertTrue(model.settings.output.showsOnTV)
+        XCTAssertFalse(model.asksTVInput)
+        XCTAssertTrue(model.tvPairingOpened)
+    }
+
+    func testStoreInstallKeepsASavedAndroidTVAndReplacesOtherBrands() async throws {
+        let model = try await pairedModel()
+        try await model.tvAppInstalledFromStore()
+        XCTAssertEqual(model.tv, LGTV(name: "Android TV", host: "", brand: .androidTV))
+        try await model.pair(LGTV(name: "Android TV", host: new, brand: .androidTV))
+        try await model.tvAppInstalledFromStore()
+        XCTAssertEqual(model.tv?.host, new)
+    }
+
     func testRemovePairingForgetsTheTV() async throws {
         let model = try await pairedModel()
         model.removeTVPairing()

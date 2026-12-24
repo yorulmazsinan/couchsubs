@@ -16,6 +16,17 @@ public enum PairedTV {
         return saved.host.isEmpty
     }
 
+    /// Android TV uygulaması TV'nin kendi Play Store'undan kuruldu ("TV'de kurdum, devam"): eşlenecek kayıt. Telefon TV'ye
+    /// bağlanmadığı için adres bilinmez; TV uygulaması telefonu kendisi bulur, onaylanınca kayıt `shouldAdopt` ile tamamlanır.
+    /// nil: kayıtlı TV zaten Android TV, kaydı (adresi) korunur. Başka marka kayıtlıysa yeni TV'ye geçilir (listeden seçilmiş gibi).
+    public static func storeInstallRecord(saved: LGTV?, hasKey: Bool) -> LGTV? {
+        if let saved, hasKey, saved.brand == .androidTV { return nil }
+        return LGTV(name: "Android TV", host: "", brand: .androidTV)
+    }
+
+    /// Kayıt adresini bekliyor: TV seçildi ama TV uygulaması henüz eşleşmedi (ana ekran "TV bekleniyor" der).
+    public static func awaitsTV(_ saved: LGTV?) -> Bool { saved?.host.isEmpty == true }
+
     /// Adresteki TV (marka ve ad TV'ye sorulur: Samsung 8001 `/api/v2/`, LG 1990 cihaz tanımı ya da 3000, Android TV
     /// portları; bkz. `ManualTV`). TV türü tanınmazsa nil: yanlış markayla eşlenip TV'de boşuna izin sorulmaz.
     public static func identify(host: String) async -> LGTV? {
