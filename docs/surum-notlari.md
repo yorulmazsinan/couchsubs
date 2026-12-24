@@ -6,12 +6,12 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **iPhone:** Altyazı telefon ekranında ("Bu telefonda") gösterilirken yeni satır gelince birkaç dakika sonra uygulamanın donması düzeltildi.
-- **Google TV / Android TV:** TV uygulaması TV'nin Play Store'undan kurulabiliyor; kurulum ekranları önce bu yolu gösteriyor. Play Store'dan kurulmuş TV uygulaması kaldırılmıyor, güncellemesi Play Store'dan geliyor.
-- **iPhone:** Bildirim Merkezi açılıp kapanınca sağlam PS5 bağlantısı kapatılıp açılmıyor; altyazı "başka cihazda kullanılıyor" deyip durmuyor.
-- **PS5:** PS5 önceki bağlantıyı henüz bırakmadıysa durum satırı bunu söylüyor ve birkaç saniye içinde yeniden bağlanıyor.
-- **GTA 6:** Sağ alttaki mesaj kartı bulununca kendi alanında okunuyor; çeviri geç gelip anlık görünmüyor. Sağ alttaki tuş ipuçları Android'de de çevriliyor.
-- **Altyazı:** Yükleme ekranındaki açık zeminli ipucu yazısının tek satırı altyazı diye çevrilmiyor.
+- **iPhone:** TV uygulamasını Google TV / Android TV'nin Play Store'undan kuranlarda "Devam" ve "Çeviriyi Başlat" düğmeleri kapalı kalıyordu; artık kurulum tamamlanıyor ve TV telefonla eşleşiyor.
+- **Google TV / Android TV:** Altyazının yeri ekranında Android TV / Google TV satırı var. TV bağlanmazsa telefon ne yapılacağını söylüyor (Android'de de).
+- **GTA 6:** Sağ alttaki mesaj kartı aydınlık sahnelerde de bütünüyle okunuyor; çeviri yarım kalmıyor.
+- **Ekran yazıları:** Boyalı ya da desenli sayfalardaki çok satırlı açıklamalar (ör. RDR2 günlüğü) büyük bir kutuya yazılmıyor, okumadan okumaya yer değiştirmiyor.
+
+**beta.133'te gelenler:** iPhone'da "Bu telefonda" ekranının donması, TV uygulamasının Play Store'dan kurulumu, Bildirim Merkezi sonrası PS5 bağlantısı, GTA 6 mesaj kartı ve tuş ipuçları.
 
 **beta.132'de gelenler:** Süresi dolan Microsoft girişi, Samsung TV Anynet+ döngüsü, "Bu telefonda" altyazısı tam ekran, Android TV katmanı, bozuk adla yeniden çevirme.
 
