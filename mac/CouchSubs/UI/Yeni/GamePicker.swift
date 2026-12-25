@@ -21,17 +21,21 @@ struct GamePickerOverlay: View {
                     .ignoresSafeArea()
                     .onTapGesture { choice.dismiss() }
                     .transition(.opacity)
-                // Kart üst çubuk ile alttaki bandın arasında ortalanır (başlığı çubuğun altında kalmaz); sığmazsa kayar.
-                ViewThatFits(in: .vertical) {
-                    GamePickerCard(choice: choice)
+                // Kart üst çubuk ile alttaki bandın arasında ortalanır (başlığı çubuğun altında kalmaz); sığmazsa ana sayfa
+                // gibi çubukların arkasından kayar. Kartın dışına tıklamak her yerde kapatır.
+                GeometryReader { outer in
                     ScrollView(.vertical) {
-                        GamePickerCard(choice: choice).padding(.horizontal, DS.space("l")).padding(.vertical, DS.space("s"))
+                        GamePickerCard(choice: choice)
+                            .padding(.horizontal, DS.space("l"))
+                            .padding(.vertical, DS.space("s"))
+                            .frame(minHeight: max(outer.size.height - chrome.top - chrome.bottom, 0))
+                            .background { Color.clear.contentShape(Rectangle()).onTapGesture { choice.dismiss() } }
+                            .padding(.top, chrome.top)
+                            .padding(.bottom, chrome.bottom)
                     }
                     .frame(width: GamePickerCard.width + 2 * DS.space("l"))
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.vertical, DS.space("s"))
-                .padding(.top, chrome.top)
-                .padding(.bottom, chrome.bottom)
                 .transition(.opacity.combined(with: .offset(y: 12)).combined(with: .scale(scale: 0.98)))
             }
         }
