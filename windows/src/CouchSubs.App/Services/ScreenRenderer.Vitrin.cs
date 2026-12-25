@@ -18,30 +18,37 @@ namespace CouchSubs.App.Services;
 
 /// <summary>
 /// README ve sürüm sayfası görüntüleri (<c>COUCHSUBS_RENDER_SET=vitrin</c>, dil <c>COUCHSUBS_RENDER_LANG</c>).
-/// Uygulamanın kendi ekranları, örnek verilerle: konsol ve TV bağlı, çeviri sürüyor, oyun tanınmış, Canlı Akış dolu. Görüntülerde gerçek oyun karesi, kişisel veri, hata ve reklam bandı yoktur; sahne uygulamanın
-/// kendi çizimi, oyun adı uydurma, cümleler deneme modunun özgün satırları (dört platformda aynı veri: Android
-/// VitrinScreenshots.kt, Mac StoreScreenshotTests).
+/// Uygulamanın kendi ekranları, örnek verilerle: konsol ve TV bağlı, çeviri sürüyor, oyun tanınmış, Canlı Akış dolu.
+/// Oyun adları gerçek ve yayındaki paketlerden, cümleler deneme modunun satırları; dört platformda aynı veri (Android
+/// VitrinScreenshots.kt, Mac StoreScreenshotTests). Sahneyi ve paket kapaklarını uygulama çizer; görüntülerde oyun karesi,
+/// konsol logosu, kişisel veri, hata ve reklam bandı yoktur.
 /// </summary>
 public static partial class ScreenRenderer
 {
     /// <summary>Vitrin takımının görüntü sayısı (bir dil); windows.yml en az bu sayıyı bekler.</summary>
     public const int ShowcaseCount = 8;
 
-    /// <summary>Tanınmış oyun: uydurma ad (dört platformun görüntülerinde aynı).</summary>
-    private const string ShowcaseGame = "North Harbor";
+    /// <summary>Oynanan oyun.</summary>
+    private const string ShowcaseGame = "Grand Theft Auto VI";
 
-    /// <summary>Örnek konuşma (deneme modunun satırları, iki uydurma konuşanla); en yenisi sonda.</summary>
+    /// <summary>Örnek konuşma (deneme modunun satırları; konuşanlar uygulamanın önizlemesindeki gibi); en yenisi sonda.</summary>
     private static readonly (string Source, string Translation)[] ShowcaseLines = [.. new[] { 9, 4, 6, 0, 1, 2 }.Select((line, index) =>
     {
-        var speaker = index % 2 == 0 ? "Elias" : "Mara";
+        var speaker = index % 2 == 0 ? "Jason" : "Lucia";
         return ($"{speaker}: {DemoScript.Lines[line].English}", $"{speaker}: {DemoScript.Lines[line].Turkish}");
     })];
 
-    /// <summary>Paketler sayfasının örnek listesi: uydurma adlar, Mac ile aynı (gerçek oyunun adı ve kapağı görüntüye girmez).</summary>
+    /// <summary>Paketler sayfası: yayındaki paketlerin adı ve satır sayısı (paketler depoda yok).</summary>
     private static readonly IReadOnlyList<GamePackLibrary.Info> ShowcasePacks =
     [
-        new("north-harbor", ShowcaseGame, 42_180, true), new("the-long-ferry", "The Long Ferry", 18_064, true),
-        new("storm-over-kestrel", "Storm Over Kestrel", 9_732, true),
+        new("gta-6", ShowcaseGame, 683_718, true),
+        new("red-dead-redemption-2", "Red Dead Redemption 2", 195_421, true),
+        new("gta-v", "Grand Theft Auto V", 190_566, true),
+        new("call-of-duty-modern-warfare-2019", "Call of Duty: Modern Warfare (2019)", 51_130, true),
+        new("assassins-creed-shadows", "Assassin's Creed Shadows", 39_615, true),
+        new("elden-ring", "Elden Ring + Shadow of the Erdtree", 37_951, true),
+        new("mafia-the-old-country", "Mafia: The Old Country", 18_064, true),
+        new("hogwarts-legacy", "Hogwarts Legacy", 8_621, true),
     ];
 
     private static void RunShowcase(Application app, string folder)
@@ -65,13 +72,13 @@ public static partial class ScreenRenderer
         Save(() => Home(Showcase(running: false)), Width, Height, File("08-ana-hazir"));
     }
 
-    /// <summary>Sayı biçimi arayüz diliyle aynı (4.120), sürüm "dev" değil, Görünüm önizlemesinde özgün cümleler.</summary>
+    /// <summary>Sayı biçimi arayüz diliyle aynı (4.120), sürüm "dev" değil, Görünüm önizlemesinde deneme modunun cümleleri.</summary>
     private static void UseShowcaseTexts()
     {
         var turkish = Localizer.Current.Language == "tr";
         CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = new CultureInfo(turkish ? "tr-TR" : "en-US");
         SettingsView.PreviewVersion = AppVersion.Development;
-        AppearanceEditor.PreviewSample = [("Elias", DemoScript.Lines[5].Turkish.Split(" Burada")[0]), ("Mara", DemoScript.Lines[2].Turkish), ("Elias", DemoScript.Lines[6].Turkish)];
+        AppearanceEditor.PreviewSample = [("Jason", DemoScript.Lines[5].Turkish.Split(" Burada")[0]), ("Lucia", DemoScript.Lines[2].Turkish), ("Jason", DemoScript.Lines[6].Turkish)];
     }
 
     /// <summary>Ana ekran penceresi: bu oturum bir dakikadan uzun süredir açık, örnek kareler saniyede on kez sayılır.</summary>
