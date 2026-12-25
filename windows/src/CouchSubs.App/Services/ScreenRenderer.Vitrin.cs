@@ -28,7 +28,7 @@ public static partial class ScreenRenderer
     /// <summary>Vitrin takımının görüntü sayısı (bir dil); windows.yml en az bu sayıyı bekler.</summary>
     public const int ShowcaseCount = 8;
 
-    /// <summary>Tanınmış oyun: gerçek oyun adı görüntülerde en az geçsin diye uydurma ad.</summary>
+    /// <summary>Tanınmış oyun: uydurma ad (dört platformun görüntülerinde aynı).</summary>
     private const string ShowcaseGame = "North Harbor";
 
     /// <summary>Örnek konuşma (deneme modunun satırları, iki uydurma konuşanla); en yenisi sonda.</summary>
@@ -38,11 +38,11 @@ public static partial class ScreenRenderer
         return ($"{speaker}: {DemoScript.Lines[line].English}", $"{speaker}: {DemoScript.Lines[line].Turkish}");
     })];
 
-    /// <summary>Paketler sayfasının örnek listesi (paketler depoda yok).</summary>
+    /// <summary>Paketler sayfasının örnek listesi: uydurma adlar (gerçek oyunun adı ve kapağı görüntüye girmez).</summary>
     private static readonly IReadOnlyList<GamePackLibrary.Info> ShowcasePacks =
     [
-        new("gta-6", "Grand Theft Auto VI", 683_718, true), new("red-dead-redemption-2", "Red Dead Redemption 2", 195_421, true),
-        new("mafia-the-old-country", "Mafia: The Old Country", 18_064, true),
+        new("north-harbor", ShowcaseGame, 24_310, true), new("lantern-coast", "Lantern Coast", 11_872, true),
+        new("iron-meadow", "Iron Meadow", 6_540, true),
     ];
 
     private static void RunShowcase(Application app, string folder)
@@ -56,7 +56,7 @@ public static partial class ScreenRenderer
         // Ana ekranın sayaçları (kare hızı, satır sayısı) birkaç saniyede oturur.
         Save(() => Home(Showcase()), Width, Height, File("01-ana"), settleMs: 2600);
         Save(() => Overlay(Showcase()), 1280, 720, File("02-altyazi-penceresi"));
-        Save(() => Detach(Shell(Showcase(packs: ShowcasePacks), ShellTab.Settings, SettingsDestination.Packs)), Width, Height, File("03-oyun-paketleri"));
+        Save(() => Detach(Shell(Showcase(), ShellTab.Settings, SettingsDestination.Packs)), Width, Height, File("03-oyun-paketleri"));
         Save(() => Detach(Shell(Showcase(), ShellTab.Settings, SettingsDestination.Translation)), Width, Height, File("04-ayarlar"));
         Save(() => Detach(Shell(Showcase(), ShellTab.Settings, SettingsDestination.Subtitles)), Width, Height, File("05-ayarlar-altyazi"));
         Save(() => new OnboardingView(ShowcaseSetup(OnboardingStep.Console)), Width, Height, File("06-kurulum-konsol"));
@@ -96,7 +96,7 @@ public static partial class ScreenRenderer
         }
         ThemeManager.Apply(app.Resources, true);
         foreach (var (page, title) in pages)
-            Save(() => Detach(Shell(Showcase(running: false, free: true), ShellTab.Settings, page)), Width, 3400, Path.Combine(folder, $"tam-ayarlar-{title}.png"));
+            Save(() => Detach(Shell(Showcase(running: false), ShellTab.Settings, page)), Width, 3400, Path.Combine(folder, $"tam-ayarlar-{title}.png"));
         Save(() => Home(Troubled()), Width, 1500, Path.Combine(folder, "tam-ana-dikkat.png"), settleMs: 1200);
         foreach (var step in new[] { OnboardingStep.Console, OnboardingStep.BetterTranslation })
             Save(() => new OnboardingView(ShowcaseSetup(step)), Width, 1300, Path.Combine(folder, $"tam-kurulum-{step}.png"));
@@ -139,8 +139,8 @@ public static partial class ScreenRenderer
         ? [new("Salon TV", "192.168.1.50"), new("Yatak Odası TV", "192.168.1.51")]
         : [new("Living Room TV", "192.168.1.50"), new("Bedroom TV", "192.168.1.51")];
 
-    /// <summary>Kurulumu bitmiş uygulama: konsol ve TV bağlı, oyun tanınmış, uygulama güncel; istenirse çeviri sürüyor.</summary>
-    private static AppController Showcase(bool running = true, bool free = false, IReadOnlyList<GamePackLibrary.Info>? packs = null)
+    /// <summary>Kurulumu bitmiş uygulama: konsol ve TV bağlı, oyun tanınmış, ücretsiz motor, uygulama güncel; istenirse çeviri sürüyor.</summary>
+    private static AppController Showcase(bool running = true)
     {
         var values = new Dictionary<string, object>
         {
@@ -149,12 +149,10 @@ public static partial class ScreenRenderer
             [StoreKeys.Tv] = ShowcaseTvs[0],
             [StoreKeys.TvKey] = "key",
         };
-        if (!free) values[StoreKeys.GeminiKey] = "sample";
         var settings = new UserSettings { SettingsLayoutNoticeSeen = true, UsageNoticeSeen = true };
         var controller = new AppController(new ShowcaseServices(), new ShowcaseStore(values),
-            new ShowcaseSettings(free ? settings : settings.WithEngine(TranslationEngine.Gemini)), new DemoSleep(), Localizer.Current, action => action());
-        // Uydurma oyunun paketi yalnız ana ekranda ("Paket Var"); Paketler sayfası gerçek paket adlarını gösterir.
-        Set(controller, nameof(AppController.InstalledPacks), packs ?? [new("north-harbor", ShowcaseGame, 212, true)]);
+            new ShowcaseSettings(settings), new DemoSleep(), Localizer.Current, action => action());
+        Set(controller, nameof(AppController.InstalledPacks), ShowcasePacks);
         controller.ChooseGame(ShowcaseGame);
         if (running) Start(controller);
         return controller;

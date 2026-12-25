@@ -95,6 +95,8 @@ public partial class SettingsView : UserControl
         Unloaded += (_, _) => tvOutcomeTimer.Stop();
         lastTvClients = controller.TvClients;
         wasInstallingTvApp = controller.TvApp.Kind == TvAppKind.Working;
+        // Kart sayfa kurulurken de dolar; yoksa TV'nin adı ve adresi ilk durum değişikliğine dek görünmez.
+        ShowTvStatus();
         ShowTvActions();
         ShowTvAppRow();
         ShowHdmiInput();
