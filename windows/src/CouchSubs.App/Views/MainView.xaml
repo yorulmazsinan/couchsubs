@@ -331,8 +331,9 @@
                             <c:Chip x:Name="StateChip" />
                             <TextBlock Text="{t:T 'Subtitles will appear here while you play.'}" Style="{StaticResource HintText}" Margin="{t:Sp '0,s,0,0'}" />
                         </StackPanel>
-                        <ScrollViewer x:Name="FeedScroll" MaxHeight="200" Style="{StaticResource CardScroll}">
-                            <ItemsControl x:Name="Feed" Focusable="False" AlternationCount="1000">
+                        <!-- Alt kenarda solar: yarım görünen satır kesik cümle sanılmaz (Mac aynı). -->
+                        <ScrollViewer x:Name="FeedScroll" MaxHeight="200" Style="{StaticResource CardScroll}" c:ScrollFade.Bottom="True">
+                            <ItemsControl x:Name="Feed" Focusable="False" AlternationCount="1000" Margin="{t:Sp '0,0,0,s'}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel x:Name="Line" Margin="{t:Sp '0,0,0,s'}">

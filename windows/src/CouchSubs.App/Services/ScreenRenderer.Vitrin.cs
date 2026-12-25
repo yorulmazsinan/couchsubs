@@ -37,11 +37,11 @@ public static partial class ScreenRenderer
         return ($"{speaker}: {DemoScript.Lines[line].English}", $"{speaker}: {DemoScript.Lines[line].Turkish}");
     })];
 
-    /// <summary>Paketler sayfasının örnek listesi: uydurma adlar (gerçek oyunun adı ve kapağı görüntüye girmez).</summary>
+    /// <summary>Paketler sayfasının örnek listesi: uydurma adlar, Mac ile aynı (gerçek oyunun adı ve kapağı görüntüye girmez).</summary>
     private static readonly IReadOnlyList<GamePackLibrary.Info> ShowcasePacks =
     [
-        new("north-harbor", ShowcaseGame, 24_310, true), new("lantern-coast", "Lantern Coast", 11_872, true),
-        new("iron-meadow", "Iron Meadow", 6_540, true),
+        new("north-harbor", ShowcaseGame, 42_180, true), new("the-long-ferry", "The Long Ferry", 18_064, true),
+        new("storm-over-kestrel", "Storm Over Kestrel", 9_732, true),
     ];
 
     private static void RunShowcase(Application app, string folder)
