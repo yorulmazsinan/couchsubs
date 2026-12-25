@@ -2,7 +2,7 @@
 # README ve mağaza görüntüleri: uygulamanın kendi ekranları, örnek verilerle (scripts/mac-screenshots.sh,
 # scripts/ios-screenshots.sh). Elle başlatılır; PNG'ler "ekran-goruntuleri-<platform>" eserinde 14 gün durur, depoya
 # hiçbir şey yazılmaz, sır kullanılmaz. Betik yoksa o platformun adımları atlanır.
-# Çalıştırma: gh workflow run screenshots.yml -f platform=mac -f lang=all
+# Çalıştırma: gh workflow run screenshots.yml -f platform=mac -f lang=all -f version=1.0.2
 name: screenshots
 
 on:
@@ -18,6 +18,10 @@ on:
         type: choice
         options: [all, tr, en]
         default: all
+      version:
+        description: Ayarlar'da görünen sürüm (mağaza görüntüleri için; boşsa projedeki)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -41,6 +45,7 @@ jobs:
     timeout-minutes: 90
     env:
       SCREENSHOT_LANG: ${{ inputs.lang || 'all' }}
+      VERSION: ${{ inputs.version }}
       SCRIPT: scripts/${{ matrix.platform }}-screenshots.sh
       OUT: ${{ github.workspace }}/build/screenshots/${{ matrix.platform }}
     steps:
