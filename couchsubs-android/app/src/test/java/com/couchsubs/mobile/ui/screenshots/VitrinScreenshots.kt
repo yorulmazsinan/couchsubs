@@ -58,6 +58,7 @@ import com.couchsubs.mobile.ui.PacksScreen
 import com.couchsubs.mobile.ui.PairScreen
 import com.couchsubs.mobile.ui.PhoneSubtitleActivity
 import com.couchsubs.mobile.ui.PhoneTab
+import com.couchsubs.mobile.ui.PsnLoginScreen
 import com.couchsubs.mobile.ui.SettingsActions
 import com.couchsubs.mobile.ui.SettingsPage
 import com.couchsubs.mobile.ui.SettingsPageId
@@ -263,6 +264,12 @@ class VitrinScreenshots {
             PairScreen(search = { listOf(ConsoleInfo(console.host, console.name, isAwake = true, target = com.couchsubs.mobile.remoteplay.ConsoleTarget.PS5_1)) }) {}
         }
         Services.settings.console = console
+    }
+
+    /** Yalnız README ve site: kurulumun ikinci PSN hesabı adımı. */
+    @Test fun psnGirisi() = each(Size.README) { size, language ->
+        prepare(language)
+        shoot(size, "09-psn-girisi", language, null) { PsnLoginScreen(onBack = {}, onSkip = {}) {} }
     }
 
     @Test fun altyaziHedefi() = each(Size.PHONE, Size.README) { size, language ->

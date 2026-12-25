@@ -566,19 +566,19 @@ footer a{color:var(--cream)}
           <div class="tabs" role="tablist" aria-label="Masaüstü ekranları">
             <button role="tab" aria-selected="true" aria-controls="desk" data-shot="0">Ana ekran</button>
             <button role="tab" aria-selected="false" aria-controls="desk" data-shot="1">Oyun üstünde</button>
-            <button role="tab" aria-selected="false" aria-controls="desk" data-shot="2">Açık görünüm</button>
+            <button role="tab" aria-selected="false" aria-controls="desk" data-shot="2">Oyun paketleri</button>
           </div>
           <div class="desk" id="desk" role="tabpanel">
             <img class="on" src="img/windows-ana.webp" alt="CouchSubs ana ekranı: PS5 ve TV bağlı, canlı altyazıda Türkçe çeviri ve İngilizce aslı" width="2400" height="1520" loading="lazy">
             <img src="img/windows-pencere.webp" alt="Altyazı penceresi oyun görüntüsünün üstünde, sürükleyip taşınabilir" width="2400" height="1350" loading="lazy">
-            <img src="img/windows-ana-acik.webp" alt="Açık görünümde CouchSubs ana ekranı" width="2400" height="1520" loading="lazy">
+            <img src="img/windows-paketler.webp" alt="Ayarlar: sekiz oyunun hazır çeviri paketi" width="2400" height="1520" loading="lazy">
           </div>
           <p class="caption" id="desk-cap">Canlı altyazı: Türkçesi büyük, İngilizce aslı altında.</p>
         </div>
         <div class="phones-col">
           <div class="phones">
             <div class="phone"><img src="img/telefon-calisiyor.webp" alt="Telefon ekranı: çeviri sürüyor, hazır paketten gelen satırlar" width="780" height="1688" loading="lazy"></div>
-            <div class="phone"><img src="img/telefon-paketler.webp" alt="Telefon ekranı: yedi oyunun hazır çeviri paketi" width="780" height="1688" loading="lazy"></div>
+            <div class="phone"><img src="img/telefon-paketler.webp" alt="Telefon ekranı: oyunların hazır çeviri paketleri" width="780" height="1688" loading="lazy"></div>
           </div>
           <p class="soon"><b>Android</b> uygulaması Google Play'de, <b>iPhone</b> uygulaması App Store'da. Telefonda bilgisayar gerekmez.</p>
         </div>
@@ -838,8 +838,8 @@ footer a{color:var(--cream)}
             <p>Eski sürümlerde olan bir hataydı: CouchSubs'ı güncelle (uygulama içinden ya da İndir bölümünden). Bazı ağlarda cihazların verdiği "bağlantı zorla kapatıldı" yanıtı TV aramasında uygulamayı kapatıyordu; artık atlanıyor ve arama sürüyor.</p>
           </details>
           <details>
-            <summary>Android TV'de "Eşleştirme tamamlanmadı" yazıyor, "TV'de test et" yazısı gelmiyor.</summary>
-            <p>Eski sürümlerde olan bir hataydı: bilgisayardaki CouchSubs'ı güncelle; TV uygulaması da kendiliğinden güncellenir. Güncel sürümde "TV'de test et" eşleştirme onayını kendisi açar; TV'de 6 haneli kod çıkınca bilgisayarda ya da telefonda "Bu TV eşleşsin mi?" sorusunu onayla. "Yeniden kur" ya da Geri tuşu bunu çözmez. LG ve Samsung etkilenmez.</p>
+            <summary>Android TV'de "Eşleştirme tamamlanmadı" yazıyor, "TV'de Dene" yazısı gelmiyor.</summary>
+            <p>Eski sürümlerde olan bir hataydı: bilgisayardaki CouchSubs'ı güncelle; TV uygulaması da kendiliğinden güncellenir. Güncel sürümde "TV'de Dene" eşleştirme onayını kendisi açar; TV'de 6 haneli kod çıkınca bilgisayarda ya da telefonda "Bu TV eşleşsin mi?" sorusunu onayla. "Yeniden kur" ya da Geri tuşu bunu çözmez. LG ve Samsung etkilenmez.</p>
           </details>
           <details>
             <summary>Android TV'de (Philips, TCL vb.) ekran siyah kalıyor.</summary>
@@ -1039,7 +1039,7 @@ footer a{color:var(--cream)}
 
 // Ekran sekmeleri
 (function(){
-  var caps = ['Canlı altyazı: Türkçesi büyük, İngilizce aslı altında.', 'Bilgisayar ekranında altyazı penceresi oyunun üstünde durur; sürükleyip yerini seçersin.', 'Aynı ekran açık görünümde. Ayarlar\'dan Koyu, Açık ya da Sistemle aynı seçilir.'];
+  var caps = ['Canlı altyazı: Türkçesi büyük, İngilizce aslı altında.', 'Bilgisayar ekranında altyazı penceresi oyunun üstünde durur; sürükleyip yerini seçersin.', 'Hazır paketler: oyundaki satır pakette varsa Türkçesi beklemeden gelir.'];
   var tabs = document.querySelectorAll('.tabs button'), imgs = document.querySelectorAll('#desk img');
   tabs.forEach(function(t){
     t.addEventListener('click', function(){
