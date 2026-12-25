@@ -53,7 +53,6 @@ final class StoreScreenshotTests: XCTestCase {
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
             ("03-oyun-paketleri", {
-                model.installedPacks = Self.packs
                 // Testte paket sunucusu kurulmaz ve "Paketleri Şimdi Güncelle" kapalı kalır; örneği hiç istek göndermez.
                 let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("couchsubs-vitrin-\(UUID().uuidString)")
                 model.packUpdater = PackUpdater(baseURL: URL(string: "https://packs.invalid")!, directory: temporary,
@@ -133,9 +132,9 @@ final class StoreScreenshotTests: XCTestCase {
         .init(id: id, title: title, entries: entries, builtIn: true)
     }
 
-    /// Paketler sayfasının örnek listesi (paketler depoda yok; iPhone ve Android vitriniyle aynı).
-    private static let packs = [pack("gta-6", "Grand Theft Auto VI", 683_718), pack("red-dead-redemption-2", "Red Dead Redemption 2", 195_421),
-                                pack("mafia-the-old-country", "Mafia: The Old Country", 18_064)]
+    /// Kurulu paketlerin örnek listesi (paketler depoda yok); oyun adları uydurma.
+    private static let packs = [pack("north-harbor", game, 42_180), pack("the-long-ferry", "The Long Ferry", 18_064),
+                                pack("storm-over-kestrel", "Storm Over Kestrel", 9_732)]
 
     /// Kurulumu bitmiş, çeviri süren uygulama: konsol ve TV bağlı, oyun tanınmış, Canlı Akış dolu, uygulama güncel.
     private func sampleModel() async throws -> AppModel {
@@ -148,8 +147,7 @@ final class StoreScreenshotTests: XCTestCase {
         let model = AppModel(services: FakeServices(), store: store, defaults: .isolated())
         // Paketler açılışta arka planda okunur; bitince yerine örnek liste konur (paketler depoda değil).
         try await Task.sleep(for: .seconds(2))
-        // Uydurma oyunun paketi yalnız ana ekranda ("Paket Var"); Paketler sayfası gerçek paket adlarını gösterir.
-        model.installedPacks = [Self.pack("north-harbor", Self.game, 212)]
+        model.installedPacks = Self.packs
         model.settings.translationEngine = .free
         model.settings.settingsLayoutNoticeSeen = true
         model.settings.usageNoticeSeen = true

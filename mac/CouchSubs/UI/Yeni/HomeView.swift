@@ -593,6 +593,14 @@ private struct LiveFeedCard: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, DS.space("l"))
+                }
+                // Alt kenarda solar: yarım görünen satır kesik cümle sanılmaz. Alttaki pay sayesinde son satır tam okunur.
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: DS.space("l"))
+                    }
                 }
                 .animation(DS.animation(.page, gate: gate), value: feed.first?.id)
             }
