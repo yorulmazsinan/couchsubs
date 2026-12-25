@@ -901,18 +901,18 @@
         }
       }
     },
-    "PlayStation 5": {
+    "PS5 / PS4": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "PlayStation 5"
+            "value": "PS5 / PS4"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PlayStation 5"
+            "value": "PS5 / PS4"
           }
         }
       }

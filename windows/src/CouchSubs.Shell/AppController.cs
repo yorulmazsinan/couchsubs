@@ -867,7 +867,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (wasRunning) StopForRestart();
         consoleKind = kind;
         store.Save(StoreKeys.ConsoleKind, kind);
-        RemotePlayLog.Note($"Konsol türü: {(kind == GameConsoleKind.Xbox ? "Xbox (Beta)" : "PlayStation 5")}");
+        RemotePlayLog.Note($"Konsol türü: {(kind == GameConsoleKind.Xbox ? "Xbox (Beta)" : "PS5 / PS4")}");
         Changed(nameof(ConsoleKind), nameof(IsXbox), nameof(ConsoleTitle), nameof(StepCount), nameof(StepNumber), nameof(CanStart),
             nameof(CanAdvance), nameof(Ps5StatusText), nameof(PictureSourceTitle), nameof(XboxReadsWindow), nameof(NeedsXboxLink), nameof(XboxLinkTitle));
         if (wasRunning && CanStart)
