@@ -53,6 +53,8 @@ final class StoreScreenshotTests: XCTestCase {
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
             ("03-oyun-paketleri", {
+                // Oynanan paketin arkasındaki ışıma bulanıklık ister; `cacheDisplay` onu keskin leke gibi çizer.
+                model.gameChoice.clear()
                 // Testte paket sunucusu kurulmaz ve "Paketleri Şimdi Güncelle" kapalı kalır; örneği hiç istek göndermez.
                 let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("couchsubs-vitrin-\(UUID().uuidString)")
                 model.packUpdater = PackUpdater(baseURL: URL(string: "https://packs.invalid")!, directory: temporary,
