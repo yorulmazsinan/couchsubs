@@ -1491,7 +1491,8 @@ struct DSGameCover: View {
             ViewThatFits(in: .vertical) {
                 Text(verbatim: title).font(.system(size: base, weight: .bold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: title).font(.system(size: base - 2, weight: .bold)).lineLimit(3)
+                // Üç satıra kıl payı sığmayan ad kesilmek yerine biraz küçülür ("Call of Duty: Modern Warfare (2019)").
+                Text(verbatim: title).font(.system(size: base - 2, weight: .bold)).lineLimit(3).minimumScaleFactor(0.85)
             }
             .frame(maxHeight: ceil((base - 2) * 1.35 * 3), alignment: .bottomLeading)
             .foregroundStyle(.white)

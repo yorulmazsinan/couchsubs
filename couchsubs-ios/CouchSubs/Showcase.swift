@@ -26,18 +26,21 @@ enum Showcase {
     static let pairingCode = "48213907"
     /// "Başka bir cihazda göster" adresi: gerçek ağ adresi ve anahtar görüntüye girmesin.
     static let secondScreen: String? = on ? "http://192.168.1.20:8787/view?k=demo" : nil
-    /// Tanınmış oyun: gerçek oyun adı mağaza görüntüsünde en az geçsin diye uydurma ad (Android VitrinScreenshots ile aynı).
-    static let game = "North Harbor"
-    /// Paketler sayfası boş kalmasın diye birkaç paket (paketler depoda yok); adları uydurma.
-    static let packs = [("north-harbor", game, 48_210), ("silent-meridian", "Silent Meridian", 31_640), ("old-lantern-road", "Old Lantern Road", 12_480)]
+    /// Oynanan oyun, paketler ve konuşanlar dört platformun vitrininde aynı.
+    static let game = "Grand Theft Auto VI"
+    /// Yayındaki paketlerin adı ve satır sayısı (paketler depoda yok).
+    static let packs = [("gta-6", game, 683_718), ("red-dead-redemption-2", "Red Dead Redemption 2", 195_421), ("gta-v", "Grand Theft Auto V", 190_566),
+                        ("call-of-duty-modern-warfare-2019", "Call of Duty: Modern Warfare (2019)", 51_130),
+                        ("assassins-creed-shadows", "Assassin's Creed Shadows", 39_615), ("elden-ring", "Elden Ring + Shadow of the Erdtree", 37_951),
+                        ("mafia-the-old-country", "Mafia: The Old Country", 18_064), ("hogwarts-legacy", "Hogwarts Legacy", 8_621)]
         .map { GamePackLibrary.Info(id: $0.0, title: $0.1, entries: $0.2, builtIn: true) }
-    /// Örnek konuşma, en yenisi başta: deneme modunun satırları, iki uydurma konuşanla.
+    /// Örnek konuşma, en yenisi başta: deneme modunun satırları, iki konuşanla.
     static let lines = [2, 1, 0, 6, 4, 9].enumerated().map { index, line in
         let speaker = index % 2 == 0 ? speakers.0 : speakers.1, text = DemoScript.lines[line]
         return (english: speaker + ": " + text.english, turkish: speaker + ": " + text.turkish)
     }
-    static let speakers = (String("Mara"), String("Elias"))
-    /// Altyazı önizlemesinin satırları (Ayarlar › Altyazı): gerçek oyun karakteri adı geçmesin.
+    static let speakers = (String("Lucia"), String("Jason"))
+    /// Altyazı önizlemesinin satırları (Ayarlar › Altyazı).
     static let preview: [(who: String, text: String)]? = !on ? nil : [
         (speakers.1, String(DemoScript.lines[5].turkish.prefix { $0 != "." }) + "."), (speakers.0, DemoScript.lines[2].turkish),
         (speakers.1, DemoScript.lines[6].turkish)]
