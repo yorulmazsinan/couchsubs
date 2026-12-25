@@ -17,9 +17,8 @@ using CouchSubs.Shell;
 namespace CouchSubs.App.Services;
 
 /// <summary>
-/// README ve sürüm sayfası görüntüleri (<c>COUCHSUBS_RENDER_SET=vitrin</c>, dil <c>COUCHSUBS_RENDER_LANG</c>) ve yerleşim
-/// denetimi (<c>yerlesim</c>). Uygulamanın kendi ekranları, örnek verilerle: konsol ve TV bağlı, çeviri sürüyor, oyun
-/// tanınmış, Canlı Akış dolu. Görüntülerde gerçek oyun karesi, kişisel veri, hata ve reklam bandı yoktur; sahne uygulamanın
+/// README ve sürüm sayfası görüntüleri (<c>COUCHSUBS_RENDER_SET=vitrin</c>, dil <c>COUCHSUBS_RENDER_LANG</c>).
+/// Uygulamanın kendi ekranları, örnek verilerle: konsol ve TV bağlı, çeviri sürüyor, oyun tanınmış, Canlı Akış dolu. Görüntülerde gerçek oyun karesi, kişisel veri, hata ve reklam bandı yoktur; sahne uygulamanın
 /// kendi çizimi, oyun adı uydurma, cümleler deneme modunun özgün satırları (dört platformda aynı veri: Android
 /// VitrinScreenshots.kt, Mac StoreScreenshotTests).
 /// </summary>
@@ -64,42 +63,6 @@ public static partial class ScreenRenderer
         Save(() => new OnboardingView(ShowcaseSetup(OnboardingStep.Tv)), Width, Height, File("07-kurulum-tv"));
         Views.Steps.TvStep.PreviewState = null;
         Save(() => Home(Showcase(running: false)), Width, Height, File("08-ana-hazir"));
-    }
-
-    /// <summary>
-    /// Yerleşim denetimi (elle başlatılan windows.yml; COUCHSUBS_RENDER_SET=yerlesim): ana ekran (sakin ve bütün kartlar
-    /// açıkken), kurulumun konsol ve çeviri adımları ve Ayarlar, dört pencere boyunda. "tam-" öneklilerde Ayarlar sayfası baştan
-    /// sona tek görüntüde.
-    /// </summary>
-    private static void RunLayout(Application app, string folder)
-    {
-        var sizes = new (int Width, int Height, string Name)[]
-        {
-            (Width, Height, "1200x760"), (1180, 700, "1180x700"), (1093, 582, "1366x768-125"), (1280, 688, "1920x1080-150"),
-        };
-        UseShowcaseTexts();
-        var pages = SettingsPages.Take(6).ToArray();
-        foreach (var dark in new[] { true, false })
-        {
-            ThemeManager.Apply(app.Resources, dark);
-            var suffix = dark ? "koyu" : "acik";
-            foreach (var (width, height, name) in sizes)
-            {
-                string File(string screen) => Path.Combine(folder, $"{name}-{screen}-{suffix}.png");
-                Save(() => Home(Showcase()), width, height, File("ana"), settleMs: 1200);
-                Save(() => Home(Troubled()), width, height, File("ana-dikkat"), settleMs: 1200);
-                Save(() => new OnboardingView(ShowcaseSetup(OnboardingStep.Console)), width, height, File("kurulum-konsol"));
-                Save(() => new OnboardingView(ShowcaseSetup(OnboardingStep.BetterTranslation)), width, height, File("kurulum-ceviri"));
-                foreach (var (page, title) in dark ? pages : pages.Take(1))
-                    Save(() => Detach(Shell(Showcase(), ShellTab.Settings, page)), width, height, File($"ayarlar-{title}"));
-            }
-        }
-        ThemeManager.Apply(app.Resources, true);
-        foreach (var (page, title) in pages)
-            Save(() => Detach(Shell(Showcase(running: false), ShellTab.Settings, page)), Width, 3400, Path.Combine(folder, $"tam-ayarlar-{title}.png"));
-        Save(() => Home(Troubled()), Width, 1500, Path.Combine(folder, "tam-ana-dikkat.png"), settleMs: 1200);
-        foreach (var step in new[] { OnboardingStep.Console, OnboardingStep.BetterTranslation })
-            Save(() => new OnboardingView(ShowcaseSetup(step)), Width, 1300, Path.Combine(folder, $"tam-kurulum-{step}.png"));
     }
 
     /// <summary>Sayı biçimi arayüz diliyle aynı (4.120), sürüm "dev" değil, Görünüm önizlemesinde özgün cümleler.</summary>
@@ -174,16 +137,6 @@ public static partial class ScreenRenderer
         Set(controller, nameof(AppController.SessionState), SessionState.Streaming);
         Set(controller, nameof(AppController.TvClients), 1);
         Set(controller, nameof(AppController.LastTranslation), ShowcaseLines[^1].Translation);
-    }
-
-    /// <summary>Kartların hepsi açık: TV uygulaması bağlı değil, bağlantı koptu ("Yeniden bağlan"), ana hesap ipucu.</summary>
-    private static AppController Troubled()
-    {
-        var controller = Showcase();
-        Set(controller, nameof(AppController.TvClients), 0);
-        Set(controller, nameof(AppController.SessionState), SessionState.Connecting);
-        Set(controller, nameof(AppController.OffersReconnect), true);
-        return controller;
     }
 
     private static AppController ShowcaseSetup(OnboardingStep step)
