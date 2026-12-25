@@ -476,9 +476,15 @@ private struct HomeTile: View {
                         Text(key).font(.dsCaption).foregroundStyle(Color.dsMuted).lineLimit(1)
                         Circle().fill(dot).frame(width: 6, height: 6).accessibilityHidden(true)
                     }
-                    // Uzun ad iki satıra kırılır (kesilmez); tam ad ipucunda.
-                    Text(verbatim: value).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsText).lineLimit(2)
-                        .minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+                    // Değer 15 puntoda en çok iki satır; sığmayan uzun ad kesilmez, 13 puntoya iner ve en çok dört satır
+                    // olur ("Call of Duty: Modern Warfare (2019)"). Tam ad ipucunda.
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: value).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                            .frame(idealWidth: DSTextFit.twoLineWidth(value, size: 15, weight: .semibold), alignment: .leading)
+                        Text(verbatim: value).font(.system(size: 13, weight: .semibold)).lineLimit(4).minimumScaleFactor(0.85)
+                    }
+                    .foregroundStyle(Color.dsText)
+                    .fixedSize(horizontal: false, vertical: true)
                     if detail != nil || link != nil {
                         // Yan yana sığmazsa iş yazısı alt satıra iner (kesilmez; Windows aynı).
                         DSFlow(spacing: DS.space("xs"), rowSpacing: DS.space("line")) {
@@ -493,7 +499,7 @@ private struct HomeTile: View {
                         }
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, DS.space("s"))
             .padding(.vertical, DS.space("xs"))

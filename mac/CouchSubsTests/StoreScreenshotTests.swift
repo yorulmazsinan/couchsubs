@@ -14,7 +14,8 @@ import XCTest
 ///
 /// Klasörde README için pencere görüntüleri (1200 × 760 nokta, 2x), `appstore/` altında tam 2880 × 1800 piksel, saydamlığı
 /// olmayan görüntüler (düz zemin üstünde aynı pencere). Çeviri sürdüğü için reklam bandı uygulamanın kendi kuralıyla
-/// gizlidir. Görüntülerde gerçek oyun karesi, kişisel veri ve hata yoktur; sahne uygulamanın kendi çizimi, cümleler özgün, oyun adı uydurmadır.
+/// gizlidir. Görüntülerde gerçek oyun karesi, kişisel veri ve hata yoktur; sahne ve paket kapakları
+/// uygulamanın kendi çizimi, cümleler özgün; oyun adları ve paketlerin satır sayıları gerçektir.
 @MainActor
 final class StoreScreenshotTests: XCTestCase {
     private static let scale: CGFloat = 2
@@ -47,11 +48,16 @@ final class StoreScreenshotTests: XCTestCase {
         // Altyazı ayarlarının önizlemesi de aynı özgün satırlarla (Android ve Windows vitriniyle aynı).
         let samples = SubtitleSample.lines
         defer { SubtitleSample.lines = samples }
-        SubtitleSample.lines = [("Elias", DemoScript.lines[5].turkish.components(separatedBy: " Burada")[0]), ("Mara", DemoScript.lines[2].turkish),
-                                ("Elias", DemoScript.lines[6].turkish)]
+        SubtitleSample.lines = [("Jason", DemoScript.lines[5].turkish.components(separatedBy: " Burada")[0]), ("Lucia", DemoScript.lines[2].turkish),
+                                ("Jason", DemoScript.lines[6].turkish)]
 
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
+            // GEÇİCİ: uzun ad denetimi.
+            ("90-kontrol-cod", { model.gameChoice.choose("Call of Duty: Modern Warfare (2019)") }),
+            ("91-kontrol-elden", { model.gameChoice.choose("Elden Ring + Shadow of the Erdtree") }),
+            ("92-kontrol-secici", { model.gameChoice.choose("Red Dead Redemption 2"); model.gameChoice.ask() }),
+            // GEÇİCİ SONU
             ("03-oyun-paketleri", {
                 // Oynanan paketin arkasındaki ışıma bulanıklık ister; `cacheDisplay` onu keskin leke gibi çizer.
                 model.gameChoice.clear()
@@ -122,11 +128,10 @@ final class StoreScreenshotTests: XCTestCase {
                 LGTV(name: turkish ? "Yatak Odası TV" : "Bedroom TV", host: "192.168.1.51")]
     }
 
-    /// Uydurma oyun, konuşanlar ve satırlar Android'in vitrin görüntüleriyle aynı (VitrinScreenshots.kt): deneme modunun
-    /// özgün satırları; en yenisi sonda.
-    private static let game = "North Harbor"
+    /// Oynanan oyun, konuşanlar ve satırlar dört platformun vitrininde aynı: deneme modunun özgün satırları, en yenisi sonda.
+    private static let game = "Grand Theft Auto VI"
     private static let lines = [9, 4, 6, 0, 1, 2].enumerated().map { index, line in
-        let speaker = index % 2 == 0 ? "Elias" : "Mara"
+        let speaker = index % 2 == 0 ? "Jason" : "Lucia"
         return ("\(speaker): \(DemoScript.lines[line].english)", "\(speaker): \(DemoScript.lines[line].turkish)")
     }
 
@@ -134,9 +139,15 @@ final class StoreScreenshotTests: XCTestCase {
         .init(id: id, title: title, entries: entries, builtIn: true)
     }
 
-    /// Kurulu paketlerin örnek listesi (paketler depoda yok); oyun adları uydurma.
-    private static let packs = [pack("north-harbor", game, 42_180), pack("the-long-ferry", "The Long Ferry", 18_064),
-                                pack("storm-over-kestrel", "Storm Over Kestrel", 9_732)]
+    /// Kurulu paketler: yayındaki gerçek adlar ve satır sayıları, dört platformda aynı sırayla (paketlerin kendisi depoda yok).
+    private static let packs = [
+        pack("gta-6", game, 683_718), pack("red-dead-redemption-2", "Red Dead Redemption 2", 195_421),
+        pack("gta-v", "Grand Theft Auto V", 190_566),
+        pack("call-of-duty-modern-warfare-2019", "Call of Duty: Modern Warfare (2019)", 51_130),
+        pack("assassins-creed-shadows", "Assassin's Creed Shadows", 39_615),
+        pack("elden-ring", "Elden Ring + Shadow of the Erdtree", 37_951),
+        pack("mafia-the-old-country", "Mafia: The Old Country", 18_064), pack("hogwarts-legacy", "Hogwarts Legacy", 8_621),
+    ]
 
     /// Kurulumu bitmiş, çeviri süren uygulama: konsol ve TV bağlı, oyun tanınmış, Canlı Akış dolu, uygulama güncel.
     private func sampleModel() async throws -> AppModel {

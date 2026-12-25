@@ -1475,3 +1475,19 @@ private struct DSMenuAnchorView: NSViewRepresentable {
 
     func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
 }
+
+// MARK: Yazı ölçüsü
+
+/// Yazının kutusuna sığıp sığmadığını önceden söyleyen ölçü (yazı boyunu seçmek için; sistem yazı tipi).
+enum DSTextFit {
+    /// Yazının sözcükleri bölünmeden iki satıra sığdığı en dar genişlik.
+    static func twoLineWidth(_ text: String, size: CGFloat, weight: NSFont.Weight) -> CGFloat {
+        let words = text.split(separator: " ").map(String.init)
+        let font = NSFont.systemFont(ofSize: size, weight: weight)
+        func width(_ part: ArraySlice<String>) -> CGFloat {
+            (part.joined(separator: " ") as NSString).size(withAttributes: [.font: font]).width
+        }
+        let widths = words.indices.map { max(width(words[...$0]), width(words[($0 + 1)...])) }
+        return ceil(widths.min() ?? 0)
+    }
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import AppKit
 import CouchSubsCore
 import SwiftUI
 import XCTest
@@ -50,5 +51,19 @@ final class ScreenLayoutTests: XCTestCase {
         XCTAssertEqual(DSButtonRow.widths(ideal: [200, 200, 400], available: 400), [100, 100, 200])
         XCTAssertEqual(DSButtonRow.widths(ideal: [], available: 400), [])
         XCTAssertEqual(DSButtonRow.widths(ideal: [100, 100], available: 0), [0, 0])
+    }
+
+    /// Ana ekran karosunda oyun adına kalan yer ~90 nokta: "Grand Theft Auto VI" 15 puntoda iki satır, uzun adlar küçülür.
+    func testLongGameNamesUseTheSmallerSize() {
+        func width(_ name: String, _ size: CGFloat = 15) -> CGFloat { DSTextFit.twoLineWidth(name, size: size, weight: .semibold) }
+        XCTAssertLessThanOrEqual(width("Grand Theft Auto VI"), 90)
+        XCTAssertLessThanOrEqual(width("Hogwarts Legacy"), 90)
+        for name in ["Red Dead Redemption 2", "Assassin's Creed Shadows", "Elden Ring + Shadow of the Erdtree", "Call of Duty: Modern Warfare (2019)"] {
+            XCTAssertGreaterThan(width(name), 90, name)
+        }
+        XCTAssertLessThanOrEqual(width("Red Dead Redemption 2", 13), 90)
+        // Tek sözcük bölünmez; boş yazı yer istemez.
+        XCTAssertEqual(width("Cyberpunk"), ceil(("Cyberpunk" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 15, weight: .semibold)]).width))
+        XCTAssertEqual(width(""), 0)
     }
 }
