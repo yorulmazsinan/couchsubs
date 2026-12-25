@@ -680,7 +680,8 @@ public partial class MainView : UserControl
         Body.Opacity = asking ? 0.5 : 1;
         if (asking && !wasAsking)
         {
-            Theme.Motion.EnterFrom((FrameworkElement)GameAsk.Children[0], 12, Theme.Motion.Page);
+            GameAskScroll.ScrollToTop();
+            Theme.Motion.EnterFrom(GameAskCard, 12, Theme.Motion.Page);
             FocusGameSearch();
         }
         XboxAskNote.Visibility = controller.XboxNeedsGame ? Visibility.Visible : Visibility.Collapsed;
@@ -712,10 +713,10 @@ public partial class MainView : UserControl
         window.Activated += Activated;
     });
 
-    /// <summary>Kartın dışına (bulanık zemine) tıklama kartı kapatır; kartın içindeki tıklamalar buraya kendi öğesiyle gelir.</summary>
+    /// <summary>Kartın dışına (bulanık zemine) tıklama kartı kapatır; kaydırma çubuğu kendi tıklamasını kendisi işler.</summary>
     private void OnGameAskBackdrop(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (e.OriginalSource != sender) return;
+        if (GameAskCard.IsMouseOver) return;
         controller.DismissGame();
         e.Handled = true;
     }
