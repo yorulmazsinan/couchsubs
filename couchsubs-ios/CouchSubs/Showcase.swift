@@ -17,16 +17,19 @@ enum Showcase {
     static let connecting = mode == "connecting"
     /// Sayfa sonundan açılır (COUCHSUBS_SCROLL=bottom): uzun sayfaların altı da görülsün.
     static let scrollsToEnd = ProcessInfo.processInfo.environment["COUCHSUBS_SCROLL"] == "bottom"
+    /// Sayfa bu bölümden açılır (COUCHSUBS_SCROLL=look: Altyazı › Görünüm).
+    static let scrollTarget = scrollsToEnd ? nil : ProcessInfo.processInfo.environment["COUCHSUBS_SCROLL"]
     static let tvAppVersion: String? = on ? "0.9.150" : nil
 
     static let console = ConsoleInfo(host: "192.168.1.103", name: "PS5-002", isAwake: true)
     static let tv = LGTV(name: ["tr": "Salon TV"][Bundle.main.preferredLocalizations.first ?? ""] ?? "Living Room TV", host: "192.168.1.50", brand: .lg)
     static let pairingCode = "48213907"
+    /// "Başka bir cihazda göster" adresi: gerçek ağ adresi ve anahtar görüntüye girmesin.
+    static let secondScreen: String? = on ? "http://192.168.1.20:8787/view?k=demo" : nil
     /// Tanınmış oyun: gerçek oyun adı mağaza görüntüsünde en az geçsin diye uydurma ad (Android VitrinScreenshots ile aynı).
     static let game = "North Harbor"
-    /// Paketler sayfası boş kalmasın diye birkaç paket (paketler depoda yok).
-    static let packs = [("gta-6", "Grand Theft Auto VI", 683_718), ("red-dead-redemption-2", "Red Dead Redemption 2", 195_421),
-                        ("mafia-the-old-country", "Mafia: The Old Country", 18_064)]
+    /// Paketler sayfası boş kalmasın diye birkaç paket (paketler depoda yok); adları uydurma.
+    static let packs = [("north-harbor", game, 48_210), ("silent-meridian", "Silent Meridian", 31_640), ("old-lantern-road", "Old Lantern Road", 12_480)]
         .map { GamePackLibrary.Info(id: $0.0, title: $0.1, entries: $0.2, builtIn: true) }
     /// Örnek konuşma, en yenisi başta: deneme modunun satırları, iki uydurma konuşanla.
     static let lines = [2, 1, 0, 6, 4, 9].enumerated().map { index, line in
@@ -43,6 +46,8 @@ enum Showcase {
     static let on = false
     static let running = false
     static let scrollsToEnd = false
+    static let scrollTarget: String? = nil
+    static let secondScreen: String? = nil
     static let tvAppVersion: String? = nil
     static let preview: [(who: String, text: String)]? = nil
     static var frame: CGImage? { nil }

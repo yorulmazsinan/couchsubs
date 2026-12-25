@@ -405,6 +405,7 @@ struct MobileInfoRow: View {
                 .monospacedDigit()
                 .foregroundStyle(Mobile.Palette.text)
                 .lineLimit(1)
+                .minimumScaleFactor(0.6)
             RowChevron()
         }
         .frame(minHeight: Mobile.Control.row)
@@ -682,6 +683,7 @@ struct MobileScreen<Header: View, Content: View, Bottom: View>: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .opensAtEnd(Showcase.scrollsToEnd)
+        .opens(at: Showcase.scrollTarget)
         .softScrollEdges()
         .edgeBar(.top) {
             header
@@ -723,6 +725,20 @@ extension View {
     /// Yalnız ekran görüntüsü kipinde (`Showcase.scrollsToEnd`): sayfa sonundan açılır.
     @ViewBuilder func opensAtEnd(_ on: Bool) -> some View {
         if on, #available(iOS 17, *) { defaultScrollAnchor(.bottom) } else { self }
+    }
+
+    /// Yalnız ekran görüntüsü kipinde (`Showcase.scrollTarget`): sayfa bu kimlikli bölümden açılır.
+    @ViewBuilder func opens(at target: String?) -> some View {
+        if let target {
+            ScrollViewReader { proxy in
+                task {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    proxy.scrollTo(target, anchor: .top)
+                }
+            }
+        } else {
+            self
+        }
     }
 
     /// iPad'in geniş penceresinde ortada en çok `Mobile.Layout.column` genişliğinde sütun; `on` false ise (iPhone, dar
@@ -991,14 +1007,23 @@ extension View {
 }
 
 /// İki sütunlu bento ızgara: aralık 12; `bentoWide()` kartlar tam satır. Bir satırdaki kartların yüksekliği eşittir.
-struct BentoGrid: Layout {
+struct BentoGrid<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Erişilebilirlik yazı boylarında karolar alt alta iner: yarım karoda sözcük ortadan bölünüyordu ("PS5-00/2").
+    var body: some View { BentoLayout(stacked: typeSize.isAccessibilitySize) { content } }
+}
+
+private struct BentoLayout: Layout {
     var spacing: CGFloat = Mobile.Space.gap
+    let stacked: Bool
 
     private func rows(_ subviews: Subviews) -> [[Int]] {
         var rows: [[Int]] = []
         var current: [Int] = []
         for index in subviews.indices {
-            if subviews[index][BentoWideKey.self] {
+            if isWide(subviews[index]) {
                 if !current.isEmpty { rows.append(current); current = [] }
                 rows.append([index])
             } else {
@@ -1010,10 +1035,12 @@ struct BentoGrid: Layout {
         return rows
     }
 
+    private func isWide(_ view: Subviews.Element) -> Bool { stacked || view[BentoWideKey.self] }
+
     private func heights(_ rows: [[Int]], width: CGFloat, subviews: Subviews) -> [CGFloat] {
         let column = (width - spacing) / 2
         return rows.map { row in
-            let cellWidth = row.count == 1 && subviews[row[0]][BentoWideKey.self] ? width : column
+            let cellWidth = row.count == 1 && isWide(subviews[row[0]]) ? width : column
             return row.map { subviews[$0].sizeThatFits(ProposedViewSize(width: cellWidth, height: nil)).height }.max() ?? 0
         }
     }
@@ -1032,7 +1059,7 @@ struct BentoGrid: Layout {
         var y = bounds.minY
         for (row, height) in zip(allRows, rowHeights) {
             for (position, index) in row.enumerated() {
-                let wide = subviews[index][BentoWideKey.self]
+                let wide = isWide(subviews[index])
                 let width = wide ? bounds.width : column
                 let x = bounds.minX + (wide ? 0 : CGFloat(position) * (column + spacing))
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: width, height: height))

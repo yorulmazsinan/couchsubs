@@ -140,6 +140,8 @@ struct CouchSubsApp: App {
                 .environmentObject(app)
                 .environmentObject(promo)
                 .appSurface()
+                // Mağaza görüntüsünde iPad'in pencere tutamacı görünmesin.
+                .persistentSystemOverlays(Showcase.on ? .hidden : .automatic)
                 // Meta'nın dönüş adresleri.
                 .onOpenURL { url in
                     guard AppConfig.facebookAppID != nil else { return }

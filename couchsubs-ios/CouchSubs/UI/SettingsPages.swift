@@ -740,9 +740,11 @@ struct PhoneSubtitlePreview: View {
             PreviewScene()
             VStack(spacing: Mobile.Space.hair) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                    (Text(verbatim: model.settings.showSpeakerNames ? line.who + ": " : "").foregroundColor(nameColor(line.who, index: index, style: style))
+                    // Aynı konuşan her satırda aynı renkte (Mac ile aynı).
+                    let name = nameColor(line.who, index: lines.firstIndex { $0.who == line.who } ?? index, style: style)
+                    (Text(verbatim: model.settings.showSpeakerNames ? line.who + ": " : "").foregroundColor(name)
                      + Text(verbatim: line.text).foregroundColor(model.settings.speakerColors && style.nameColorMode == .line
-                                                                    ? nameColor(line.who, index: index, style: style)
+                                                                    ? name
                                                                     : SubtitlePalette.color(SubtitlePalette.textHex(style)) ?? .white))
                         .font(.system(size: CGFloat(display) * 0.4, weight: style.bold ? .bold : .semibold))
                         .multilineTextAlignment(.center)
@@ -801,6 +803,8 @@ private struct SubtitleLookTiles: View {
 
     var body: some View {
         let style = model.settings.style
+        // Mağaza görüntüsü buradan açılır (COUCHSUBS_SCROLL=look).
+        if Showcase.scrollTarget != nil { Color.clear.frame(height: 0).id("look") }
         Tile(spacing: Mobile.Space.unit) {
             VStack(alignment: .leading, spacing: Mobile.Space.gap) {
                 SectionTitle("Look")

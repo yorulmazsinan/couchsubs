@@ -46,13 +46,14 @@ SHOTS=(
   "03-altyazi-ekrani|running|COUCHSUBS_SUBTITLES=1"
   "04-paketler|running|COUCHSUBS_ROUTE=packs"
   "05-ayarlar|running|COUCHSUBS_ROUTE=tab:settings"
-  "06-ayarlar-altyazi|running|COUCHSUBS_ROUTE=subtitles"
+  "06-ayarlar-altyazi|running|COUCHSUBS_ROUTE=subtitles COUCHSUBS_SCROLL=look"
   "07-konsol-eslestirme|idle|COUCHSUBS_SETUP_STEP=console"
   "08-altyazi-hedefi|idle|COUCHSUBS_SETUP_STEP=output"
 )
 if [[ -n "${CHECK:-}" ]]; then
   SHOTS+=(
     "kontrol-ayarlar-ceviri|idle|COUCHSUBS_ROUTE=translation"
+    "kontrol-ayarlar-altyazi|idle|COUCHSUBS_ROUTE=subtitles"
     "kontrol-ayarlar-altyazi-alt|idle|COUCHSUBS_ROUTE=subtitles COUCHSUBS_SCROLL=bottom"
     "kontrol-ayarlar-okuma|idle|COUCHSUBS_ROUTE=reading"
     "kontrol-ayarlar-okuma-alt|idle|COUCHSUBS_ROUTE=reading COUCHSUBS_SCROLL=bottom"

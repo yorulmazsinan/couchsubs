@@ -175,9 +175,9 @@ struct DSTabs<Value: Hashable>: View {
     }
 
     /// Dört seçenekte en uzun ad eşit paya küçülmeden sığmıyorsa ikişerli iki satır (Mac'teki `wraps` gibi; "Karaktere Göre"
-    /// kesiliyordu). Üç seçenek yalnız erişilebilirlik yazı boylarında alt alta iner.
+    /// kesiliyordu). İki ve üç seçenek yalnız erişilebilirlik yazı boylarında alt alta iner.
     var body: some View {
-        if items.count > 3 || items.count == 3 && typeSize.isAccessibilitySize {
+        if items.count > 3 || typeSize.isAccessibilitySize {
             ViewThatFits(in: .horizontal) {
                 row(evenly: true)
                 grid
@@ -190,7 +190,7 @@ struct DSTabs<Value: Hashable>: View {
     private var grid: some View {
         let shape = RoundedRectangle(cornerRadius: DS.size("tab") / 2 + DS.space("xxs"), style: .continuous)
         let column = GridItem(.flexible(), spacing: DS.space("xxs"))
-        return LazyVGrid(columns: items.count == 3 ? [column] : [column, column], spacing: DS.space("xxs")) {
+        return LazyVGrid(columns: items.count < 4 ? [column] : [column, column], spacing: DS.space("xxs")) {
             ForEach(items) { item in tab(item) }
         }
         .padding(DS.space("xxs"))

@@ -124,10 +124,15 @@ struct PacksScreen: View {
         } label: {
             VStack(alignment: .leading, spacing: Mobile.Space.titleToBody) {
                 DSGameCover(title: pack.title, status: playing ? "Now playing" : on ? "Installed" : "Off", selected: playing)
-                Text(Self.linesText(pack.entries)).font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                // Küçülen sayı da tam satır yer kaplar: yan yana kapaklar aynı hizada kalır.
+                ZStack(alignment: .leading) {
+                    Text(verbatim: " ").hidden()
+                    Text(Self.linesText(pack.entries)).foregroundStyle(Mobile.Palette.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .font(Mobile.TypeScale.caption)
             }
             .frame(width: DS.size("coverWidthRail"), alignment: .leading)
             .opacity(on && model.settings.gamePacks ? 1 : 0.5)

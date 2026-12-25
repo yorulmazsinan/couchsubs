@@ -230,7 +230,7 @@ struct HomeScreen: View {
                         Text(model.installedPacks.isEmpty ? String(localized: "GTA 6, GTA V, Red Dead Redemption 2, Mafia and more")
                              : PacksScreen.summary(model.installedPacks))
                             .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
-                            .lineLimit(1)
+                            .multilineTextAlignment(.leading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     if !model.settings.gamePacks { MobilePill(text: String(localized: "Off")) }
@@ -687,7 +687,7 @@ struct SubtitleScreen: View {
                 })
             // "Arka planda sürdür" açıkken PiP katmanı altyazının arkasında, tam ekran ve neredeyse saydam: kullanıcı
             // görmez (siyah zeminde %1), iOS ise görünür sayar; bu ekrandan çıkınca görüntü küçük pencerede sürer.
-            if model.backgroundPiP && BackgroundPiP.isSupported {
+            if model.backgroundPiP && BackgroundPiP.isSupported && !Showcase.on {
                 PiPPreview()
                     .ignoresSafeArea()
                     .opacity(0.01)

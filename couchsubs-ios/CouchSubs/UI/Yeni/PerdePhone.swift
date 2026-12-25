@@ -187,17 +187,19 @@ struct PerdeAccountTile: View {
     let on: Bool
     let status: LocalizedStringKey
     var call: LocalizedStringKey?
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DS.radius("tile"), style: .continuous)
         VStack(alignment: .leading, spacing: DS.space("s")) {
-            // Dar ekranda (SE) durum hapı rozetin yanına sığmazsa altına iner; kart hiçbir boyda taşmaz.
-            ViewThatFits(in: .horizontal) {
+            // iPhone'da "Giriş yapıldı" hapı rozetin yanına sığmıyor: yan yana iki kart aynı düzende kalsın diye ikisinde de altta.
+            if sizeClass == .regular {
                 HStack(spacing: DS.space("xs")) {
                     avatar
                     Spacer(minLength: 0)
                     chip
                 }
+            } else {
                 VStack(alignment: .leading, spacing: DS.space("xs")) {
                     avatar
                     chip
