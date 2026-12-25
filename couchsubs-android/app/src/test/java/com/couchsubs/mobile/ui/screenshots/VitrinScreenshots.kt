@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Vitrin görüntüleri: Google Play kaydı ve README için, uygulamanın kendi ekranlarından (tasarım panosu değil). Türkçe ve
 // İngilizce, koyu tema, reklam bandı ve tanıtım yok; konsol ve TV bağlı, çeviri sürüyor. Oyun karesi, oyun kapağı, marka logosu
-// ve gerçek kişisel veri yok: cümleler deneme modununki (DemoScript, bizim yazdığımız), oyun adı uydurma, adresler örnek
+// ve gerçek kişisel veri yok: cümleler deneme modununki (DemoScript, bizim yazdığımız), oyun ve paket adları gerçek, adresler örnek
 // (192.168.1.x). Ekranlar ve adlar iPhone'daki scripts/ios-screenshots.sh ile aynı.
 //
 // Kullanım (couchsubs-android klasöründe; oyun paketleri gerekmez, ağa bağlanılmaz):
@@ -103,8 +103,8 @@ class VitrinScreenshots {
     private enum class Language(val code: String, val tvName: String) { TR("tr", "Salon TV"), EN("en", "Living Room TV") }
 
     private companion object {
-        /** Tanınmış oyun: gerçek oyun adı mağaza görüntüsünde en az geçsin diye uydurma ad. */
-        const val GAME = "North Harbor"
+        /** Tanınmış oyun (dört platformun vitrininde aynı). */
+        const val GAME = "Grand Theft Auto VI"
         const val TV_HOST = "192.168.1.50"
     }
 
@@ -132,21 +132,23 @@ class VitrinScreenshots {
         settings.lastSessionMs = 102 * 60_000L
     }
 
-    /** Örnek konuşma, en yenisi başta: deneme modunun satırları, iki uydurma konuşanla. */
+    /** Örnek konuşma, en yenisi başta: deneme modunun satırları, iki konuşanla. */
     private val lines = listOf(2, 1, 0, 6, 4, 9).mapIndexed { index, line ->
-        val speaker = if (index % 2 == 0) "Mara" else "Elias"
+        val speaker = if (index % 2 == 0) "Lucia" else "Jason"
         DemoScript.lines[line].let {
             ShownPair("$speaker: ${it.english}", "$speaker: ${it.turkish}", if (index == 3) "motor" else "paket", ocrMs = 41, totalMs = 180)
         }
     }
 
     /** Altyazı önizlemesinin örnek satırları (Ayarlar › Altyazı). */
-    private val preview = listOf("Elias" to DemoScript.lines[5].turkish.substringBefore(" Burada"), "Mara" to DemoScript.lines[2].turkish,
-        "Elias" to DemoScript.lines[6].turkish)
+    private val preview = listOf("Jason" to DemoScript.lines[5].turkish.substringBefore(" Burada"), "Lucia" to DemoScript.lines[2].turkish,
+        "Cal" to DemoScript.lines[6].turkish)
 
-    /** Paketler sayfası boş kalmasın diye birkaç paket (paketler depoda yok; iPhone Showcase.packs ile aynı). */
-    private val packs = listOf(Triple("gta-6", "Grand Theft Auto VI", 683_718), Triple("red-dead-redemption-2", "Red Dead Redemption 2", 195_421),
-        Triple("mafia-the-old-country", "Mafia: The Old Country", 18_064))
+    /** Paketler sayfası: yayındaki paketlerin adı ve satır sayısı (paketler depoda yok; Mac, Windows ve iPhone vitriniyle aynı). */
+    private val packs = listOf(Triple("gta-6", GAME, 683_718), Triple("red-dead-redemption-2", "Red Dead Redemption 2", 195_421),
+        Triple("gta-v", "Grand Theft Auto V", 190_566), Triple("call-of-duty-modern-warfare-2019", "Call of Duty: Modern Warfare (2019)", 51_130),
+        Triple("assassins-creed-shadows", "Assassin's Creed Shadows", 39_615), Triple("elden-ring", "Elden Ring + Shadow of the Erdtree", 37_951),
+        Triple("mafia-the-old-country", "Mafia: The Old Country", 18_064), Triple("hogwarts-legacy", "Hogwarts Legacy", 8_621))
 
     private fun live(language: Language) = LiveStatus(running = true, streaming = true, startedAt = System.currentTimeMillis() - 1_452_000,
         connectedTvs = 1, engineLabel = if (language == Language.TR) "Ücretsiz" else "Free", game = GAME, packInUse = GAME,

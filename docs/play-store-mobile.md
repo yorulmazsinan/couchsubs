@@ -208,8 +208,8 @@ Telefon sırası: çeviri sürüyor, telefondaki altyazı ekranı, ana ekran, al
 eşleştirme, Ayarlar. Tablette ilk dördü.
 
 Görüntülerde olmayanlar (yeni ekran eklenirken de uyulur): oyun görüntüsü, oyun kapağı ya da logosu, PlayStation/Xbox/TV markası
-logosu, kişisel veri, hata ya da uyarı, sürüm adında "beta", tanıtım şeridi. Oyun adı uydurmadır, cümleler deneme modununkidir;
-gerçek oyun adı yalnız Oyun Paketleri ekranında ve ana ekrandaki paket satırında, düz yazıyla geçer. Paket kapakları uygulamanın
+logosu, kişisel veri, hata ya da uyarı, sürüm adında "beta", tanıtım şeridi. Oyun ve paket adları gerçektir (yayındaki
+paketler; dört platformun vitrininde aynı), düz yazıyla geçer; cümleler deneme modununkidir. Paket kapakları uygulamanın
 kendi çizimidir (renkli zemin ve adın harfleri), oyun görseli içermez.
 
 ## 4. Uygulama içeriği formları (Play Console sırasıyla)
@@ -333,8 +333,9 @@ e-posta, telefon, kişiler, mesajlar, fotoğraf/video, ses, dosyalar, takvim, sa
 - **Sürüm denetimi (Play In-App Updates):** Ayarlar açılınca "güncelleme var mı" sorusu telefondaki Play Store'a gider (yalnız
   Play'den kurulan sürümde, en çok altı saatte bir). Google'ın belgesine göre işlenen: cihaz bilgisi, uygulama sürümü, yüklü
   modül listesi; yalnız güncelleme olup olmadığını belirlemek için, şifreli, üçüncü tarafa aktarılmaz
-  (https://developer.android.com/guide/playcore/in-app-updates). Google formu doldurmayı geliştiriciye bırakıyor; muhafazakâr
-  seçenek "Uygulama bilgileri ve performansı › Teşhis" satırına (ML Kit gibi: toplanır, paylaşılmaz, uygulama işlevi) katmak.
+  (https://developer.android.com/guide/playcore/in-app-updates). "Uygulama bilgileri ve performansı › Teşhis" satırına girer
+  (ML Kit gibi: toplanır, paylaşılmaz, uygulama işlevi). Yayındaki beyanda bu satır zaten var (25 Aralık 2026'da mağaza
+  sayfasından bakıldı), form değişmez.
 
 **Meta neden "paylaşılır":** Meta App Events, Meta'nın kendi koşullarıyla işlenir (salt hizmet sağlayıcı sayılması
 tartışmalı). Uygulama reklam kimliğini toplamıyor, otomatik başlatma ve reklam kimliği manifestte kapalı, olay
