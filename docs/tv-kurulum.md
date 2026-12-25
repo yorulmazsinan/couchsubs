@@ -282,7 +282,7 @@ açılır; TV, PS5'i kendi HDMI girişinde (kendi görüntü ayarları, oyun mod
 geldi" dediği için uygulama bunu fark edemiyordu, altyazı yalnız Katman seçilince geliyordu. Google Play'den kurulan
 kopyada Katman yoktur; orada Otomatik uygulamanın içinde kalır.
 
-PS5'i CouchSubs'ın içinde görmek isterseniz bilgisayarda ya da telefonda Ayarlar'daki **Görüntü modu**'ndan
+PS5'i CouchSubs'ın içinde görmek isterseniz bilgisayarda ya da telefonda Ayarlar › Uygulama › Gelişmiş › **Görüntü modu**'ndan
 **Uygulama içinde**'yi seçin. Bazı TV'ler (ör. Sony Bravia) bu görüntüyü HDMI girişi olarak değil uygulama olarak
 işler: uygulama açıkken görüntü modu değişebilir, oyun modu ya da HDR kapanabilir; o zaman Otomatik'e ya da Katman'a
 dönün.
@@ -314,7 +314,7 @@ ses düzeyini kısmaz; HDMI sesi TV'nin kendi uygulama içi oynatıcısında ça
 harici ses cihazı bağlıyken PS5 sesi sıkıştırılmış (Dolby/DTS) gönderiyor, TV kendi girişinde bunu cihaza olduğu gibi
 geçiriyor, uygulama içindeki yolda geçirmiyor. Şunları sırayla deneyin:
 
-1. **Android TV:** Görüntü modunu **Katman** yapın (bilgisayarda ya da telefonda Ayarlar › TV'de › **Görüntü modu**).
+1. **Android TV:** Görüntü modunu **Katman** yapın (bilgisayarda ya da telefonda Ayarlar › Uygulama › Gelişmiş › **Görüntü modu**).
    Katmanda PS5 TV'nin kendi HDMI girişinde açılır, ses de TV'nin kendi yolundan gelir (#57). Katman, bilgisayarın ya
    da telefonun kurduğu TV uygulamasında vardır; Google Play'den kurulan kopyada yoktur.
 2. TV'nin dijital ses çıkışını **Otomatik** ya da **PCM** yapın (**Geçiş/Pass Through/Bitstream** değil). LG: **Ayarlar ›

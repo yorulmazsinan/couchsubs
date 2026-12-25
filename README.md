@@ -139,13 +139,13 @@ yalnız altyazıyı okumak için kullanır. Siz oyunu HDMI'dan, gecikmesiz oynam
   Değiştirme**'yi kapatın. Samsung TV'yi yeniden başlatmak için güç tuşunu TV kapanıp Samsung logosuyla
   yeniden açılana kadar (yaklaşık 5 saniye) basılı tutun ya da fişini 30 saniye çekin; TV kapanınca bırakırsanız
   yalnız bekleme moduna geçer.
-- Altyazı, oyunda altyazı açıksa okunabilir. Bölgeyi **Ayarlar › Altyazı alanı**'ndan oyuna göre ayarlayabilirsiniz.
+- Altyazı, oyunda altyazı açıksa okunabilir. Bölgeyi **Ayarlar › Okuma › Okuma Alanı**'ndan oyuna göre ayarlayabilirsiniz.
 - **Kısayollar** (yalnız çeviri sürerken, CouchSubs arka plandayken de çalışır): **Num 9** ya da
   **Ctrl+Shift+9** (Mac'te **⌃⇧9**) ekranı çevirir, **Num 1–3** / **Ctrl+Shift+1–3** ek alanları, **Num 5** /
   **Ctrl+Shift+5** serbest alanı çevirir, **Num 0** / **Ctrl+Shift+0** canlı altyazıyı duraklatır, **Num 7** /
   **Ctrl+Shift+7** altyazı penceresinde tıklamaları geçirir, **Num 8** / **Ctrl+Shift+8** ayarlardaki görüntüyü
   yeniler. Sayı tuş takımı olmayan klavyede harflerin üstündeki rakamlar Ctrl+Shift (Mac'te ⌃⇧) ile kullanılır.
-  Windows'ta ve Mac'te tuşlar **Ayarlar › Kısayollar**'dan değiştirilebilir. Önceki sürümden gelen Mac'lerde **⌥⌘T** (ekranı
+  Windows'ta ve Mac'te tuşlar **Ayarlar › Uygulama › Klavye Kısayolları**'ndan değiştirilebilir. Önceki sürümden gelen Mac'lerde **⌥⌘T** (ekranı
   çevir) ve **⌥⌘L** (tıklamalar) da çalışmayı sürdürür.
 - Çeviri makine çevirisidir; bazı cümleler kusurlu olabilir.
 
@@ -303,7 +303,7 @@ stays on your computer; **Test connection** checks the server and the model. Whi
 
 **Shortcuts** (while translating, even with CouchSubs in the background): on Windows **Num 9** or **Ctrl+Shift+9**
 translates the screen; Num 1–3, 5, 0, 7 and 8 also work as Ctrl+Shift+1–3, 5, 0, 7 and 8, so laptops without a numeric
-keypad can use them (on a Mac the same keys with **⌃⇧**). The keys can be changed in **Settings › Keyboard shortcuts**
+keypad can use them (on a Mac the same keys with **⌃⇧**). The keys can be changed in **Settings › App › Keyboard Shortcuts**
 on Windows and Mac. Macs upgraded from an earlier version keep **⌥⌘T** and **⌥⌘L** as the second keys.
 
 Copyright (C) 2026 Sinan Yorulmaz. Licensed under the [GNU AGPL-3.0](LICENSE) (forks must keep this notice, see

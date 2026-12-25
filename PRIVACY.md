@@ -50,7 +50,7 @@ telefon (iPhone, Android) uygulamalarının kimliğe bağlanmayan, kapatılabile
   gönderdiğine dair bir bilgi bulunmaz. Kötüye kullanımı önlemek için, olağandışı çok satır gelen ağın IP adresinin
   geri çevrilemeyen bir özeti (satırlardan ve kurulum kimliğinden ayrı) en çok iki gün tutulur; IP adresinin kendisi
   saklanmaz. Kapatınca gönderim hemen durur ve bekleyen satırlar silinir.
-- **Kullanım istatistikleri (Ayarlar › Oyun paketleri › Kullanım verisi'nden kapatılabilir, varsayılan açık):** Windows
+- **Kullanım istatistikleri (Ayarlar › Uygulama › Kullanım Verisi'nden kapatılabilir, varsayılan açık):** Windows
   uygulaması ve GitHub'dan indirilen Mac uygulaması, telefonlardaki ölçümün aynısını kimliğinize bağlamadan Google
   Analytics'e (Measurement Protocol, `www.google-analytics.com`) gönderir. Giden: açılan ekranlar, kurulumun bitmesi ve
   seçilen altyazı hedefi (TV, bilgisayar ya da ikisi), çevirinin başlaması (hedef, çeviri motoru, paketlerin açık olup
@@ -153,7 +153,7 @@ translation, the English subtitle text that was read is sent to DeepL (`api.deep
 terms apply. The key is stored in the Keychain on Mac and in the DPAPI-encrypted file on Windows. Nothing is
 sent to DeepL unless you turn this on. PS5 and TV discovery and pairing use your local network only.
 
-**Usage statistics (on by default, turn off in Settings › Game packs › Usage data):** the Windows app and the Mac app
+**Usage statistics (on by default, turn off in Settings › App › Usage Data):** the Windows app and the Mac app
 downloaded from GitHub send the same measurement as the phone apps to Google Analytics (Measurement Protocol,
 `www.google-analytics.com`) without linking it to you. What is sent: opened screens, finishing setup and the chosen
 subtitle target (TV, computer or both), translation start (target, engine, whether packs are on, console type: PS5 or
