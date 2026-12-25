@@ -467,6 +467,27 @@ jobs:
           path: screens-vitrin/*.png
           retention-days: 14
 
+      # Yerleşim denetimi (yalnız elle başlatınca): ana ekran, kurulum ve Ayarlar dört pencere boyunda, iki dilde.
+      - name: Yerleşim görüntüleri
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $env:COUCHSUBS_RENDER_SET = 'yerlesim'
+          foreach ($language in 'tr-TR', 'en-US') {
+            $env:COUCHSUBS_RENDER_LANG = $language
+            $folder = "$PWD/screens-yerlesim/$($language.Substring(0, 2))"
+            $p = Start-Process publish/CouchSubs/CouchSubs.exe -ArgumentList "--render-screens", $folder -PassThru
+            if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "yerleşim görüntüleri zamanında bitmedi ($language)" }
+            if (Test-Path "$folder/errors.txt") { Get-Content "$folder/errors.txt"; throw "yerleşim ekranlarından biri hata verdi ($language)" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        with:
+          name: couchsubs-windows-yerlesim
+          path: screens-yerlesim/**/*.png
+          retention-days: 14
+
       # Perde: boşta işlemci (hedef ≤ %2). Sanal makinede ekran kartı yok (WPF yazılımla çizer), değer gerçek bilgisayardakinden
       # yüksek çıkar; bilgi amaçlıdır, adımı düşürmez. Aynı komut bir Windows bilgisayarda gerçek değeri verir.
       - name: Boşta işlemci (bilgi)

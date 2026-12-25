@@ -42,6 +42,7 @@ public static partial class ScreenRenderer
         {
             "dar" => RunNarrow,
             "vitrin" => RunShowcase,
+            "yerlesim" => RunLayout,
             _ => null,
         };
         if (set is not null)
