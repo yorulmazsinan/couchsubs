@@ -1079,9 +1079,11 @@ private fun TvCard(actions: SettingsActions) {
                 if (!pairingOpened) openFailed = true
             } }
         }
-        // Açma beklenirken TV bağlanırsa "Bağlandı" kısa süre görünür; süre dolarsa açık hata.
-        LaunchedEffect(openingApp, live.connectedTvs) {
-            if (!openingApp) return@LaunchedEffect
+        // Açma beklenirken TV bağlanırsa "Bağlandı" kısa süre görünür; süre dolarsa açık hata. TV uygulaması açılıp eşleşme
+        // onayı istediyse süre işlemez: kullanıcı kodu karşılaştırırken "açılamadı" yazıyordu (#1809).
+        val awaitsApproval = live.pairing != null
+        LaunchedEffect(openingApp, live.connectedTvs, awaitsApproval) {
+            if (!openingApp || awaitsApproval) return@LaunchedEffect
             if (live.connectedTvs > 0) {
                 openingApp = false
                 justConnected = true
