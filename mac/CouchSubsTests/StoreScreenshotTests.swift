@@ -53,14 +53,14 @@ final class StoreScreenshotTests: XCTestCase {
 
         let screens: [(String, () -> Void)] = [
             ("01-ana", { model.showSettings = false; model.showHistory = false }),
-            // GEÇİCİ: uzun ad denetimi.
-            ("90-kontrol-cod", { model.gameChoice.choose("Call of Duty: Modern Warfare (2019)") }),
-            ("91-kontrol-elden", { model.gameChoice.choose("Elden Ring + Shadow of the Erdtree") }),
-            ("92-kontrol-secici", { model.gameChoice.choose("Red Dead Redemption 2"); model.gameChoice.ask() }),
+            // GEÇİCİ: seçici kartı denetimi (bantsız ve bantlı).
+            ("92-kontrol-secici", { model.gameChoice.ask() }),
+            ("93-kontrol-secici-bant", { model.isRunning = false; model.gameChoice.ask() }),
             // GEÇİCİ SONU
             ("03-oyun-paketleri", {
                 // Oynanan paketin arkasındaki ışıma bulanıklık ister; `cacheDisplay` onu keskin leke gibi çizer.
                 model.gameChoice.clear()
+                model.isRunning = true // GEÇİCİ
                 // Testte paket sunucusu kurulmaz ve "Paketleri Şimdi Güncelle" kapalı kalır; örneği hiç istek göndermez.
                 let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("couchsubs-vitrin-\(UUID().uuidString)")
                 model.packUpdater = PackUpdater(baseURL: URL(string: "https://packs.invalid")!, directory: temporary,
