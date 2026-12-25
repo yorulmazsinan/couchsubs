@@ -712,7 +712,7 @@ private struct AdvancedPage: View {
             SectionTitle("App")
             SettingSwitch(title: "Transition Animations", subtitle: "When off, only a short fade is used.", isOn: $model.settings.transitionAnimations)
             VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                Button { model.rotateSubtitleKey() } label: { Text("Renew access key").fixedSize() }
+                Button { model.rotateSubtitleKey() } label: { Text("Renew access key") }
                     .buttonStyle(DSButtonStyle(kind: .secondary))
                 Text("The old OBS and other-device addresses stop working; add the new address again.").dsMuted()
             }
