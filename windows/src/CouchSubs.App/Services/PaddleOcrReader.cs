@@ -31,13 +31,17 @@ public sealed class PaddleOcrReader : ITextReader
     private PaddleOcrReader(Engine engine, bool latin) => (this.engine, this.latin) = (engine, latin);
 
     /// <summary>Modellerin çalıştığı yer, günlük için: "ekran kartı" ya da "işlemci".</summary>
-    public string Device => engine.Device;
+    public string Device => engine.Card is null ? "işlemci" : "ekran kartı";
+
+    /// <summary>Modellerin çalıştığı ekran kartı; işlemcideyse null.</summary>
+    public GraphicsCard? Card => engine.Card;
 
     /// <summary>Oturumun okuma sırası; aynı oturumu paylaşan okuyucularda aynıdır.</summary>
     public SerialWorker Worker => engine.Worker;
 
     /// <summary>Okuyucu; modeller eksik ya da açılamıyorsa null (çağıran Windows'un yazı tanımasına döner).</summary>
-    public static PaddleOcrReader? Create(string directory, string language = "en")
+    /// <param name="cards">Ekran kartı kararı: kilitlenmiş ya da sıfırlanmış kartta DirectML açılmaz, işlemci kullanılır (#1966).</param>
+    public static PaddleOcrReader? Create(string directory, GraphicsCardGuard cards, string language = "en")
     {
         var latin = PaddleOcr.IsLatinLanguage(language);
         lock (CacheGate)
@@ -51,8 +55,8 @@ public sealed class PaddleOcrReader : ITextReader
             try
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                var engine = Engine.Load(directory);
-                SubtitleLog.Write($"gelişmiş yazı tanıma açıldı: {engine.Device}, model {clock.ElapsedMilliseconds} ms'de yüklendi");
+                var engine = Engine.Load(directory, cards, out var place);
+                SubtitleLog.Write($"gelişmiş yazı tanıma açıldı: {place}, model {clock.ElapsedMilliseconds} ms'de yüklendi");
                 cache = (directory, engine);
                 return new PaddleOcrReader(engine, latin);
             }
@@ -105,38 +109,83 @@ public sealed class PaddleOcrReader : ITextReader
         }).Where(line => line.Text.Length > 0));
     }
 
-    private sealed class Engine(InferenceSession detection, InferenceSession recognition, string[] characters, string device)
+    private sealed class Engine(InferenceSession detection, InferenceSession recognition, string[] characters, GraphicsCard? card)
     {
-        public string Device { get; } = device;
+        /// <summary>
+        /// Aygıtı kaybolmuş oturumlar: süreç kapanana kadar burada tutulur, hiç bırakılmaz. Bırakmak yine sürücüye girer (kuyruğun
+        /// bitmesi süresiz beklenir, kaynaklar tek tek geri verilir). #1966'nın günlüğünde bırakma sırasında çökme yok; süreci
+        /// kapatan erişim ihlalleri yeniden açılan oturumdaydı, ama onlar da sürücünün içindeydi. Başvuru tutulmazsa
+        /// InferenceSession'ın sonlandırıcısı aynı işi çöp toplama sırasında yapardı. Bedeli uygulama kapanana kadar ayrılmış kalan
+        /// bellektir; kart bu çalışmada yeniden açılmadığı için bir kereden fazla ödenmez.
+        /// </summary>
+        private static readonly List<InferenceSession> Abandoned = [];
+
+        /// <summary>Okuma sırasında ekran kartı kayboldu. Yalnız okuma iş parçacığında yazılır ve okunur.</summary>
+        private bool lost;
+
+        public GraphicsCard? Card { get; } = card;
 
         public SerialWorker Worker { get; } = new("gelişmiş yazı tanıma");
 
-        /// <summary>Süren okuma bitince oturumlar okuma iş parçacığında bırakılır; çağıran beklemez, sonraki okumalar yapılmaz.</summary>
+        /// <summary>
+        /// Süren okuma bitince oturumlar okuma iş parçacığında bırakılır; çağıran beklemez, sonraki okumalar yapılmaz. Aygıtı
+        /// kaybolmuş oturum bırakılmaz (<see cref="Abandoned"/>).
+        /// </summary>
         public void Close() => Worker.Close(() =>
         {
+            if (lost)
+            {
+                Abandon(detection, recognition);
+                return;
+            }
             detection.Dispose();
             recognition.Dispose();
         });
 
-        public static Engine Load(string directory)
+        private static void Abandon(params InferenceSession[] sessions)
+        {
+            lock (Abandoned) Abandoned.AddRange(sessions);
+        }
+
+        /// <param name="place">Çalıştığı yer, günlük için; ekran kartı kullanılmıyorsa nedeniyle.</param>
+        public static Engine Load(string directory, GraphicsCardGuard cards, out string place)
         {
             var characters = PaddleOcr.ParseCharacters(File.ReadAllText(Path.Combine(directory, PaddleOcr.RecognitionConfigFile)));
-            var gpu = GraphicsAdapters.Best();
-            if (gpu is { } index)
+            place = "işlemci";
+            // Bırakılan karta (sıfırlanıyor olabilir) DXGI ile de dokunulmaz.
+            if (cards.Left) place = "işlemci (ekran kartı bu çalışmada bırakıldı)";
+            else if (GraphicsAdapters.Best() is { } best)
             {
-                try
+                if (!cards.Allows(best.Card, out var why)) place = $"işlemci ({best.Card}; {why})";
+                else if (OnCard(directory, characters, best.Index, best.Card, cards) is { } engine)
                 {
-                    return new Engine(Session(Path.Combine(directory, PaddleOcr.DetectionFile), index),
-                        Session(Path.Combine(directory, PaddleOcr.RecognitionFile), index), characters, "ekran kartı");
-                }
-                catch (Exception error) when (error is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException)
-                {
-                    // Sürücü ya da DirectML sorunu: işlemciyle devam.
-                    SubtitleLog.Write($"gelişmiş yazı tanıma ekran kartında açılamadı, işlemci kullanılacak; {error.GetType().Name}: {SubtitleLog.Excerpt(error.Message)}");
+                    place = $"ekran kartı ({best.Card})";
+                    return engine;
                 }
             }
             return new Engine(Session(Path.Combine(directory, PaddleOcr.DetectionFile), null),
-                Session(Path.Combine(directory, PaddleOcr.RecognitionFile), null), characters, "işlemci");
+                Session(Path.Combine(directory, PaddleOcr.RecognitionFile), null), characters, null);
+        }
+
+        /// <summary>Ekran kartında kurulmuş oturumlar; kurulamadıysa null.</summary>
+        private static Engine? OnCard(string directory, string[] characters, int index, GraphicsCard card, GraphicsCardGuard cards)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            InferenceSession? detection = null;
+            try
+            {
+                detection = Session(Path.Combine(directory, PaddleOcr.DetectionFile), index);
+                return new Engine(detection, Session(Path.Combine(directory, PaddleOcr.RecognitionFile), index), characters, card);
+            }
+            catch (Exception error) when (error is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException)
+            {
+                if (detection is not null) Abandon(detection);
+                // Sürücü ya da DirectML sorunu: işlemciyle devam.
+                SubtitleLog.Write($"gelişmiş yazı tanıma ekran kartında ({card}) açılamadı, işlemci kullanılacak; {error.GetType().Name}: {SubtitleLog.Excerpt(error.Message)}");
+                if (DeviceLosses.Find(error, clock.ElapsedMilliseconds) is { } loss)
+                    cards.Trouble(card, loss, clock.ElapsedMilliseconds);
+                return null;
+            }
         }
 
         private static InferenceSession Session(string path, int? gpu)
@@ -163,6 +212,20 @@ public sealed class PaddleOcrReader : ITextReader
 
         /// <summary><see cref="Worker"/> iş parçacığında çağrılır (DirectML eşzamanlı çalıştırmayı desteklemez).</summary>
         public Reading Read(Frame image)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                return ReadCore(image);
+            }
+            catch (OnnxRuntimeException error) when (Card is not null && DeviceLosses.Find(error, clock.ElapsedMilliseconds) is not null)
+            {
+                lost = true;
+                throw;
+            }
+        }
+
+        private Reading ReadCore(Frame image)
         {
             var input = PaddleOcr.PrepareDetection(image, PaddleOcr.DetectionLimitFor(image.Width, image.Height));
             List<PaddleOcr.Box> boxes;
@@ -223,12 +286,13 @@ public sealed class PaddleOcrReader : ITextReader
     /// DirectML'in adaptör sırası DXGI'nin sırasıdır; dizüstünde 0. adaptör çoğunlukla işlemcinin ekran kartıdır. En çok
     /// ayrılmış video belleği olan donanım adaptörü seçilir. Yazılım adaptörü (Microsoft Basic Render) sayılmaz.
     /// </summary>
-    private static unsafe class GraphicsAdapters
+    internal static unsafe class GraphicsAdapters
     {
         [DllImport("dxgi.dll")]
         private static extern int CreateDXGIFactory1(in Guid riid, out IntPtr factory);
 
         private static readonly Guid IdxgiFactory1 = new("770aae78-f26f-4dba-a829-253c83d1b387");
+        private static readonly Guid IdxgiDevice = new("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct AdapterDesc1
@@ -240,15 +304,23 @@ public sealed class PaddleOcrReader : ITextReader
             public uint Flags;
         }
 
-        public static int? Best()
+        /// <summary>Bilgisayardaki bir adaptör.</summary>
+        /// <param name="Index">DirectML'in beklediği DXGI sırası.</param>
+        /// <param name="Memory">Ayrılmış video belleği.</param>
+        internal readonly record struct Adapter(int Index, GraphicsCard Card, nuint Memory, bool Software);
+
+        public static Adapter? Best() => All().Where(adapter => adapter is { Software: false, Memory: > 0 })
+            .Select(adapter => (Adapter?)adapter).MaxBy(adapter => adapter!.Value.Memory);
+
+        /// <summary>Bilgisayardaki adaptörler, DXGI sırasıyla.</summary>
+        internal static IReadOnlyList<Adapter> All()
         {
+            var adapters = new List<Adapter>();
             try
             {
-                if (CreateDXGIFactory1(IdxgiFactory1, out var factory) < 0 || factory == IntPtr.Zero) return null;
+                if (CreateDXGIFactory1(IdxgiFactory1, out var factory) < 0 || factory == IntPtr.Zero) return adapters;
                 try
                 {
-                    int? best = null;
-                    nuint bestMemory = 0;
                     var vtable = *(IntPtr**)factory;
                     // IDXGIFactory1::EnumAdapters1 (12), IDXGIAdapter1::GetDesc1 (10), IUnknown::Release (2).
                     var enumAdapters1 = (delegate* unmanaged[Stdcall]<IntPtr, uint, out IntPtr, int>)vtable[12];
@@ -260,13 +332,11 @@ public sealed class PaddleOcrReader : ITextReader
                         var buffer = Marshal.AllocHGlobal(Marshal.SizeOf<AdapterDesc1>());
                         try
                         {
-                            if (getDesc1(adapter, buffer) >= 0)
-                            {
-                                var desc = Marshal.PtrToStructure<AdapterDesc1>(buffer);
-                                const uint software = 2;
-                                if ((desc.Flags & software) == 0 && desc.DedicatedVideoMemory > bestMemory)
-                                    (best, bestMemory) = ((int)index, desc.DedicatedVideoMemory);
-                            }
+                            if (getDesc1(adapter, buffer) < 0) continue;
+                            var desc = Marshal.PtrToStructure<AdapterDesc1>(buffer);
+                            const uint software = 2;
+                            adapters.Add(new((int)index, new GraphicsCard($"{desc.VendorId:x4}:{desc.DeviceId:x4}", desc.Description.Trim(), Driver(adapter)),
+                                             desc.DedicatedVideoMemory, (desc.Flags & software) != 0));
                         }
                         finally
                         {
@@ -274,14 +344,25 @@ public sealed class PaddleOcrReader : ITextReader
                             ((delegate* unmanaged[Stdcall]<IntPtr, uint>)adapterTable[2])(adapter);
                         }
                     }
-                    return best;
                 }
                 finally
                 {
                     ((delegate* unmanaged[Stdcall]<IntPtr, uint>)(*(IntPtr**)factory)[2])(factory);
                 }
             }
-            catch (DllNotFoundException) { return null; }
+            catch (DllNotFoundException) { }
+            return adapters;
+        }
+
+        /// <summary>
+        /// Sürücünün sürümü (Aygıt Yöneticisi'ndeki "32.0.15.9186"): IDXGIAdapter::CheckInterfaceSupport (9), IDXGIDevice
+        /// sorulunca kullanıcı kipindeki sürücünün sürümünü verir.
+        /// </summary>
+        private static string Driver(IntPtr adapter)
+        {
+            var checkInterfaceSupport = (delegate* unmanaged[Stdcall]<IntPtr, in Guid, out long, int>)(*(IntPtr**)adapter)[9];
+            return checkInterfaceSupport(adapter, in IdxgiDevice, out var version) < 0 ? "bilinmiyor"
+                : $"{(version >> 48) & 0xffff}.{(version >> 32) & 0xffff}.{(version >> 16) & 0xffff}.{version & 0xffff}";
         }
     }
 }

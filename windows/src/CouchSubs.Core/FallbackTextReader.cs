@@ -12,14 +12,17 @@ namespace CouchSubs.Core;
 /// yedekle okunur.</item>
 /// <item>Okumalar süreklilikle yavaşsa ya da art arda hata verirse <see cref="AdvancedReaderGuard"/> gelişmiş okuyucuyu
 /// bırakır: <c>release</c> çağrılır, bundan sonra yalnız yedek okur. Karar ortaktır; öbür okuyucu ve yeniden kurulan hat da uyar.</item>
+/// <item>Ekran kartı kilitlenir ya da sıfırlanırsa (<see cref="GraphicsCardGuard"/>, #1966) kart ilk hatada bırakılır; hat
+/// yeniden kurulup gelişmiş okuyucu işlemcide açılana kadar yedek okur (<see cref="Reopens"/>).</item>
 /// </list>
 /// Yedek yoksa (bilgisayarda hiç yazı tanıma dili yok) yavaş okuyucu bırakılmaz; yavaş okuma hiç okumamaktan iyidir.
 /// </summary>
 /// <param name="worker">Gelişmiş okumaların sırası; aynı oturumu paylaşan okuyucularda ortaktır.</param>
 /// <param name="release">Gelişmiş okuyucunun oturumlarını bırakır; beklememeli.</param>
 /// <param name="device">Gelişmiş okuyucunun çalıştığı yer, günlük için ("ekran kartı" ya da "işlemci").</param>
+/// <param name="card">Gelişmiş okuyucu ekran kartında çalışıyorsa o kart; işlemcide null.</param>
 public sealed class FallbackTextReader(ITextReader primary, ITextReader? fallback, AdvancedReaderGuard guard, SerialWorker worker,
-                                       Action? release = null, string? device = null) : ITextReader
+                                       Action? release = null, string? device = null, GraphicsCard? card = null) : ITextReader
 {
     /// <summary>Gelişmiş okuyucunun çalıştığı yer (bkz. SessionSummary.Ocr).</summary>
     public string? Device => device;
@@ -34,6 +37,11 @@ public sealed class FallbackTextReader(ITextReader primary, ITextReader? fallbac
         AdvancedReaderGuard.State.Slow => HasFallback,
         _ => true,
     };
+
+    /// <summary>
+    /// Oturumu kapandı ama gelişmiş okuyucu bırakılmadı (ekran kartı bırakıldı): hat yeniden kurulursa işlemcide açılır.
+    /// </summary>
+    public bool Reopens => worker.IsClosed && guard.Current == AdvancedReaderGuard.State.Trusted;
 
     public string Read(Frame image) => ReadLines(image, deep: true).Text;
 
@@ -58,7 +66,13 @@ public sealed class FallbackTextReader(ITextReader primary, ITextReader? fallbac
             // Oturumu öbür okuyucu bıraktı ya da ayarda Windows seçildi; hata sayılmaz.
             return Secondary(read);
         }
-        var reason = guard.Late(worker.RunningMs, out var first);
+        var running = worker.RunningMs;
+        if (card is not null && running >= AdvancedReaderGuard.EndlessReadMs)
+        {
+            LeaveCard(card, loss: null, running, running: true);
+            return Secondary(read);
+        }
+        var reason = guard.Late(running, out var first);
         if (reason is not null) Leave(reason);
         else if (first)
             SubtitleLog.Write($"gelişmiş yazı tanıma {wait} ms'de yetişmedi, kare "
@@ -73,6 +87,7 @@ public sealed class FallbackTextReader(ITextReader primary, ITextReader? fallbac
     private Reading? Attempt(Func<ITextReader, Reading> read, bool subtitle)
     {
         var started = guard.Now();
+        if (card is not null) guard.Cards.Reading();
         Reading reading;
         try
         {
@@ -80,11 +95,27 @@ public sealed class FallbackTextReader(ITextReader primary, ITextReader? fallbac
         }
         catch (Exception error)
         {
-            Failed(error);
+            Failed(error, guard.Now() - started);
             return null;
         }
-        if (guard.Completed(guard.Now() - started, subtitle) is { } reason) Leave(reason);
+        var ms = guard.Now() - started;
+        if (card is not null && ms >= AdvancedReaderGuard.EndlessReadMs) LeaveCard(card, loss: null, ms);
+        // Kapatılmış oturumun arkada biten okuması yeni okuyucunun (ör. işlemcidekinin) sürelerine karışmaz.
+        else if (!worker.IsClosed && guard.Completed(ms, subtitle) is { } reason) Leave(reason);
         return reading;
+    }
+
+    /// <summary>
+    /// Ekran kartı kilitlendi ya da sıfırlandı. Önce oturum bırakılır, sonra haber verilir: hat yeniden kurulurken eski oturum
+    /// önbellekte kalmışsa yeniden kullanılırdı.
+    /// </summary>
+    private void LeaveCard(GraphicsCard card, DeviceLoss? loss, long ms, bool running = false)
+    {
+        // Süren okuma her karede yeniden bildirilmesin; kart zaten bırakıldıysa yalnız yeni bilgi (kaybın kodu) yazılır.
+        if (guard.Cards.Left && loss is null) return;
+        if (!guard.Cards.Trouble(card, loss, ms, running).First) return;
+        Release();
+        guard.CardLeft();
     }
 
     private Reading Secondary(Func<ITextReader, Reading> read) => fallback is null ? Reading.Empty : read(fallback);
@@ -103,9 +134,15 @@ public sealed class FallbackTextReader(ITextReader primary, ITextReader? fallbac
         Release();
     }
 
-    private void Failed(Exception error)
+    private void Failed(Exception error, long ms)
     {
-        if (guard.Failed() is not { } count) return;
+        // Sıfırlanan kartta sonraki okumalar da hata verir ve aygıt yeniden açılınca süreç çökebilir (#1966): beklenmez.
+        if (card is not null && DeviceLosses.Find(error, ms) is { } loss)
+        {
+            LeaveCard(card, loss, ms);
+            return;
+        }
+        if (worker.IsClosed || guard.Failed() is not { } count) return;
         var reason = $"{error.GetType().Name}: {SubtitleLog.Excerpt(error.Message)}";
         if (count < AdvancedReaderGuard.FailureLimit)
         {

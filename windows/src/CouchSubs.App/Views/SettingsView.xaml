@@ -863,6 +863,9 @@
                                         <TextBlock Style="{StaticResource ErrorText}" Margin="{t:Sp '0,unitHint,0,0'}"
                                                    Visibility="{Binding AdvancedOcrSlow, Converter={StaticResource VisibleIf}}"
                                                    Text="{t:T 'Advanced text recognition is too slow on this computer; the Windows recognition is being used.'}" />
+                                        <TextBlock Style="{StaticResource ErrorText}" Margin="{t:Sp '0,unitHint,0,0'}"
+                                                   Visibility="{Binding AdvancedOcrLeftCard, Converter={StaticResource VisibleIf}}"
+                                                   Text="{t:T 'The graphics card stopped responding during text recognition; advanced recognition now runs on the CPU.'}" />
                                     </StackPanel>
                                 </c:Unit>
                                 <c:SwitchRow x:Name="FastSubtitleDetection" Content="{t:T 'Check Unchanged Subtitle Areas More Often'}"

@@ -1211,6 +1211,11 @@ public interface IAppServices
     PackUpdater? PackUpdates => null;
     /// <summary>Altyazı geçmişinin dosyası (%LOCALAPPDATA%\CouchSubs\history.json); testlerde null (diske yazılmaz).</summary>
     string? HistoryFile => null;
+    /// <summary>
+    /// Gelişmiş yazı tanımanın bıraktığı ekran kartları (%LOCALAPPDATA%\CouchSubs\ekran-karti.json, #1966); null ise karar
+    /// yalnız bellekte tutulur.
+    /// </summary>
+    GraphicsCardGuard? GraphicsCards => null;
 }
 
 /// <param name="Launched">false ise TV uygulaması açılamadı; büyük olasılıkla TV'de kurulu değil.</param>

@@ -515,8 +515,17 @@ internal sealed class FakeServices : IAppServices
         var reader = MakeReader(language);
         if (engine != OcrEngine.Advanced || OcrModel is not { IsInstalled: true } || !guard.Opens(reader is not null)) return reader;
         AdvancedOpened++;
-        return new FallbackTextReader(new FakeReader(() => ReaderLines), reader, guard, new SerialWorker("test"), device: "işlemci");
+        if (Card is not { } card || !guard.Cards.Allows(card, out _))
+            return AdvancedReader = new FallbackTextReader(new FakeReader(() => ReaderLines), reader, guard, new SerialWorker("test"), device: "işlemci");
+        // Ekran kartındaki okuma: DirectML "device removed".
+        var worker = new SerialWorker("test");
+        return AdvancedReader = new FallbackTextReader(new FakeReader(() => throw new InvalidOperationException("887A0006 GPU")), reader, guard,
+                                                       worker, () => worker.Close(() => { }), "ekran kartı", card);
     }
+    /// <summary>Gelişmiş okuyucunun çalıştığı ekran kartı; her okumada sıfırlanır (#1966).</summary>
+    public GraphicsCard? Card { get; init; }
+    public GraphicsCardGuard? GraphicsCards { get; init; }
+    public FallbackTextReader? AdvancedReader { get; private set; }
     public FakeOcrModel? OcrModel { get; set; }
     public IOcrModel? AdvancedOcr => OcrModel;
 }
@@ -1391,7 +1400,7 @@ public class AppControllerTests
 
 public class AppControllerRunTests
 {
-    private static (AppController Controller, FakeServices Services, FakeSleep Sleep) Ready(FakeServices? services = null)
+    private static (AppController Controller, FakeServices Services, FakeSleep Sleep) Ready(FakeServices? services = null, UserSettings? saved = null)
     {
         services ??= new FakeServices();
         var store = new MemoryStore();
@@ -1400,7 +1409,9 @@ public class AppControllerRunTests
         store.Save(StoreKeys.Tv, new LgTv("LG TV", "127.0.0.1"));
         store.Save(StoreKeys.TvKey, "tv-key");
         var sleep = new FakeSleep();
-        return (AppControllerTests.Make(services, store, sleep: sleep), services, sleep);
+        var settings = new MemorySettings();
+        if (saved is not null) settings.Save(saved);
+        return (AppControllerTests.Make(services, store, settings, sleep), services, sleep);
     }
 
     [Fact]
@@ -2350,6 +2361,53 @@ public class AppControllerRunTests
         Assert.True(controller.AdvancedOcrSlow);
         Assert.False(controller.OcrMissing);
         controller.Dispose();
+    }
+
+    /// #1966: ekran kartı sıfırlanınca hat hemen yeniden kurulur ve gelişmiş okuyucu işlemcide sürer; karar uygulamanın verdiği
+    /// kayıtta tutulur, sonraki çalışma kartı hiç açmaz.
+    [Fact]
+    public async Task ALostGraphicsCardMovesTheAdvancedReaderToTheProcessor()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "ekran-karti-" + Guid.NewGuid() + ".json");
+        var card = new GraphicsCard("10de:28e0", "NVIDIA GeForce RTX 4060 Laptop GPU", "32.0.15.9186");
+        FakeServices Services() => new() { OcrModel = new FakeOcrModel { IsInstalled = true }, Card = card, GraphicsCards = new GraphicsCardGuard(file) };
+        try
+        {
+            var (controller, services, _) = Ready(Services());
+            controller.Settings = controller.Settings with { OcrEngine = OcrEngine.Advanced };
+            await controller.StartAsync();
+            Assert.Equal("ekran kartı", services.AdvancedReader!.Device);
+            Assert.False(controller.AdvancedOcrLeftCard);
+
+            services.AdvancedReader.Read(new Frame(new byte[16 * 16 * 4], 16, 16, 16 * 4));
+            Assert.Equal(2, services.AdvancedOpened);
+            Assert.Equal("işlemci", services.AdvancedReader.Device);
+            Assert.False(services.AdvancedReader.FellBack);
+            Assert.True(controller.AdvancedOcrLeftCard);
+            Assert.False(controller.AdvancedOcrSlow);
+            Assert.True(controller.IsRunning);
+
+            // İşlemcide de yavaşsa Windows'unki okur; yalnız o not görünür.
+            Assert.NotNull(services.AdvancedGuard!.Completed(20_000, subtitle: true));
+            Assert.True(controller.AdvancedOcrSlow);
+            Assert.False(controller.AdvancedOcrLeftCard);
+            controller.Dispose();
+
+            // Sonraki açılış: ayar kayıtlı, yeniden seçilmedi.
+            var (next, nextServices, _) = Ready(Services(), controller.Settings);
+            await next.StartAsync();
+            Assert.Equal("işlemci", nextServices.AdvancedReader!.Device);
+            Assert.False(next.AdvancedOcrLeftCard);
+            // Ayarda yeniden seçilince kart yeniden denenir.
+            next.Settings = next.Settings with { OcrEngine = OcrEngine.Windows };
+            next.Settings = next.Settings with { OcrEngine = OcrEngine.Advanced };
+            Assert.Equal("ekran kartı", nextServices.AdvancedReader.Device);
+            next.Dispose();
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     /// Art arda okuma hatası yalnız o oturumu bağlar; çeviri yeniden başlayınca gelişmiş yeniden denenir.

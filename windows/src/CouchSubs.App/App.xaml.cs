@@ -31,7 +31,7 @@ public partial class App : Application
         try
         {
             if (idle is { } measure) MeasureIdle(measure.Item1, measure.Item2);
-            else Start(renderFolder);
+            else Start(renderFolder, e.Args);
         }
         catch (Exception error)
         {
@@ -47,7 +47,7 @@ public partial class App : Application
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    void Start(string? renderFolder)
+    void Start(string? renderFolder, string[] args)
     {
         Controls.SmoothScroll.Register();
         if (renderFolder is not null)
@@ -58,12 +58,16 @@ public partial class App : Application
         RemotePlayDiagnostics.Start();
         // Önceki çalışma yerel bir hatayla kapandıysa ana ekran bir kez bildirir.
         CrashWatch.Start();
-        var controller = new AppController(new LiveServices(), new DpapiAppStore(), new FileSettingsStore(), new WindowsSleepGuard(),
+        // Ekran kartı sıfırlanınca pencere beyaz kalmasın (#1966); bu açılış kurtarmaysa pencere yazılımla çizilir.
+        var resume = WindowRecovery.Begin(args);
+        var services = new LiveServices();
+        var controller = new AppController(services, new DpapiAppStore(), new FileSettingsStore(), new WindowsSleepGuard(),
             Localizer.Current, action => Dispatcher.BeginInvoke(action))
         {
             // Samsung'un sertifika için giriş sayfası varsayılan tarayıcıda açılır.
             OpenInBrowser = BrowserLauncher.Open,
         };
+        WindowRecovery.Watch(this, controller, services.GraphicsCards);
         // Yeni arayüz ilk açılışta bir kez (Mac ile aynı): konuşan rengi yalnız adı boyar (style.nameOnly). Görünüm ayarına
         // dokunulmaz: Perde tasarım dili koyu temalıdır ve varsayılan da koyudur (tasarim.json › defaultTheme); kullanıcının
         // seçtiği Açık / Koyu / Sisteme Uy korunur.
@@ -92,5 +96,7 @@ public partial class App : Application
         // Altyazı OBS'e gidiyorsa (ya da OBS / ikinci ekran daha önce bağlandıysa) sunucu şimdi açılır: OBS kaynağı çeviri
         // başlamadan yüklenince de altyazı gelir (CS-JVARMM).
         _ = controller.StartServerForViewersAsync();
+        // Pencere kurtarmadan önce çeviri sürüyordu: kaldığı gibi sürer. Başlatılamayacak durumdaysa StartAsync bir şey yapmaz.
+        if (resume) _ = controller.StartAsync();
     }
 }

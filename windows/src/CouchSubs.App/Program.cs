@@ -39,7 +39,9 @@ public static class Program
             if (args is ["--crash-report", var output]) return CrashReport(output);
             if (args is ["--stress-okuma", var seconds, var result]) return ReadStressRun(seconds, result);
             // Tek kopya: CouchSubs zaten açıksa onun penceresi öne gelir, bu süreç çıkar (ölçüm ve ekran çizimi hariç).
-            if (args is not ["--render-screens", _] and not ["--olc-bosta", _, _] && !AcquireSingleInstance()) return 0;
+            // Pencere kurtarmada eski sürecin kapanması beklenir.
+            var wait = args is [StartupGuard.WindowRecoveryArgument, ..] ? StartupGuard.RecoveryWait : TimeSpan.FromSeconds(3);
+            if (args is not ["--render-screens", _] and not ["--olc-bosta", _, _] && !AcquireSingleInstance(wait)) return 0;
             // Yerel çökmeler (erişim ihlali) .NET'in hata düzenine uğramaz; kayıt için işleyici en başta kurulur.
             InstallCrashHandler();
             try
@@ -87,7 +89,7 @@ public static class Program
 
     /// <summary>Güncellemeden sonraki yeniden açılışta eski süreç kapanırken kısa süre beklenir.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static bool AcquireSingleInstance() => Services.SingleInstance.Acquire(TimeSpan.FromSeconds(3));
+    static bool AcquireSingleInstance(TimeSpan wait) => Services.SingleInstance.Acquire(wait);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int CrashTest(string kind) => Services.CrashWatch.RunTest(kind);

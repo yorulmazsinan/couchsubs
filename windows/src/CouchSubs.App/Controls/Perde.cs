@@ -1321,7 +1321,8 @@ public sealed class AmbientGlow : Canvas
     /// Süzülme yalnız ekran kartıyla çizimde (WPF çizim katmanı 2) ve uzak masaüstünde değilken. Yazılımla çizimde bütün
     /// pencere her karede işlemcide yeniden çizilir (CI'daki sanal makinede boşta %90'a çıktı); orada lekeler durağan.
     /// </summary>
-    public static bool Hardware => (RenderCapability.Tier >> 16) >= 2 && !SystemParameters.IsRemoteSession && !throttled;
+    public static bool Hardware => (RenderCapability.Tier >> 16) >= 2 && RenderOptions.ProcessRenderMode != System.Windows.Interop.RenderMode.SoftwareOnly
+                                   && !SystemParameters.IsRemoteSession && !throttled;
 
     /// <summary>
     /// Boşta işlemci koruması (Perde hedefi ≤ %2): süzülme sürerken sürecin işlemci payı 4 sn'lik iki ölçümde üst üste %2'yi

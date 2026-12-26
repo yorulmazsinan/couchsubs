@@ -154,6 +154,12 @@
                                Text="{t:T 'Advanced text recognition is too slow on this computer; the Windows recognition is being used.'}" />
                 </c:Card>
 
+                <!-- Ekran kartı yazı tanıma sırasında yanıt vermedi, gelişmiş okuyucu işlemcide (#1966) -->
+                <c:Card Margin="{t:Sp '0,m,0,0'}" Visibility="{Binding AdvancedOcrLeftCard, Converter={StaticResource VisibleIf}}">
+                    <TextBlock Style="{StaticResource HintText}" Foreground="{DynamicResource liveTextBrush}"
+                               Text="{t:T 'The graphics card stopped responding during text recognition; advanced recognition now runs on the CPU.'}" />
+                </c:Card>
+
                 <!-- Yazı tanıma dili eksik -->
                 <c:Card Margin="{t:Sp '0,m,0,0'}" Visibility="{Binding OcrMissing, Converter={StaticResource VisibleIf}}">
                     <StackPanel>
