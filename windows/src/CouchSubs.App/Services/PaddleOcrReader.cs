@@ -13,15 +13,16 @@ namespace CouchSubs.App.Services;
 /// açılamazsa işlemcide. Windows'un yazı tanımasından farkı: açık zeminde (gökyüzü, kar, gündüz sokak) beyaz altyazıyı da
 /// okur ve her satır için güven verir; bu yüzden birden çok görüntü hazırlığı gerekmez. Oturumlar pahalıdır: bir model
 /// klasörü için bir kez kurulur, okuyucular paylaşır. DirectML aynı oturumda eşzamanlı çalıştırmayı desteklemez; okumalar
-/// sıraya girer.
+/// oturumun <see cref="Worker"/>'ında sırayla yapılır. Okuyucu bu yüzden tek başına kullanılmaz: <see cref="FallbackTextReader"/>
+/// onu bu sırada çağırır, kare yavaş okumayı uzun beklemez ve oturumu bırakmak kimseyi durdurmaz (#1958).
 /// </summary>
 public sealed class PaddleOcrReader : ITextReader
 {
     private static readonly object CacheGate = new();
     private static (string Directory, Engine Engine)? cache;
 
-    /// <summary>Paylaşılan oturumun kilidi en çok bu kadar beklenir.</summary>
-    private const int LockTimeoutMs = 10_000;
+    /// <summary>Bundan uzun süredir bitmeyen okuma takılmış sayılır (#679): o oturum yeniden kullanılmaz, yenisi kurulur.</summary>
+    private const int HungMs = 30_000;
 
     private readonly Engine engine;
     /// <summary>Oyun dili Latin alfabeliyse Çince/Japonca/Korece karakterler atılır (<see cref="PaddleOcr.LatinOnly"/>).</summary>
@@ -29,8 +30,11 @@ public sealed class PaddleOcrReader : ITextReader
 
     private PaddleOcrReader(Engine engine, bool latin) => (this.engine, this.latin) = (engine, latin);
 
-    /// <summary>Modeller <paramref name="directory"/>'de; çalışıyorsa ekran kartı mı işlemci mi.</summary>
+    /// <summary>Modellerin çalıştığı yer, günlük için: "ekran kartı" ya da "işlemci".</summary>
     public string Device => engine.Device;
+
+    /// <summary>Oturumun okuma sırası; aynı oturumu paylaşan okuyucularda aynıdır.</summary>
+    public SerialWorker Worker => engine.Worker;
 
     /// <summary>Okuyucu; modeller eksik ya da açılamıyorsa null (çağıran Windows'un yazı tanımasına döner).</summary>
     public static PaddleOcrReader? Create(string directory, string language = "en")
@@ -38,10 +42,17 @@ public sealed class PaddleOcrReader : ITextReader
         var latin = PaddleOcr.IsLatinLanguage(language);
         lock (CacheGate)
         {
-            if (cache is { } cached && cached.Directory == directory) return new PaddleOcrReader(cached.Engine, latin);
+            if (cache is { } cached)
+            {
+                if (cached.Directory == directory && cached.Engine.Worker.RunningMs < HungMs) return new PaddleOcrReader(cached.Engine, latin);
+                cache = null;
+                cached.Engine.Close();
+            }
             try
             {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 var engine = Engine.Load(directory);
+                SubtitleLog.Write($"gelişmiş yazı tanıma açıldı: {engine.Device}, model {clock.ElapsedMilliseconds} ms'de yüklendi");
                 cache = (directory, engine);
                 return new PaddleOcrReader(engine, latin);
             }
@@ -55,17 +66,20 @@ public sealed class PaddleOcrReader : ITextReader
 
     /// <summary>
     /// Bu okuyucunun oturumlarını bırakır (ekran kartı belleği boşalır). Paylaşılan önbellekteki oturum buysa önbellek de
-    /// boşalır; sonraki <see cref="Create"/> modelleri yeniden yükler. Aynı oturumu kullanan diğer okuyucular bundan sonra
-    /// <see cref="ObjectDisposedException"/> verir (sarmalayıcıları Windows'un yazı tanımasına döner).
+    /// boşalır; sonraki <see cref="Create"/> modelleri yeniden yükler. Süren okuma beklenmez, oturum o bitince bırakılır. Aynı
+    /// oturumu kullanan diğer okuyucuların sırası kapanır (sarmalayıcıları Windows'un yazı tanımasına döner).
     /// </summary>
     public void Release()
     {
         lock (CacheGate)
             if (cache is { } cached && ReferenceEquals(cached.Engine, engine)) cache = null;
-        engine.Dispose();
+        engine.Close();
     }
 
-    /// <summary>Önbellekteki oturumları bırakır (seçim Windows'a dönünce ekran kartı belleği boşalsın).</summary>
+    /// <summary>
+    /// Önbellekteki oturumları bırakır (seçim Windows'a dönünce ekran kartı belleği boşalsın). Arayüz iş parçacığında çağrılır:
+    /// süren okuma beklenmez.
+    /// </summary>
     public static void ReleaseAll()
     {
         Engine? engine;
@@ -74,7 +88,7 @@ public sealed class PaddleOcrReader : ITextReader
             engine = cache?.Engine;
             cache = null;
         }
-        engine?.Dispose();
+        engine?.Close();
     }
 
     public string Read(Frame image) => ReadLines(image, deep: true).Text;
@@ -82,14 +96,7 @@ public sealed class PaddleOcrReader : ITextReader
     public Reading ReadLines(Frame image, bool deep)
     {
         if (image.Width < 8 || image.Height < 8 || !WindowsOcrReader.Usable(image)) return Reading.Empty;
-        Reading reading;
-        // Oturum paylaşılır; içinde takılan bir okuma kilidi bırakmazsa yeni kurulan hat da sonsuza dek beklerdi (#679).
-        // Kilit süresinde alınamazsa hata verilir: sarmalayıcı (FallbackTextReader) kareyi Windows'un yazı tanımasıyla okur,
-        // üç kez üst üste olursa ona kalıcı geçer.
-        if (!System.Threading.Monitor.TryEnter(engine, LockTimeoutMs))
-            throw new TimeoutException($"gelişmiş yazı tanıma {LockTimeoutMs} ms'dir meşgul (önceki okuma bitmedi)");
-        try { reading = engine.Read(image); }
-        finally { System.Threading.Monitor.Exit(engine); }
+        var reading = engine.Read(image);
         if (!latin) return reading;
         return new Reading(reading.Lines.Select(line => line with
         {
@@ -98,23 +105,18 @@ public sealed class PaddleOcrReader : ITextReader
         }).Where(line => line.Text.Length > 0));
     }
 
-    private sealed class Engine(InferenceSession detection, InferenceSession recognition, string[] characters, string device) : IDisposable
+    private sealed class Engine(InferenceSession detection, InferenceSession recognition, string[] characters, string device)
     {
-        private bool disposed;
-
         public string Device { get; } = device;
 
-        /// <summary>Süren okuma bitince oturumları bırakır; sonraki okumalar hata verir.</summary>
-        public void Dispose()
+        public SerialWorker Worker { get; } = new("gelişmiş yazı tanıma");
+
+        /// <summary>Süren okuma bitince oturumlar okuma iş parçacığında bırakılır; çağıran beklemez, sonraki okumalar yapılmaz.</summary>
+        public void Close() => Worker.Close(() =>
         {
-            lock (this)
-            {
-                if (disposed) return;
-                disposed = true;
-                detection.Dispose();
-                recognition.Dispose();
-            }
-        }
+            detection.Dispose();
+            recognition.Dispose();
+        });
 
         public static Engine Load(string directory)
         {
@@ -125,15 +127,16 @@ public sealed class PaddleOcrReader : ITextReader
                 try
                 {
                     return new Engine(Session(Path.Combine(directory, PaddleOcr.DetectionFile), index),
-                        Session(Path.Combine(directory, PaddleOcr.RecognitionFile), index), characters, "gpu");
+                        Session(Path.Combine(directory, PaddleOcr.RecognitionFile), index), characters, "ekran kartı");
                 }
                 catch (Exception error) when (error is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException)
                 {
                     // Sürücü ya da DirectML sorunu: işlemciyle devam.
+                    SubtitleLog.Write($"gelişmiş yazı tanıma ekran kartında açılamadı, işlemci kullanılacak; {error.GetType().Name}: {SubtitleLog.Excerpt(error.Message)}");
                 }
             }
             return new Engine(Session(Path.Combine(directory, PaddleOcr.DetectionFile), null),
-                Session(Path.Combine(directory, PaddleOcr.RecognitionFile), null), characters, "cpu");
+                Session(Path.Combine(directory, PaddleOcr.RecognitionFile), null), characters, "işlemci");
         }
 
         private static InferenceSession Session(string path, int? gpu)
@@ -158,10 +161,9 @@ public sealed class PaddleOcrReader : ITextReader
             return new InferenceSession(path, options);
         }
 
-        /// <summary>Çağıran <c>lock (engine)</c> tutar (DirectML eşzamanlı çalıştırmayı desteklemez).</summary>
+        /// <summary><see cref="Worker"/> iş parçacığında çağrılır (DirectML eşzamanlı çalıştırmayı desteklemez).</summary>
         public Reading Read(Frame image)
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
             var input = PaddleOcr.PrepareDetection(image, PaddleOcr.DetectionLimitFor(image.Width, image.Height));
             List<PaddleOcr.Box> boxes;
             using (var results = detection.Run([NamedOnnxValue.CreateFromTensor(detection.InputNames[0],

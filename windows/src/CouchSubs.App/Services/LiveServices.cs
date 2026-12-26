@@ -535,19 +535,20 @@ public sealed class LiveServices : IAppServices
         WindowsOcrReader.DictionaryScore = dictionary ? WindowsSpellCheck.Score : null;
         return reader;
     }
-    public ITextReader? MakeReader(string language, OcrEngine engine)
+    public ITextReader? MakeReader(string language, OcrEngine engine, AdvancedReaderGuard guard)
     {
         var reader = MakeReader(language);
-        // Seçim Windows'a dönünce gelişmiş okuyucunun oturumları bırakılır (ekran kartı belleği boşalır).
-        if (engine != OcrEngine.Advanced)
+        // Seçim Windows'a dönünce ya da gelişmiş okuyucu bu bilgisayarda bırakıldıysa (yavaş, art arda hata) oturumları
+        // bırakılır (ekran kartı belleği boşalır); hat yeniden kurulunca model yeniden yüklenmez (#1958).
+        if (engine != OcrEngine.Advanced || !guard.Opens(hasFallback: reader is not null))
         {
             PaddleOcrReader.ReleaseAll();
             return reader;
         }
         // Sözlük ve bekletme ayarları (yukarıda) iki okuyucuda da geçerlidir; gelişmiş okuyucu açılamazsa Windows'unki kalır.
-        // Okurken art arda hata verirse (ör. DirectML "device removed") oturumları bırakılır ve bu hatta Windows'unki okur.
+        // Süreklilikle yavaşsa ya da art arda hata verirse (ör. DirectML "device removed") oturumları bırakılır, Windows'unki okur.
         if (advancedOcr.IsInstalled && PaddleOcrReader.Create(advancedOcr.Directory, language) is { } advanced)
-            return new FallbackTextReader(advanced, reader, advanced.Release);
+            return new FallbackTextReader(advanced, reader, guard, advanced.Worker, advanced.Release, advanced.Device);
         return reader;
     }
 

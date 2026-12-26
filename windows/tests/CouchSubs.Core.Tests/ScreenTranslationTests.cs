@@ -294,7 +294,7 @@ public class ScreenTranslationTests
     public void FallbackReaderForwardsTheScreenReading()
     {
         var primary = new SubtitleOnlyReader(Reading.Empty, new Reading([Line("Menu", 0.1, 0.1, 0.2)]));
-        var reading = new FallbackTextReader(primary, null).ReadScreen(Image);
+        var reading = new FallbackTextReader(primary, null, new AdvancedReaderGuard(), new SerialWorker("test")).ReadScreen(Image);
         Assert.Equal(1, primary.ScreenReads);
         Assert.Equal("Menu", reading.Text);
     }

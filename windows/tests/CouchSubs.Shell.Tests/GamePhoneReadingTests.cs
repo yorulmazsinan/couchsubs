@@ -52,7 +52,10 @@ public class GamePhoneReadingTests
     {
         Assert.Equal("yazı tanıma: Windows", SessionSummary.Ocr(OcrEngine.Windows, advancedActive: false));
         Assert.Equal("yazı tanıma: gelişmiş", SessionSummary.Ocr(OcrEngine.Advanced, advancedActive: true));
+        Assert.Equal("yazı tanıma: gelişmiş (ekran kartı)", SessionSummary.Ocr(OcrEngine.Advanced, advancedActive: true, device: "ekran kartı"));
         Assert.Equal("yazı tanıma: Windows (gelişmiş seçili ama açılamadı)", SessionSummary.Ocr(OcrEngine.Advanced, advancedActive: false));
+        Assert.Equal("yazı tanıma: Windows (gelişmiş seçili ama bu bilgisayarda yavaş kaldı)",
+            SessionSummary.Ocr(OcrEngine.Advanced, advancedActive: false, advancedSlow: true));
     }
 
     /// <summary>Oyun dilinin Windows paketi yoksa hangi dilin okuduğu da yazılır (#1958); bölge farkı (en-US / en) yazılmaz.</summary>
