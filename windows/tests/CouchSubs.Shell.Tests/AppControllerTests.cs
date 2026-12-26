@@ -1315,6 +1315,11 @@ public class AppControllerTests
         Assert.Equal("Gemini is busy or did not answer in time. Try again in a moment, or choose the faster model.", busy);
         Assert.DoesNotContain("internet", OnlineKeyState.Busy.Describe(TranslationEngine.Gemini, Localizer.ForLanguage("tr")));
         Assert.DoesNotContain("bakiye", OnlineKeyState.Busy.Describe(TranslationEngine.Gemini, Localizer.ForLanguage("tr")));
+        // Gemini kotasında bakiye değil, sınırın dolduğu ve yenilenme saati yazılır (Mac, iPhone, Android ile aynı).
+        var renewal = QuotaHold.ClockText(QuotaHold.NextPacificMidnight(DateTimeOffset.UtcNow));
+        Assert.Equal($"Gemini anahtarınızın kullanım sınırı doldu. Ücretsiz anahtarın günlük sınırı her gün şu saatte yenilenir: {renewal}.",
+                     OnlineKeyState.QuotaExceeded.Describe(TranslationEngine.Gemini, Localizer.ForLanguage("tr")));
+        Assert.Contains("bakiye", OnlineKeyState.QuotaExceeded.Describe(TranslationEngine.OpenAi, Localizer.ForLanguage("tr")));
         Assert.Equal(OnlineKeyState.Unreachable.DescribeLocal(null, en), OnlineKeyState.Busy.DescribeLocal(null, en));
     }
 

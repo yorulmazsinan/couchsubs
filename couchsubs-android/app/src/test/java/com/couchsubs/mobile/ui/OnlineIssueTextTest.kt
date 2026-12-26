@@ -15,12 +15,26 @@ import org.junit.Test
  */
 class OnlineIssueTextTest {
     @Test fun eachFailureHasItsOwnReason() {
-        assertEquals(R.string.online_issue_invalid, onlineIssueReason(OnlineKeyState.INVALID))
-        assertEquals(R.string.online_issue_quota, onlineIssueReason(OnlineKeyState.QUOTA_EXCEEDED))
-        assertEquals(R.string.online_issue_model, onlineIssueReason(OnlineKeyState.MODEL_REJECTED))
-        assertEquals(R.string.online_issue_unreachable, onlineIssueReason(OnlineKeyState.UNREACHABLE))
-        assertEquals(R.string.online_issue_busy, onlineIssueReason(OnlineKeyState.BUSY))
-        assertNull(onlineIssueReason(OnlineKeyState.VALID))
+        assertEquals(R.string.online_issue_invalid, onlineIssueReason(OnlineKeyState.INVALID, "DeepL"))
+        assertEquals(R.string.online_issue_quota, onlineIssueReason(OnlineKeyState.QUOTA_EXCEEDED, "DeepL"))
+        assertEquals(R.string.online_issue_model, onlineIssueReason(OnlineKeyState.MODEL_REJECTED, "DeepL"))
+        assertEquals(R.string.online_issue_unreachable, onlineIssueReason(OnlineKeyState.UNREACHABLE, "DeepL"))
+        assertEquals(R.string.online_issue_busy, onlineIssueReason(OnlineKeyState.BUSY, "DeepL"))
+        assertNull(onlineIssueReason(OnlineKeyState.VALID, "DeepL"))
+    }
+
+    /** Gemini kotasında bakiye değil sınır ve yenilenme saati yazılır (Mac, iPhone, Windows ile aynı). */
+    @Test fun geminiQuotaTellsWhenTheLimitRenews() {
+        assertEquals(R.string.online_issue_quota_gemini, onlineIssueReason(OnlineKeyState.QUOTA_EXCEEDED, "Gemini"))
+        assertEquals(R.string.online_issue_quota, onlineIssueReason(OnlineKeyState.QUOTA_EXCEEDED, "OpenAI"))
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Istanbul"))
+            assertEquals("11:00", geminiRenewalClock(java.time.Instant.parse("2026-12-26T03:55:00Z").toEpochMilli()))
+            assertEquals("10:00", geminiRenewalClock(java.time.Instant.parse("2026-07-01T20:00:00Z").toEpochMilli()))
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+        }
     }
 
     /** Kota hatası alan anahtar kaydedilir ama altında hizmete göre not çıkar (X @rithimfall; Mac, iPhone, Windows ile aynı). */

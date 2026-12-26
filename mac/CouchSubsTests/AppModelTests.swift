@@ -923,6 +923,10 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .gemini)?.contains("Google AI Studio") == true)
         XCTAssertNotEqual(OnlineIssueText.keySavedNote(.quotaExceeded, engine: .deepSeek),
                           OnlineIssueText.keySavedNote(.quotaExceeded, engine: .gemini))
+        // Gemini kotasında sınırın yenilenme saati yazılır; öbür hizmetlerin metni değişmez.
+        let renewal = QuotaHold.clockText(QuotaHold.nextPacificMidnight(after: Date()))
+        XCTAssertTrue(OnlineIssueText.describe(.quotaExceeded, engine: .gemini, server: nil, keychainFailure: "").contains(renewal))
+        XCTAssertFalse(OnlineIssueText.describe(.quotaExceeded, engine: .openAI, server: nil, keychainFailure: "").contains(renewal))
         XCTAssertNotNil(OnlineIssueText.keySavedNote(.modelRejected, engine: .openAI))
         XCTAssertNotNil(OnlineIssueText.keySavedNote(.busy, engine: .claude))
         XCTAssertNil(OnlineIssueText.keySavedNote(.valid, engine: .gemini))

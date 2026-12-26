@@ -75,11 +75,16 @@ public final class QuotaHold: @unchecked Sendable {
     /// Günlük satırı (Android ve Windows ile aynı metin); saat cihazın saat diliminde.
     public static func logLine(name: String, daily: Bool, streak: Int, until: Date, timeZone: TimeZone = .current) -> String {
         let kind = daily ? "günlük kota doldu" : streak > 1 ? "kota doldu (\(streak). kez üst üste)" : "kota doldu"
+        return "çeviri: \(name) \(kind), yedek motor kullanılıyor (yeniden deneme \(clockText(until, timeZone: timeZone)))"
+    }
+
+    /// Saat, cihazın saat diliminde "HH:mm": günlük satırı ve kota uyarısındaki yenilenme saati.
+    public static func clockText(_ date: Date, timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "HH:mm"
-        return "çeviri: \(name) \(kind), yedek motor kullanılıyor (yeniden deneme \(formatter.string(from: until)))"
+        return formatter.string(from: date)
     }
 
     private static let registryLock = NSLock()

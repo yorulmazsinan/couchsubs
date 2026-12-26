@@ -845,7 +845,8 @@ private fun EngineTile(settings: AppSettings, onEngine: (EngineChoice) -> Unit =
                 AnimatedNote(when {
                     keyNotStored -> stringResource(R.string.settings_key_not_stored)
                     keyRejected -> deepLRejection?.let { deepLUsageText(it) }
-                        ?: aiRejection?.let(::onlineIssueReason)?.let { stringResource(it, engineName(context, keyed)) }
+                        ?: aiRejection?.let { onlineIssueReason(it, engineName(context, keyed)) }
+                            ?.let { stringResource(it, engineName(context, keyed), geminiRenewalClock()) }
                         ?: stringResource(R.string.settings_key_rejected)
                     else -> null
                 })

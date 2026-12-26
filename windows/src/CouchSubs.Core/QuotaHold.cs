@@ -122,9 +122,12 @@ public sealed class QuotaHold
     public static string LogLine(string name, bool daily, int streak, DateTimeOffset until, TimeZoneInfo? zone = null)
     {
         var kind = daily ? "günlük kota doldu" : streak > 1 ? $"kota doldu ({streak}. kez üst üste)" : "kota doldu";
-        var clock = TimeZoneInfo.ConvertTime(until, zone ?? TimeZoneInfo.Local).ToString("HH:mm", CultureInfo.InvariantCulture);
-        return $"çeviri: {name} {kind}, yedek motor kullanılıyor (yeniden deneme {clock})";
+        return $"çeviri: {name} {kind}, yedek motor kullanılıyor (yeniden deneme {ClockText(until, zone)})";
     }
+
+    /// <summary>Saat, bu bilgisayarın saat diliminde "HH:mm": günlük satırı ve kota uyarısındaki yenilenme saati.</summary>
+    public static string ClockText(DateTimeOffset at, TimeZoneInfo? zone = null) =>
+        TimeZoneInfo.ConvertTime(at, zone ?? TimeZoneInfo.Local).ToString("HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>Hizmet ve anahtar için ortak bekleme; anahtar kayıtta açık tutulmaz.</summary>
     public static QuotaHold Shared(AiProvider provider, string apiKey)
