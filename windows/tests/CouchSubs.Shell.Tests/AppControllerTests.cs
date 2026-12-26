@@ -504,10 +504,18 @@ internal sealed class FakeServices : IAppServices
         return HasOcr ? new FakeReader(() => ReaderLines) : null;
     }
     public List<OcrEngine> ReaderEngines { get; } = [];
-    public ITextReader? MakeReader(string language, OcrEngine engine)
+    /// <summary>Gelişmiş okuyucunun bu bilgisayardaki kararı; test yavaş okumayı buraya bildirir.</summary>
+    public AdvancedReaderGuard? AdvancedGuard { get; private set; }
+    /// <summary>Gelişmiş okuyucu kaç kez açıldı (<see cref="OcrModel"/> kuruluyken; uygulamadaki LiveServices ile aynı kural).</summary>
+    public int AdvancedOpened { get; private set; }
+    public ITextReader? MakeReader(string language, OcrEngine engine, AdvancedReaderGuard guard)
     {
         ReaderEngines.Add(engine);
-        return MakeReader(language);
+        AdvancedGuard = guard;
+        var reader = MakeReader(language);
+        if (engine != OcrEngine.Advanced || OcrModel is not { IsInstalled: true } || !guard.Opens(reader is not null)) return reader;
+        AdvancedOpened++;
+        return new FallbackTextReader(new FakeReader(() => ReaderLines), reader, guard, new SerialWorker("test"), device: "işlemci");
     }
     public FakeOcrModel? OcrModel { get; set; }
     public IOcrModel? AdvancedOcr => OcrModel;
@@ -2285,6 +2293,79 @@ public class AppControllerRunTests
         Assert.True(controller.AdvancedOcrInstalled);
         Assert.Null(controller.AdvancedOcrError);
         Assert.Equal([OcrEngine.Advanced, OcrEngine.Advanced], services.ReaderEngines);
+        controller.Dispose();
+    }
+
+    /// #1958: yavaş bulunan gelişmiş okuyucu hat yeniden kurulunca da, çeviri yeniden başlayınca da yeniden açılmaz.
+    [Fact]
+    public async Task ASlowAdvancedReaderStaysOffUntilItIsChosenAgain()
+    {
+        var (controller, services, _) = Ready(new FakeServices { OcrModel = new FakeOcrModel { IsInstalled = true }, HasOcrPack = false });
+        controller.Settings = controller.Settings with { OcrEngine = OcrEngine.Advanced };
+        await controller.StartAsync();
+        Assert.Equal(1, services.AdvancedOpened);
+        Assert.False(controller.AdvancedOcrSlow);
+        // Gelişmiş okurken Windows'un dil paketi gerekmez.
+        Assert.False(controller.OcrMissing);
+
+        Assert.NotNull(services.AdvancedGuard!.Completed(20_000, subtitle: true));
+        Assert.True(controller.AdvancedOcrSlow);
+        // Artık Windows'unki okuyor: eksik paket söylenir.
+        Assert.True(controller.OcrMissing);
+
+        controller.Settings = controller.Settings with { SourceLanguage = "ja" };
+        controller.Stop();
+        await controller.StartAsync();
+        Assert.Equal(1, services.AdvancedOpened);
+        Assert.True(controller.AdvancedOcrSlow);
+
+        controller.Settings = controller.Settings with { OcrEngine = OcrEngine.Windows };
+        Assert.False(controller.AdvancedOcrSlow);
+        controller.Settings = controller.Settings with { OcrEngine = OcrEngine.Advanced };
+        Assert.Equal(2, services.AdvancedOpened);
+        Assert.False(controller.AdvancedOcrSlow);
+        Assert.False(controller.OcrMissing);
+        controller.Dispose();
+    }
+
+    /// Bilgisayarda hiç yazı tanıma dili yoksa dönülecek okuyucu yoktur: gelişmiş okur, "Windows okuyor" denmez, paket istenir.
+    [Fact]
+    public async Task ASlowAdvancedReaderWithoutWindowsRecognitionKeepsReading()
+    {
+        var (controller, services, _) = Ready(new FakeServices
+        {
+            OcrModel = new FakeOcrModel { IsInstalled = true }, HasOcr = false, HasOcrPack = false,
+        });
+        controller.Settings = controller.Settings with { OcrEngine = OcrEngine.Advanced };
+        await controller.StartAsync();
+        Assert.False(controller.OcrMissing);
+        services.AdvancedGuard!.Completed(20_000, subtitle: true);
+        Assert.False(controller.AdvancedOcrSlow);
+        Assert.True(controller.OcrMissing);
+        // Dil paketi kuruldu, okuma yeniden başladı: Windows'unki okur.
+        services.HasOcr = services.HasOcrPack = true;
+        controller.StopForRestart();
+        await controller.StartAsync();
+        Assert.Equal(1, services.AdvancedOpened);
+        Assert.True(controller.AdvancedOcrSlow);
+        Assert.False(controller.OcrMissing);
+        controller.Dispose();
+    }
+
+    /// Art arda okuma hatası yalnız o oturumu bağlar; çeviri yeniden başlayınca gelişmiş yeniden denenir.
+    [Fact]
+    public async Task AFailingAdvancedReaderIsTriedAgainInTheNextSession()
+    {
+        var (controller, services, _) = Ready(new FakeServices { OcrModel = new FakeOcrModel { IsInstalled = true } });
+        controller.Settings = controller.Settings with { OcrEngine = OcrEngine.Advanced };
+        await controller.StartAsync();
+        for (var i = 0; i < AdvancedReaderGuard.FailureLimit; i++) services.AdvancedGuard!.Failed();
+        Assert.False(controller.AdvancedOcrSlow);
+        controller.Settings = controller.Settings with { SourceLanguage = "ja" };
+        Assert.Equal(1, services.AdvancedOpened);
+        controller.Stop();
+        await controller.StartAsync();
+        Assert.Equal(2, services.AdvancedOpened);
         controller.Dispose();
     }
 

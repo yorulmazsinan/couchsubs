@@ -400,17 +400,22 @@ public static class SessionSummary
     /// <summary>
     /// Hangi yazı tanımanın okuduğu (#1913, Metro 2033 Redux: günlükten Windows'un mu gelişmiş okuyucunun mu okuduğu
     /// anlaşılamıyordu; bozuk okumaların kaynağı ayrılamadı). Gelişmiş seçili ama açılamadıysa (model yok ya da ekran kartı
-    /// oturumu kurulamadı) Windows'unki okur; sonradan art arda hatada bırakılması FallbackTextReader'ın kendi satırıyla. Yalnız Windows'ta seçim var; Mac/iPhone/Android'de tek okuyucu.
+    /// oturumu kurulamadı) ya da bu bilgisayarda yavaş bulunduysa (#1958) Windows'unki okur; oturum sırasında bırakılması
+    /// FallbackTextReader'ın kendi satırıyla. Yalnız Windows'ta seçim var; Mac/iPhone/Android'de tek okuyucu.
     /// Oyun dilinin Windows yazı tanıma paketi yoksa kullanıcının başka bir dili okur ve harfler karışır (#1958); o zaman
     /// okuyan dil de yazılır: "Windows (en paketi yok, tr okuyor)".
     /// </summary>
     /// <param name="sourceLanguage">Oyunun dili.</param>
     /// <param name="recognizerLanguage">Okuyucunun gerçek dili (<see cref="ITextReader.RecognizerLanguage"/>); bilinmiyorsa null.</param>
-    public static string Ocr(OcrEngine selected, bool advancedActive, string sourceLanguage = "en", string? recognizerLanguage = null)
+    /// <param name="device">Gelişmiş okuyucunun çalıştığı yer (<see cref="FallbackTextReader.Device"/>); bilinmiyorsa null.</param>
+    /// <param name="advancedSlow">Gelişmiş okuyucu bu bilgisayarda yavaş bulunduğu için Windows'unki okuyor.</param>
+    public static string Ocr(OcrEngine selected, bool advancedActive, string sourceLanguage = "en", string? recognizerLanguage = null,
+                             string? device = null, bool advancedSlow = false)
     {
-        if (advancedActive) return "yazı tanıma: gelişmiş";
+        if (advancedActive) return device is null ? "yazı tanıma: gelişmiş" : $"yazı tanıma: gelişmiş ({device})";
         var notes = new List<string>(2);
-        if (selected == OcrEngine.Advanced) notes.Add("gelişmiş seçili ama açılamadı");
+        if (selected == OcrEngine.Advanced)
+            notes.Add(advancedSlow ? "gelişmiş seçili ama bu bilgisayarda yavaş kaldı" : "gelişmiş seçili ama açılamadı");
         if (recognizerLanguage is { Length: > 0 } actual && !Primary(actual).Equals(Primary(sourceLanguage), StringComparison.OrdinalIgnoreCase))
             notes.Add($"{Primary(sourceLanguage)} paketi yok, {Primary(actual)} okuyor");
         return notes.Count == 0 ? "yazı tanıma: Windows" : $"yazı tanıma: Windows ({string.Join("; ", notes)})";
@@ -1152,10 +1157,10 @@ public interface IAppServices
     /// <summary>Oyun dili için yazı tanıyıcı; bilgisayarda hiç OCR dili yoksa null.</summary>
     ITextReader? MakeReader(string language);
     /// <summary>
-    /// Altyazı okuyucusu: <paramref name="engine"/> gelişmişse ve modeli kuruluysa PP-OCRv6, değilse
-    /// <see cref="MakeReader(string)"/>.
+    /// Altyazı okuyucusu: <paramref name="engine"/> gelişmişse, modeli kuruluysa ve <paramref name="guard"/> onu bu
+    /// bilgisayarda bırakmadıysa PP-OCRv6 (<see cref="FallbackTextReader"/> içinde), değilse <see cref="MakeReader(string)"/>.
     /// </summary>
-    ITextReader? MakeReader(string language, OcrEngine engine) => MakeReader(language);
+    ITextReader? MakeReader(string language, OcrEngine engine, AdvancedReaderGuard guard) => MakeReader(language);
     /// <summary>Gelişmiş yazı tanımanın modeli; bu derlemede yoksa null.</summary>
     IOcrModel? AdvancedOcr => null;
     /// <summary>

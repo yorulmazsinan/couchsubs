@@ -148,6 +148,12 @@
                     </StackPanel>
                 </c:Card>
 
+                <!-- Gelişmiş yazı tanıma bu bilgisayarda yavaş kaldı, Windows'unki okuyor (#1958) -->
+                <c:Card Margin="{t:Sp '0,m,0,0'}" Visibility="{Binding AdvancedOcrSlow, Converter={StaticResource VisibleIf}}">
+                    <TextBlock Style="{StaticResource HintText}" Foreground="{DynamicResource liveTextBrush}"
+                               Text="{t:T 'Advanced text recognition is too slow on this computer; the Windows recognition is being used.'}" />
+                </c:Card>
+
                 <!-- Yazı tanıma dili eksik -->
                 <c:Card Margin="{t:Sp '0,m,0,0'}" Visibility="{Binding OcrMissing, Converter={StaticResource VisibleIf}}">
                     <StackPanel>

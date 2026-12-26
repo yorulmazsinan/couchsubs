@@ -80,6 +80,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private ITextReader? activeReader;
     /// <summary>Son kurulan hattın yazı tanıması, "oturum başladı" satırına (<see cref="SessionSummary.Ocr"/>).</summary>
     private string ocrSummary = SessionSummary.Ocr(OcrEngine.Windows, advancedActive: false);
+    /// <summary>Gelişmiş yazı tanıma bu bilgisayarda kullanılıyor mu; okuma hatları ve oturumlar boyunca tektir (#1958).</summary>
+    private readonly AdvancedReaderGuard advancedReader = new();
     private int extraBusy;
     private bool subtitlesPaused;
     /// <summary>Oyundaki altyazının son görüldüğü yer; deneme altyazısı TV'de oraya yerleşir.</summary>
@@ -196,6 +198,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         StartPacksAndPool();
         services.Translation.EngineFailure += OnEngineFailure;
         services.Translation.GpuFallback += OnGpuFallback;
+        advancedReader.Changed += OnAdvancedReaderChanged;
         history = services.HistoryFile is { } file ? SubtitleHistory.Load(file) : new SubtitleHistory();
     }
 
@@ -1348,6 +1351,27 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public OnlineKeyState? OnlineIssue { get => onlineIssue; private set => Set(ref onlineIssue, value); }
     /// <summary>Bilgisayarda yazı tanıma dili yok; ayarlardan eklenmesi gerekir.</summary>
     public bool OcrMissing { get => ocrMissing; private set => Set(ref ocrMissing, value); }
+    private bool advancedOcrSlow;
+    /// <summary>
+    /// Ayarda gelişmiş yazı tanıma seçili ama bu bilgisayarda yavaş kaldığı için Windows'unki okuyor (#1958). Uygulama
+    /// kapanana ya da ayarda okuyucu yeniden seçilene kadar sürer (<see cref="AdvancedReaderGuard"/>).
+    /// </summary>
+    public bool AdvancedOcrSlow { get => advancedOcrSlow; private set => Set(ref advancedOcrSlow, value); }
+
+    /// <summary>Yazı tanıma notları: eksik dil paketi ve yavaş kalan gelişmiş okuyucu.</summary>
+    private void UpdateReaderNotes(ITextReader? reader)
+    {
+        // Gelişmiş yazı tanıma Windows'un dil paketine gerek duymaz; bırakıldıysa Windows'unki okur ve paket gerekir. Dönülecek
+        // okuyucu hiç yoksa gelişmiş, yavaş da olsa okumayı sürdürür; paketin eksik olduğu yine söylenir.
+        var advanced = settings.OcrEngine == OcrEngine.Advanced && AdvancedOcrInstalled
+                       && advancedReader.Current == AdvancedReaderGuard.State.Trusted;
+        OcrMissing = reader is null || (!advanced && !services.HasOcrLanguage(settings.SourceLanguage));
+        AdvancedOcrSlow = settings.OcrEngine == OcrEngine.Advanced && advancedReader.IsSlow
+                          && reader is not (null or FallbackTextReader { HasFallback: false });
+    }
+
+    /// <summary>Gelişmiş okuyucu oturum sırasında bırakıldı.</summary>
+    private void OnAdvancedReaderChanged() => post(() => { if (activeReader is { } reader) UpdateReaderNotes(reader); });
     /// <summary>Canlı altyazı çevirisi duraklatıldı (Num 0); ek bölge ve serbest alan çevirileri çalışmaya devam eder.</summary>
     public bool SubtitlesPaused { get => subtitlesPaused; private set => Set(ref subtitlesPaused, value); }
 
@@ -1471,6 +1495,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (translationChanged && !isRunning) RefreshTranslatorStatus();
             // "Yalnızca Oyun Paketi" değişti: hat yeniden kurulur (Mac ile aynı).
             var packOnlyChanged = old.UsesPackOnlySubtitles() != value.UsesPackOnlySubtitles();
+            // Yazı tanıma yeniden seçildi: yavaş bulunan gelişmiş okuyucu baştan denenir.
+            if (old.OcrEngine != value.OcrEngine)
+            {
+                advancedReader.Forget();
+                AdvancedOcrSlow = false;
+            }
             if (isRunning && (old.SourceLanguage != value.SourceLanguage || old.TargetLanguage != value.TargetLanguage
                               || translationChanged || packOnlyChanged || old.FastSubtitleDetection != value.FastSubtitleDetection
                               || old.OcrEngine != value.OcrEngine))
@@ -3391,6 +3421,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             ShowsSubtitleOffTip = false;
             ShowsGamePhoneHint = false;
             lock (gamePhoneHint) gamePhoneHint.Reset();
+            advancedReader.NewSession();
             MakePipeline();
             if (settings.Dubbing.Enabled && DubbingInstalled) MakeDubber()?.Prepare();
             SubtitleLog.Write($"oturum başladı: {settings.SourceLanguage}→{settings.TargetLanguage}, "
@@ -4663,12 +4694,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         frameCadence.Reset();
         lock (skippedGate) skippedFrame = null;
         ActiveSourceLanguage = settings.SourceLanguage;
-        var reader = services.MakeReader(settings.SourceLanguage, settings.OcrEngine);
+        var reader = services.MakeReader(settings.SourceLanguage, settings.OcrEngine, advancedReader);
         activeReader = reader;
-        ocrSummary = SessionSummary.Ocr(settings.OcrEngine, reader is FallbackTextReader, settings.SourceLanguage, reader?.RecognizerLanguage);
-        // Gelişmiş yazı tanıma Windows'un dil paketine gerek duymaz.
-        OcrMissing = reader is null || (!(settings.OcrEngine == OcrEngine.Advanced && AdvancedOcrInstalled)
-                                        && !services.HasOcrLanguage(settings.SourceLanguage));
+        ocrSummary = SessionSummary.Ocr(settings.OcrEngine, reader is FallbackTextReader, settings.SourceLanguage, reader?.RecognizerLanguage,
+                                        (reader as FallbackTextReader)?.Device, advancedReader.IsSlow);
+        UpdateReaderNotes(reader);
         if (reader is null) return;
         var scheduler = new ReadScheduler(maxReuse: settings.FastSubtitleDetection
             ? ReadScheduler.FastMaxReuse : ReadScheduler.DefaultMaxReuse);
@@ -4979,7 +5009,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             }
             if (regionWatcher is null)
             {
-                if (services.MakeReader(settings.SourceLanguage, settings.OcrEngine) is not { } reader)
+                if (services.MakeReader(settings.SourceLanguage, settings.OcrEngine, advancedReader) is not { } reader)
                 {
                     // Okuyucu kurulamadıysa her örnekte tekrar açma. Yeni telefon veya ayar değişikliği yeniden dener.
                     watcherRequested = phoneArea is not null || autoAreas.Count > 0 || missionArea is not null || noticeAreas.Count > 0;
