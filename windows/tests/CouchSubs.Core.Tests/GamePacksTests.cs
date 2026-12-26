@@ -159,6 +159,55 @@ public class GamePackTests
         Assert.Equal("Sakin ol kızım.", library.Find("Easy, girl."));
     }
 
+    /// <summary>
+    /// Paketler ilk kez okunurken oyun sınırı konur ve kapsam sorulur, hiçbiri okumayı beklemez (iPhone'da açılıştan hemen
+    /// sonra "Çeviriyi Başlat" ekranı 4-9 sn donduruyordu). Satır soran okumayı bekler; aynı anda soranlar için bir kez
+    /// okunur. Mac/iPhone ve Android ile aynı.
+    /// </summary>
+    [Fact]
+    public async Task FirstLoadDoesNotBlockTheGameLimit()
+    {
+        var pack = $"{{\"format\":1,\"id\":\"elden-ring\",\"title\":\"Elden Ring\",\"entries\":{{\"{PackKey.Key("Let's go.")}\":\"Gidelim.\"}}}}";
+        using var reading = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var loads = 0;
+        IEnumerable<(string, byte[])> Bundled()
+        {
+            Interlocked.Increment(ref loads);
+            reading.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return [("a.json", Encoding.UTF8.GetBytes(pack))];
+        }
+        var library = new GamePackLibrary(Bundled, null);
+        var answers = Enumerable.Range(0, 3)
+            .Select(_ => Task.Factory.StartNew(() => library.Find("Let's go."), TaskCreationOptions.LongRunning)).ToArray();
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(10)));
+        var limited = Task.Factory.StartNew(() =>
+        {
+            library.LimitToGame("Elden Ring");
+            _ = (library.SearchScope, library.TakeDistinctiveHit(), library.IsLoaded);
+        }, TaskCreationOptions.LongRunning);
+        await limited.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(library.IsLoaded);
+        release.Set();
+        Assert.All(await Task.WhenAll(answers), answer => Assert.Equal("Gidelim.", answer));
+        Assert.True(library.IsLoaded);
+        Assert.Equal(1, loads);
+    }
+
+    /// <summary>Okunamayan paketler her satırda yeniden okunmaz.</summary>
+    [Fact]
+    public void FailedLoadIsNotRepeated()
+    {
+        var loads = 0;
+        IEnumerable<(string, byte[])> Bundled() { loads++; throw new OutOfMemoryException(); }
+        var library = new GamePackLibrary(Bundled, null);
+        Assert.Throws<OutOfMemoryException>(() => library.Packs);
+        Assert.Empty(library.Packs);
+        Assert.Null(library.Find("Let's go."));
+        Assert.Equal(1, loads);
+    }
+
     [Fact]
     public void MissingDirectoriesGiveAnEmptyLibrary()
     {

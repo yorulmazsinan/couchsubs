@@ -229,7 +229,11 @@ public final class GamePackLibrary: @unchecked Sendable {
 
     private let directories: [(url: URL, builtIn: Bool)]
     private let lock = NSLock()
+    /// Dosyaların okunması boyunca tutulur (ilk okuma ve `reload` sıraya girer); `lock` okuma sırasında hiç tutulmaz.
+    private let loading = NSLock()
     private var loaded = false
+    /// Testler ilk okumayı bununla bekletir.
+    var beforeLoad: () -> Void = {}
     private var entries: [UInt64: String] = [:]
     private var searchable: [Searchable] = []
     /// Son tam eşleşmenin geldiği paket: bulanık arama yalnız orada yapılır (oynanan oyun). Satır birden çok pakette
@@ -262,23 +266,18 @@ public final class GamePackLibrary: @unchecked Sendable {
 
     /// Kurulu paketler; ilk çağrıda yüklenir.
     public var packs: [Info] {
-        lock.withLock {
-            loadIfNeeded()
-            return infos
-        }
+        ensureLoaded()
+        return lock.withLock { infos }
     }
+
+    /// Paketler bir kez okundu mu. Soran okumayı başlatmaz ve beklemez.
+    public var isLoaded: Bool { lock.withLock { loaded } }
 
     /// Paketleri (yeniden) okur. Bozuk dosya sessizce atlanır. Dosyalar kilidin dışında okunur, kilit altında yalnız yeni
     /// liste takılır: 38 paketi çözmek iPhone 13'te 10 sn'yi aşıyor, kilidi o süre tutan yeniden okuma ana iş parçacığındaki
     /// her paket sorgusunu bekletiyor, iOS da açılışta uygulamayı öldürüyordu (0x8BADF00D, CS-E4NP92). Okuma sürerken
     /// sorgular eski paketlerle yanıtlanır.
-    public func reload() {
-        let snapshot = Self.load(directories)
-        lock.withLock {
-            loaded = true
-            apply(snapshot)
-        }
-    }
+    public func reload() { loading.withLock { install(read()) } }
 
     /// Yüklemeyi şimdi yapar (açılışta arka planda çağrılır; ilk altyazı beklemesin).
     public func warmUp() { _ = packs }
@@ -286,10 +285,8 @@ public final class GamePackLibrary: @unchecked Sendable {
     /// Anahtarın Türkçesi.
     public func translation(forKey key: String) -> String? {
         guard let number = PackKey.number(key) else { return nil }
-        return lock.withLock {
-            loadIfNeeded()
-            return entries[number]
-        }
+        ensureLoaded()
+        return lock.withLock { entries[number] }
     }
 
     /// Kullanıcının elle seçtiği oyun (`GameSense.packLimit`). Verilirse satırlar yalnız o oyunun paketinde ve
@@ -333,8 +330,8 @@ public final class GamePackLibrary: @unchecked Sendable {
     /// Elle seçilen oyunun paketleri (`limitIndices`), yalnız kendi satırlarıyla. Sınır yoksa nil. Dosyalar kilit dışında
     /// okunur; aynı seçimde bir kez.
     private func resolveLimit() -> Limited? {
+        ensureLoaded()
         let (key, known, candidates) = lock.withLock { () -> (String?, Limited?, [(index: Int, url: URL)]) in
-            loadIfNeeded()
             guard let key = limitKey else { return (nil, nil, []) }
             if let limited { return (key, limited, []) }
             let indices = Self.limitIndices(infos, key: key).filter { $0 < files.count }
@@ -369,10 +366,7 @@ public final class GamePackLibrary: @unchecked Sendable {
         case .packs(let packs)?: return match(text, limitedTo: packs)
         case nil: break
         }
-        let (entries, searchable) = lock.withLock {
-            loadIfNeeded()
-            return (self.entries, self.searchable)
-        }
+        let (entries, searchable) = lock.withLock { (self.entries, self.searchable) }
         guard !entries.isEmpty else { return nil }
         // Aynı parça bir aramada birkaç yoldan sorulabilir (etiketli/etiketsiz gövde aynı); bulanık sonuç bir kez hesaplanır.
         var asked: [String: String?] = [:]
@@ -483,10 +477,32 @@ public final class GamePackLibrary: @unchecked Sendable {
         }
     }
 
-    private func loadIfNeeded() {
-        guard !loaded else { return }
-        loaded = true
-        apply(Self.load(directories))
+    /// İlk okuma. Kilidin (`lock`) dışında yapılır: 46 paketi okumak telefonda saniyeler sürüyor. Okuma kilit altındayken
+    /// açılıştan hemen sonra "Çeviriyi Başlat"a basınca ana iş parçacığı oyun sınırını koyarken (`limit(toGame:)`) okumanın
+    /// bitmesini bekliyor, ekran 4-9 sn donuyordu (App Store donma kayıtlarının %94-97'si, 1.0.28-1.0.31). Paketleri soran
+    /// arka plan işi (altyazı araması, paket listesi) okuma bitene kadar bekler, aynı anda soranlar için bir kez okunur.
+    private func ensureLoaded() {
+        guard !isLoaded else { return }
+        loading.withLock {
+            guard !isLoaded else { return }
+            install(read())
+        }
+    }
+
+    private func read() -> Snapshot {
+        beforeLoad()
+        return Self.load(directories)
+    }
+
+    /// Yeni listeyi takar. Eski sözlükler kilit bırakıldıktan sonra silinir (yüz binlerce satırı silmek de sürer).
+    private func install(_ snapshot: Snapshot) {
+        let old = lock.withLock { () -> ([UInt64: String], [Searchable], Limited?) in
+            let old = (entries, searchable, limited)
+            loaded = true
+            apply(snapshot)
+            return old
+        }
+        withExtendedLifetime(old) {}
     }
 
     /// Okunan ve birleştirilen paketler; kilit gerektirmeden hazırlanır.

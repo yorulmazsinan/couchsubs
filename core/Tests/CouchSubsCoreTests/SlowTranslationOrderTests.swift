@@ -15,16 +15,15 @@ private final class OrderSender: SubtitleSending {
 }
 /// Yavaş yapay zekâ çevirisi: `slow` içindeki satırlar `release` çağrılana kadar bekler, diğerleri hemen döner.
 private final class SlowTranslator: TextTranslator {
-    var slow: Set<String>
     var requested: [String] = []
-    private var gates: [String: CheckedContinuation<Void, Never>] = [:]
-    init(slow: Set<String>) { self.slow = slow }
+    private let gates: [String: TestGate]
+    init(slow: Set<String>) { gates = Dictionary(uniqueKeysWithValues: slow.map { ($0, TestGate()) }) }
     func translate(_ text: String) async throws -> String {
         requested.append(text)
-        if slow.contains(text) { await withCheckedContinuation { gates[text] = $0 } }
+        await gates[text]?.wait()
         return "TR: " + text
     }
-    func release(_ text: String) { slow.remove(text); gates.removeValue(forKey: text)?.resume() }
+    func release(_ text: String) { gates[text]?.open() }
 }
 
 /// GitHub #893: gelişmiş (yapay zekâ) çeviri açıkken bazı satırlar TV'ye hiç gitmiyordu. Çeviri satır başına bir iki

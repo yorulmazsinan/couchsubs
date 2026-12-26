@@ -3,12 +3,17 @@ package com.couchsubs.mobile.core
 
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Mac ve Windows'la ortak deneme dosyaları (core/Tests/CouchSubsCoreTests/Fixtures'tan kopya). */
 internal object Fixtures {
@@ -132,6 +137,49 @@ class GamePackTest {
         // Seçim kalkınca yine bütün paketler.
         library.limitToGame(null)
         assertEquals("Sakin ol kızım.", PackLookup.match(library, "Easy, girl.")?.text)
+    }
+
+    /**
+     * Paketler ilk kez okunurken oyun sınırı konur ve kapsam sorulur, hiçbiri okumayı beklemez (iPhone'da açılıştan hemen
+     * sonra "Çeviriyi Başlat" ekranı 4-9 sn donduruyordu). Satır soran okumayı bekler; aynı anda soranlar için bir kez
+     * okunur. Mac/iPhone ve Windows ile aynı.
+     */
+    @Test
+    fun firstLoadDoesNotBlockTheGameLimit() {
+        val pack = """{"format":1,"id":"elden-ring","title":"Elden Ring","entries":{"${PackKey.key("Let's go.")}":"Gidelim."}}"""
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val loads = AtomicInteger()
+        val library = GamePackLibrary({
+            loads.incrementAndGet()
+            reading.countDown()
+            release.await(30, TimeUnit.SECONDS)
+            listOf("a.json" to { pack.toByteArray() })
+        }, null)
+        val answers = (1..3).map { CompletableFuture.supplyAsync({ library.find("Let's go.") }, { Thread(it).start() }) }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+        CompletableFuture.runAsync({
+            library.limitToGame("Elden Ring")
+            library.searchScope
+            library.takeDistinctiveHit()
+        }, { Thread(it).start() }).get(10, TimeUnit.SECONDS)
+        assertFalse(library.isLoaded)
+        release.countDown()
+        answers.forEach { assertEquals("Gidelim.", it.get(10, TimeUnit.SECONDS)) }
+        assertTrue(library.isLoaded)
+        assertEquals(1, loads.get())
+    }
+
+    /** Bellek yetmeyip okunamayan paketler her satırda yeniden okunmaz. */
+    @Test
+    fun failedLoadIsNotRepeated() {
+        var loads = 0
+        val library = GamePackLibrary({ loads++; throw OutOfMemoryError() }, null)
+        assertThrows(OutOfMemoryError::class.java) { library.infos }
+        assertTrue(library.infos.isEmpty())
+        assertNull(library.find("Let's go."))
+        assertFalse(library.isOpen)
+        assertEquals(1, loads)
     }
 
     @Test

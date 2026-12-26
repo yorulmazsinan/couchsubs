@@ -63,12 +63,15 @@ object PlayedGame {
             logLimit()
         }
 
-    /** Seçilen oyunda hangi paketlerde aranacağı, değişince günlüğe bir kez (#1355: içe aktarılan paket okunuyor mu?). */
+    /**
+     * Seçilen oyunda hangi paketlerde aranacağı, değişince günlüğe bir kez (#1355: içe aktarılan paket okunuyor mu?). Satır
+     * paketleri ister; daha okunmadılarsa (paketler ayarda kapalıyken de) burada okutulmaz, sonraki yayımlanışta yeniden bakılır.
+     */
     private fun logLimit() {
         val library = packs ?: return
         val limit = sense.packLimit
         val key = limit?.let { GameName.key(it) }
-        if (key == loggedLimit) return
+        if (key == loggedLimit || (key != null && !library.isLoaded)) return
         loggedLimit = key
         library.limitLog(limit)?.let { log(it) }
     }

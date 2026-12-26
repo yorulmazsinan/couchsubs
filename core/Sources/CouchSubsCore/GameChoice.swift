@@ -42,6 +42,8 @@ public final class GameChoice: ObservableObject {
     private var timer: Task<Void, Never>?
     /// Günlüğe son yazılan paket sınırı (`GameName.key`).
     private var loggedLimit: String?
+    /// Paketler ilk kez okunurken sınır satırı okuma bitince yazılır.
+    private var limitLogTask: Task<Void, Never>?
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -170,14 +172,29 @@ public final class GameChoice: ObservableObject {
         defaults.dictionary(forKey: Self.rememberedKey) as? [String: String] ?? [:]
     }
 
+    /// Seçilen oyunda hangi paketlerde aranacağı günlüğe bir kez yazılır (#1355: içe aktarılan paket okunmuyor mu?). Satır
+    /// paketleri ister; ilk okuma sürüyorsa ekran beklemez, satır okuma bitince yazılır.
+    private func logLimit(_ limit: String?) {
+        let key = limit.map(GameName.key)
+        guard key != loggedLimit else { return }
+        guard let packs, key != nil, !packs.isLoaded else {
+            loggedLimit = key
+            if let line = packs?.limitLog(forGame: limit) { onLog(line) }
+            return
+        }
+        guard limitLogTask == nil else { return }
+        limitLogTask = Task { [weak self] in
+            await Task.detached(priority: .utility) { packs.warmUp() }.value
+            guard let self else { return }
+            self.limitLogTask = nil
+            self.logLimit(self.sense.packLimit)
+        }
+    }
+
     private func publish() {
         let limit = sense.packLimit
         packs?.limit(toGame: limit)
-        // Seçilen oyunda hangi paketlerde aranacağı günlüğe bir kez yazılır (#1355: içe aktarılan paket okunmuyor mu?).
-        if limit.map(GameName.key) != loggedLimit {
-            loggedLimit = limit.map(GameName.key)
-            if let line = packs?.limitLog(forGame: limit) { onLog(line) }
-        }
+        logLimit(limit)
         let current = sense.current
         // Günlük başlığındaki seçili oyun ve paket sınırı (PackLogSummary; CS-23K2TN).
         PackLogSummary.noteGame(current?.name, limit: limit)

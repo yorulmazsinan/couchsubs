@@ -4247,8 +4247,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         services.GamePacks?.LimitToGame(limit);
         // Günlük başlığındaki seçili oyun ve paket sınırı (PackLogSummary; CS-23K2TN).
         PackLogSummary.NoteGame(gameSense.Current?.Name, limit);
+        LogPackLimit();
+    }
+
+    /// <summary>Sınır satırı paketleri ister; ilk okuma sürüyorsa arayüz beklemez, okuma bitince yazılır (<see cref="StartPacksAndPool"/>).</summary>
+    private void LogPackLimit()
+    {
+        var limit = gameSense.PackLimit;
         var key = limit is null ? null : GameName.Key(limit);
-        if (key == loggedPackLimit) return;
+        if (key == loggedPackLimit || (key is not null && services.GamePacks is { IsLoaded: false })) return;
         loggedPackLimit = key;
         if (services.GamePacks?.LimitLog(limit) is { } line) SubtitleLog.Write(line);
     }
@@ -4469,7 +4476,11 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             _ = Task.Run(() =>
             {
                 packs.WarmUp();
-                post(() => InstalledPacks = packs.Packs);
+                post(() =>
+                {
+                    InstalledPacks = packs.Packs;
+                    LogPackLimit();
+                });
             });
         StartPackUpdates();
         StartUsage();
