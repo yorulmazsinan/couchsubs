@@ -1,0 +1,207 @@
+{
+  "state": [
+    {"name": "CS-FP6D4M 1st drop: decision while the phone is still offline, retry waits for the return and settles", "steps": [
+      {"at": 0, "online": true},
+      {"at": 63800, "online": false},
+      {"at": 71600, "cause": {"lastFrame": 58700, "attempt": 10000}, "expect": {"seconds": 7, "offline": true}},
+      {"at": 71600, "retrySince": 71600, "expect": 1000},
+      {"at": 75700, "online": true},
+      {"at": 76600, "retrySince": 71600, "expect": 1100},
+      {"at": 77700, "retrySince": 71600, "expect": "ready"}
+    ]},
+    {"name": "CS-FP6D4M 3rd drop: the network was already back when the picture watch decided", "steps": [
+      {"at": 0, "online": true},
+      {"at": 208300, "online": false},
+      {"at": 212200, "online": true},
+      {"at": 215800, "cause": {"lastFrame": 203300, "attempt": 150000}, "expect": {"seconds": 3, "offline": false}},
+      {"at": 215800, "retrySince": 215800, "expect": "ready"}
+    ]},
+    {"name": "network fine: the console dropped", "steps": [
+      {"at": 0, "online": true},
+      {"at": 72000, "cause": {"lastFrame": 60000, "attempt": 10000}, "expect": null},
+      {"at": 72000, "retrySince": 72000, "expect": "ready"}
+    ]},
+    {"name": "an outage long before the last frame is not the cause", "steps": [
+      {"at": 0, "online": true},
+      {"at": 20000, "online": false},
+      {"at": 24000, "online": true},
+      {"at": 72000, "cause": {"lastFrame": 60000, "attempt": 10000}, "expect": null}
+    ]},
+    {"name": "an outage that began just before the last frame is the cause (late frames)", "steps": [
+      {"at": 0, "online": true},
+      {"at": 56000, "online": false},
+      {"at": 58000, "online": true},
+      {"at": 72000, "cause": {"lastFrame": 60000, "attempt": 10000}, "expect": {"seconds": 2, "offline": false}}
+    ]},
+    {"name": "attempt without a picture: only an outage during the attempt counts", "steps": [
+      {"at": 0, "online": true},
+      {"at": 10000, "online": false},
+      {"at": 20000, "online": true},
+      {"at": 25000, "cause": {"lastFrame": null, "attempt": 19000}, "expect": {"seconds": 10, "offline": false}},
+      {"at": 40000, "cause": {"lastFrame": null, "attempt": 22000}, "expect": null},
+      {"at": 40000, "cause": {"lastFrame": 9000, "attempt": 22000}, "expect": null}
+    ]},
+    {"name": "address never seen (phone's own hotspot): never offline", "steps": [
+      {"at": 0, "online": false},
+      {"at": 5000, "online": false},
+      {"at": 9000, "cause": {"lastFrame": null, "attempt": 1000}, "expect": null},
+      {"at": 9000, "retrySince": 9000, "expect": "ready"}
+    ]},
+    {"name": "picture kept coming while offline: the addresses don't show the way to the console", "steps": [
+      {"at": 0, "online": true},
+      {"at": 10000, "online": false},
+      {"at": 72000, "cause": {"lastFrame": 60000, "attempt": 5000}, "expect": null},
+      {"at": 72000, "retrySince": 72000, "expect": "ready"},
+      {"at": 73000, "online": false},
+      {"at": 80000, "cause": {"lastFrame": null, "attempt": 77000}, "expect": null},
+      {"at": 90000, "online": true},
+      {"at": 95000, "online": false},
+      {"at": 99000, "cause": {"lastFrame": null, "attempt": 92000}, "expect": {"seconds": 4, "offline": true}}
+    ]},
+    {"name": "the network never comes back: give up after 15 minutes", "steps": [
+      {"at": 0, "online": true},
+      {"at": 10000, "online": false},
+      {"at": 20000, "retrySince": 20000, "expect": 1000},
+      {"at": 919000, "retrySince": 20000, "expect": 1000},
+      {"at": 920000, "retrySince": 20000, "expect": "giveUp"}
+    ]}
+  ],
+  "xbox": [
+    {"name": "network fine: today's rule, two retries then stop", "steps": [
+      {"at": 0, "picture": true},
+      {"at": 60000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": false, "expect": {"delay": 5000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}},
+      {"at": 80000, "picture": true},
+      {"at": 140000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": false, "expect": {"delay": 15000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}},
+      {"at": 170000, "picture": true},
+      {"at": 230000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": false, "expect": {"delay": null, "deviceAttempt": 0, "dropLimit": true, "deviceLimit": false}}
+    ]},
+    {"name": "the device's own drops don't spend the two retries", "steps": [
+      {"at": 0, "picture": true},
+      {"at": 60000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 1, "dropLimit": false, "deviceLimit": false}},
+      {"at": 80000, "picture": true},
+      {"at": 140000, "fail": "network", "message": "ICE failed", "device": true, "expect": {"delay": 5000, "deviceAttempt": 2, "dropLimit": false, "deviceLimit": false}},
+      {"at": 170000, "picture": true},
+      {"at": 230000, "fail": "serverClosed", "message": "Xbox görüntü kanalını kapattı", "device": true, "expect": {"delay": 5000, "deviceAttempt": 3, "dropLimit": false, "deviceLimit": false}},
+      {"at": 250000, "picture": true},
+      {"at": 310000, "fail": "timeout", "message": "canlı tutma", "device": true, "expect": {"delay": 5000, "deviceAttempt": 4, "dropLimit": false, "deviceLimit": false}},
+      {"at": 330000, "picture": true},
+      {"at": 390000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": false, "expect": {"delay": 5000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}},
+      {"at": 410000, "picture": true},
+      {"at": 470000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": false, "expect": {"delay": 15000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}},
+      {"at": 500000, "picture": true},
+      {"at": 560000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": false, "expect": {"delay": null, "deviceAttempt": 0, "dropLimit": true, "deviceLimit": false}}
+    ]},
+    {"name": "ten device drops in 30 minutes, then stop; the window slides", "steps": [
+      {"at": 0, "picture": true},
+      {"at": 60000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 1, "dropLimit": false, "deviceLimit": false}},
+      {"at": 100000, "picture": true},
+      {"at": 160000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 2, "dropLimit": false, "deviceLimit": false}},
+      {"at": 200000, "picture": true},
+      {"at": 260000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 3, "dropLimit": false, "deviceLimit": false}},
+      {"at": 300000, "picture": true},
+      {"at": 360000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 4, "dropLimit": false, "deviceLimit": false}},
+      {"at": 400000, "picture": true},
+      {"at": 460000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 5, "dropLimit": false, "deviceLimit": false}},
+      {"at": 500000, "picture": true},
+      {"at": 560000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 6, "dropLimit": false, "deviceLimit": false}},
+      {"at": 600000, "picture": true},
+      {"at": 660000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 7, "dropLimit": false, "deviceLimit": false}},
+      {"at": 700000, "picture": true},
+      {"at": 760000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 8, "dropLimit": false, "deviceLimit": false}},
+      {"at": 800000, "picture": true},
+      {"at": 860000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 9, "dropLimit": false, "deviceLimit": false}},
+      {"at": 900000, "picture": true},
+      {"at": 960000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 10, "dropLimit": false, "deviceLimit": false}},
+      {"at": 1000000, "picture": true},
+      {"at": 1060000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": null, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": true}},
+      {"at": 1800000, "picture": true},
+      {"at": 1860000, "fail": "noPicture", "message": "Xbox'tan 12 sn'dir görüntü gelmiyor", "device": true, "expect": {"delay": 5000, "deviceAttempt": 10, "dropLimit": false, "deviceLimit": false}}
+    ]},
+    {"name": "before the first picture", "steps": [
+      {"at": 3000, "fail": "network", "message": "Xbox hizmetine ulaşılamadı: Offline", "device": true, "expect": {"delay": 5000, "deviceAttempt": 1, "dropLimit": false, "deviceLimit": false}},
+      {"at": 20000, "fail": "network", "message": "Xbox hizmetine ulaşılamadı", "device": false, "expect": {"delay": 5000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}},
+      {"at": 40000, "fail": "network", "message": "Xbox hizmetine ulaşılamadı", "device": false, "expect": {"delay": null, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}}
+    ]},
+    {"name": "answers from the Xbox keep today's rule even if the network dropped", "steps": [
+      {"at": 0, "picture": true},
+      {"at": 60000, "fail": "consoleUnavailable", "message": "{\"code\":\"StreamingDisabled\"}", "device": true, "expect": {"delay": 15000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}, "permanent": true},
+      {"at": 80000, "fail": "consoleUnavailable", "message": "{\"code\":\"StreamingDisabled\"}", "device": true, "expect": {"delay": null, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}, "permanent": true}
+    ]},
+    {"name": "busy keeps today's rule", "steps": [
+      {"at": 0, "picture": true},
+      {"at": 60000, "fail": "busy", "message": "Xbox service HTTP 409: InUse", "device": true, "expect": {"delay": 5000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}}
+    ]},
+    {"name": "sound without picture keeps today's rule (#1684)", "steps": [
+      {"at": 60000, "fail": "noFirstFrame", "message": "Xbox'tan 30 sn içinde görüntü gelmedi (ses geliyor, görüntü 0 bayt)", "device": true, "expect": {"delay": null, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}}
+    ]},
+    {"name": "no first frame keeps today's rule", "steps": [
+      {"at": 60000, "fail": "noFirstFrame", "message": "Xbox'tan 30 sn içinde görüntü gelmedi", "device": true, "expect": {"delay": 5000, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}},
+      {"at": 120000, "fail": "noFirstFrame", "message": "Xbox'tan 30 sn içinde görüntü gelmedi", "device": true, "expect": {"delay": null, "deviceAttempt": 0, "dropLimit": false, "deviceLimit": false}}
+    ]}
+  ],
+  "console": [
+    {"name": "PS5 picture stopped while the phone had no network; the wrong place isn't blamed once it is back", "steps": [
+      {"at": 0, "online": true},
+      {"at": 1000, "event": "connecting", "active": false},
+      {"at": 4000, "event": "streaming", "active": false},
+      {"at": 60000, "online": false},
+      {"at": 75000, "event": "networkDrop", "active": true, "log": true},
+      {"at": 77000, "event": "connecting", "active": true},
+      {"at": 80000, "event": "networkDrop", "active": true},
+      {"at": 84000, "online": true},
+      {"at": 85000, "event": "connecting", "active": true},
+      {"at": 95000, "event": "networkDrop", "active": false}
+    ]},
+    {"name": "PS5 dropped, this device's network fine", "steps": [
+      {"at": 0, "online": true},
+      {"at": 1000, "event": "connecting", "active": false},
+      {"at": 4000, "event": "streaming", "active": false},
+      {"at": 75000, "event": "networkDrop", "active": false}
+    ]},
+    {"name": "an old outage the picture survived", "steps": [
+      {"at": 0, "online": true},
+      {"at": 1000, "event": "connecting", "active": false},
+      {"at": 4000, "event": "streaming", "active": false},
+      {"at": 30000, "online": false},
+      {"at": 33000, "online": true},
+      {"at": 75000, "event": "networkDrop", "active": false}
+    ]},
+    {"name": "what the PS5 says is never this device's network", "steps": [
+      {"at": 0, "online": true},
+      {"at": 1000, "event": "connecting", "active": false},
+      {"at": 2000, "online": false},
+      {"at": 5000, "event": "networkDrop", "active": true, "log": true},
+      {"at": 6000, "event": "otherDisconnect", "active": false},
+      {"at": 7000, "event": "connecting", "active": false},
+      {"at": 8000, "online": true},
+      {"at": 9000, "event": "streaming", "active": false}
+    ]}
+  ],
+  "lines": {
+    "drop": [
+      {
+        "seconds": 7,
+        "offline": true,
+        "attempt": 1,
+        "expect": "bu cihazın ağı koptu (7 sn, henüz dönmedi), kopma nedeni: cihazın ağı; sessiz yeniden bağlanma hakkından düşülmedi (1/10)"
+      },
+      {
+        "seconds": 10,
+        "offline": false,
+        "attempt": 3,
+        "expect": "bu cihazın ağı koptu (10 sn), kopma nedeni: cihazın ağı; sessiz yeniden bağlanma hakkından düşülmedi (3/10)"
+      }
+    ],
+    "console": {
+      "seconds": 10,
+      "offline": false,
+      "expect": "bu cihazın ağı koptu (10 sn), kopma nedeni: cihazın ağı"
+    },
+    "returned": {
+      "seconds": 12,
+      "expect": "bu cihazın ağı döndü (12 sn sonra); yeniden bağlanılıyor"
+    },
+    "limit": "bu cihazın ağı 30 dk içinde 10 kezden çok koptu: yeniden denenmiyor, yayın durdu",
+    "waitLimit": "bu cihazın ağı 15 dk içinde dönmedi: yeniden denenmiyor, yayın durdu"
+  }
+}

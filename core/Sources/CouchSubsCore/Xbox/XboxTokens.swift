@@ -26,6 +26,9 @@ public enum XboxErrorKind: String, Sendable {
     /// Xbox yayını kendisi kapattı (görüntü kanalı ya da WebRTC bağlantısı karşı taraftan kapandı, oturum sunucuda
     /// bulunamadı); yeniden bağlanılır (bkz. `XboxEndCause`).
     case serverClosed
+    /// Bağlantı bu cihazın kendi ağı koptuğu için bitti (bkz. `DeviceNetwork`). Hata olarak atılmaz, yalnız ekrandaki
+    /// durum metnini seçer.
+    case deviceNetwork
 }
 
 public struct XboxError: Error, Sendable {

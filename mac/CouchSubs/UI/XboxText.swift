@@ -42,6 +42,28 @@ enum ConsoleText {
     }
 }
 
+/// Konsol bağlantısı bu cihazın kendi ağı yüzünden koptuğunda gösterilen metinler (`DeviceNetwork`): konsol suçlanmaz.
+/// Telefon hep Wi-Fi'dadır, bilgisayar kabloyla da bağlı olabilir (Windows DeviceNetworkText.cs, Android phase_device_network
+/// ile aynı).
+enum DeviceNetworkText {
+    static var lost: String {
+        #if os(iOS)
+        String(localized: "This phone lost its Wi-Fi connection. It will reconnect on its own when the connection is back.")
+        #else
+        String(localized: "This computer lost its network connection. It will reconnect on its own when the connection is back.")
+        #endif
+    }
+
+    /// Ağ sık sık kopuyor ya da dönmüyor: kendiliğinden yeniden bağlanma bırakıldı.
+    static var stopped: String {
+        #if os(iOS)
+        String(localized: "This phone's Wi-Fi connection keeps dropping or isn't coming back. Move closer to the router, or restart the router and the phone, then press Reconnect.")
+        #else
+        String(localized: "This computer's network connection keeps dropping or isn't coming back. On Wi-Fi, move closer to the router; on a cable, check the cable. If that doesn't help, restart the router and the computer, then press Reconnect.")
+        #endif
+    }
+}
+
 enum XboxText {
     /// Kurulum ekranlarında: anlaşılır neden; beklenmedik yanıtta teknik ayrıntı parantez içinde.
     static func problem(_ error: XboxError) -> String {
@@ -73,6 +95,7 @@ enum XboxText {
             return String(format: String(localized: "Your Xbox couldn't start the stream (code %@). Turn the Xbox fully off by holding the power button for 10 seconds, turn it back on, check that Remote features are on, then try again."), reason)
         case .dropped:
             return String(localized: "The Xbox connection dropped. Press Reconnect; if it keeps dropping, connect the Xbox with a network cable or restart it.")
+        case .deviceNetwork: return DeviceNetworkText.stopped
         case .other:
             return String(format: String(localized: "The Xbox stream stopped (%@). Start translation again; if it keeps stopping, restart the Xbox."), reason)
         }
@@ -93,6 +116,7 @@ enum XboxText {
         case .noPicture: return String(localized: "No picture from the Xbox. Reconnecting…")
         case .noFirstFrame: return String(localized: "No picture came from the Xbox. Trying once more…")
         case .serverClosed: return String(localized: "The Xbox closed the stream. Reconnecting…")
+        case .deviceNetwork: return DeviceNetworkText.lost
         }
     }
 }

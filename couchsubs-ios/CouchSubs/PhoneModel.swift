@@ -1068,6 +1068,7 @@ final class PhoneModel: ObservableObject {
         } else { return nil }
         // Yeniden bağlanırken kapatılan eski oturumun geç gelen olayı (Xbox'ta "durdu") yeni oturumun durumunu ezmez.
         inUseRetry.reset()
+        deviceNetworkDrop = DeviceNetworkDrop()
         session.onState = { [weak self, weak session] state in
             Task { @MainActor in
                 guard let self, let session, self.session === session else { return }
@@ -2068,6 +2069,19 @@ final class PhoneModel: ObservableObject {
         }
     }
 
+    /// PS5'in son kopması bu telefonun kendi Wi-Fi'ından mı (Mac, Windows, Android ile aynı).
+    private var deviceNetworkDrop = DeviceNetworkDrop()
+
+    static func deviceNetworkEvent(_ state: SessionState) -> DeviceNetworkDrop.Event {
+        switch state {
+        case .connecting: .connecting
+        case .streaming: .streaming
+        case .disconnected(.network), .disconnected(.notFound), .disconnected(.unreachable), .disconnected(.reconnectGaveUp),
+             .disconnected(.other): .networkDrop
+        case .disconnected: .otherDisconnect
+        }
+    }
+
     private func sessionStateChanged(_ state: SessionState) {
         let wasStreaming = sessionState == .streaming
         let wasUnreachable = sessionState == .disconnected(.unreachable)
@@ -2084,6 +2098,7 @@ final class PhoneModel: ObservableObject {
             SubtitleLog.write("PS5: Uzaktan Oynatma PS5'te çöktü (Remote Play on Console has crashed); PS5 tamamen kapatılıp açılmalı")
         }
         inUseRetry.note(Self.inUseEvent(state))
+        if !isXbox, !demoMode, let line = deviceNetworkDrop.note(Self.deviceNetworkEvent(state)) { SubtitleLog.write(line) }
         sessionState = state
         if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
@@ -2103,7 +2118,8 @@ final class PhoneModel: ObservableObject {
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Mac, Windows, Android ile aynı).
         if state == .disconnected(.unreachable), !wasUnreachable {
-            server.sendSubtitle((console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
+            server.sendSubtitle(deviceNetworkDrop.active ? DeviceNetworkText.lost
+                                    : (console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
                                 durationMs: 8000)
         }
     }
@@ -3210,6 +3226,9 @@ final class PhoneModel: ObservableObject {
             return String(localized: "Connecting…") + "\n" + hint
         case .disconnected(let reason):
             guard isRunning else { return String(localized: "Not connected") }
+            if !isXbox, deviceNetworkDrop.active, Self.deviceNetworkEvent(sessionState) == .networkDrop {
+                return reason == .reconnectGaveUp ? DeviceNetworkText.stopped : DeviceNetworkText.lost
+            }
             switch reason {
             case .consoleAsleep: return String(localized: "Turn on your PS5")
             // İlk denemelerde reddin nedeni çoğu zaman kendi eski oturumumuzdur; kullanıcı "başka cihaz" görüp durduruyordu

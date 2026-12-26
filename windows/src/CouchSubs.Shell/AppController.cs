@@ -1065,7 +1065,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         : ReadsRemotePlayWindow ? WindowStatusText(sessionState, isRunning, text, installed: !RemotePlayMissing)
                 : ConsoleNames.Named(PsKind, StatusText(sessionState, isRunning, text,
                     console is null ? null : string.IsNullOrEmpty(console.Name) ? ConsoleNames.Title(PsKind) : console.Name, connectingHint,
-                    inUseRetry.Releasing));
+                    inUseRetry.Releasing, deviceNetworkDrop.Active));
 
     /// <summary>PS5 "already in use" dedikten sonraki yeniden denemelerin sayımı (#1920): ilk denemelerde "PS5 önceki bağlantıyı
     /// kapatıyor" denir, art arda sürerse "başka bir cihazda kullanılıyor" (Mac, iPhone, Android ile aynı).</summary>
@@ -1076,6 +1076,21 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         SessionPhase.Connecting => InUseRetry.Event.Connecting,
         SessionPhase.Streaming => InUseRetry.Event.Streaming,
         _ => state.Reason?.Kind == DisconnectKind.InUse ? InUseRetry.Event.InUse : InUseRetry.Event.OtherDisconnect,
+    };
+
+    /// <summary>PS5'in son kopması bu bilgisayarın kendi ağından mı (Mac, iPhone, Android ile aynı).</summary>
+    private DeviceNetworkDrop deviceNetworkDrop = new();
+    /// <summary>Testler bilgisayarın ağını sahte saat ve adreslerle verir.</summary>
+    internal DeviceNetwork NetworkForTests { set => deviceNetworkDrop = new(value); }
+
+    /// <summary>Kopmanın nedeni bu bilgisayarın kendi ağı olabilir mi (Mac/iPhone <c>deviceNetworkEvent</c>, Android <c>networkEvent</c>).</summary>
+    public static DeviceNetworkDrop.Event DeviceNetworkEvent(SessionState state) => state.Phase switch
+    {
+        SessionPhase.Connecting => DeviceNetworkDrop.Event.Connecting,
+        SessionPhase.Streaming => DeviceNetworkDrop.Event.Streaming,
+        _ => state.Reason?.Kind is DisconnectKind.Network or DisconnectKind.NotFound or DisconnectKind.Unreachable
+                or DisconnectKind.ReconnectGaveUp or DisconnectKind.Other
+            ? DeviceNetworkDrop.Event.NetworkDrop : DeviceNetworkDrop.Event.OtherDisconnect,
     };
 
     /// <summary>"Bağlanıyor…"un başladığı an ve 30 sn geçince söylenen nedeni (<see cref="ConnectingHint"/>; Mac, iPhone ve
@@ -1100,6 +1115,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         _ when !isRunning => xboxConsole is null ? text["Not connected"] : text.Format("%@ is ready. It connects when you start translating.", xboxConsole.Name),
         // Denemeler bitti ya da konsol yayını reddetti: oturum durdu, yeniden denenmiyor.
         _ when sessionState.Reason is { Kind: DisconnectKind.Refused, Detail.Length: > 0 } stopped => stopped.Detail,
+        // Bu bilgisayarın ağı koptu: neden Xbox'ta değil, başına "Xbox bağlantısı yeniden deneniyor" yazılmaz.
+        _ when sessionState.Reason?.Detail is { Length: > 0 } detail && detail == text[DeviceNetworkText.Lost] => detail,
         _ when !string.IsNullOrWhiteSpace(sessionState.Reason?.Detail) => text.Format("Retrying the Xbox connection: %@", sessionState.Reason.Detail),
         _ => text["Retrying the Xbox connection…"],
     };
@@ -3838,6 +3855,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private void Attach(IStreamSession stream)
     {
         inUseRetry.Reset();
+        deviceNetworkDrop.Reset();
         stream.StateChanged += state => post(() =>
         {
             if (ReferenceEquals(session, stream)) SessionStateChanged(state);
@@ -3964,8 +3982,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     }
 
     /// <param name="inUseReleasing">PS5 "already in use" dedi ve yeniden deneme sürüyor; büyük olasılıkla kendi eski oturumumuz (#1920).</param>
+    /// <param name="deviceNetwork">Son kopma bu bilgisayarın kendi ağından (<see cref="DeviceNetworkDrop"/>).</param>
     public static string StatusText(SessionState state, bool running, Localizer text, string? pairedName = null, string? connectingHint = null,
-        bool inUseReleasing = false)
+        bool inUseReleasing = false, bool deviceNetwork = false)
     {
         switch (state.Phase)
         {
@@ -3974,6 +3993,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
         if (!running)
             return pairedName is null ? text["Not connected"] : text.Format("Paired with %@. Connects when you start translating.", pairedName);
+        if (deviceNetwork && DeviceNetworkEvent(state) == DeviceNetworkDrop.Event.NetworkDrop)
+            return text[state.Reason?.Kind == DisconnectKind.ReconnectGaveUp ? DeviceNetworkText.Stopped : DeviceNetworkText.Lost];
         var detail = state.Reason?.Detail;
         return state.Reason?.Kind switch
         {
@@ -5527,6 +5548,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         var wasUnreachable = SessionState.Reason?.Kind == DisconnectKind.Unreachable;
         var wasStreaming = SessionState.Phase == SessionPhase.Streaming;
         inUseRetry.Note(InUseEvent(state));
+        if (sessionIsConsole && !IsXbox && deviceNetworkDrop.Note(DeviceNetworkEvent(state)) is { } networkLine) SubtitleLog.Write(networkLine);
         SessionState = state;
         // "Çeviri Başlayınca Ekranı Karart" (#1584): görüntü ilk geldiğinde (oturumda bir kez) ekran kendiliğinden kararır.
         if (state.Phase == SessionPhase.Streaming && !wasStreaming && isRunning
@@ -5555,7 +5577,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Mac, iPhone, Android ile aynı).
         if (state.Reason?.Kind == DisconnectKind.Unreachable && !wasUnreachable)
-            server.SendSubtitle(ConsoleNames.Named(PsKind, text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."]), UnreachableNoteMs);
+            server.SendSubtitle(deviceNetworkDrop.Active ? text[DeviceNetworkText.Lost]
+                : ConsoleNames.Named(PsKind, text["Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."]), UnreachableNoteMs);
     }
 
     /// <summary>PS5'e ulaşılamıyor notunun TV'de kalma süresi.</summary>

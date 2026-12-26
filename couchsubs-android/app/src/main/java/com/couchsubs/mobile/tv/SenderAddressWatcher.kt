@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import com.couchsubs.mobile.core.DeviceNetwork
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -13,10 +14,12 @@ import java.util.Collections
  * Telefonun ev ağındaki adresi değişti mi (Mac/iPhone `SenderAddressWatcher`, Windows `SenderAddressWatcher` ile aynı
  * kural). Modem yeniden başlayınca ya da telefon başka Wi-Fi'a geçince yeni adres alır; TV uygulaması eski adrese
  * bağlanmaya çalışıp ağı taramaya düşüyordu. Ağ değişince (ConnectivityManager'ın varsayılan ağ bildirimi) adresler
- * yeniden okunur; ev ağı adresi değiştiyse [onChange] çağrılır ve TV'ye yeni adres hemen bildirilir.
+ * yeniden okunur; ev ağı adresi değiştiyse [onChange] çağrılır ve TV'ye yeni adres hemen bildirilir. Çalışırken
+ * [DeviceNetwork]ü de besler: konsol bağlantısı kopunca nedeninin telefonun kendi Wi-Fi'ı olup olmadığı oradan bilinir (CS-FP6D4M).
  */
 class SenderAddressWatcher(
     private val read: () -> List<String> = ::homeAddresses,
+    private val network: DeviceNetwork = DeviceNetwork.shared,
     private val onChange: (old: List<String>, new: List<String>) -> Unit,
 ) {
     @Volatile private var last: List<String> = read()
@@ -33,6 +36,7 @@ class SenderAddressWatcher(
         runCatching { connectivity.registerDefaultNetworkCallback(watch) }.onSuccess {
             manager = connectivity
             callback = watch
+            network.attach(this, read)
         }
     }
 
@@ -41,6 +45,7 @@ class SenderAddressWatcher(
         runCatching { manager?.unregisterNetworkCallback(watch) }
         callback = null
         manager = null
+        network.detach(this)
     }
 
     /** Adresleri yeniden okur; değiştiyse bildirir. Testler doğrudan çağırır. */
@@ -48,6 +53,7 @@ class SenderAddressWatcher(
         val now = runCatching(read).getOrDefault(emptyList())
         val old = last
         last = now
+        network.refresh()
         if (changed(old, now)) runCatching { onChange(old, now) }
     }
 

@@ -109,6 +109,15 @@ public static class LocalNetwork
         (a.Type is NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet ? 0 : 4)
         + (a.HasGateway ? 0 : 2) + (IsPrivate(a.Address) ? 0 : 1);
 
+    /// <summary>
+    /// Gerçek bağdaştırıcıların özel IPv4 adresleri (Mac/iPhone <c>SenderAddressWatcher.homeAddresses</c> gibi). Wi-Fi gidince
+    /// Hyper-V, WSL ya da VirtualBox bağdaştırıcısının adresi durur; <see cref="DeviceNetwork"/> onu ev ağı saymaz.
+    /// </summary>
+    public static IReadOnlyList<string> HomeAddresses() => HomeAddresses(Ipv4Adapters());
+
+    internal static IReadOnlyList<string> HomeAddresses(IEnumerable<AdapterAddress> adapters) =>
+        [.. adapters.Where(a => IsReal(a) && IsPrivate(a.Address)).Select(a => a.Address.ToString())];
+
     private static bool IsReal(AdapterAddress a) => !IsVirtual(a.Name, a.Description, a.Type) && !IsTunName(a.Name);
 
     /// <summary>
