@@ -567,7 +567,7 @@ private struct AppPage: View {
         Tile(spacing: 0) {
             SectionTitle("Screen and Background").padding(.top, Mobile.Space.gap)
             toggleRow("Dim the Screen When Translation Starts",
-                      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back.",
+                      "Translation keeps running on a black screen: it saves battery and doesn't light up a dark room. Touch the screen to bring it back. The screen stays on while subtitles are shown on this phone.",
                       isOn: $model.settings.dimScreenOnStart)
             RowDivider()
             // Android'de aynı ad ve açıklama (ön plan hizmetiyle zaten süren çeviriye küçük pencere).

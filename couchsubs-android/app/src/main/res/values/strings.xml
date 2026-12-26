@@ -1094,5 +1094,5 @@
     <string name="dim_screen_hint">Dokununca açılır</string>
     <string name="ss_screen">Ekran ve Arka Plan</string>
     <string name="set_dim_on_start">Çeviri Başlayınca Ekranı Karart</string>
-    <string name="set_dim_on_start_note">Çeviri siyah ekranda sürer: pil tasarrufu sağlar, karanlık odada ışık yapmaz. Ekranı geri getirmek için dokunun.</string>
+    <string name="set_dim_on_start_note">Çeviri siyah ekranda sürer: pil tasarrufu sağlar, karanlık odada ışık yapmaz. Ekranı geri getirmek için dokunun. Altyazı bu telefonda gösterilirken ekran kararmaz.</string>
 </resources>
