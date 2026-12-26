@@ -54,6 +54,14 @@ object ButtonIcons {
     internal fun isButtonName(text: String): Boolean = text.trim { it in BRACKETS }.uppercase() in names
 
     /**
+     * Satır başındaki "A" tuş değil belirtme sözcüğü mü: ardında küçük harfle başlayan sözcük var ("A sudden movement from the
+     * tree" okuma panelinde simge sayılıp atılıyor, çeviri "sudden movement…"dan yapılıyordu; #1385). Tuşun eylemi büyük
+     * harfle yazılır ("A Select"). Mac/iPhone ve Windows aynı.
+     */
+    internal fun isArticle(words: List<TextWord>): Boolean =
+        words.size > 1 && words[0].text == "A" && words[1].text.firstOrNull()?.isLowerCase() == true
+
+    /**
      * Tuş adının düzgün yazılışı, yazı tanımanın R1/L1/R2/L2 okuyuşlarıyla da (#1809, Android beta.125: "Ri", "RI", "Rl",
      * "R|" → "R1"; "RZ", "Rz" → "R2"); parantezler atılır. Tuş adı değilse null. Mac/iPhone ve Windows aynı.
      */
@@ -476,7 +484,7 @@ object ButtonIcons {
                     (i == words.size - 1 && i > 0 && core.length == 2 && core.last().isDigit()) ||
                     (core.length <= 2 && !hasLettersOrDigits)
             } else {
-                i == 0 && words.size >= 2 && isIconToken(word.text)
+                i == 0 && words.size >= 2 && isIconToken(word.text) && !isArticle(words)
             }
             if (suspicious) {
                 val halfWidth = (word.box.right - word.box.left) / 2

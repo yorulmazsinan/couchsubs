@@ -71,8 +71,8 @@ class ReadTally(var read: Int = 0) {
 
     companion object {
         /** Süzgeçlerin günlükteki sırası (okuma hattındaki sırayla); bilinmeyen ad sona, eklendiği sırayla. */
-        val ORDER = listOf("telefon", "altyazı", "harita tuş çubuğu", "tuş çubuğu", "çöp", "paket etiketi", "eğik",
-            "tuhaf harf", "logo", "sözcük değil", "saat", "kenar", "düşük güven", "emin değil")
+        val ORDER = listOf("telefon", "basılı sayfa", "altyazı", "harita tuş çubuğu", "tuş çubuğu", "çöp", "paket etiketi", "eğik",
+            "tuhaf harf", "logo", "sözcük değil", "saat", "kenar", "soluk kenar", "düşük güven", "emin değil")
         const val EXCERPT_LENGTH = 30
         const val REPEAT_MS = 15_000L
         /** Ret satırını tanıyan parça: kalıcı günlüğün seyreltmesi ([com.couchsubs.mobile.translation.DiagnosticThrottle]) bu satırı yeniden seyreltmez. */

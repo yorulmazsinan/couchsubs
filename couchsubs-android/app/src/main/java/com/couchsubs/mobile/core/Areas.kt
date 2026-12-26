@@ -376,6 +376,8 @@ class RegionWatcher(
 
         /** Oturum terim sözlüğünde en çok bu kadar etiket tutulur. */
         private const val SESSION_TERMS = 2000
+        private const val LONG_TERMS = 32
+        private const val SLIDE_SLACK = 0.005
 
         /**
          * Ekrandakinden yalnız biraz farklı (ya da eksik) kararlı okuma en çok bu kadar tur bekletilir; o hâlde kalırsa
@@ -597,6 +599,12 @@ class RegionWatcher(
                 kind == ScreenTextKind.HELP && listCutAtAreaBottom(all, region) -> emptyList<TextLine>().also { all.forEach { tally.drop("kenar", it.text) } }
                 else -> all
             }
+                // Kaydırılan panelin üst ya da alt kenarında solan satır yarım okunur; tek başına çevrilmez ([FadedEdge], #1385).
+                .let { lines ->
+                    val faded = if (auto && frame != null) FadedEdge.lines(lines, aspect, FadedEdge.sampler(frame)) else emptySet()
+                    faded.forEach { tally.drop("soluk kenar", lines[it].text) }
+                    if (faded.isEmpty()) lines else lines.filterIndexed { i, _ -> i !in faded }
+                }
             // Ekran yazısında güveni düşük okunan satır (bozuk okuma: "scarch rol the onuin Ape", "AUD MARNER") çeviri
             // motoruna gitmez; satır bu okumada yok sayılır, gösterilen çevirisi yerinde kalır, temiz okumada çevrilir (#1365).
             val unsure = if (screenText) read.filter(ScreenTextNoise::isUnsure).map { it.text } else emptyList()
@@ -621,7 +629,7 @@ class RegionWatcher(
             val cards = if (lines.isNotEmpty() && boxes.size == lines.size) MissionCard.find(lines, region.box) else emptyList()
             val groups = when {
                 // Otomatik ve hazır alan: kısa etiketler kendi bloğu, uzun yazı paragraf ([autoGroups]; Mac ve Windows gibi).
-                stylish && lines.isNotEmpty() && boxes.size == lines.size -> autoGroups(lines, menu, cards)
+                stylish && lines.isNotEmpty() && boxes.size == lines.size -> autoGroups(lines, menu, cards, aspect)
                 cards.isNotEmpty() -> {
                     val taken = cards.flatMap { it.all }.toSet()
                     val rest = lines.indices.filter { it !in taken }.map { lines[it] }
@@ -672,7 +680,9 @@ class RegionWatcher(
          * etiketleri ("RECENTER", "2D VIEW") tek kutuda tek cümle gibi çevriliyordu. [menu] dışında satır yükseklikleri
          * ±%15'ten çok farklı paragraf (eğik ya da ölçekli dünya yazısı: poster, tabela) çevrilmez.
          */
-        internal fun autoGroups(lines: List<TextLine>, menu: Boolean = false, cards: List<MissionCard.Card> = emptyList()): List<ScreenTranslation.Group> {
+        internal fun autoGroups(
+            lines: List<TextLine>, menu: Boolean = false, cards: List<MissionCard.Card> = emptyList(), aspect: Double = 16.0 / 9,
+        ): List<ScreenTranslation.Group> {
             fun isLabel(line: TextLine) = line.text.split(Regex("\\s+")).count { it.isNotEmpty() } <= LABEL_WORDS
             fun isTitle(line: TextLine) = line.text.any { it.isLetter() } && line.text.none { it.isLowerCase() }
             fun inside(line: TextBox, group: TextBox): Boolean {
@@ -699,13 +709,39 @@ class RegionWatcher(
                     continue
                 }
                 val heights = own.filter { !isLabel(it) }.map { it.box!!.bottom - it.box!!.top }
-                if (!menu && heights.size >= 2 && heights.max() > heights.min() * (1.15 / 0.85)) continue
                 val titles = own.takeWhile { isTitle(it) && isLabel(it) }
+                // Satır kutusunun boyu harflere göre de değişir (kuyruksuz ve uzunsuz satır alçaktır): uzun düz paragraf kalır.
+                if (!menu && heights.size >= 2 && heights.max() > heights.min() * HEIGHT_SPREAD &&
+                    !isFlat(own.drop(titles.size), aspect)) continue
                 groups += titles.map(::single)
                 if (titles.isEmpty()) groups += group else groups += ScreenTranslation.groupLines(own.drop(titles.size))
             }
             return readingOrder(groups)
         }
+
+        /** Aynı düzlemdeki yazının satır boyları (ve [isFlat]'te satır aralıkları) en çok bu kat farklıdır (±%15). */
+        const val HEIGHT_SPREAD = 1.15 / 0.85
+        /** Düz paragraf en az bu kadar satırdır. */
+        const val FLAT_ROWS = 4
+        /** Düz paragrafın satırlarının sol kenarları en çok bu kadar (satır boyu) ayrıdır. */
+        const val FLAT_LEFT = 0.5
+
+        /**
+         * Uzun düz paragraf (#1385, okuma paneli): en az [FLAT_ROWS] satır, sol kenarları aynı hizada, satır aralıkları eşit,
+         * hiçbiri eğik değil. Perspektifli dünya yazısında sol kenar kayar, aralık daralır ya da satır eğilir. [aspect]:
+         * alanın en/boy oranı (kutular alana oranlı). Mac/iPhone ve Windows aynı.
+         */
+        internal fun isFlat(lines: List<TextLine>, aspect: Double): Boolean {
+            val boxes = lines.mapNotNull { it.box }.sortedBy { it.top }
+            if (boxes.size < FLAT_ROWS || boxes.size != lines.size || lines.any { PackageText.isTilted(it.words) }) return false
+            val height = boxes.map { it.bottom - it.top }.sorted()[boxes.size / 2]
+            if ((boxes.maxOf { it.left } - boxes.minOf { it.left }) * aspect > FLAT_LEFT * height) return false
+            val pitches = boxes.zipWithNext { a, b -> (b.top + b.bottom - a.top - a.bottom) / 2 }
+            return pitches.min() > 0 && pitches.max() <= pitches.min() * HEIGHT_SPREAD
+        }
+
+        /** Okumada en az [FLAT_ROWS] satırlık paragraf var mı (okuma paneli, uzun açıklama). */
+        internal fun holdsParagraph(blocks: List<Block>?): Boolean = blocks?.any { it.rows >= FLAT_ROWS } == true
 
         /** [wrappedRun]: sarılmış kısa satırların birlikte en az bu kadar sözcüğü olur. */
         const val WRAPPED_WORDS = 6
@@ -843,9 +879,14 @@ class RegionWatcher(
             // RegionWatcher ve Windows ile aynı.
             val whole = screen?.takeIf { it.isValid }
             val painted = blocks.indices.filter { styles[it] != null }
+            // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir: yanına yazılır.
+            val prompts = painted.map { i ->
+                val joined = (blocks[i].start until blocks[i].start + blocks[i].count).joinToString(" ") { candidate.paragraphs[it] }
+                joined.contains(ButtonIcons.MARKER) || ButtonPrompts.isPrompt(IconText.plain(joined)) || UiCommands.translateCommand(joined) != null
+            }
             val kinds: List<ScreenTextKind?> = if (modes) inPlaceKinds(painted.map { i ->
                 paintKind(candidate.paragraphs.subList(blocks[i].start, blocks[i].start + blocks[i].count), blocks[i].card, kind)
-            }, beside, fixed) else painted.map { null }
+            }, beside, fixed, prompts.count { it }) else painted.map { null }
             val targets = painted.mapIndexed { n, i ->
                 val block = blocks[i]
                 val style = styles[i]!!
@@ -857,11 +898,7 @@ class RegionWatcher(
                     if (block.count > 1) maxOf(2, block.rows) else block.rows,
                     style.surface.background, style.surface.foreground, style.look.upper, style.look.align,
                     TextPainter.words((block.start until block.start + block.count).joinToString(" ") { candidate.paragraphs[it] }),
-                    kinds[n],
-                    (block.start until block.start + block.count).joinToString(" ") { candidate.paragraphs[it] }.let {
-                        // Bilinen tuş çubuğu komutu ("MOVE HANDS", simgesi okunmamış; #1606) da tuş istemidir: yanına yazılır.
-                        it.contains(ButtonIcons.MARKER) || ButtonPrompts.isPrompt(IconText.plain(it)) || UiCommands.translateCommand(it) != null
-                    })
+                    kinds[n], prompts[n])
             }
             val measured = whole ?: frame
             val measuredColor = if (whole != null) screenColor else color
@@ -914,6 +951,9 @@ class RegionWatcher(
         internal fun inPlaceKind(kind: ScreenTextKind, beside: Boolean): ScreenTextKind? =
             if (beside || kind == ScreenTextKind.OTHER) kind else null
 
+        /** Bir okumada en az bu kadar tuş istemi varsa okuma tuş çubuğudur ([inPlaceKinds]). */
+        const val BAR_PROMPTS = 2
+
         /**
          * Bir okumanın gruplarına [inPlaceKind]: yanına yazma kapalıyken okumada arayüz yazısı (menü, görev/kart, yardım) varsa
          * aynı okumanın "diğer" sayılan kısa etiketleri de o arayüzün parçasıdır, yerinde örtülür (#1391 beta.109: harita menü
@@ -923,10 +963,14 @@ class RegionWatcher(
          * [fixed]: kullanıcının kendi ek alanı ya da oyunun hazır alanı (otomatik bulunmamış, ekranda sabit yer): orada okunan
          * her yazı arayüzdür, yanına yazma kapalıyken hepsi yerinde örtülür (#1606: kendi "Ek alan"ındaki "TAUNT", "LOCALS"
          * gibi tek sözcüklük istemler "diğer" sayılıp ayar kapalıyken de yanına yazılıyordu).
+         * [prompts]: okumadaki tuş istemi sayısı; en az [BAR_PROMPTS] ise okuma tuş çubuğudur, o da arayüzdür (#1385: tuşunun
+         * simgesi yazı okunan "CLOSE LE" istem sayılmayıp yanına yazılıyor, çubuğun öteki tuşları örtülüyordu).
          */
-        internal fun inPlaceKinds(kinds: List<ScreenTextKind>, beside: Boolean, fixed: Boolean = false): List<ScreenTextKind?> {
+        internal fun inPlaceKinds(
+            kinds: List<ScreenTextKind>, beside: Boolean, fixed: Boolean = false, prompts: Int = 0,
+        ): List<ScreenTextKind?> {
             if (!beside && fixed) return kinds.map { null }
-            val ui = !beside && kinds.any { inPlaceKind(it, false) == null }
+            val ui = !beside && (prompts >= BAR_PROMPTS || kinds.any { inPlaceKind(it, false) == null })
             return kinds.map { if (ui) null else inPlaceKind(it, beside) }
         }
 
@@ -1213,6 +1257,18 @@ class RegionWatcher(
             if (width <= 0) return false
             val margin = AREA_EDGE_TILES / ScreenTextDetector.COLUMNS / width
             return (region.left > 0.001 && box.left <= margin) || (region.right < 0.999 && box.right >= 1 - margin)
+        }
+
+        /**
+         * Menü dışındaki otomatik alanın yan payında (yazının karolarından bir karo geniş tutulan yer) kalan ve alanın kenarında
+         * kesilen satır: yandaki başka yazının dilimidir (#1385: okuma panelinin sağındaki kitap sayfasından "Her", "two",
+         * "it v" küçük kutularla çevriliyordu). Alanın kendi yazısı karolarının üstündedir. Mac/iPhone ve Windows aynı.
+         */
+        internal fun inAreaMargin(line: TextLine, region: CropRegion): Boolean {
+            val box = line.box ?: return false
+            if (region.right <= region.left || !cutAtAreaEdge(line, region)) return false
+            val tile = 1.0 / ScreenTextDetector.COLUMNS / (region.right - region.left)
+            return (region.left > 0.001 && box.right <= tile) || (region.right < 0.999 && box.left >= 1 - tile)
         }
 
         /** [joinedPieces]: parçalar arası boşluk (satır yüksekliğine oranla); satır içi simge ve iki yanındaki boşluklar sığar. */
@@ -1572,6 +1628,22 @@ class RegionWatcher(
     data class RowDiff(val kept: List<Pair<Int, Int?>>, val fresh: List<Int>)
 
     /**
+     * Otomatik alanın ilk okumasında çevirisi hazır olan uzun paragraflar (en az [FLAT_ROWS] satır, [remembered]): aynı uzun
+     * yazı daha önce doğrulanıp çevrildi, okuma bozuk olamaz. Kapalı tür, dünya yazısı ve konsol arayüzü çizilmez.
+     */
+    private fun recalledParagraphs(candidate: Candidate, area: ExtraArea): List<Pair<Int, ScreenTranslation.Item>> {
+        val blocks = candidate.blocks
+        if (!area.auto || consoleScreen || blocks == null || !holdsParagraph(blocks)) return emptyList()
+        if (synchronized(worldText) { (worldText[candidate.text] ?: 0L) > clock() }) return emptyList()
+        if (kind(area, candidate, mapShown(area))?.let(allows) == false) return emptyList()
+        val texts = blockTexts(candidate)
+        return blocks.mapIndexedNotNull { c, block ->
+            if (block.rows < FLAT_ROWS || block.count != 1) return@mapIndexedNotNull null
+            freshRow(block, candidate.styles?.getOrNull(c), texts[c].second, candidate.auto)?.let { c to it }
+        }
+    }
+
+    /**
      * Satır farkında yeni beliren satır: çevirisi önbellekte (oturum terimi ya da arayüz sözlüğü) varsa hemen çizilir;
      * yoksa null (okuma doğrulanınca çevrilir). Arayüz sözlüğü otomatik ekran yazısında ([Candidate.auto]; [translateAuto]
      * gibi) ve İngilizceden Türkçeye kendi alanlarda ([translatesUiCommands], #1606; Mac ve Windows gibi).
@@ -1579,7 +1651,7 @@ class RegionWatcher(
     private fun freshRow(block: Block, style: TextStyleSampler.Style?, text: String, auto: Boolean): ScreenTranslation.Item? {
         if (text.contains(ButtonIcons.MARKER)) return null
         val core = text.trim()
-        var translation = synchronized(sessionTerms) { sessionTerms[core] }
+        var translation = remembered(core)
             ?: (if (auto || translatesUiCommands) UiCommands.translateLabelLoosely(core) else null) ?: return null
         if (style?.look?.upper == true) translation = TextStyleSampler.upper(translation)
         return ScreenTranslation.Item(core, translation, block.box, block.lineHeight, surface = style?.surface, look = style?.look,
@@ -1816,7 +1888,7 @@ class RegionWatcher(
         val last = lastPlace[key]
         lastPlace[key] = box
         if (lastPlace.size > 256) lastPlace.remove(lastPlace.keys.first())
-        if (last == null) return false
+        if (last == null || slid(candidate, last)) return false
         val height = box.bottom - box.top
         val lastHeight = last.bottom - last.top
         val moved = kotlin.math.abs((box.top + box.bottom) / 2 - (last.top + last.bottom) / 2) > lastHeight * 0.5 ||
@@ -1825,6 +1897,17 @@ class RegionWatcher(
         if (!moved && !scaled) return false
         worldText[key] = now + WORLD_TEXT_MS
         return true
+    }
+
+    /**
+     * Okuma paneli bir satırdan az kaydı (#1385): uzun paragraf aynı yazıyla, yanları ve boyu değişmeden yalnız dikey yer
+     * değiştirdi. Kamerayla kayan yazı yana da kayar ya da boyu değişir.
+     */
+    private fun slid(candidate: Candidate, before: TextBox): Boolean {
+        val box = candidate.box ?: return false
+        return holdsParagraph(candidate.blocks) && kotlin.math.abs(box.left - before.left) <= SLIDE_SLACK &&
+            kotlin.math.abs(box.right - before.right) <= SLIDE_SLACK &&
+            kotlin.math.abs(box.bottom - box.top - (before.bottom - before.top)) <= SLIDE_SLACK
     }
 
     /** Altyazı günlüğü (Mac/iPhone `onLog`, Windows `Log`): ek alanda okunup çevrilmeyen yazının nedeni. */
@@ -2028,6 +2111,9 @@ class RegionWatcher(
 
     /** Altyazı hattının son satırları ve alanı (bkz. [SubtitleEcho]); uygulama [SubtitleEcho.shared] verir. */
     @Volatile var subtitleEcho: SubtitleEcho? = null
+
+    /** Karedeki kutu basılı sayfanın (kitap) üstünde mi; uygulama [ScreenTextDetector.onPage] verir ([PrintedPage], #1385). */
+    @Volatile var onPage: ((TextBox) -> Boolean)? = null
 
     /** Bu tür ekran yazısı çevrilir mi (Ayarlar'daki türler, [ScreenTextKinds]); varsayılan hepsi. */
     @Volatile var allows: (ScreenTextKind) -> Boolean = { true }
@@ -2385,7 +2471,12 @@ class RegionWatcher(
         if (shielded.dropped > 0 && synchronized(shieldLogged) { shieldLogged.add(area.id) }) {
             onLog?.invoke("telefon açık: ${area.name} yolunun telefonun alanındaki ${shielded.dropped} satırı bastırıldı, telefon önde")
         }
-        val echoed = subtitleEcho?.filter(shielded.kept, area.region.box, geometry) ?: shielded.kept
+        // Elde tutulan basılı sayfanın (kitap) satırları ekran yazısı değildir ([PrintedPage], #1385); düz okuma paneli, tuş
+        // çubuğu ve sayfanın önündeki açık renkli yazı kalır.
+        val pages = onPage
+        val offPage = if (pages == null || crop.frame == null) shielded.kept
+            else PrintedPage.split(shielded.kept, area.region.box, pages, InkTone.pageSampler(crop.frame)).first
+        val echoed = subtitleEcho?.filter(offPage, area.region.box, geometry) ?: offPage
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Windows aynı.
         val mapLines = echoed.lines.map { it.text }
@@ -2401,7 +2492,8 @@ class RegionWatcher(
         // Okumadan önceki süzgeçlerin attığı satırlar da sayılır (#1774 tanısı; "yazı okunmadı" ret satırı).
         val tally = ReadTally(reading.lines.size)
         tally.dropped("telefon", reading.lines, shielded.kept.lines)
-        tally.dropped("altyazı", shielded.kept.lines, echoed.lines)
+        tally.dropped("basılı sayfa", shielded.kept.lines, offPage.lines)
+        tally.dropped("altyazı", offPage.lines, echoed.lines)
         tally.dropped("harita tuş çubuğu", echoed.lines, source.lines)
         tally.dropped("tuş çubuğu", source.lines, own.lines)
         // Otomatik alanda aynı satırın yan yana okunan parçaları tek satırdır; menüde alanın kenarında kesik satır çevrilmez
@@ -2410,7 +2502,7 @@ class RegionWatcher(
             val aspect = (area.region.right - area.region.left) * 16 / maxOf(1e-6, (area.region.bottom - area.region.top) * 9)
             // Kartın yanındaki harita işaretinin uzaklığı yazı tanımada kartın satırına katılmışsa ayrılır (#1391 beta.115).
             Reading(joinedPieces(own.lines.map { withoutEdgeDistance(it, aspect) }, aspect)
-                .filter { tally.keep("kenar", it.text, !area.menu || !cutAtAreaEdge(it, area.region)) })
+                .filter { tally.keep("kenar", it.text, !(if (area.menu) cutAtAreaEdge(it, area.region) else inAreaMargin(it, area.region))) })
         }
         // Otomatik alanda ürün/ambalaj yazısı (bira kutusu, süt kartonu; sahnede, desenli zeminde) ekran yazısı değildir
         // ([PackageText], Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).
@@ -2557,7 +2649,8 @@ class RegionWatcher(
             val texts = blockTexts(candidate)
             // Haritanın konum kartı da (#1391): imleç gezip kart kayınca yazısı aynı kalan blok çevirisiyle yeni yerine taşınır,
             // kart iki aynı okumayı beklerken kalkıp gelmez (yanıp sönmez).
-            val listShifted = (area.menu || candidate.missionCard) && listMoved(rendered, texts)
+            // Okuma paneli de (#1385): paragraf kaydırılınca çevirisi iki aynı okumayı beklemeden yeni yerine taşınır.
+            val listShifted = (area.menu || candidate.missionCard || holdsParagraph(candidate.blocks)) && listMoved(rendered, texts)
             // Satır farkından sonra gösterilen kutuların zemini kutuların kendisinden (Mac: gösterilen öğelerin stili).
             val shownGrounds = if (state.renderedLayout == null) rendered.mapNotNull { item -> item.surface?.let { item.box to it.background } }
                 else grounds(state.renderedLayout, state.renderedStyles)
@@ -2619,6 +2712,22 @@ class RegionWatcher(
                 state.renderedLineHeight = null
                 state.renderedLayout = null
                 state.renderedStyles = null
+            } else if (state.renderedText.isNullOrEmpty()) {
+                // Kaydırma bitince alan yeniden bulunur (yeni kimlikle, çizili kutusu yok): daha önce çevrilmiş paragraf ikinci
+                // okumayı beklemeden yeni yerinde çizilir (#1385).
+                val known = recalledParagraphs(candidate, area)
+                if (known.isNotEmpty()) {
+                    val text = known.joinToString("\n") { it.second.translation }
+                    synchronized(lock) {
+                        if (started == session && states[area.id] === state) {
+                            sendBlocks(area, text, candidate.box, candidate.lineHeight, null, known.map { it.second })
+                        }
+                    }
+                    state.shownText = candidate.text
+                    state.renderedText = text
+                    state.renderedBlocks = known
+                    onLog?.invoke("ek alan ${area.name}: ${known.size} paragraf hafızadan çizildi")
+                }
             }
             state.lastRead = candidate.key
             state.held = null
@@ -3109,6 +3218,18 @@ class RegionWatcher(
      * de "HARİTA"), aynı menüye dönüşte çevirmene gidilmez. Oyun değişince de korunur (aynı çeviri oturumu).
      */
     private val sessionTerms = LinkedHashMap<String, String>()
+    /** Çevrilmiş uzun parçalar ([sessionTerms] anahtarları), eskiden yeniye; en çok [LONG_TERMS]. */
+    private val longTerms = ArrayDeque<String>()
+
+    /**
+     * Daha önce çevrilmiş parçanın çevirisi. Uzun paragraf (okuma paneli, #1385) bir iki harfi başka okunsa da aynı
+     * paragraftır ([TextMatch.isSameParagraph]): kaydırılıp yeniden okununca motora bir daha gitmez. İçinde kumanda simgesi
+     * olan parçada ([exact]) çevirideki simge yerleri okumayla birebir olmalı, yaklaşık eşleşme aranmaz.
+     */
+    private fun remembered(core: String, exact: Boolean = false): String? = synchronized(sessionTerms) {
+        sessionTerms[core] ?: if (exact || core.length < TextMatch.PARAGRAPH_LETTERS) null
+            else longTerms.lastOrNull { it in sessionTerms && TextMatch.isSameParagraph(core, it) }?.let { sessionTerms[it] }
+    }
 
     /** Sayaç ("1 / 3", "5 / 9", "100%") ya da tuş adı (L1, R3, △): çevrilmez, olduğu gibi kalır. */
     private val untouched = Regex("^(?:[LR][123]?|[△□○✕×]|[\\p{N}\\p{P}\\p{S}\\s]+)$")
@@ -3152,7 +3273,7 @@ class RegionWatcher(
                     // Zaten Türkçe parça (harfleri düzleşmiş PS5 menüsü de: "EN COK SATANLAR", #1443) terim sözlüğüne ve
                     // pakete bakılmadan aslıyla kalır.
                     ?: (if (skipsTurkish && TurkishText.looksTurkish(plain)) piece.text else null)
-                    ?: synchronized(sessionTerms) { sessionTerms[piece.text] }
+                    ?: remembered(piece.text, exact = piece.names.isNotEmpty())
                     ?: packLookup?.invoke(plain)?.text
                     // Tek başına okunmuş anlamsız kırıntı ("ORY)", "gund"): çevrilmez, yanına çizilmez.
                     ?: if (english && StrayWord.isStray(plain)) piece.text
@@ -3185,6 +3306,10 @@ class RegionWatcher(
             val arrived = { index: Int, target: String ->
                 synchronized(sessionTerms) {
                     sessionTerms[unique[index]] = target
+                    if (unique[index].length >= TextMatch.PARAGRAPH_LETTERS && missing.none { it.text == unique[index] && it.names.isNotEmpty() }) {
+                        longTerms.addLast(unique[index])
+                        if (longTerms.size > LONG_TERMS) longTerms.removeFirst()
+                    }
                     if (sessionTerms.size > SESSION_TERMS) sessionTerms.remove(sessionTerms.keys.first())
                 }
                 missing.forEach { if (it.text == unique[index]) it.result = target }

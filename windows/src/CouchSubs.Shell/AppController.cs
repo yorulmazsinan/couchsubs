@@ -4719,6 +4719,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             DropsScreenText = () => !demoMode && ScreenText.IsGta(gameSense.Current?.Name),
             Echo = SubtitleEcho,
             EchoPaused = sender.Poll,
+            // Elde tutulan kitabın sayfası altyazı ve ekran yazısı sayılmaz (PrintedPage, #1385).
+            OnPage = box => Volatile.Read(ref screenText)?.OnPage(box) == true,
             DialogueRead = () => Volatile.Read(ref screenText)?.NoteDialogue(Environment.TickCount64),
             // Altyazı alanında menünün geçmiş listesi okundu: menü sürer, listeden bekletilen satır gönderilmez.
             ListRead = () =>
@@ -5021,6 +5023,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             var detector = screenText;
             regionWatcher.Rejected = detector is null ? null : detector.Reject;
             regionWatcher.Hud = detector is null ? null : detector.MarkHud;
+            regionWatcher.OnPage = detector is null ? null : detector.OnPage;
             regionWatcher.PackLookup = PacksActive && !demoMode ? FindInEnabledPacks : null;
             regionWatcher.SkipsTurkish = settings.TargetLanguage == "tr";
             regionWatcher.TranslatesUiCommands = settings.SourceLanguage == "en" && settings.TargetLanguage == "tr";

@@ -2135,6 +2135,8 @@ final class PhoneModel: ObservableObject {
             sender?.forget()
         }
         pipeline.echoPaused = { [weak self] in self?.screenTextDetector?.inMenu == true }
+        // Elde tutulan kitabın sayfası altyazı sayılmaz (#1385).
+        pipeline.onPage = { [weak self] in self?.screenTextDetector?.onPage($0) ?? false }
         pipeline.showSpeakerNames = settings.showSpeakerNames
         pipeline.applyWaits(from: settings)
         pipeline.echo = .shared
@@ -2345,6 +2347,7 @@ final class PhoneModel: ObservableObject {
                                     sourceLanguage: settings.sourceLanguage)
         watcher.packLookup = packLookup
         watcher.subtitleEcho = .shared
+        watcher.onPage = { [weak self] in self?.screenTextDetector?.onPage($0) ?? false }
         // Ayarlar'daki ekran yazısı türleri (telefon, görev, yardım/eylemler, menüler, diğer).
         watcher.allows = { [weak self] kind in self?.settings.screenTextAllows(kind) ?? true }
         // "GTA 6 Telefon Mesajları: Yanda Panel / Balonların Üstünde"; panelin yazısı altyazı boyutuyla (Windows, Android ile aynı).

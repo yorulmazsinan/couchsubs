@@ -79,8 +79,8 @@ final class CoverInPlaceTests: XCTestCase {
     func testMenusCardsAndPromptsAreCoveredInPlaceByDefault() throws {
         let all = try shots()
         // #1717: dört portreli harita kartı karesi ve simgeli alt başlıklı etkinlik kartı (Xbox); yalnız kartın çevresi
-        // denetlenir (`within`).
-        XCTAssertEqual(all.count, 8)
+        // denetlenir (`within`). #1385: kitap açıkken okuma paneli (yalnız panel denetlenir).
+        XCTAssertEqual(all.count, 10)
         for shot in all {
             let first = blocks(shot, beside: false)
             let second = blocks(shot, beside: false)
@@ -257,6 +257,10 @@ final class CoverInPlaceTests: XCTestCase {
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other, .other], beside: false, fixed: true), [nil, nil, nil])
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other], beside: true, fixed: true), [.other, .other])
         XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other], beside: false, fixed: false), [.other, .other])
+        // Tuş çubuğu (en az iki tuş istemi): tuşunun simgesi yazı okunan "CLOSE LE" de örtülür (#1385); tek istem yetmez.
+        XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other, .other], beside: false, prompts: 2), [nil, nil, nil])
+        XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other], beside: false, prompts: 1), [.other, .other])
+        XCTAssertEqual(RegionWatcher.inPlaceKinds([.other, .other, .other], beside: true, prompts: 2), [.other, .other, .other])
     }
 
     /// #1391: satırın saklı kipi yan iken yeni ölçüm onu yerinde örtüyorsa (yanına yazma kapalı) örtü kazanır; önceden eski

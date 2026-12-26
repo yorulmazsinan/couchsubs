@@ -931,7 +931,9 @@ object ScreenTranslation {
             val measured = !given.isNullOrEmpty() && given.joinToString(" ") { it.text } == text
             val list = (if (measured) given!! else ButtonIcons.estimate(text, box)).toMutableList()
             while (list.size > 1 && ButtonIcons.isButtonName(list.last().text)) right = minOf(right, list.removeAt(list.size - 1).box.left)
-            while (list.size > 1 && ButtonIcons.isButtonName(list.first().text)) left = maxOf(left, list.removeAt(0).box.right)
+            while (list.size > 1 && ButtonIcons.isButtonName(list.first().text) && !ButtonIcons.isArticle(list)) {
+                left = maxOf(left, list.removeAt(0).box.right)
+            }
             text = list.joinToString(" ") { it.text }
             words = if (measured) list else null
         } else {

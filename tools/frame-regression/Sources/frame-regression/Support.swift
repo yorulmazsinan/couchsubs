@@ -172,3 +172,21 @@ final class InProcessRescuer: ReadRescuer, @unchecked Sendable {
     func abandon() {}
     func standDown() {}
 }
+
+/// Elde tutulan basılı sayfa (#1385): uygulama altyazı hattına ve izleyiciye `ScreenTextDetector.onPage`i verir. Koşucu
+/// sayfayı tanımayan önceki etiketin çekirdeğiyle de derlenir: orada bu boş hâller geçerlidir, tanıyanda çekirdeğinki.
+protocol PageAware: AnyObject {}
+extension PageAware {
+    var onPage: ((TextBox) -> Bool)? {
+        get { nil }
+        set {}
+    }
+}
+extension SubtitlePipeline: PageAware {}
+extension RegionWatcher: PageAware {}
+
+protocol PageFinding {}
+extension PageFinding {
+    func onPage(_ box: TextBox) -> Bool { false }
+}
+extension ScreenTextDetector: PageFinding {}

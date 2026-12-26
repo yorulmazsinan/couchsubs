@@ -69,6 +69,7 @@ object PhoneTrace {
         GamePhoneGeometry.Step.SHAPE -> "boy/oran tutmadı"
         GamePhoneGeometry.Step.RIM -> "kasa kenarı düz değil"
         GamePhoneGeometry.Step.SIDES -> "yan kenarlar zayıf"
+        GamePhoneGeometry.Step.TEXT -> "yan kenar yazının içinden geçiyor"
         GamePhoneGeometry.Step.IMPLAUSIBLE -> "kutu akla yatkın değil"
         GamePhoneGeometry.Step.FOUND -> "bulundu"
     }

@@ -44,13 +44,23 @@ public static class InkTone
     /// <summary>Altyazı günlüğündeki atılma nedeni.</summary>
     public const string Reason = "koyu yazı açık zeminde (kâğıt/tabela)";
 
+    /// <summary>Koyu yazı sayılma sınırları: yerel zemin en az <paramref name="Ground"/>, yazı zeminden en az <paramref name="Gap"/>
+    /// koyu ve zeminin en çok <paramref name="Shade"/> katı.</summary>
+    public sealed record Limits(int Ground, int Gap, double Shade)
+    {
+        /// <summary>Kâğıt ilan, tabela: yeri bilinmez, kesin kontrast istenir.</summary>
+        public static readonly Limits Sign = new(LightGround, InkGap, InkShade);
+        /// <summary>Yeri bilinen basılı sayfanın satırı (<see cref="PrintedPage"/>, #1385): loş ışıkta kâğıt ~90-170, mürekkep ondan 25-60 koyu.</summary>
+        public static readonly Limits Page = new(60, 20, 0.85);
+    }
+
     private const int SamplesX = 48;
     private const int SamplesY = 10;
     private const int RingSamples = 2;
     private const int MinSamples = 16;
 
     /// <summary><paramref name="box"/> (görüntüye oranla) açık zemin üzerinde koyu yazı mı. <paramref name="luma"/>: (x, y) pikselinin parlaklığı, 0–255.</summary>
-    public static bool IsDarkOnLight(TextBox box, int width, int height, Func<int, int, int> luma)
+    public static bool IsDarkOnLight(TextBox box, int width, int height, Func<int, int, int> luma, Limits? limits = null)
     {
         if (width <= 0 || height <= 0) return false;
         double w = width, h = height;
@@ -79,12 +89,41 @@ public static class InkTone
                     strips[i] = Grid(s.L, s.T, s.R, s.B, s.Nx, s.Ny, width, height, luma);
             }
         }
-        return Decide(inside, strips[0], strips[1], strips[2], strips[3]);
+        return Decide(inside, strips[0], strips[1], strips[2], strips[3], limits);
+    }
+
+    /// <summary>
+    /// Kutudaki yazı açık renkli mi: komşu sütunların ortancasından (<see cref="ProfileReach"/>; harfler kutunun yarısından
+    /// azını kaplar, ortanca zemindir) belirgin parlak nokta payı en az <see cref="GlowShare"/>. Çevreye bakmaz: iyice eğik
+    /// sayfa satırının çevresinde komşu satırların harfleri var. Basılı sayfanın önündeki beyaz altyazı böyle ayrılır
+    /// (<see cref="PrintedPage"/>).
+    /// </summary>
+    public static bool IsLight(TextBox box, int width, int height, Func<int, int, int> luma)
+    {
+        if (width <= 0 || height <= 0 || box.Right <= box.Left || box.Bottom <= box.Top) return false;
+        var inside = Grid(Math.Max(0, box.Left) * width, Math.Max(0, box.Top) * height, Math.Min(1, box.Right) * width,
+                          Math.Min(1, box.Bottom) * height, SamplesX, SamplesY, width, height, luma);
+        var glowing = 0;
+        var near = new List<int>();
+        for (var c = 0; c < SamplesX; c++)
+        {
+            near.Clear();
+            for (var r = 0; r < SamplesY; r++)
+                for (var k = Math.Max(0, c - ProfileReach); k <= Math.Min(SamplesX - 1, c + ProfileReach); k++)
+                    near.Add(inside[(r * SamplesX) + k]);
+            near.Sort();
+            var ground = near[near.Count / 2];
+            for (var r = 0; r < SamplesY; r++)
+                if (inside[(r * SamplesX) + c] >= Math.Min(ground + Glow, GlowCeiling)) glowing++;
+        }
+        return (double)glowing / inside.Count >= GlowShare;
     }
 
     /// <summary>Kutunun içindeki (SamplesX × SamplesY) ve dışındaki şeritlerin parlaklıklarıyla karar.</summary>
-    internal static bool Decide(List<int> inside, List<int>? top, List<int>? bottom, List<int>? left, List<int>? right)
+    internal static bool Decide(List<int> inside, List<int>? top, List<int>? bottom, List<int>? left, List<int>? right,
+                                Limits? limits = null)
     {
+        limits ??= Limits.Sign;
         var ringCount = (top?.Count ?? 0) + (bottom?.Count ?? 0) + (left?.Count ?? 0) + (right?.Count ?? 0);
         if (inside.Count != SamplesX * SamplesY || ringCount < MinSamples) return false;
         // Zemin çizgisi: üst ve alt şeridin sütun sütun ortancası; biri yoksa öteki, ikisi de yoksa yan şeritlerin ortancası.
@@ -99,7 +138,7 @@ public static class InkTone
         var down = lower ?? upper!;
         int Ground(int column, int row) => up[column] + ((down[column] - up[column]) * ((2 * row) + 1) / (2 * SamplesY));
         var line = up.Concat(down).OrderBy(v => v).ToList();
-        if (line[line.Count / 2] < LightGround || line[0] < LightGround - GroundSpread) return false;
+        if (line[line.Count / 2] < limits.Ground || line[0] < limits.Ground - GroundSpread) return false;
         foreach (var p in new[] { up, down })
             for (var c = 1; c < SamplesX; c++)
                 if (Math.Abs(p[c] - p[c - 1]) > GroundStep) return false;
@@ -120,7 +159,7 @@ public static class InkTone
         if (share < MinInk || share > MaxInk) return false;
         var inkMean = (double)ink.Sum(i => inside[i]) / ink.Count;
         var groundMean = (double)ink.Sum(i => grounds[i]) / ink.Count;
-        if (groundMean - inkMean < InkGap || inkMean > groundMean * InkShade) return false;
+        if (groundMean - inkMean < limits.Gap || inkMean > groundMean * limits.Shade) return false;
         var glowing = Enumerable.Range(0, inside.Count).Count(i => inside[i] >= Math.Min(grounds[i] + Glow, GlowCeiling));
         return (double)glowing / inside.Count < GlowShare;
     }
@@ -151,12 +190,26 @@ public static class InkTone
 
     /// <summary>Okunan alanın görüntüsü (BGRA) için satır kutusu denetimi (kutular görüntüye oranla).</summary>
     public static Func<TextBox, bool> Sampler(Frame frame) => box =>
-        frame.IsConsistent && IsDarkOnLight(box, frame.Width, frame.Height, (x, y) =>
-        {
-            var p = (y * frame.Stride) + (x * 4);
-            int b = frame.Pixels[p], g = frame.Pixels[p + 1], r = frame.Pixels[p + 2];
-            return ((299 * r) + (587 * g) + (114 * b)) / 1000;
-        });
+        frame.IsConsistent && IsDarkOnLight(box, frame.Width, frame.Height, (x, y) => Brightness(frame, x, y));
+
+    /// <summary>
+    /// Basılı sayfadaki satırın rengi (<see cref="PrintedPage.Split"/>): koyu (true, <see cref="Limits.Page"/>), açık (false,
+    /// <see cref="IsLight"/>) ya da belirsiz (null).
+    /// </summary>
+    public static Func<TextBox, bool?> PageSampler(Frame frame) => box =>
+    {
+        if (!frame.IsConsistent) return null;
+        int Luma(int x, int y) => Brightness(frame, x, y);
+        if (IsDarkOnLight(box, frame.Width, frame.Height, Luma, Limits.Page)) return true;
+        return IsLight(box, frame.Width, frame.Height, Luma) ? false : null;
+    };
+
+    internal static int Brightness(Frame frame, int x, int y)
+    {
+        var p = (y * frame.Stride) + (x * 4);
+        int b = frame.Pixels[p], g = frame.Pixels[p + 1], r = frame.Pixels[p + 2];
+        return ((299 * r) + (587 * g) + (114 * b)) / 1000;
+    }
 
     private static List<int> Grid(double left, double top, double right, double bottom, int nx, int ny, int width, int height,
                                   Func<int, int, int> luma)

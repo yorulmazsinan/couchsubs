@@ -452,6 +452,9 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     internal const long CandidateHoldMs = 1500;
     /// <summary>Doğruysa bu karede okunan blok kaydedilmez (ekranda menü var, altyazı gönderilmiyor).</summary>
     public Func<bool>? EchoPaused { get; init; }
+    /// <summary>Karedeki kutu basılı sayfanın (kitap) üstünde mi; uygulama <see cref="ScreenTextDetector.OnPage"/> verir
+    /// (<see cref="PrintedPage"/>, #1385).</summary>
+    public Func<TextBox, bool>? OnPage { get; init; }
     /// <summary>
     /// Altyazı alanında konuşan adıyla başlayan bir satır okundu (her okumada) ya da altyazı alanından okunan konuşma
     /// satırı (<see cref="SilenceWatch.IsSpokenLine"/>, adı olmasa da) çevrilip gönderiliyor. Uygulama ekran yazısı
@@ -689,6 +692,22 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                         : $"telefon yazısı: {SubtitleLog.Excerpt(phoneText)} telefonun ekranında, altyazı sayılmadı");
                 seen = new Reading(kept);
                 CountReject(unconfirmed ? "telefon adayı bekletti" : "telefon yazısı");
+            }
+        }
+        // Elde tutulan kitabın sayfasındaki satır altyazı değildir (PrintedPage, #1385): görev satırı ve bekçi yolları da onu
+        // çevirmez, ekran yazısı aynı metnin okuma panelini altyazının yankısı saymaz. Mac/iPhone ve Android aynı.
+        if (OnPage is { } onPage && cropped is not null)
+        {
+            var page = PrintedPage.Split(seen, area, onPage, InkTone.PageSampler(cropped));
+            if (page.Dropped.Count > 0)
+            {
+                var texts = page.Dropped.Select(line => line.Text).ToList();
+                lock (gate)
+                {
+                    LogSceneText(string.Join(' ', texts), PrintedPage.Reason);
+                    silence.Paper(texts, now());
+                }
+                seen = page.Kept;
             }
         }
         if (ownLines.Count > 0)

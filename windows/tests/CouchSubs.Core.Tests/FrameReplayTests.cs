@@ -25,7 +25,7 @@ public class FrameReplayTests
         return new TextBox(b[0], b[1], b[2], b[3]);
     }
 
-    private static Reading Lines(JsonElement lines) => new(lines.EnumerateArray().Select(line => new TextLine(
+    private static Reading Lines(IEnumerable<JsonElement> lines) => new(lines.Select(line => new TextLine(
         line.GetProperty("text").GetString()!,
         line.TryGetProperty("box", out var box) ? Box(box) : null,
         line.TryGetProperty("confidence", out var confidence) ? confidence.GetDouble() : null,
@@ -64,7 +64,9 @@ public class FrameReplayTests
                 .Where(line => line.TryGetProperty("dark", out var d) && d.GetBoolean() && line.TryGetProperty("box", out _))
                 .Select(line => Box(line.GetProperty("box"))).ToList();
             var darkBlocks = new List<Reading>();
-            var reading = Lines(fixture.RootElement.GetProperty("lines"));
+            // Altyazı hattı gibi: elde tutulan sayfanın satırları ("page") okunmaz (SubtitlePipeline.OnPage).
+            var reading = Lines(fixture.RootElement.GetProperty("lines").EnumerateArray()
+                .Where(line => !(line.TryGetProperty("page", out var page) && page.GetBoolean())));
             if (fixture.RootElement.TryGetProperty("phone", out var phone))
             {
                 // Altyazı hattı gibi: telefonun ekranındaki satırlar okunmaz (SubtitlePipeline.FindsPhone).

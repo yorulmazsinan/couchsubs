@@ -20,7 +20,7 @@ final class ScreenFitTests: XCTestCase {
 
     private struct Fixture: Decodable {
         struct Word: Decodable { let text: String; let box: [Double] }
-        struct Line: Decodable { let text: String; let box: [Double]?; let confidence: Double?; let words: [Word]? }
+        struct Line: Decodable { let text: String; let box: [Double]?; let confidence: Double?; let words: [Word]?; let page: Bool? }
         let lines: [Line]
     }
 
@@ -58,7 +58,8 @@ final class ScreenFitTests: XCTestCase {
             guard let screen = frame.screen else { return nil }
             let url = directory.appendingPathComponent("ocr/screen/\(frame.id).json")
             let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
-            let reading = Reading(lines: fixture.lines.map { line in
+            // Elde tutulan kitabın eğik satırları (`PrintedPage`, #1385) ölçülmez: kutuları komşu satırlara taşar.
+            let reading = Reading(lines: fixture.lines.filter { $0.page != true }.map { line in
                 TextLine(line.text, box: line.box.map(box), confidence: line.confidence,
                          words: line.words?.map { TextWord($0.text, box: box($0.box)) })
             })

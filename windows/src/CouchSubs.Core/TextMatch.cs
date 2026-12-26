@@ -294,6 +294,25 @@ public static class TextMatch
         return IsSimilar(a, b, 0.9) && x.Count(word => !IsJunkToken(word)) <= y.Length;
     }
 
+    /// <summary>
+    /// İki okuma aynı uzun paragraf mı (en az <see cref="ParagraphLetters"/> harf): sözcük sayıları eşit, sözcüklerin en az
+    /// onda dokuzu aynı sırada birebir aynı ve biri ötekinde olmayan bir anlam işareti (olumsuzluk, sayı) taşımıyor.
+    /// Kaydırılan paragrafın satır eksilen ya da eklenen okuması başka yazıdır (sıra kayar). Sözcük sözcük bakılır; karakter
+    /// benzerliği uzun yazıda hem pahalı hem bir satırlık farkı göremeyecek kadar gevşektir (#1385). Mac/iPhone
+    /// (isSameParagraph) ve Android (isSameParagraph) aynı.
+    /// </summary>
+    internal static bool IsSameParagraph(string a, string b)
+    {
+        if (a == b) return true;
+        var x = Normalize(a).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var y = Normalize(b).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (x.Length != y.Length || Math.Min(x.Sum(word => word.Length), y.Sum(word => word.Length)) < ParagraphLetters) return false;
+        var same = x.Where((word, i) => word == y[i]).Count();
+        return same * 10 >= x.Length * 9 && !AddsMeaning(a, b) && !AddsMeaning(b, a);
+    }
+
+    internal const int ParagraphLetters = 40;
+
     /// <summary>Yazı tanımanın uydurduğu parça: bilinen kısa sözcük olmayan 1–2 harf ya da sözcük olamayacak harf dizisi.</summary>
     internal static bool IsJunkToken(string word) =>
         (word.Length <= 2 && !SubtitleStabilizer.IsShortWord(word)) || OcrNoise.IsNonWord(word);

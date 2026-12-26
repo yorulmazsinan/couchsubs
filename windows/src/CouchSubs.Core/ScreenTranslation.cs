@@ -1006,7 +1006,7 @@ public static class ScreenTranslation
                 right = Math.Min(right, list[^1].Box.Left);
                 list.RemoveAt(list.Count - 1);
             }
-            while (list.Count > 1 && ButtonIcons.IsButtonName(list[0].Text))
+            while (list.Count > 1 && ButtonIcons.IsButtonName(list[0].Text) && !ButtonIcons.IsArticle(list))
             {
                 left = Math.Max(left, list[0].Box.Right);
                 list.RemoveAt(0);

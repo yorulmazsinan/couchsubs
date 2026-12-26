@@ -667,6 +667,8 @@ object GamePhoneGeometry {
         RIM,
         /** Telefonun yan kenarları zayıf (açık kasa açık zeminde, el örtüyor). */
         SIDES,
+        /** Yan kenar bir yazının içinden geçiyor (elde tutulan kitap, gazete, kart; [cutsText]). */
+        TEXT,
         /** Sıkı arama buldu ama kutu akla yatkın değil ([GamePhoneTracker.plausible]; izleyici koyar). */
         IMPLAUSIBLE,
         /** Bulundu. */
@@ -1193,6 +1195,10 @@ object GamePhoneGeometry {
                         h >= 12 * bottom.length && h <= 30 * bottom.length)) continue
                 if (step < Step.RIM) step = Step.RIM
                 if (!(smoothRim(grid, top, dx, h) && smoothRim(grid, bottom, dx, h))) continue
+                if (cutsText(grid, top, dx, h)) {
+                    if (step < Step.TEXT) step = Step.TEXT
+                    continue
+                }
                 if (step < Step.SIDES) step = Step.SIDES
                 val left = sideStrength(grid, top, dx, h, -1)
                 val right = sideStrength(grid, top, dx, h, 1)
@@ -1309,6 +1315,42 @@ object GamePhoneGeometry {
             distance += 2
         }
         return best
+    }
+
+    /** Yan kenarın pürüzü içerinin pürüzünün en az 1/[TEXT_CUT]'ü ise kenar yazının içinden geçiyordur. */
+    const val TEXT_CUT = 2
+
+    /**
+     * Telefon sanılan yerin bir yanı yazının içinden geçiyor mu. #1385 (Xbox, GTA 6 "PASSION B.C."): elde açık duran kitabın
+     * sayfasında üst bilgi ("Passion B.C.") hoparlör yarığına, harfleri ön kameraya, sayfa numarası ve son satır alt çentiğe,
+     * harflerin kenarları da telefonun yan kenarına benziyordu; loş sahnede sıkı arama sayfanın ortasında telefon buluyor,
+     * sayfanın soldan kesik satırları ("nbing onto the land…") tek mesaj balonu diye çevriliyordu. Gerçek telefonun yanı
+     * kasadır: yukarıdan aşağı düz iner, ekranın içindeki yazı kasaya değmez. Sayfada ise kenar satırları keser: boyunca ton
+     * harf harf, satır satır oynar. Her yanda kasanın aranan eninde (karenin %22–28 boyu) en düz çizginin pürüzü (komşu iki
+     * örneğin ortasından sapma), içerideki çizgilerin ortancasıyla karşılaştırılır. Ölçüm (gerçek kareler, tonu, ölçeği ve
+     * yeri değiştirilmiş 4600 hâl): doğru bulunan telefonlarda oran en çok 0,41, sayfada en az 0,66; sıkı aramanın telefonu
+     * kaydırıp sohbetin içinden kestiği yanlış yerler de elenir. Ham tonla ölçülür: kazançtan ve ton eşitlemeden bağımsızdır.
+     * Yazısız (düz) içeride ölçülemez, false. Mac/iPhone ve Windows ile birebir aynı.
+     */
+    private fun cutsText(grid: Grid, slot: Slot, dx: Double, h: Double): Boolean {
+        val from = (h * 0.08).toInt()
+        val to = (h * 0.92).toInt()
+        if (to - from < 8) return false
+        val line = IntArray(to - from + 1)
+        fun rough(percent: Int): Int {
+            val r = percent * 0.01
+            for (i in line.indices) {
+                val k = (from + i).toDouble()
+                line[i] = grid.raw(rounded(slot.x + k / h * dx + r * h), rounded(slot.y + k - r * dx))
+            }
+            var sum = 0
+            for (i in 2 until line.size - 2) sum += abs(2 * line[i] - line[i - 2] - line[i + 2])
+            return sum
+        }
+        val inner = IntArray(15) { rough(2 * it - 14) }.apply { sort() }[7]
+        // Ortalama yarım tondan az pürüz: içeride yazı yok.
+        if (inner < (to - from - 3) * 1024) return false
+        return intArrayOf(-1, 1).any { side -> (22..28).minOf { rough(side * it) } * TEXT_CUT >= inner }
     }
 
     private fun sideStrength(grid: Grid, slot: Slot, dx: Double, h: Double, side: Int): Int {

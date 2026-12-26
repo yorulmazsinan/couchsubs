@@ -348,6 +348,27 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "UiCommandsTests.cs", r"ui-commands\.json"),
         ("android", _DROID_TESTS + "UiCommandsTest.kt", r"ui-commands\.json"),
     ],
+    # #1385: elde tutulan kitabın sayfası altyazı, ekran yazısı ve telefon sayılmaz; okuma panelinin yazısı çevrilir.
+    "Elde tutulan basılı sayfa (PrintedPage, onPage / OnPage)": [
+        ("mac", _CORE + "ScreenTextDetector.swift", r"PrintedPage\.tiles\("),
+        ("mac", _CORE + "Pipeline/SubtitlePipeline.swift", r"PrintedPage\.split\("),
+        ("mac", _CORE + "RegionWatcher.swift", r"PrintedPage\.split\("),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"pipeline\.onPage"),
+        ("mac", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"pipeline\.onPage"),
+        ("windows", _WIN + "ScreenTextDetector.cs", r"PrintedPage\.Tiles\("),
+        ("windows", _WIN + "SubtitlePipeline.cs", r"PrintedPage\.Split\("),
+        ("windows", _WIN + "RegionWatcher.cs", r"PrintedPage\.Split\("),
+        ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"regionWatcher\.OnPage"),
+        ("android", _DROID + "ScreenTextDetector.kt", r"PrintedPage\.tiles\("),
+        ("android", _DROID + "SubtitlePipeline.kt", r"PrintedPage\.split\("),
+        ("android", _DROID + "Areas.kt", r"PrintedPage\.split\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"onPage = detector::onPage"),
+    ],
+    "Ortak deneme dosyası printed-page.json": [
+        ("mac", _CORE_TESTS + "PrintedPageTests.swift", r"printed-page\.json"),
+        ("windows", _WIN_TESTS + "PrintedPageTests.cs", r"printed-page\.json"),
+        ("android", _DROID_TESTS + "PrintedPageTest.kt", r"printed-page\.json"),
+    ],
     # Sinan Bey beta.100 (3380-3383): menünün geçmiş listesi altyazı sanılmaz, satır parçaları birleşir, kesik satır
     # çevrilmez, liste kayınca eski kutular kalkar; her platformun altyazı hattında ve ekran yazısında olmalı.
     "Menü geçmiş listesi (IsHistoryList, JoinedPieces, CutAtAreaEdge, ListMoved, NoteList)": [

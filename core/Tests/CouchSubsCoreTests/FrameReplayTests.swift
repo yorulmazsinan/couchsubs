@@ -20,7 +20,10 @@ final class FrameReplayTests: XCTestCase {
     private struct Fixture: Decodable {
         struct Word: Decodable { let text: String; let box: [Double] }
         /// `dark`: satır açık zeminde koyu yazı (`InkTone`; kaydı karenin pikselleriyle denetlenir, `testDarkInkMatchesPixels`).
-        struct Line: Decodable { let text: String; let box: [Double]?; let confidence: Double?; let words: [Word]?; let dark: Bool? }
+        /// `page`: satır elde tutulan kitabın sayfasında (`PrintedPage`; `PrintedPageTests.testRecordedPageLinesMatchPixels`).
+        struct Line: Decodable {
+            let text: String; let box: [Double]?; let confidence: Double?; let words: [Word]?; let dark: Bool?; let page: Bool?
+        }
         let id: String
         let region: [Double]
         let lines: [Line]
@@ -46,7 +49,8 @@ final class FrameReplayTests: XCTestCase {
             let url = directory.appendingPathComponent("ocr/\(frame.id).json")
             let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
             let area = box(fixture.region)
-            var reading = Reading(lines: fixture.lines.map { line in
+            // Altyazı hattı gibi: elde tutulan sayfanın satırları okunmaz (`SubtitlePipeline.onPage`).
+            var reading = Reading(lines: fixture.lines.filter { $0.page != true }.map { line in
                 TextLine(line.text, box: line.box.map(box), confidence: line.confidence,
                          words: line.words?.map { TextWord($0.text, box: box($0.box)) })
             })

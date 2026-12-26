@@ -67,6 +67,7 @@ public enum PhoneTrace {
         case .shape: return "boy/oran tutmadı"
         case .rim: return "kasa kenarı düz değil"
         case .sides: return "yan kenarlar zayıf"
+        case .text: return "yan kenar yazının içinden geçiyor"
         case .implausible: return "kutu akla yatkın değil"
         case .found: return "bulundu"
         }

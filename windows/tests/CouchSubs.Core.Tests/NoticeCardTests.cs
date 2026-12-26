@@ -36,8 +36,9 @@ public class NoticeCardTests
         if (!File.Exists(path)) return null;
         using var fixture = JsonDocument.Parse(File.ReadAllText(path));
         if (!fixture.RootElement.TryGetProperty("region", out var region)) return null;
+        // Basılı sayfanın satırları altyazı hattında karttan önce atılır (PrintedPage, #1385).
         var lines = fixture.RootElement.GetProperty("lines").EnumerateArray()
-            .Select(line => new TextLine(line.GetProperty("text").GetString()!, Box(line.GetProperty("box")), 1)).ToList();
+            .Where(line => !(line.TryGetProperty("page", out var page) && page.GetBoolean())).Select(line => new TextLine(line.GetProperty("text").GetString()!, Box(line.GetProperty("box")), 1)).ToList();
         return (new Reading(lines), Box(region));
     }
 

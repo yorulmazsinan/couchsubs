@@ -9,8 +9,8 @@ import Foundation
 /// Windows ReadTally.cs ve Android ReadTally.kt aynı; ortak deneme dosyası Fixtures/read-tally.json.
 public final class ReadTally {
     /// Süzgeçlerin günlükteki sırası (okuma hattındaki sırayla); bilinmeyen ad sona, eklendiği sırayla.
-    public static let order = ["telefon", "altyazı", "harita tuş çubuğu", "tuş çubuğu", "çöp", "paket etiketi", "eğik",
-                               "tuhaf harf", "logo", "sözcük değil", "saat", "kenar", "düşük güven", "emin değil"]
+    public static let order = ["telefon", "basılı sayfa", "altyazı", "harita tuş çubuğu", "tuş çubuğu", "çöp", "paket etiketi", "eğik",
+                               "tuhaf harf", "logo", "sözcük değil", "saat", "kenar", "soluk kenar", "düşük güven", "emin değil"]
     static let excerptLength = 30
 
     /// Süzgeçlerden önce okunan satır sayısı.

@@ -228,6 +228,23 @@ object TextMatch {
         return isSimilar(a.take(b.length), b, 0.85) || isSimilar(a.takeLast(b.length), b, 0.85)
     }
 
+    /**
+     * İki okuma aynı uzun paragraf mı (en az [PARAGRAPH_LETTERS] harf): sözcük sayıları eşit, sözcüklerin en az onda dokuzu
+     * aynı sırada birebir aynı ve biri ötekinde olmayan bir anlam işareti (olumsuzluk, sayı) taşımıyor. Kaydırılan paragrafın
+     * satır eksilen ya da eklenen okuması başka yazıdır (sıra kayar). Sözcük sözcük bakılır; karakter benzerliği uzun yazıda
+     * hem pahalı hem bir satırlık farkı göremeyecek kadar gevşektir (#1385). Mac/iPhone ve Windows (IsSameParagraph) aynı.
+     */
+    internal fun isSameParagraph(a: String, b: String): Boolean {
+        if (a == b) return true
+        val x = normalize(a).split(' ').filter { it.isNotEmpty() }
+        val y = normalize(b).split(' ').filter { it.isNotEmpty() }
+        if (x.size != y.size || minOf(x.sumOf { it.length }, y.sumOf { it.length }) < PARAGRAPH_LETTERS) return false
+        val same = x.indices.count { x[it] == y[it] }
+        return same * 10 >= x.size * 9 && !addsMeaning(a, b) && !addsMeaning(b, a)
+    }
+
+    internal const val PARAGRAPH_LETTERS = 40
+
     /** Uzun satır sayılan okumanın en az harf sayısı ([isJitterOf]). */
     const val JITTER_LETTERS = 30
 

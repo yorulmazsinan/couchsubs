@@ -186,6 +186,14 @@ public static class ButtonIcons
     public static bool IsButtonName(string text) => Names.Contains(text.Trim(Brackets.ToCharArray()));
 
     /// <summary>
+    /// Satır başındaki "A" tuş değil belirtme sözcüğü mü: ardında küçük harfle başlayan sözcük var ("A sudden movement from the
+    /// tree" okuma panelinde simge sayılıp atılıyor, çeviri "sudden movement…"dan yapılıyordu; #1385). Tuşun eylemi büyük
+    /// harfle yazılır ("A Select"). Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static bool IsArticle(IReadOnlyList<TextWord> words) =>
+        words.Count > 1 && words[0].Text == "A" && words[1].Text.Length > 0 && char.IsLower(words[1].Text[0]);
+
+    /// <summary>
     /// Tuş adının düzgün yazılışı, yazı tanımanın R1/L1/R2/L2 okuyuşlarıyla da (#1809, Android beta.125: "Ri", "RI", "Rl",
     /// "R|" → "R1"; "RZ", "Rz" → "R2"); parantezler atılır. Tuş adı değilse null. Mac/iPhone ve Android aynı.
     /// </summary>
@@ -437,7 +445,7 @@ public static class ButtonIcons
                 // Satır sonundaki harf+rakam ("C3", "13"): yuvarlak L3/R3 simgesinin okunuşu (#860).
                 ? named || core.Length == 1 || core is "11" or "12" or "13" or "21" or "22" or "23" || (core.Length <= 2 && !core.Any(char.IsLetterOrDigit))
                   || (i == words.Count - 1 && i > 0 && core.Length == 2 && char.IsDigit(core[^1]))
-                : i == 0 && words.Count >= 2 && IsIconToken(text);
+                : i == 0 && words.Count >= 2 && IsIconToken(text) && !IsArticle(words);
             if (suspicious)
             {
                 var boxLeft = i > 0 ? Math.Min(word.Box.Left, (words[i - 1].Box.Right + word.Box.Left) / 2) : word.Box.Left - ((word.Box.Right - word.Box.Left) / 2);
