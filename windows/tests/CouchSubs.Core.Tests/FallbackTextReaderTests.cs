@@ -329,6 +329,22 @@ public class FallbackTextReaderTests
         Assert.Equal(AdvancedReaderGuard.State.Trusted, guard.Current);
     }
 
+    /// Windows'un dil paketi yok: yavaş kart okumayı sürdürür, sıfırlanınca işlemcide yeniden açılır (okuyucusuz kalınmaz).
+    [Fact]
+    public void A_slow_card_that_is_lost_without_a_fallback_still_reopens_on_the_processor()
+    {
+        long now = 0;
+        var guard = new AdvancedReaderGuard(() => Volatile.Read(ref now), new GraphicsCardGuard(null, () => Volatile.Read(ref now), () => 0));
+        var worker = new SerialWorker("test", () => 0);
+        FallbackTextReader On(ITextReader primary) => new(primary, null, guard, worker, () => worker.Close(() => { }), "ekran kartı", Card);
+        var slow = On(new SlowReader(ms => Interlocked.Add(ref now, ms), 2_700));
+        for (var i = 0; i < 8; i++) Assert.Equal("advanced", slow.Read(Image));
+        Assert.True(guard.IsSlow);
+        Assert.False(slow.Reopens);
+        Assert.Equal("", On(new CardReader(ms => Interlocked.Add(ref now, ms), 90, Removed)).Read(Image));
+        Assert.True(slow.Reopens);
+    }
+
     /// Sağlam kart: kısa hatalar, takılmalar ve olağan okumalar eskisi gibi; kart hiç bırakılmaz.
     [Fact]
     public void A_healthy_card_is_read_exactly_as_before()

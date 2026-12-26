@@ -104,12 +104,16 @@ public sealed class AdvancedReaderGuard(Func<long>? clock = null, GraphicsCardGu
     }
 
     /// <summary>
-    /// Ekran kartı bırakıldı, oturumu kapatıldı: işlemcide açılacak okuyucunun süreleri kartınkilere karışmasın diye sayaçlar
-    /// silinir ve hattı yeniden kurması için uygulamaya haber verilir.
+    /// Ekran kartı bırakıldı, oturumu kapatıldı: gelişmiş okuyucu işlemcide baştan denensin diye karttaki süreler ve varsa
+    /// onlardan çıkan karar silinir, hattı yeniden kurması için uygulamaya haber verilir.
     /// </summary>
     public void CardLeft()
     {
-        lock (gate) Restart();
+        lock (gate)
+        {
+            state = State.Trusted;
+            Restart();
+        }
         Changed?.Invoke();
     }
 
