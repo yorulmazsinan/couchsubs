@@ -329,6 +329,8 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val dimAllowed: Boolean = false,
         /** Kâğıt tonlu noktaların ortalaması ([PrintedPage]). */
         val paperTone: DoubleArray = DoubleArray(0),
+        /** GTA 6 bilgi kutusunun yeri ([InfoBox.find], #1897); yoksa null. */
+        val infoBox: TextBox? = null,
     )
 
     private class Tile {
@@ -575,7 +577,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             }
         }
         return Sample(masks, bright, dark, deviation, darkSum, darkSquares, brightSum, brightSquares, means, lit, paper, paperDeviation, ink, inkMasks,
-            dimAllowed, paperTone)
+            dimAllowed, paperTone, InfoBox.find(width, height) { x, y -> InfoBox.full(luma(x.coerceIn(0, width - 1), y.coerceIn(0, height - 1))) })
     }
 
     /**
@@ -612,6 +614,9 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         }
         val onPage = BooleanArray(TILES) { index -> pageSeen[index]?.let { now - it <= PAGE_HOLD_MS } ?: false }
         pageReach = PrintedPage.reach(onPage)
+        // GTA 6 bilgi kutusu (#1897, [InfoBox]): kendi alanıdır, karoları aday olmaz, o durdukça menü açılmaz.
+        noteInfoBox(sample.infoBox, now, excluded + listOfNotNull(subtitle))
+        val boxed = infoBox?.let { padded(it) }
         for (index in 0 until TILES) {
             val tile = tiles[index]
             val at = index * WORDS
@@ -648,6 +653,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             val x = (index % COLUMNS + 0.5) / COLUMNS
             val y = (index / COLUMNS + 0.5) / ROWS
             if (excluded.any { x >= it.left && x <= it.right && y >= it.top && y <= it.bottom }) continue
+            if (boxed != null && touches(index, boxed)) continue
             val atSubtitle = subtitle != null && x >= subtitle.left && x <= subtitle.right && y >= subtitle.top && y <= subtitle.bottom
             if (!textLike) {
                 if (paperLike && now - tile.inkSince >= STABLE_MS) {
@@ -700,7 +706,12 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val evidence = all0.filter { members -> !members.all { tiles[it].hud } } + cards
         val hudDropped = evidence.size < all0.size && evidence.size < MENU_COMPONENTS
         // Konuşma satırı az önce okundu ([noteDialogue]): menü yok (#1240).
-        val spoken = dialogueAt?.let { now - it <= DIALOGUE_MS } == true
+        // Bilgi kutusu ekranda (#1897): oyun sürüyor. Dükkânın tabelaları ve ürün yazıları kutuyla birlikte belirip menü
+        // sanılıyor, tabelalar çevrilip altyazı bekletiliyordu. Kutu kalkınca da aynı yazılardan menü açılmaz ([menuFloor]); kutu
+        // son görüldükten sonra beliren yazılardan (oyuncu duraklatma menüsünü açtı) açılır.
+        val playing = infoBox != null && !menu
+        if (playing) menuFloor = infoTrack.seenAt
+        val spoken = playing || dialogueAt?.let { now - it <= DIALOGUE_MS } == true
         // Süresi dolan menünün yazıları yeniden menü sayılmaz; menü ancak sonradan beliren yazılarla açılır.
         val floor = menuFloor
         // Önceki örnekte menü harita düzeniyle sürüyordu ([MapHold]): düzen bitince menü de biter, menüye girildiğindeki
@@ -811,7 +822,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
                 autos.add(Auto("auto-${++counter}", region, now, members.toMutableSet(), menu))
             }
         }
-        return autos.map { it.area() }
+        return listOfNotNull(infoBox?.let { ExtraArea(InfoBox.AREA_ID, InfoBox.AREA_NAME, it) }) + autos.map { it.area() }
     }
 
     /**
@@ -861,6 +872,47 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         autos.removeAll { it.menu }
     }
 
+    /** Ekrandaki bilgi kutusunun yeri ([InfoBox]); yoksa null. */
+    private var infoBox: CropRegion? = null
+    private val infoTrack = InfoBox.Track()
+
+    /** Bilgi kutusu izlenir; en az yarısı altyazı alanının, kullanıcının ek alanının ya da telefonun içindeyse kendi alanı olmaz. */
+    private fun noteInfoBox(found: TextBox?, now: Long, avoid: List<CropRegion>) {
+        val free = infoTrack.next(found, now)?.let { CropRegion(it.top, it.bottom, it.left, it.right) }?.takeIf { box ->
+            avoid.none { other ->
+                val w = minOf(box.right, other.right) - maxOf(box.left, other.left)
+                val h = minOf(box.bottom, other.bottom) - maxOf(box.top, other.top)
+                w > 0 && h > 0 && w * h >= 0.5 * (box.right - box.left) * (box.bottom - box.top)
+            }
+        }
+        if ((free == null) != (infoBox == null)) notes.add(free?.let { InfoBox.foundLine(it) } ?: InfoBox.GONE_LINE)
+        infoBox = free
+        if (free == null) return
+        // Kutu varken ekranda menü yok: tabelalardan açılmış menü hemen biter ([noteDialogue] gibi). Harita düzeni kalır.
+        if (menu && mapHold.panel == null) {
+            menu = false
+            menuFloor = now
+            menuAnchors = emptySet()
+            autos.removeAll { it.menu }
+        }
+        // Kutunun parçalarından kurulmuş alan kalkar; kutuyu kendi alanı okur.
+        val place = padded(free)
+        autos.removeAll { auto -> auto.tiles.any { touches(it, place) } }
+    }
+
+    /** Yarım karo genişletilmiş yer: [touches] kutuya değen her karoyu verir. */
+    private fun padded(r: CropRegion): CropRegion {
+        val x = 0.5 / COLUMNS
+        val y = 0.5 / ROWS
+        return CropRegion(r.top - y, r.bottom + y, r.left - x, r.right + x)
+    }
+
+    private fun touches(index: Int, place: CropRegion): Boolean {
+        val x = (index % COLUMNS + 0.5) / COLUMNS
+        val y = (index / COLUMNS + 0.5) / ROWS
+        return x >= place.left && x <= place.right && y >= place.top && y <= place.bottom
+    }
+
     private var listAt: Long? = null
 
     /**
@@ -883,6 +935,8 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
 
     private fun resetLocked(): Unit = synchronized(lock) {
         listAt = null
+        infoBox = null
+        infoTrack.reset()
         for (index in 0 until TILES) tiles[index] = Tile()
         autos.clear()
         menu = false

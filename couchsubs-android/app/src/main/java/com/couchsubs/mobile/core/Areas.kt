@@ -549,11 +549,15 @@ class RegionWatcher(
             !text.isNullOrBlank() && !TurkishText.isUnchanged(IconText.plain(source), IconText.plain(text))
         }
 
-        /** Son parametre english: oyunun dili İngilizce mi ([OcrNoise.clean]). */
+        /**
+         * english: oyunun dili İngilizce mi ([OcrNoise.clean]).
+         * infoBox: oyunun bilgi kutusu ([InfoBox], #1897): kutunun yazısı olduğu bilindiğinden satır süzgeçleri uygulanmaz,
+         * bütün satırlar tek paragraftır ve Türkçesi her zaman kutunun içinde, İngilizcesinin yerinde çizilir.
+         */
         fun candidate(
             reading: Reading, region: CropRegion, frame: GrayFrame? = null, keepPrompts: Boolean = false, auto: Boolean = false,
             styled: Boolean = false, color: ((Int, Int) -> Int)? = null, menu: Boolean = false, kind: ScreenTextKind? = null,
-            tally: ReadTally? = null, english: Boolean = true,
+            tally: ReadTally? = null, english: Boolean = true, infoBox: Boolean = false,
         ): Candidate {
             // Süzgeçlerin attığı satırlar sayılır (#1774 tanısı); çağıran okumadan önceki süzgeçleri (telefon, altyazı, tuş
             // çubuğu, ambalaj, eğik satır) kendisi sayıp verebilir. Davranış değişmez.
@@ -564,7 +568,8 @@ class RegionWatcher(
             val screenText = auto || kind == ScreenTextKind.HELP || kind == ScreenTextKind.PHONE
             // Fiilsiz yerlerdeki simgeler (tuş çubuğu, satır ucu) karede doğrulanır; otomatik alanda yalnız renksiz simgeler
             // ([color]), satır ucundaki simge çeviriye girmez (Mac ve Windows ile aynı).
-            val marked = if (frame == null) reading.withButtonIcons() else reading.withButtonIcons(frame, color, monochrome = auto)
+            val marked = if (infoBox) Reading(InfoBox.lines(reading, frame, region))
+                else if (frame == null) reading.withButtonIcons() else reading.withButtonIcons(frame, color, monochrome = auto)
             val stylish = auto || styled
             // Menü şeridinin sekmeleri tek satır okunsa da ayrı satırlardır (#859); kutular alana oranlı.
             val aspect = (region.right - region.left) * 16 / maxOf(1e-6, (region.bottom - region.top) * 9)
@@ -574,9 +579,9 @@ class RegionWatcher(
             // Otomatik alanda etiketin sonuna tuş simgesinden okunan tek harf ("RADIO CONTROLS f") çeviriye girmez (#1362).
             // #1897: otomatik alanda tuşlu etiketler menü dışında da tutulur (Mac ve Windows ile aynı); önceden yalnız menüde
             // tutuluyordu, sağ alttaki "THROW (R2)" ipucu çevrilmeden atılıyordu.
-            val unprompted = (if (keepPrompts || auto) marked else marked.withoutButtonPrompts()).withoutOcrNoise(english = english).lines
+            val unprompted = (if (keepPrompts || auto || infoBox) marked else marked.withoutButtonPrompts()).withoutOcrNoise(english = english).lines
             tally.dropped("çöp", marked.lines, unprompted)
-            val all = unprompted
+            val all = if (infoBox) unprompted else unprompted
                 // Menü satırının başındaki görev simgesi ("KM", "KK"; daire içinde harfler) yazı değildir (#1365).
                 // Kullanıcının kendi ek alanında da (#1606: "Kk Find The Effigies" → "Kk Ağaç Heykelleri Arama", simge örtülüyordu).
                 .map { if (screenText || stylish) ScreenTranslation.withoutBadge(it) else it }
@@ -594,7 +599,7 @@ class RegionWatcher(
             // Hazır alanın kenarından taşan yazı yarım çevrilmez (#1391, #1385): mesaj alanında sol kenara değen kesik satır ve
             // onunla aynı paragrafın satırları ([presetCut]), yardım alanında alt kenarın dışına süren liste ([listCutAtAreaBottom]).
             val read = when {
-                auto -> all
+                auto || infoBox -> all
                 kind == ScreenTextKind.PHONE -> presetCut(all, region).let { cut -> all.filterIndexed { i, l -> tally.keep("kenar", l.text, !cut[i]) } }
                 kind == ScreenTextKind.HELP && listCutAtAreaBottom(all, region) -> emptyList<TextLine>().also { all.forEach { tally.drop("kenar", it.text) } }
                 else -> all
@@ -607,9 +612,9 @@ class RegionWatcher(
                 }
             // Ekran yazısında güveni düşük okunan satır (bozuk okuma: "scarch rol the onuin Ape", "AUD MARNER") çeviri
             // motoruna gitmez; satır bu okumada yok sayılır, gösterilen çevirisi yerinde kalır, temiz okumada çevrilir (#1365).
-            val unsure = if (screenText) read.filter(ScreenTextNoise::isUnsure).map { it.text } else emptyList()
+            val unsure = if (screenText && !infoBox) read.filter(ScreenTextNoise::isUnsure).map { it.text } else emptyList()
             unsure.forEach { tally.drop("emin değil", it) }
-            val lines = ScreenTranslation.withoutDuplicateLines(if (screenText) read.filterNot(ScreenTextNoise::isUnsure) else read)
+            val lines = if (infoBox) read else ScreenTranslation.withoutDuplicateLines(if (screenText) read.filterNot(ScreenTextNoise::isUnsure) else read)
             var paragraphs = ScreenText.paragraphs(lines)
             val boxes = lines.mapNotNull { it.box }
             val box = boxes.reduceOrNull { a, b -> a.union(b) }?.placedIn(region.box)
@@ -626,8 +631,9 @@ class RegionWatcher(
             // Haritanın görev kartı her alanda kendi parçalarına ayrılır (başlık, alt başlık, açıklama, ayrıntı;
             // [MissionCard]); kalan satırlar her zamanki gibi. Hazır ya da kullanıcının alanında da başlık açıklamaya
             // katılıp ikisi tek kutuda, görev resminin üstünde çiziliyordu (#856).
-            val cards = if (lines.isNotEmpty() && boxes.size == lines.size) MissionCard.find(lines, region.box) else emptyList()
+            val cards = if (!infoBox && lines.isNotEmpty() && boxes.size == lines.size) MissionCard.find(lines, region.box) else emptyList()
             val groups = when {
+                infoBox && lines.isNotEmpty() && boxes.size == lines.size -> listOf(InfoBox.group(lines))
                 // Otomatik ve hazır alan: kısa etiketler kendi bloğu, uzun yazı paragraf ([autoGroups]; Mac ve Windows gibi).
                 stylish && lines.isNotEmpty() && boxes.size == lines.size -> autoGroups(lines, menu, cards, aspect)
                 cards.isNotEmpty() -> {
@@ -1491,7 +1497,7 @@ class RegionWatcher(
             }
             val owns = areas.filter { isOwnArea(it) }.map { it.region }
             val unowned = if (owns.isEmpty()) areas else areas.filter { !(ScreenNotices.isNotice(it.id) && inside(it.region, owns)) }
-            val areas = cardsFirst(unowned, ::inside)
+            val areas = cardsFirst(InfoBox.first(unowned), ::inside)
             val presets = areas.filter { GameAreaPresets.isPreset(it.id) }.map { it.region }
             if (presets.isEmpty()) return areas
             if (areas.any { it.auto && it.menu }) return areas.filter { !GameAreaPresets.isPreset(it.id) }
@@ -1528,7 +1534,8 @@ class RegionWatcher(
 
         /** Kullanıcının kendi ek alanı: otomatik bulunmamış, hazır alan ve görev satırı değil. */
         internal fun isOwnArea(area: ExtraArea): Boolean =
-            !area.auto && !GameAreaPresets.isPreset(area.id) && area.id != MissionLine.AREA_ID && !ScreenNotices.isNotice(area.id)
+            !area.auto && !GameAreaPresets.isPreset(area.id) && area.id != MissionLine.AREA_ID && !ScreenNotices.isNotice(area.id) &&
+                !InfoBox.isBox(area.id)
 
         /** Satır alanın sol kenarına (karenin kenarı değilse) [AREA_EDGE_TILES] karodan yakın değiyor (hazır mesaj alanı, #1391). */
         internal fun cutAtAreaLeftEdge(line: TextLine, region: CropRegion): Boolean {
@@ -2073,6 +2080,9 @@ class RegionWatcher(
      * kapalıyken null.
      */
     @Volatile private var phoneShield: CropRegion? = null
+
+    /** Bu turda bilgi kutusunun yeri ([InfoBox]): içindeki satırları yalnız kutunun kendi alanı okur. */
+    @Volatile private var infoBox: CropRegion? = null
     /** Telefonun bu açılışında satırları bastırıldığı günlüğe yazılan alanlar. */
     private val shieldLogged = HashSet<String>()
 
@@ -2161,7 +2171,7 @@ class RegionWatcher(
             val time = clock()
             // Otomatik ekran yazısı varken yazı ~1 sn içinde görünsün: tur aralığı en çok 500 ms.
             // Altyazı okuması yavaşladıysa ek alanlar seyrek okunur: altyazı her zaman önce.
-            val interval = (if (areas.any { it.auto }) minOf(intervalMs, AUTO_INTERVAL_MS) else intervalMs) * maxOf(1, slowdown())
+            val interval = (if (areas.any { it.auto || InfoBox.isBox(it.id) }) minOf(intervalMs, AUTO_INTERVAL_MS) else intervalMs) * maxOf(1, slowdown())
             manualDue = (areas.isNotEmpty() || states.values.any { it.holdsBox } || (locksScreen && screenLock.holds)) &&
                 (lastPass?.let { time - it >= interval } ?: true)
             // Telefon kendi saatinde okunur; ek alanların turunu beklemez.
@@ -2217,6 +2227,7 @@ class RegionWatcher(
     fun pass(offeredIds: Set<String>, offered: List<Pair<ExtraArea, Crop>>, started: Int = session) {
         val wantedAreas = offered.map { it.first }.filter { wanted(it) }
         val kept = yieldingPresets(wantedAreas, mapRecentlyRead).map { it.id }.toSet()
+        infoBox = offered.firstOrNull { InfoBox.isBox(it.first.id) }?.first?.region
         // Tanı (#1391): ekran yazısına yol veren hazır alan ve hazır alanın içinde kaldığı için okunmayan otomatik alan.
         val yielded = wantedAreas.filter { it.id !in kept }.map { it.id }.toSet()
         if (yielded != yieldLogged) {
@@ -2464,7 +2475,8 @@ class RegionWatcher(
         if (reading.lines.isNotEmpty()) onTextRead?.invoke(reading.lines.joinToString("\n") { it.text })
         // Altyazı alanındaki ya da altyazı hattının okuduğu satırlar ekran yazısı değildir; altyazı iki yerde çizilmesin
         // (bkz. [SubtitleEcho]). Menüde ve görev satırının kendi alanında yalnız metin eşleşmesi uygulanır.
-        val geometry = (area.auto || GameAreaPresets.isPreset(area.id)) && !area.menu && area.id != MissionLine.AREA_ID &&
+        val box = InfoBox.isBox(area.id)
+        val geometry = (area.auto || GameAreaPresets.isPreset(area.id) || box) && !area.menu && area.id != MissionLine.AREA_ID &&
             !ScreenNotices.isNotice(area.id)
         // Telefon açıkken telefonun alanındaki satırlar telefon okuyucusunundur; bu yol onları okumaz ([PhoneShield], #1443).
         val shielded = PhoneShield.filter(reading, area.region, phoneShield)
@@ -2476,7 +2488,9 @@ class RegionWatcher(
         val pages = onPage
         val offPage = if (pages == null || crop.frame == null) shielded.kept
             else PrintedPage.split(shielded.kept, area.region.box, pages, InkTone.pageSampler(crop.frame)).first
-        val echoed = subtitleEcho?.filter(offPage, area.region.box, geometry) ?: offPage
+        val outside = if (area.auto && !area.menu && !ScreenNotices.isNotice(area.id)) InfoBox.outside(offPage, area.region, infoBox)
+            else offPage
+        val echoed = subtitleEcho?.filter(outside, area.region.box, geometry) ?: outside
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Windows aynı.
         val mapLines = echoed.lines.map { it.text }
@@ -2493,7 +2507,8 @@ class RegionWatcher(
         val tally = ReadTally(reading.lines.size)
         tally.dropped("telefon", reading.lines, shielded.kept.lines)
         tally.dropped("basılı sayfa", shielded.kept.lines, offPage.lines)
-        tally.dropped("altyazı", offPage.lines, echoed.lines)
+        tally.dropped("bilgi kutusu ya da tabela", offPage.lines, outside.lines)
+        tally.dropped("altyazı", outside.lines, echoed.lines)
         tally.dropped("harita tuş çubuğu", echoed.lines, source.lines)
         tally.dropped("tuş çubuğu", source.lines, own.lines)
         // Otomatik alanda aynı satırın yan yana okunan parçaları tek satırdır; menüde alanın kenarında kesik satır çevrilmez
@@ -2514,7 +2529,7 @@ class RegionWatcher(
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Mac ve Windows aynı.
         var candidate = candidate(text, area.region, crop.frame, keepPrompts = area.menu, auto = area.auto, styled = true,
-            color = crop.color, menu = area.menu, kind = ScreenTextKind.of(area), tally = tally, english = english)
+            color = crop.color, menu = area.menu, kind = ScreenTextKind.of(area), tally = tally, english = english, infoBox = box)
         if (candidate.unsure != state.unsureLogged) {
             state.unsureLogged = candidate.unsure
             if (candidate.unsure.isNotEmpty()) {
@@ -2595,7 +2610,7 @@ class RegionWatcher(
             // kipiyle çizilir (siyah kutu değil, #856; tuş simgesini örtmez, yazı boyu sabit, #1324).
             val plain = candidate
             candidate = timing.measure(STAGE_PAINT) { styled(plain, text, area.region, crop.frame, crop.color, modes = true,
-                kind = ScreenTextKind.of(area), screen = crop.screen, screenColor = crop.screenColor, beside = writesBeside,
+                kind = ScreenTextKind.of(area), screen = crop.screen, screenColor = crop.screenColor, beside = writesBeside && !box,
                 fixed = true) }
         }
         // Satırın çizim kipi bir kez seçilir ([steadyPaints]); harita düzeninde ikiz kutu yok. Kullanıcının kendi alanında da
@@ -2606,7 +2621,7 @@ class RegionWatcher(
         val map = area.map || mapRead
         candidate.blocks?.let { blocks ->
             val steady = synchronized(rowPaints) {
-                steadyPaints(blocks, blockTexts(candidate).map { it.second }, rowPaints, map, !writesBeside)
+                steadyPaints(blocks, blockTexts(candidate).map { it.second }, rowPaints, map, !writesBeside || box)
             }
             val kept = blocks.zip(steady).count { (a, b) -> a.paint?.mode != b.paint?.mode }
             candidate = candidate.copy(blocks = steady)

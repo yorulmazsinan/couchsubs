@@ -151,7 +151,8 @@ class ScreenFramesTest {
             val areas = fixture.getJSONArray("areas").let { list -> (0 until list.length()).map { list.getJSONObject(it) } }
             if (areas.isEmpty()) notes.add("otomatik ekran yazısı: alan bulunamadı") else {
                 val watched = areas.map { area ->
-                    ExtraArea(area.getString("id"), ScreenTextDetector.NAME, region(area.getJSONArray("region")), auto = true,
+                    ExtraArea(area.getString("id"), ScreenTextDetector.NAME, region(area.getJSONArray("region")),
+                        auto = !InfoBox.isBox(area.getString("id")),
                         menu = area.getBoolean("menu")) to area
                 }
                 val autoRead = areas.flatMap { area -> reading(area.getJSONArray("lines")).lines.map { it.text } }
@@ -167,8 +168,9 @@ class ScreenFramesTest {
             if (notes.isNotEmpty()) failures.add("$id: " + notes.joinToString("; "))
             checked++
         }
-        // #1717: dört portreli harita kartı karesi ve simgeli alt başlıklı etkinlik kartı (Xbox). #1385: iki okuma paneli.
-        assertEquals("ekran yazısı denetimli kare sayısı", 10, checked)
+        // #1717: dört portreli harita kartı karesi ve simgeli alt başlıklı etkinlik kartı (Xbox). #1385: iki okuma paneli. #1897: üç
+        // bilgi kutusu (PS5).
+        assertEquals("ekran yazısı denetimli kare sayısı", 13, checked)
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 

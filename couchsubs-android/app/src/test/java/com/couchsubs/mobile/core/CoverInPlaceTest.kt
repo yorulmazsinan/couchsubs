@@ -86,6 +86,10 @@ class CoverInPlaceTest {
             val screen = frame.optJSONObject("screen") ?: return@mapNotNull null
             val id = frame.getString("id")
             val fixture = JSONObject(File(directory, "ocr/screen/$id.json").readText())
+            // Bilgi kutusu kareleri (#1897) kendi denemesinde: InfoBoxTest.
+            if (fixture.getJSONArray("areas").let { list -> (0 until list.length()).any { InfoBox.isBox(list.getJSONObject(it).getString("id")) } }) {
+                return@mapNotNull null
+            }
             val clear = screen.optJSONArray("clear")?.let { list -> (0 until list.length()).map { box(list.getJSONArray(it)) } } ?: emptyList()
             val areas = fixture.getJSONArray("areas").let { list ->
                 (0 until list.length()).map { list.getJSONObject(it) }.filter { it.getJSONArray("lines").length() > 0 }.map { area ->

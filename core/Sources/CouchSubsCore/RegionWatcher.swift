@@ -247,6 +247,8 @@ public final class RegionWatcher {
     /// Açık telefonun kutusu (kareye oranla): bu alanda başka yolların okuduğu satırlar atılır (`PhoneShield`, #1443).
     /// Telefon kapalıyken nil.
     var phoneShield: CropRegion?
+    /// Bu turda okunan bilgi kutusunun yeri (`InfoBox`): içindeki satırları yalnız kutunun kendi alanı okur.
+    private var infoBox: CropRegion?
     /// Telefonun bu açılışında satırları bastırıldığı günlüğe yazılan alanlar.
     private var shieldLogged = Set<String>()
     /// Yersiz okuma (`Reading.lacksPlaces`) günlüğe alan başına bir kez yazılır.
@@ -255,7 +257,7 @@ public final class RegionWatcher {
     /// Satırları yalnız kendi yerlerinde çizilebilen alan: otomatik ekran yazısı ve oyunun hazır alanları (#1731).
     /// Kullanıcının kendi ek alanı yersiz okumada da tek kutuda gösterilir (eski okuyucularla olduğu gibi).
     static func needsPlaces(_ area: ExtraArea) -> Bool {
-        area.auto || GameAreaPresets.isPreset(area.id)
+        area.auto || GameAreaPresets.isPreset(area.id) || InfoBox.isBox(area.id)
     }
     /// Telefonun açılışları arasında kalan çeviriler ve panelin yazı boyu (`PhoneMemory`); `reset` unutturur.
     private let phoneMemory = PhoneMemory()
@@ -512,7 +514,7 @@ public final class RegionWatcher {
         guard running == nil else { return }
         let time = now()
         // Altyazı okuması sırada bekliyorsa (ya da okuyucu takılıysa) ek alanlar seyrek okunur: altyazı her zaman önce.
-        let interval = (areas.contains(where: \.auto) ? min(intervalMs, Self.autoIntervalMs) : intervalMs) * slowdown()
+        let interval = (areas.contains { $0.auto || InfoBox.isBox($0.id) } ? min(intervalMs, Self.autoIntervalMs) : intervalMs) * slowdown()
         let manualDue = (!areas.isEmpty || states.values.contains(where: \.holdsBox) || (locksScreen && screenLock.holds))
             && (lastPass.map { time - $0 >= interval } ?? true)
         let phone = phoneSession
@@ -551,6 +553,7 @@ public final class RegionWatcher {
         let offered = all.filter { area in ScreenTextKind.reads(area, allows: allows) }
         let areas = Self.yieldingPresets(offered, map: mapRecentlyRead)
         let ids = Set(areas.map(\.id))
+        infoBox = all.first { InfoBox.isBox($0.id) }?.region
         // Tanı (#1391): ekran yazısına yol veren hazır alan ve hazır alanın içinde kaldığı için okunmayan otomatik alan.
         let yielded = Set(offered.filter { !ids.contains($0.id) }.map(\.id))
         if yielded != yieldLogged {
@@ -824,7 +827,7 @@ public final class RegionWatcher {
         // (bkz. `SubtitleEcho`). Menüde, görev satırının ve kenar bildiriminin kendi alanında
         // yalnız metin eşleşmesi uygulanır.
         let place = TextBox(left: region.left, top: region.top, right: region.right, bottom: region.bottom)
-        let geometry = (area.auto || GameAreaPresets.isPreset(area.id)) && !area.menu && area.id != MissionLine.areaId
+        let geometry = (area.auto || GameAreaPresets.isPreset(area.id) || InfoBox.isBox(area.id)) && !area.menu && area.id != MissionLine.areaId
             && !ScreenNotices.isNotice(id: area.id)
         // Telefon açıkken telefonun alanındaki satırlar telefon okuyucusunundur; bu yol onları okumaz (`PhoneShield`, #1443).
         let shielded = PhoneShield.filter(reading, region: region, phone: phoneShield)
@@ -835,7 +838,8 @@ public final class RegionWatcher {
         // çubuğu ve sayfanın önündeki açık renkli yazı kalır.
         let offPage = onPage.map { PrintedPage.split(shielded.kept, place: place, onPage: $0, ink: InkTone.pageSampler(crop)).kept }
             ?? shielded.kept
-        let echoed = subtitleEcho?.filter(offPage, place: place, geometry: geometry) ?? offPage
+        let outside = area.auto && !area.menu && !ScreenNotices.isNotice(id: area.id) ? InfoBox.outside(offPage, region: region, box: infoBox) : offPage
+        let echoed = subtitleEcho?.filter(outside, place: place, geometry: geometry) ?? outside
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Windows ve Android aynı.
         let mapLines = echoed.lines.map(\.text)
@@ -854,7 +858,8 @@ public final class RegionWatcher {
         tally.dropped("program arayüzü", before: whole.lines, after: reading.lines)
         tally.dropped("telefon", before: reading.lines, after: shielded.kept.lines)
         tally.dropped("basılı sayfa", before: shielded.kept.lines, after: offPage.lines)
-        tally.dropped("altyazı", before: offPage.lines, after: echoed.lines)
+        tally.dropped("bilgi kutusu ya da tabela", before: offPage.lines, after: outside.lines)
+        tally.dropped("altyazı", before: outside.lines, after: echoed.lines)
         tally.dropped("harita tuş çubuğu", before: echoed.lines, after: source.lines)
         tally.dropped("tuş çubuğu", before: source.lines, after: own.lines)
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
@@ -863,7 +868,7 @@ public final class RegionWatcher {
         let painting = DispatchTime.now().uptimeNanoseconds
         var candidate = Self.candidate(own, in: region, frame: crop, auto: area.auto, menu: area.menu,
                                        styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: writesBeside,
-                                       tally: tally, english: english)
+                                       tally: tally, english: english, infoBox: InfoBox.isBox(area.id))
         // Harita düzeninde ikiz kutu yok; kullanıcının kendi alanında da (#1385): harita, okunan yazıdan anlaşılır (`mapText`).
         // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
         // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
@@ -872,7 +877,7 @@ public final class RegionWatcher {
         if let blocks = candidate.blocks {
             let before = blocks.map { $0.paint?.mode }
             candidate.blocks = Self.steadyPaints(blocks, texts: Self.blockTexts(candidate).map(\.text), memory: &rowPaints,
-                                                 map: map, inPlace: !writesBeside)
+                                                 map: map, inPlace: !writesBeside || InfoBox.isBox(area.id))
             let kept = zip(before, candidate.blocks ?? []).filter { $0.0 != $0.1.paint?.mode }.count
             if kept > 0 { onLog?("ek alan \(area.name): \(kept) satırın çizim kipi korundu\(map ? " (harita düzeni)" : "")") }
         }
@@ -1162,9 +1167,12 @@ public final class RegionWatcher {
     /// `screen`: bütün kare (verilirse çizim kipi ve boş alan onda ölçülür; `frame` yalnız okunan alandır).
     /// `beside`: "Menülerde Türkçeyi yanına yaz" (`writesBeside`); false: arayüz yazısı yerinde örtülür (`inPlaceKind`).
     /// `english`: oyunun dili İngilizce mi (`OcrNoise.clean`).
+    /// `infoBox`: oyunun bilgi kutusu (`InfoBox`, #1897): kutunun yazısı olduğu bilindiğinden satır süzgeçleri uygulanmaz,
+    /// bütün satırlar tek paragraftır ve Türkçesi her zaman kutunun içinde, İngilizcesinin yerinde çizilir.
     static func candidate(_ reading: Reading, in region: CropRegion, frame: CGImage? = nil, auto: Bool = false,
                           menu: Bool = false, styled: Bool = false, kind: ScreenTextKind? = nil,
-                          screen: ScreenFrame? = nil, beside: Bool = true, tally: ReadTally? = nil, english: Bool = true) -> Candidate {
+                          screen: ScreenFrame? = nil, beside: Bool = true, tally: ReadTally? = nil, english: Bool = true,
+                          infoBox: Bool = false) -> Candidate {
         let styled = auto || styled
         // Süzgeçlerin attığı satırlar sayılır (#1774 tanısı); çağıran okumadan önceki süzgeçleri (telefon, altyazı, tuş
         // çubuğu) kendisi sayıp verebilir. Davranış değişmez.
@@ -1173,13 +1181,14 @@ public final class RegionWatcher {
         // bağımsız (#1365 beta.105: menü düşünce "KM Collect…", "ocdich for the onurn Ape" geçip motora gidiyordu).
         let screenText = auto || kind == .help || kind == .phone
         // Otomatik alanda (menü, kontrol şeması) tuşlu etiketler ("HOLSTER (L1)", "SELECT (✕)") yazının kendisidir, atılmaz.
-        let marked = reading.withButtonIcons(frame: frame, monochrome: auto)
+        let marked = infoBox ? Reading(lines: InfoBox.lines(reading, frame: frame, region: region))
+            : reading.withButtonIcons(frame: frame, monochrome: auto)
         // Menü şeridinin sekmeleri tek satır okunsa da ayrı satırlardır (#859); kutular alana oranlı.
         let aspect = (region.right - region.left) * 16 / max(1e-6, (region.bottom - region.top) * 9)
         // Otomatik alanda ürün/ambalaj yazısı (bira kutusu, süt kartonu; sahnede, desenli zeminde) ekran yazısı değildir
         // (`PackageText`, Sinan Bey beta.101: buzdolabındaki ambalajların yazıları ürünlerin üstüne çiziliyordu).
         let place = TextBox(left: region.left, top: region.top, right: region.right, bottom: region.bottom)
-        let unpacked = (auto ? marked : marked.withoutButtonPrompts()).withoutOcrNoise(english: english)
+        let unpacked = (auto || infoBox ? marked : marked.withoutButtonPrompts()).withoutOcrNoise(english: english)
         tally.dropped("çöp", before: marked.lines, after: unpacked.lines)
         let cleaned = (auto && kind != .phone ? PackageText.filter(unpacked, in: place, look: frame.map(PackageText.sampler)).kept
             : unpacked).lines
@@ -1194,13 +1203,14 @@ public final class RegionWatcher {
             screenText || styled ? ScreenTranslation.withoutBadge(line) : line
         }
         let pieces: [TextLine] = unbadged.flatMap { (line: TextLine) -> [TextLine] in
-            ScreenTranslation.menuPieces(line, aspect: aspect, frame: frame)
+            infoBox ? [line] : ScreenTranslation.menuPieces(line, aspect: aspect, frame: frame)
         }
         // Bölünmeyen sekme şeridi arayüz sözlüğüyle bölünür ("JASON LUCIA MAP BRIEF PROGRESS", #1375).
         let tabs: [TextLine] = pieces.flatMap { (line: TextLine) -> [TextLine] in
             auto ? ScreenTranslation.glossaryPieces(line) : [line]
         }
         var read: [TextLine] = tabs.filter { (line: TextLine) -> Bool in
+            if infoBox { return true }
             guard tally.keep("sözcük değil", line.text, ScreenTranslation.isWords(line.text)) else { return false }
             // Otomatik alanda yayın katmanı (logo, alan adı, "Canlı"), karenin kenarında kesilmiş tek sözcük ve menüde
             // alanın kenarında kesilmiş satır atılır.
@@ -1231,14 +1241,14 @@ public final class RegionWatcher {
             for (line, edge) in zip(read, cut) where edge { tally.drop("kenar", line.text) }
             read = zip(read, cut).filter { !$0.1 }.map(\.0)
         }
-        if !auto && kind == .help && Self.listCutAtAreaBottom(read, region: region) {
+        if !auto && !infoBox && kind == .help && Self.listCutAtAreaBottom(read, region: region) {
             for line in read { tally.drop("kenar", line.text) }
             read = []
         }
         // Menüde güveni düşük okunan satır (bozuk okuma: "scarch rol the onuin Ape", "AUD MARNER") çeviri motoruna gitmez;
         // satır bu okumada yok sayılır, gösterilen çevirisi yerinde kalır, temiz okumada çevrilir (#1365).
         var unsure: [String] = []
-        if screenText {
+        if screenText, !infoBox {
             unsure = read.filter(ScreenTextNoise.isUnsure).map(\TextLine.text)
             for line in unsure { tally.drop("emin değil", line) }
             read.removeAll(where: ScreenTextNoise.isUnsure)
@@ -1246,7 +1256,7 @@ public final class RegionWatcher {
         // Aynı yazının iki okunuşu tek satır kalır; satırın başındaki/sonundaki simge kutunun dışında kalır (#827;
         // "Ekranı çevir" ile aynı). Kenardaki kumanda simgesi ("RECENTER L3") çeviriye girmez, görünür kalır (#860).
         // Otomatik alanda etiketin sonuna tuş simgesinden okunan tek harf ("RADIO CONTROLS f") çeviriye girmez (#1362).
-        let lines = ScreenTranslation.withoutDuplicateLines(read.map(ScreenTranslation.withoutEdgeMarks)
+        let lines = infoBox ? read : ScreenTranslation.withoutDuplicateLines(read.map(ScreenTranslation.withoutEdgeMarks)
             .map(ScreenTranslation.withoutEdgeIcons)
             .map { line in
                 var line = line
@@ -1267,10 +1277,12 @@ public final class RegionWatcher {
         var blocks: [Block]?
         // Görev kartı her alanda kendi parçalarına ayrılır (başlık, açıklama): hazır ya da kullanıcının alanında da başlık
         // açıklamaya katılıp ikisi tek kutuda, görev resminin üstünde çiziliyordu (#856).
-        let cards = !lines.isEmpty && boxes.count == lines.count ? MissionCard.find(lines, place: place) : []
+        let cards = !infoBox && !lines.isEmpty && boxes.count == lines.count ? MissionCard.find(lines, place: place) : []
         let groups: [ScreenTranslation.Group]
         if (styled || lines.count > 1) && !lines.isEmpty && boxes.count == lines.count {
-            if styled {
+            if infoBox {
+                groups = [InfoBox.group(lines)]
+            } else if styled {
                 groups = autoGroups(lines, menu: menu, cards: cards, aspect: aspect)
             } else {
                 let taken: Set<Int> = Set(cards.flatMap(\MissionCard.Card.all))
@@ -1314,8 +1326,9 @@ public final class RegionWatcher {
                     return joined.contains(ButtonIcons.marker) || ButtonPrompts.isPrompt(IconText.plain(joined))
                         || UiCommands.translateCommand(joined) != nil
                 }
+                let inPlace = infoBox || !beside
                 let kinds = Self.inPlaceKinds(painted.map { Self.paintKind(groups[$0], lines: lines, cards: cards, area: kind) },
-                                              beside: beside, fixed: !auto, prompts: prompts.filter { $0 }.count)
+                                              beside: !inPlace, fixed: !auto, prompts: prompts.filter { $0 }.count)
                 let targets = painted.enumerated().map { n, i -> TextPainter.Target in
                     let group = groups[i], block = list[i]
                     let rows = group.paragraphs.count > 1 ? max(2, group.rows) : group.rows
@@ -1334,7 +1347,7 @@ public final class RegionWatcher {
                 for k in paints.indices {
                     if let face = paints[k].portrait, let pixels { paints[k].portraitImage = TextPainter.portraitImage(face, pixels: pixels) }
                 }
-                if !beside { paints = paints.map(Self.coveredInPlace) }
+                if inPlace { paints = paints.map(Self.coveredInPlace) }
                 for (k, i) in painted.enumerated() where k < paints.count {
                     list[i].paint = whole == nil ? paints[k].placed(in: place) : paints[k]
                     // Kutunun ucunda simge varsa yazı simgeye yaslanır (#1266: "SEÇ" tuş simgesinin yanında).
@@ -1456,7 +1469,7 @@ public final class RegionWatcher {
         }
         let owns = areas.filter { Self.isOwnArea($0) }.map(\.region)
         let unowned = owns.isEmpty ? areas : areas.filter { !(ScreenNotices.isNotice(id: $0.id) && inside($0.region, owns)) }
-        let areas = cardsFirst(unowned)
+        let areas = cardsFirst(InfoBox.first(unowned))
         let presets = areas.filter { GameAreaPresets.isPreset($0.id) }.map(\.region)
         guard !presets.isEmpty else { return areas }
         if areas.contains(where: { $0.auto && $0.menu }) { return areas.filter { !GameAreaPresets.isPreset($0.id) } }
@@ -1489,6 +1502,7 @@ public final class RegionWatcher {
     /// Kullanıcının kendi ek alanı: otomatik bulunmamış, hazır alan ve görev satırı değil.
     static func isOwnArea(_ area: ExtraArea) -> Bool {
         !area.auto && !GameAreaPresets.isPreset(area.id) && area.id != MissionLine.areaId && !ScreenNotices.isNotice(id: area.id)
+            && !InfoBox.isBox(area.id)
     }
 
     /// Otomatik alandaki grubun çizim kipini seçen türü (`TextPainter.Target.kind`): alanın yerinden belli türü (menü,

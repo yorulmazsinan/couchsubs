@@ -1256,6 +1256,39 @@
         "liz"
       ],
       "note": "doğru okuma yeniden çevrilmeli (küfür sansürsüz kalır)"
+    },
+    {
+      "id": "gta6-1897-ipucu-merchants",
+      "file": "gta6-1897-ipucu-merchants.jpg",
+      "source": "GitHub #1897 (Android beta.135): PS5'in kendi ekran görüntüsü (Paylaş düğmesi, 4K'dan 1920x1080'e küçültüldü), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "note": "altyazı yok; solda koyu bilgi kutusu (#1897): kalın başlayan üç satır, sonunda motosiklet simgesi. Bütün paragraf kutunun içinde tek seferde çevrilir; arkadaki dükkân yazıları (RICANTS, ZENITH, COOLANT) çevrilmez, menü sanılmaz",
+      "screen": {
+        "blocks": ["Dirt Merchants offers exclusive builds to style and tune bikes for off-roading"],
+        "within": [0.0, 0.26, 0.24, 0.375]
+      }
+    },
+    {
+      "id": "gta6-1897-ipucu-motosiklet",
+      "file": "gta6-1897-ipucu-motosiklet.jpg",
+      "source": "GitHub #1897 (Android beta.135): PS5'in kendi ekran görüntüsü (Paylaş düğmesi, 4K'dan 1920x1080'e küçültüldü), çevirisiz temiz kare; gönderen sağdan kırpmıştı, 16:9'a düz koyu renkle tamamlandı",
+      "game": "GTA 6",
+      "note": "altyazı yok; solda koyu bilgi kutusu (#1897), üç satır, son satır tek sözcük",
+      "screen": {
+        "blocks": ["They specialize in dirt bikes, but offer basic services for any motorcycle."],
+        "within": [0.0, 0.26, 0.23, 0.375]
+      }
+    },
+    {
+      "id": "gta6-1897-ipucu-garaj",
+      "file": "gta6-1897-ipucu-garaj.jpg",
+      "source": "GitHub #1897 (Android beta.135): PS5'in kendi ekran görüntüsü (Paylaş düğmesi, 4K'dan 1920x1080'e küçültüldü), çevirisiz temiz kare; gönderen sağdan kırpmıştı, 16:9'a düz koyu renkle tamamlandı",
+      "game": "GTA 6",
+      "note": "altyazı yok; solda koyu bilgi kutusu (#1897), dört satır, cümlenin içinde garaj simgesi (yazı tanıma \"I\" okuyor)",
+      "screen": {
+        "blocks": ["Specialty garages will be marked while in a compatible vehicle, to access exclusive cosmetic and bodywork mods."],
+        "within": [0.0, 0.26, 0.22, 0.405]
+      }
     }
   ],
   "phoneScenarios": [
