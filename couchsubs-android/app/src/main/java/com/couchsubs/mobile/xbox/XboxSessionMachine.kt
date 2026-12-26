@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.couchsubs.mobile.xbox
 
+import com.couchsubs.mobile.core.DeviceNetworkState
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
@@ -19,6 +20,8 @@ import java.util.concurrent.atomic.AtomicLong
  * [DROP_RETRY_WINDOW_MS] (10 dk) içinde en çok [MAX_DROP_RETRIES] (iki) kez yapılır; sınır dolunca durulur ([dropLimitReached],
  * ekranda "Xbox bağlantısı koptu" ve "Yeniden bağlan"). beta.94'te (#1216) üç deneme ve 60 sn'de sıfırlanan sayaç birlikte,
  * birkaç dakikada bir kopan yayında Xbox'ta bitmeyen "uzaktan yürütme durdu / başladı" bildirimi döngüsü yaratıyordu (#1252).
+ * Kopma bu telefonun kendi ağındansa (`DeviceNetwork`, CS-FP6D4M) bu haktan düşülmez, ayrı sayılır (30 dk içinde en çok 10,
+ * [DeviceNetworkState.MAX_RETRIES]); deneme ağ dönünce yapılır.
  */
 class XboxSessionMachine(
     val maxPolls: Int = 90,
@@ -58,10 +61,11 @@ class XboxSessionMachine(
     /**
      * SERVICE_NOT_READY: Xbox uzaktan oynatma hizmetini başlatamadı ("Timed out waiting for Cloud Streaming Service to be
      * ready", 0x8007139F); START_FAILED: Xbox bilinmeyen bir hata koduyla yayını reddetti (#871); DROPPED: oynanan yayın
-     * koptu ve sessiz yeniden bağlanma sınırı doldu ([dropLimitReached], #1252).
+     * koptu ve sessiz yeniden bağlanma sınırı doldu ([dropLimitReached], #1252); DEVICE_NETWORK: bu telefonun ağı sık sık
+     * kopuyor ya da geri gelmiyor ([deviceNetworkLimitReached]).
      */
     /** STUCK_PICTURE: Xbox'tan görüntü gelmedi ama ses geldi; Xbox'ın görüntü yayını takılı (#1432, #1416). */
-    enum class StopKind { BUSY, CONSOLE_UNAVAILABLE, NO_PICTURE, STUCK_PICTURE, SERVICE_NOT_READY, START_FAILED, DROPPED, OTHER }
+    enum class StopKind { BUSY, CONSOLE_UNAVAILABLE, NO_PICTURE, STUCK_PICTURE, SERVICE_NOT_READY, START_FAILED, DROPPED, DEVICE_NETWORK, OTHER }
 
     @Volatile var phase: Phase = Phase.Idle
         private set
@@ -84,6 +88,17 @@ class XboxSessionMachine(
      * "Xbox bağlantısı koptu" gösterilir.
      */
     var dropLimitReached = false
+        private set
+
+    /** Bu telefonun ağı koptuğu için yapılan sessiz yeniden bağlanmaların anları (son [DeviceNetworkState.RETRY_WINDOW_MS] içindekiler). */
+    private val deviceNetworkRetries = ArrayDeque<Long>()
+
+    /** Son kopma bu telefonun ağındandı ve yeniden denenecek: penceredeki kaçıncı deneme olduğu; değilse 0. */
+    var deviceNetworkAttempt = 0
+        private set
+
+    /** Son kopmada bu telefonun ağı için tanınan sınır doldu: yeniden denenmez. */
+    var deviceNetworkLimitReached = false
         private set
 
     fun start(): Action {
@@ -146,13 +161,17 @@ class XboxSessionMachine(
      * (bağlantı kuruldu, Xbox tek kare göndermedi) ayrıca sayılır: [MAX_NO_PICTURE_ATTEMPTS] ardışık bağlantıda görüntü
      * gelmezse durulur. Eskiden her biri ~60 sn sürüp Xbox'ta "uzaktan oynatma başlatıldı / durduruldu" bildirimiyle
      * dört kez açılıp kapanıyordu (Windows'taki XboxRetryPlan ile aynı).
+     * [deviceNetwork]: kopma sırasında bu telefonun kendi ağı yoktu (`DeviceNetwork.cause`).
      */
-    fun fail(kind: XboxError, message: String, permanent: Boolean = false): Action {
+    fun fail(kind: XboxError, message: String, permanent: Boolean = false, deviceNetwork: Boolean = false): Action {
         if (phase == Phase.Stopped) return Action.Nothing
         val now = clock()
         // Yayın en az [healthyStreamMs] sürdüyse bu kopma yeni bir dizinin ilkidir.
         if (streamingSince > 0 && now - streamingSince >= healthyStreamMs) failures = 0
         streamingSince = 0
+        deviceNetworkAttempt = 0
+        deviceNetworkLimitReached = false
+        if (deviceNetwork && !permanent && canBeDeviceNetwork(kind, message)) return failForDeviceNetwork(kind, message, now)
         failures++
         if (kind == XboxError.NO_FIRST_FRAME) noPictureConnections++
         // Xbox ses gönderip görüntü göndermediyse (#1432) yeniden denemek aynı sonucu verir; her deneme Xbox'ta bildirim çıkarır.
@@ -180,6 +199,22 @@ class XboxSessionMachine(
         if (!retry) return Action.Retry(null)
         val backoff = delays[minOf(failures, delays.size) - 1]
         return Action.Retry(if (grace) maxOf(RECONNECT_GRACE_MS, backoff) else backoff)
+    }
+
+    /** Bu telefonun ağı koptu: Xbox'ın kopması için tanınan haktan ([failures], [dropRetries]) düşülmez, ayrı sayılır. */
+    private fun failForDeviceNetwork(kind: XboxError, message: String, now: Long): Action {
+        dropLimitReached = false
+        while (deviceNetworkRetries.isNotEmpty() && now - deviceNetworkRetries.first() >= DeviceNetworkState.RETRY_WINDOW_MS)
+            deviceNetworkRetries.removeFirst()
+        if (deviceNetworkRetries.size >= DeviceNetworkState.MAX_RETRIES) {
+            deviceNetworkLimitReached = true
+            phase = Phase.Failed(kind, message, false)
+            return Action.Retry(null)
+        }
+        deviceNetworkRetries.addLast(now)
+        deviceNetworkAttempt = deviceNetworkRetries.size
+        phase = Phase.Failed(kind, message, true, deviceNetworkAttempt)
+        return Action.Retry(delays().firstOrNull() ?: DROP_RETRY_DELAYS_MS[0])
     }
 
     /** Bu kopma dizisindeki yeniden bağlanma aralıkları: görüntü gelmiş yayından sonra [dropRetryDelaysMs], yoksa [retryDelaysMs]. */
@@ -211,6 +246,16 @@ class XboxSessionMachine(
 
         /** Kopmadan sonra Xbox yeni oturumu reddederse (eski oturum Xbox'ta henüz kapanmadı) beklenen süre. */
         const val RECONNECT_GRACE_MS = 15_000L
+
+        /**
+         * Bu hata telefonun ağından olabilir mi. Xbox'ın ya da hizmetinin yanıtı (ret, başka yayında, giriş gerekiyor, hata
+         * kodu) ve bağlanıp görüntü göndermeyen Xbox (#1684) olamaz: onlarda bugünkü kurallar geçerlidir.
+         */
+        fun canBeDeviceNetwork(kind: XboxError, message: String): Boolean = when (kind) {
+            XboxError.NETWORK, XboxError.NO_PICTURE, XboxError.TIMEOUT, XboxError.SERVER_CLOSED -> !isPermanent(message)
+            XboxError.SERVICE -> stopKind(kind, message) == StopKind.OTHER
+            else -> false
+        }
 
         /** `errorDetails` gerçek bir hata mı (boş nesne ya da tüm alanları null olan nesne sayılmaz). */
         fun hasErrorDetails(details: String?): Boolean {

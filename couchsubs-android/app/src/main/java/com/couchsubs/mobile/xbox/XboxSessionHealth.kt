@@ -49,7 +49,7 @@ enum class XboxEndCause(val text: String) {
     companion object {
         fun of(kind: XboxError): XboxEndCause = when (kind) {
             XboxError.TIMEOUT, XboxError.NO_FIRST_FRAME -> TIMEOUT
-            XboxError.NETWORK, XboxError.NO_PICTURE -> NETWORK
+            XboxError.NETWORK, XboxError.NO_PICTURE, XboxError.DEVICE_NETWORK -> NETWORK
             else -> SERVER
         }
 

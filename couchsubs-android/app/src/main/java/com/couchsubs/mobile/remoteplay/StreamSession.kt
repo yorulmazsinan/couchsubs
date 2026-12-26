@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.couchsubs.mobile.account.Backend
 import com.couchsubs.mobile.account.Telemetry
+import com.couchsubs.mobile.core.DeviceNetworkDrop
 import com.couchsubs.mobile.xbox.XboxCloseGate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -176,6 +177,18 @@ sealed class SessionState {
     data object Connecting : SessionState()
     data object Streaming : SessionState()
     data class Disconnected(val kind: DisconnectKind, val detail: String? = null) : SessionState()
+
+    /** PS5 kopmasının nedeni bu telefonun kendi ağı olabilir mi (iPhone/Mac `deviceNetworkEvent`, Windows `DeviceNetworkEvent`). */
+    val networkEvent: DeviceNetworkDrop.Event
+        get() = when (this) {
+            Connecting -> DeviceNetworkDrop.Event.CONNECTING
+            Streaming -> DeviceNetworkDrop.Event.STREAMING
+            is Disconnected -> when (kind) {
+                DisconnectKind.NETWORK, DisconnectKind.NOT_FOUND, DisconnectKind.UNREACHABLE, DisconnectKind.RECONNECT_GAVE_UP,
+                DisconnectKind.OTHER -> DeviceNetworkDrop.Event.NETWORK_DROP
+                else -> DeviceNetworkDrop.Event.OTHER_DISCONNECT
+            }
+        }
 }
 
 /**

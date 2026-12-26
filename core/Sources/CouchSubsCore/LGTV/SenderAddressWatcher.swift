@@ -7,23 +7,27 @@ import Network
 /// `SenderAddressWatcher` ile aynı kural). Modem yeniden başlayınca ya da cihaz başka Wi-Fi'a geçince gönderici yeni adres
 /// alır; TV uygulaması eski adrese bağlanmaya çalışıp ağı taramaya düşüyordu. Ağ değişince (`NWPathMonitor`) adresler
 /// yeniden okunur; gerçek ev ağı adresi değiştiyse `onChange` çağrılır ve uygulama TV'ye yeni adresi hemen bildirir (LG ve
-/// Samsung'da bekçinin açma komutu, Android TV'de adres komutu).
+/// Samsung'da bekçinin açma komutu, Android TV'de adres komutu). Çalışırken `DeviceNetwork`ü de besler: konsol bağlantısı
+/// kopunca nedeninin bu cihazın kendi ağı olup olmadığı oradan bilinir (CS-FP6D4M).
 public final class SenderAddressWatcher: @unchecked Sendable {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "couchsubs.sender-address")
     private let read: @Sendable () -> [String]
     private let onChange: @Sendable (_ old: [String], _ new: [String]) -> Void
     private let settle: TimeInterval
+    private let network: DeviceNetwork
     private var last: [String]
     private var generation = 0
 
     /// `read`: ev ağı adresleri (varsayılanı VPN, sanal ve hücresel bağdaştırıcılar dışındaki IPv4 adresleri).
     /// `settle`: ağ değişikliğinden sonra adreslerin oturması için beklenen süre.
     public init(read: @escaping @Sendable () -> [String] = SenderAddressWatcher.homeAddresses, settle: TimeInterval = 2,
+                network: DeviceNetwork = .shared,
                 onChange: @escaping @Sendable (_ old: [String], _ new: [String]) -> Void) {
         self.read = read
         self.onChange = onChange
         self.settle = settle
+        self.network = network
         last = read()
     }
 
@@ -32,6 +36,7 @@ public final class SenderAddressWatcher: @unchecked Sendable {
     }
 
     public func start() {
+        network.attach(self, read: read)
         monitor.pathUpdateHandler = { [weak self] _ in self?.pathChanged() }
         monitor.start(queue: queue)
     }
@@ -39,11 +44,17 @@ public final class SenderAddressWatcher: @unchecked Sendable {
     public func stop() {
         monitor.pathUpdateHandler = nil
         monitor.cancel()
+        network.detach(self)
     }
 
-    deinit { monitor.cancel() }
+    deinit {
+        monitor.cancel()
+        network.detach(self)
+    }
 
     private func pathChanged() {
+        // Kopuşun anı hemen yazılır; adres değişikliği ise (TV'ye bildirilecek) oturma süresinden sonra okunur.
+        network.refresh()
         generation += 1
         let current = generation
         queue.asyncAfter(deadline: .now() + settle) { [weak self] in
@@ -57,6 +68,7 @@ public final class SenderAddressWatcher: @unchecked Sendable {
         let now = read()
         let old = last
         last = now
+        network.refresh()
         if Self.changed(from: old, to: now) { onChange(old, now) }
     }
 

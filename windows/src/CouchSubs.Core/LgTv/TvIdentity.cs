@@ -107,21 +107,27 @@ public static class TvIdentity
 /// aynı kural). Modem yeniden başlayınca ya da bilgisayar başka ağa geçince yeni adres alır; TV uygulaması eski adrese
 /// bağlanmaya çalışıp ağı taramaya düşüyordu. Ağ değişince (<see cref="NetworkChange.NetworkAddressChanged"/>) adresler
 /// kısa bir beklemeden sonra yeniden okunur; ev ağı adresi değiştiyse <c>onChange</c> çağrılır ve uygulama TV'ye yeni adresi
-/// hemen bildirir.
+/// hemen bildirir. Çalışırken <see cref="DeviceNetwork"/>'ü de besler: konsol bağlantısı kopunca nedeninin bu bilgisayarın
+/// kendi ağı olup olmadığı oradan bilinir (CS-FP6D4M).
 /// </summary>
 public sealed class SenderAddressWatcher : IDisposable
 {
     private readonly Func<IReadOnlyList<string>> read;
     private readonly Action<IReadOnlyList<string>, IReadOnlyList<string>> onChange;
     private readonly TimeSpan settle;
+    private readonly DeviceNetwork network;
+    private readonly Func<IReadOnlyList<string>> readHome;
     private readonly object gate = new();
     private IReadOnlyList<string> last;
     private int generation;
     private bool started;
 
     public SenderAddressWatcher(Action<IReadOnlyList<string>, IReadOnlyList<string>> onChange,
-                                Func<IReadOnlyList<string>>? read = null, TimeSpan? settle = null)
+                                Func<IReadOnlyList<string>>? read = null, TimeSpan? settle = null,
+                                DeviceNetwork? network = null)
     {
+        this.network = network ?? DeviceNetwork.Shared;
+        readHome = read ?? LocalNetwork.HomeAddresses;
         this.read = read ?? (() => LocalNetwork.PrivateAddresses().Select(address => address.ToString()).ToList());
         this.onChange = onChange;
         this.settle = settle ?? TimeSpan.FromSeconds(2);
@@ -132,6 +138,7 @@ public sealed class SenderAddressWatcher : IDisposable
     {
         if (started) return;
         started = true;
+        network.Attach(this, readHome);
         NetworkChange.NetworkAddressChanged += OnNetworkChanged;
     }
 
@@ -140,10 +147,14 @@ public sealed class SenderAddressWatcher : IDisposable
         if (!started) return;
         started = false;
         NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+        network.Detach(this);
     }
 
     private void OnNetworkChanged(object? sender, EventArgs e)
     {
+        // Ağın gidişi beklenmeden işlenir (konsol kopmasının nedeni); adres değişikliği yalnız ağ oturunca bildirilir.
+        try { network.Refresh(); }
+        catch (Exception error) { Debug.WriteLine(error); }
         int current;
         lock (gate) current = ++generation;
         _ = Task.Delay(settle).ContinueWith(_ =>

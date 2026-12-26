@@ -49,6 +49,21 @@ _DROID_TESTS = "couchsubs-android/app/src/test/java/com/couchsubs/mobile/core/"
 # ve ortak deneme dosyasını okuyan testi olmalı. (platform, dosya, düzenli ifade) üçlüleri; biri eksikse denetim kırmızı.
 # Android'de "RECENTER 13" gibi yanlış okunmuş tuş simgesi kutuda kalıyordu: markFree yalnız Mac ve Windows'taydı (#860).
 CAPABILITIES = {
+    "Kopma bu cihazın kendi ağındansa Xbox'ın yeniden bağlanma hakkı harcanmaz, deneme ağ dönünce yapılır, metin cihazın ağını söyler (DeviceNetwork, CS-FP6D4M; device-network.json)": [
+        ("mac", _CORE + "DeviceNetwork.swift", r"public mutating func cause\(lastFrameMs: Int\?, attemptMs: Int\) -> Outage\?"),
+        ("windows", _WIN + "DeviceNetwork.cs", r"public Interruption\? Cause\(long\? lastFrameMs, long attemptMs\)"),
+        ("android", _DROID + "DeviceNetwork.kt", r"fun cause\(lastFrameMs: Long\?, attemptMs: Long\): Outage\?"),
+        ("mac", _CORE + "Xbox/XboxSessionMachine.swift", r"func failForDeviceNetwork"),
+        ("windows", "windows/src/CouchSubs.Shell/XboxSessionHealth.cs", r"int\? FailedForDeviceNetwork\(\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/xbox/XboxSessionMachine.kt", r"fun failForDeviceNetwork"),
+        ("mac", "remoteplay/Sources/XboxStream/XboxStreamSession.swift", r"func deviceNetworkReady\(\) async -> Bool"),
+        ("windows", "windows/src/CouchSubs.App/Services/XboxStreamSession.cs", r"Task<bool> DeviceNetworkReadyAsync\(\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/xbox/XboxStreamSession.kt", r"fun deviceNetworkReady\(\): Boolean"),
+        ("mac", _CORE_TESTS + "DeviceNetworkTests.swift", r"device-network"),
+        ("windows", _WIN_TESTS + "DeviceNetworkTests.cs", r"device-network\.json"),
+        ("windows", "windows/tests/CouchSubs.Shell.Tests/XboxDeviceNetworkTests.cs", r"device-network\.json"),
+        ("android", _DROID_TESTS + "DeviceNetworkTest.kt", r"fixtures/device-network\.json"),
+    ],
     "Ekranı Karart (#1584): yalnız çeviri sürerken kararır, parlaklık saklanıp açılınca geri yüklenir; dokununca, çeviri durunca, arka plana geçince açılır; otomatik karartma oturumda bir kez (ScreenDimmer)": [
         ("mac", _CORE + "ScreenDimmer.swift", r"public mutating func dim\(brightness: Double\?, translating: Bool\) -> Bool"),
         ("windows", _WIN + "ScreenDimmer.cs", r"public bool Dim\(double\? brightness, bool translating\)"),

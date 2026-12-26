@@ -2050,6 +2050,41 @@ public class AppControllerRunTests
         controller.Dispose();
     }
 
+    /// <summary>PS5 bağlantısı bu bilgisayarın ağı yüzünden koptuysa ana ekranda PS5 değil bilgisayarın ağı yazar (CS-FP6D4M).</summary>
+    [Fact]
+    public async Task Ps5DropCausedByThisComputersNetworkIsNamedInTheStatus()
+    {
+        var (controller, services, _) = Ready();
+        long now = 0;
+        IReadOnlyList<string> addresses = ["192.168.1.40"];
+        var network = new CouchSubs.Core.DeviceNetwork(() => now);
+        using var watcher = new SenderAddressWatcher((_, _) => { }, () => addresses, network: network);
+        watcher.Start();
+        controller.NetworkForTests = network;
+        await controller.StartAsync();
+        var stream = services.Streams[0];
+        stream.Emit(SessionState.Connecting);
+        now = 4000;
+        stream.Emit(SessionState.Streaming);
+        now = 60_000;
+        addresses = [];
+        network.Refresh();
+        now = 75_000;
+        stream.Emit(SessionState.Disconnected(DisconnectKind.Network));
+        Assert.Equal(DeviceNetworkText.Lost, controller.Ps5StatusText);
+        now = 80_000;
+        addresses = ["192.168.1.40"];
+        stream.Emit(SessionState.Connecting);
+        stream.Emit(SessionState.Streaming);
+        Assert.Equal("Connected", controller.Ps5StatusText);
+        // Ağ sağlamken kopma: bugünkü metin.
+        now = 200_000;
+        stream.Emit(SessionState.Disconnected(DisconnectKind.Unreachable));
+        Assert.Equal("Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.", controller.Ps5StatusText);
+        controller.Stop();
+        controller.Dispose();
+    }
+
     /// <summary>Görüntü bir dakikadır geliyor ama tek satır yok: "oyunun kendi altyazısını açın" ipucu (#503, #566, #572).</summary>
     [Fact]
     public async Task SubtitleOffTipAppearsAfterAMinuteOfFramesAndResetsWhenConnectionDrops()

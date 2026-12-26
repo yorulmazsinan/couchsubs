@@ -38,6 +38,11 @@ enum class XboxError {
      * bulunamadı); yeniden bağlanılır (bkz. XboxEndCause).
      */
     SERVER_CLOSED,
+    /**
+     * Bağlantı bu telefonun kendi ağı koptuğu için bitti (bkz. `DeviceNetwork`). Hata olarak atılmaz, yalnız ekrandaki
+     * durum metnini seçer.
+     */
+    DEVICE_NETWORK,
 }
 
 class XboxException(val kind: XboxError, message: String, cause: Throwable? = null) : Exception(message, cause)

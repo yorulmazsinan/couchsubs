@@ -3119,6 +3119,7 @@ final class AppModel: ObservableObject {
     /// yeni oturumun durumunu ezmez, eski oturumun karesi okunmaz (iPhone ile aynı).
     private func attach(_ session: StreamControlling) {
         inUseRetry.reset()
+        deviceNetworkDrop = DeviceNetworkDrop()
         session.onState = { [weak self, weak session] state in
             Task { @MainActor in
                 guard let self, let session, self.session === session else { return }
@@ -4587,6 +4588,7 @@ final class AppModel: ObservableObject {
         }
         let wasStreaming = sessionState == .streaming
         inUseRetry.note(Self.inUseEvent(state))
+        if sessionIsConsole, !isXbox, let line = deviceNetworkDrop.note(Self.deviceNetworkEvent(state)) { SubtitleLog.write(line) }
         sessionState = state
         if state == .streaming, !wasStreaming { autoDimIfWanted() }
         reconnectOffer.update(live: state == .streaming)
@@ -4604,7 +4606,8 @@ final class AppModel: ObservableObject {
         }
         // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; Windows, iPhone, Android ile aynı).
         if state == .disconnected(.unreachable), !wasUnreachable {
-            server.sendSubtitle((console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
+            server.sendSubtitle(deviceNetworkDrop.active ? DeviceNetworkText.lost
+                                    : (console?.kind ?? .ps5).named(String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network.")),
                                 durationMs: Self.unreachableNoteMs)
         }
     }
@@ -4621,6 +4624,19 @@ final class AppModel: ObservableObject {
         case .connecting: .connecting
         case .streaming: .streaming
         case .disconnected(.inUse): .inUse
+        case .disconnected: .otherDisconnect
+        }
+    }
+
+    /// PS5'in son kopması bu Mac'in kendi ağından mı (iPhone, Windows, Android ile aynı).
+    private var deviceNetworkDrop = DeviceNetworkDrop()
+
+    static func deviceNetworkEvent(_ state: SessionState) -> DeviceNetworkDrop.Event {
+        switch state {
+        case .connecting: .connecting
+        case .streaming: .streaming
+        case .disconnected(.network), .disconnected(.notFound), .disconnected(.unreachable), .disconnected(.reconnectGaveUp),
+             .disconnected(.other): .networkDrop
         case .disconnected: .otherDisconnect
         }
     }
@@ -4757,7 +4773,8 @@ final class AppModel: ObservableObject {
         // PS4 kayıtlıyken metinler "PS5" demez (#1648; iPhone, Windows, Android ile aynı).
         let kind = console?.kind ?? .ps5
         return kind.named(Self.statusText(sessionState, running: isRunning, pairedName: console.map { $0.name.isEmpty ? kind.displayName : $0.name },
-                                          connectingHint: connectingHint, inUseReleasing: inUseRetry.releasing))
+                                          connectingHint: connectingHint, inUseReleasing: inUseRetry.releasing,
+                                          deviceNetwork: deviceNetworkDrop.active))
     }
 
     /// Bağlanma 30 sn'yi geçerse nedeni saniyede bir oturumun son adımından hesaplanır (iPhone, Windows, Android aynı).
@@ -4799,8 +4816,9 @@ final class AppModel: ObservableObject {
     /// PS5 için "Bağlı değil" yerine "eşleşti, başlatınca bağlanır" denir (eskiden eşleştirme başarılı olsa da ana ekran
     /// "Bağlı değil" diyordu).
     /// `inUseReleasing`: PS5 "already in use" dedi ve yeniden deneme sürüyor; büyük olasılıkla kendi eski oturumumuz (#1920).
+    /// `deviceNetwork`: son kopma bu Mac'in kendi ağından (`DeviceNetworkDrop`).
     static func statusText(_ state: SessionState, running: Bool, pairedName: String? = nil, connectingHint: String? = nil,
-                           inUseReleasing: Bool = false) -> String {
+                           inUseReleasing: Bool = false, deviceNetwork: Bool = false) -> String {
         switch state {
         case .streaming: return String(localized: "Connected")
         case .connecting:
@@ -4810,6 +4828,9 @@ final class AppModel: ObservableObject {
             guard running else {
                 guard let pairedName else { return String(localized: "Not connected") }
                 return String(format: String(localized: "Paired with %@. Connects when you start translating."), pairedName)
+            }
+            if deviceNetwork, deviceNetworkEvent(state) == .networkDrop {
+                return reason == .reconnectGaveUp ? DeviceNetworkText.stopped : DeviceNetworkText.lost
             }
             return disconnectText(reason, inUseReleasing: inUseReleasing)
         }

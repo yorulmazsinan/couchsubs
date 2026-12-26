@@ -52,7 +52,7 @@ public enum XboxEndCause: String, Sendable {
     public static func of(_ kind: XboxErrorKind) -> XboxEndCause {
         switch kind {
         case .timeout, .noFirstFrame: return .timeout
-        case .network, .noPicture: return .network
+        case .network, .noPicture, .deviceNetwork: return .network
         default: return .server
         }
     }
@@ -96,7 +96,8 @@ public enum XboxStopKind: Equatable, Sendable {
     /// ready", 0x8007139F); `startFailed`: Xbox bilinmeyen bir hata koduyla yayını reddetti (#871); `dropped`: oynanan yayın
     /// koptu ve sessiz yeniden bağlanma sınırı doldu (`XboxSessionMachine.dropLimitReached`, #1252). `stuckPicture`: Xbox'tan
     /// görüntü gelmedi ama ses geldi; Xbox'ın görüntü yayını takılı (#1432, #1416; Windows StuckPicture, Android STUCK_PICTURE).
-    case busy, consoleUnavailable, noPicture, stuckPicture, serviceNotReady, startFailed, dropped, other
+    /// `deviceNetwork`: bu cihazın ağı sık sık kopuyor ya da geri gelmiyor (`XboxSessionMachine.deviceNetworkLimitReached`).
+    case busy, consoleUnavailable, noPicture, stuckPicture, serviceNotReady, startFailed, dropped, deviceNetwork, other
 }
 
 /// Xbox yayını durunca günlük satırı ve kullanıcıya gösterilen metnin türü.

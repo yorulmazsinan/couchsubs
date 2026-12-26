@@ -9,7 +9,8 @@
 // Sağlamlık kuralları Windows (#538, #611) ve Android ile aynı (CouchSubsCore XboxSessionHealth): ilk kare gelene kadar
 // anahtar kare istenir ve tanı satırı yazılır; tek başarısız canlı tutma isteği yayını bitirmez, ardışık üçü bitirir;
 // bağlantı bitince özet satırı yazılır; yayın durunca metin nedene göre seçilir. İlk kareden sonra görüntü kesilirse
-// (ICE `disconnected`da takılı kalsa da) uyarı gösterilir ve oturum yeniden kurulur (XboxPictureWatch).
+// (ICE `disconnected`da takılı kalsa da) uyarı gösterilir ve oturum yeniden kurulur (XboxPictureWatch). Kopma bu cihazın
+// kendi ağındansa (DeviceNetwork) Xbox için tanınan yeniden bağlanma hakkı harcanmaz, deneme ağ dönünce yapılır.
 
 #if os(iOS)
 import AVFoundation
@@ -98,6 +99,9 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
     /// Son karenin ve son kare onayı paketinin anı (ms; kapanma satırı için).
     private var lastFrameAtMs = 0
     private var lastAckAtMs = 0
+    /// Bu bağlantı denemesinin başı (ms); kopmanın cihazın ağından olup olmadığı bununla bilinir.
+    private var attemptAtMs = 0
+    private let network: DeviceNetwork
 
     /// Oyun sesi bu cihazda çalınır (Android'deki `playAudio` ile aynı). Çeviri sürerken `setPlayAudio` ile değişir.
     private var playAudio: Bool
@@ -106,15 +110,17 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
 
     /// Ekran metinleri uygulamanın kataloğundan gelir. `describe`: yeniden denenirken gösterilen durum; `stopped`: yayın
     /// durunca (denemeler bitti ya da konsol reddetti) nedenin türüne göre gösterilen metin (ikinci değer kısaltılmış neden).
-    /// `http`: ev yayını uçlarına giden istekler, `openSession`: açık oturumun kaydı (testlerde sahteleri).
+    /// `http`: ev yayını uçlarına giden istekler, `openSession`: açık oturumun kaydı, `network`: bu cihazın ağının durumu
+    /// (testlerde sahteleri).
     public init(auth: XboxAuth, console: XboxConsole, playAudio: Bool = true, http: XboxHTTP = URLSessionXboxHTTP(),
-                openSession: XboxOpenSession = .shared,
+                openSession: XboxOpenSession = .shared, network: DeviceNetwork = .shared,
                 describe: @escaping (XboxErrorKind) -> String, stopped: @escaping (XboxStopKind, String) -> String) {
         self.auth = auth
         self.console = console
         self.home = XboxHome(auth: auth, http: http)
         self.playAudio = playAudio
         self.openSession = openSession
+        self.network = network
         self.describe = describe
         self.stopText = stopped
     }
@@ -215,6 +221,7 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
             var action = locked { machine.start() }
             // Makine `/state` yanıtında kendisi karar verdiyse (Failed, errorDetails) aynı hata yeniden sayılmaz.
             var decided: XboxSessionMachine.Action?
+            locked { attemptAtMs = Self.nowMs() }
             onState?(.connecting)
             do {
                 // Önceki oturum (eski nesne, "Yeniden bağlan") kapanırken yenisi açılmaz: Xbox eskisini açık sayıyordu.
@@ -265,19 +272,54 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
                 }
             } catch is CancellationError {
             } catch let error as XboxError {
-                action = decided ?? locked { machine.fail(error.kind, error.message) }
-                report(error.kind, error.message, retryDelayMs: Self.delay(action))
+                let outage = deviceOutage()
+                action = decided ?? locked { machine.fail(error.kind, error.message, deviceNetwork: outage != nil) }
+                report(error.kind, error.message, retryDelayMs: Self.delay(action), outage: outage)
             } catch {
-                action = locked { machine.fail(.service, error.localizedDescription) }
-                report(.service, error.localizedDescription, retryDelayMs: Self.delay(action))
+                let outage = deviceOutage()
+                action = locked { machine.fail(.service, error.localizedDescription, deviceNetwork: outage != nil) }
+                report(.service, error.localizedDescription, retryDelayMs: Self.delay(action), outage: outage)
             }
             summarize()
             await teardown()
             guard !Task.isCancelled, !stopped, case let .retry(delay?) = action else { break }
             try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+            guard await deviceNetworkReady() else { break }
         }
         // Denemeler bitti ya da konsol reddetti: `reconnectNow` bundan sonra bir şey yapmaz, uygulama yeni oturum açar.
         if !Task.isCancelled && !stopped { locked { gaveUp = true } }
+    }
+
+    /// Bu bağlantı cihazın kendi ağı koptuğu için mi bitti (ya da görüntü bu yüzden mi durdu).
+    private func deviceOutage() -> (seconds: Int, offline: Bool)? {
+        let (frame, attempt) = locked { (lastFrameAtMs, attemptAtMs) }
+        return network.cause(lastFrameMs: frame > 0 ? frame : nil, attemptMs: attempt)
+    }
+
+    /// Yeniden denemeden önce: bu cihazın ağı yoksa dönmesi beklenir, ağsız yapılan deneme boşa gidiyordu. Ağ varken hemen
+    /// döner. Ağ `DeviceNetworkState.maxWaitMs` içinde dönmezse yayın durur (false).
+    private func deviceNetworkReady() async -> Bool {
+        let since = network.nowMs
+        var told = false
+        while !Task.isCancelled && !stopped {
+            switch network.retryStep(waitingSinceMs: since) {
+            case .ready:
+                if told { log(DeviceNetworkState.returnedLine(seconds: network.lastOutageSeconds)) }
+                return true
+            case .giveUp:
+                log(DeviceNetworkState.waitLimitLine)
+                locked { gaveUp = true }
+                onState?(.disconnected(.other(stopText(.deviceNetwork, ""))))
+                return false
+            case let .wait(ms):
+                if !told && network.isOffline {
+                    told = true
+                    onState?(.disconnected(.other(describe(.deviceNetwork))))
+                }
+                try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+            }
+        }
+        return false
     }
 
     private static func delay(_ action: XboxSessionMachine.Action) -> Int? {
@@ -303,7 +345,7 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
     /// Son tanıda ses geliyordu, görüntü 0 bayttı (`XboxStreamStats.audioOnly`, #1432); ilk kare sınırının nedenine girer.
     private var lastAudioOnly = false
 
-    private func report(_ kind: XboxErrorKind, _ detail: String, retryDelayMs: Int?) {
+    private func report(_ kind: XboxErrorKind, _ detail: String, retryDelayMs: Int?, outage: (seconds: Int, offline: Bool)?) {
         locked {
             lastError = "\(kind.rawValue): \(detail)"
             lastKind = kind
@@ -327,6 +369,18 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
                 + "Uzak özellikler açık mı, Xbox kablolu mu? Tanı satırlarında video bayt 0 ise Xbox hiç görüntü kodlamıyor")
         }
         let (phase, maxRetries, limited) = locked { (machine.phase, machine.maxRetries, machine.dropLimitReached) }
+        let (deviceAttempt, deviceLimited) = locked { (machine.deviceNetworkAttempt, machine.deviceNetworkLimitReached) }
+        if deviceAttempt > 0, let outage {
+            // Bu cihazın ağı koptu: Xbox'ın hakkından düşülmedi, ekranda Xbox değil cihazın ağı yazar.
+            log(DeviceNetworkState.dropLine(seconds: outage.seconds, offline: outage.offline, attempt: deviceAttempt))
+            onState?(.disconnected(.other(describe(.deviceNetwork))))
+            return
+        }
+        if deviceLimited {
+            log(DeviceNetworkState.limitLine)
+            onState?(.disconnected(.other(stopText(.deviceNetwork, ""))))
+            return
+        }
         if case let .failed(_, _, true, attempt) = phase, attempt > 0 {
             log(XboxEndCause.retryLine(attempt: attempt, of: maxRetries, delayMs: retryDelayMs ?? 0))
         } else if case .failed = phase, !XboxSessionMachine.fatal.contains(kind) {
@@ -522,7 +576,7 @@ public final class XboxStreamSession: NSObject, @unchecked Sendable {
             break
         case .warn:
             log("görüntü kesildi (\(XboxPictureWatch.warnAfterMs / 1000) sn kare yok ya da ICE takıldı); toparlanması bekleniyor")
-            onState?(.disconnected(.other(describe(.noPicture))))
+            onState?(.disconnected(.other(describe(deviceOutage() == nil ? .noPicture : .deviceNetwork))))
         case .recovered:
             log("görüntü yeniden geliyor")
             onState?(.streaming)

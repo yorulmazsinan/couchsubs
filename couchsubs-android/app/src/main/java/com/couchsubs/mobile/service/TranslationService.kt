@@ -37,6 +37,7 @@ import com.couchsubs.mobile.core.PackLookup
 import com.couchsubs.mobile.core.ScreenTranslation
 import com.couchsubs.mobile.core.SubtitleEvent
 import com.couchsubs.mobile.core.SubtitlePairing
+import com.couchsubs.mobile.core.DeviceNetworkDrop
 import com.couchsubs.mobile.core.SubtitlePipeline
 import com.couchsubs.mobile.core.SubtitleServer
 import com.couchsubs.mobile.core.TextTranslator
@@ -1325,6 +1326,8 @@ class TranslationService : Service() {
         var wasUnreachable = false
         val onState: (SessionState) -> Unit = { state ->
             inUseRetry.note(InUseRetry.eventOf(state))
+            if (xboxConsole == null && replacement == null)
+                deviceNetworkDrop.note(state.networkEvent)?.let { Backend.breadcrumb(it) }
             val wasStreaming = streaming
             streaming = state == SessionState.Streaming
             // "PS5 bağlantısı koptuğunda bildir" (iPhone ile aynı): uygulama ekranda değilken akış koparsa bildirim.
@@ -1344,7 +1347,9 @@ class TranslationService : Service() {
             }
             // PS5'e uzun süre ulaşılamıyor: TV'de de kısa not (bu duruma girerken bir kez; iPhone, Mac, Windows ile aynı).
             val unreachable = (state as? SessionState.Disconnected)?.kind == DisconnectKind.UNREACHABLE
-            if (unreachable && !wasUnreachable) server?.sendSubtitle(psKind.named(getString(R.string.phase_unreachable)), UNREACHABLE_NOTE_MS)
+            if (unreachable && !wasUnreachable) server?.sendSubtitle(
+                if (deviceNetworkDrop.active) getString(R.string.phase_device_network) else psKind.named(getString(R.string.phase_unreachable)),
+                UNREACHABLE_NOTE_MS)
             wasUnreachable = unreachable
             val now = System.currentTimeMillis()
             val gaveUp = synchronized(reconnectOffer) {
@@ -2339,10 +2344,14 @@ class TranslationService : Service() {
         XboxError.NO_PICTURE -> R.string.xbox_error_no_picture
         XboxError.NO_FIRST_FRAME -> R.string.xbox_error_no_first_frame
         XboxError.SERVER_CLOSED -> R.string.xbox_error_server_closed
+        XboxError.DEVICE_NETWORK -> R.string.phase_device_network
     })
 
     /** PS5 "already in use" dedikten sonraki yeniden denemelerin sayımı (#1920). */
     private val inUseRetry = InUseRetry()
+
+    /** PS5'in son kopması bu telefonun kendi Wi-Fi'ından mı (iPhone, Mac, Windows ile aynı). */
+    private val deviceNetworkDrop = DeviceNetworkDrop()
 
     /** Oturumun PlayStation'ı (PS5 ya da PS4): durum metinleri ve TV notu onun adıyla yazılır (#1648). */
     @Volatile private var psKind = ConsoleKind.PS5
@@ -2397,7 +2406,9 @@ class TranslationService : Service() {
     private fun describePs(state: SessionState): String = when (state) {
         SessionState.Connecting -> connectingText()
         SessionState.Streaming -> getString(R.string.phase_streaming)
-        is SessionState.Disconnected -> when (state.kind) {
+        is SessionState.Disconnected -> if (!settings.xbox && deviceNetworkDrop.active && state.networkEvent == DeviceNetworkDrop.Event.NETWORK_DROP) {
+            getString(if (state.kind == DisconnectKind.RECONNECT_GAVE_UP) R.string.phase_device_network_stopped else R.string.phase_device_network)
+        } else when (state.kind) {
             // İlk denemelerde reddin nedeni çoğu zaman kendi eski oturumumuzdur; kullanıcı "başka cihaz" görüp durduruyordu
             // (#1920, CS-K9DAPN). Art arda sürerse gerçekten başka bir cihaz bağlıdır (Mac, iPhone, Windows ile aynı).
             DisconnectKind.IN_USE -> getString(if (inUseRetry.releasing) R.string.phase_in_use_releasing else R.string.phase_in_use)
@@ -2462,6 +2473,7 @@ class TranslationService : Service() {
     /** Yeni oturum açıldı: "Yeniden bağlan" düğmesinin süresi baştan sayılır. */
     private fun markReconnectStart() {
         inUseRetry.reset()
+        deviceNetworkDrop.reset()
         val now = System.currentTimeMillis()
         synchronized(reconnectOffer) { reconnectOffer.reset(now) }
         LiveState.update { it.copy(notLiveSince = now, gaveUp = false) }

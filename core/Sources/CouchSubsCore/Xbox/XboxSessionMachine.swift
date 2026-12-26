@@ -14,6 +14,8 @@
 // (`dropLimitReached`, ekranda "Xbox bağlantısı koptu" ve "Yeniden bağlan"). beta.94'te (#1216) üç deneme ve 60 sn'de
 // sıfırlanan sayaç birlikte, birkaç dakikada bir kopan yayında Xbox'ta bitmeyen "uzaktan yürütme durdu / başladı"
 // bildirimi döngüsü yaratıyordu (#1252).
+// Kopma bu cihazın kendi ağındansa (`DeviceNetwork`, CS-FP6D4M) bu haktan düşülmez, ayrı sayılır (30 dk içinde en çok 10,
+// `DeviceNetworkState.maxRetries`); deneme ağ dönünce yapılır.
 
 import Foundation
 
@@ -73,6 +75,13 @@ public struct XboxSessionMachine {
     /// `dropRetryWindowMs` içinde `maxDropRetries` kez yeniden bağlandı ve yine koptu): yeniden denenmez, kullanıcıya
     /// "Xbox bağlantısı koptu" gösterilir.
     public private(set) var dropLimitReached = false
+    /// Bu cihazın ağı koptuğu için yapılan sessiz yeniden bağlanmaların anları (son `DeviceNetworkState.retryWindowMs`
+    /// içindekiler).
+    private var deviceNetworkRetries: [Double] = []
+    /// Son kopma bu cihazın ağındandı ve yeniden denenecek: penceredeki kaçıncı deneme olduğu; değilse 0.
+    public private(set) var deviceNetworkAttempt = 0
+    /// Son kopmada bu cihazın ağı için tanınan sınır doldu: yeniden denenmez.
+    public private(set) var deviceNetworkLimitReached = false
 
     public init(maxPolls: Int = 90, pollIntervalMs: Int = 1000, retryDelaysMs: [Int] = [5000],
          dropRetryDelaysMs: [Int] = XboxSessionMachine.defaultDropRetryDelaysMs,
@@ -142,12 +151,16 @@ public struct XboxSessionMachine {
     /// kuruldu, Xbox tek kare göndermedi) ayrıca sayılır: `maxNoPictureAttempts` ardışık bağlantıda görüntü gelmezse
     /// durulur. Eskiden her biri ~60 sn sürüp Xbox'ta "uzaktan oynatma başlatıldı / durduruldu" bildirimiyle dört kez
     /// açılıp kapanıyordu (Windows'taki XboxRetryPlan ile aynı).
-    public mutating func fail(_ kind: XboxErrorKind, _ message: String, permanent: Bool = false) -> Action {
+    /// `deviceNetwork`: kopma sırasında bu cihazın kendi ağı yoktu (`DeviceNetwork.cause`).
+    public mutating func fail(_ kind: XboxErrorKind, _ message: String, permanent: Bool = false, deviceNetwork: Bool = false) -> Action {
         guard phase != .stopped else { return .nothing }
         let now = clock()
         // Yayın en az `healthyStreamMs` sürdüyse bu kopma yeni bir dizinin ilkidir.
         if streamingSince > 0 && now - streamingSince >= Double(healthyStreamMs) { failures = 0 }
         streamingSince = 0
+        deviceNetworkAttempt = 0
+        deviceNetworkLimitReached = false
+        if deviceNetwork && !permanent && Self.canBeDeviceNetwork(kind, message) { return failForDeviceNetwork(kind, message, now: now) }
         failures += 1
         if kind == .noFirstFrame { noPictureConnections += 1 }
         // Xbox ses gönderip görüntü göndermediyse (#1432) yeniden denemek aynı sonucu verir; her deneme Xbox'ta bildirim çıkarır.
@@ -176,6 +189,31 @@ public struct XboxSessionMachine {
         guard retry else { return .retry(delayMs: nil) }
         let backoff = delays[min(failures, delays.count) - 1]
         return .retry(delayMs: grace ? max(Self.reconnectGraceMs, backoff) : backoff)
+    }
+
+    /// Bu cihazın ağı koptu: Xbox'ın kopması için tanınan haktan (`failures`, `dropRetries`) düşülmez, ayrı sayılır.
+    private mutating func failForDeviceNetwork(_ kind: XboxErrorKind, _ message: String, now: Double) -> Action {
+        dropLimitReached = false
+        deviceNetworkRetries.removeAll { now - $0 >= Double(DeviceNetworkState.retryWindowMs) }
+        guard deviceNetworkRetries.count < DeviceNetworkState.maxRetries else {
+            deviceNetworkLimitReached = true
+            phase = .failed(kind, message: message, willRetry: false)
+            return .retry(delayMs: nil)
+        }
+        deviceNetworkRetries.append(now)
+        deviceNetworkAttempt = deviceNetworkRetries.count
+        phase = .failed(kind, message: message, willRetry: true, attempt: deviceNetworkAttempt)
+        return .retry(delayMs: retryLimit.first ?? Self.defaultDropRetryDelaysMs[0])
+    }
+
+    /// Bu hata cihazın ağından olabilir mi. Xbox'ın ya da hizmetinin yanıtı (ret, başka yayında, giriş gerekiyor, hata kodu)
+    /// ve bağlanıp görüntü göndermeyen Xbox (#1684) olamaz: onlarda bugünkü kurallar geçerlidir.
+    public static func canBeDeviceNetwork(_ kind: XboxErrorKind, _ message: String) -> Bool {
+        switch kind {
+        case .network, .noPicture, .timeout, .serverClosed: return !XboxStop.isPermanent(message)
+        case .service: return XboxStop.classify(message, kind: kind) == .other
+        default: return false
+        }
     }
 
     /// Bu kopma dizisindeki yeniden bağlanma aralıkları: görüntü gelmiş yayından sonra `dropRetryDelaysMs`, yoksa

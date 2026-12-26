@@ -1354,6 +1354,18 @@ final class AppModelRunTests: XCTestCase {
                        String(localized: "Can't reach the PS5. It will reconnect on its own when the PS5 is back on the network."))
     }
 
+    /// CS-FP6D4M: kopma bu bilgisayarın kendi ağındansa PS5 suçlanmaz; PS5'in söylediği nedenler olduğu gibi kalır.
+    func testDropOfThisComputersNetworkIsNamed() {
+        for reason in [DisconnectReason.network, .unreachable, .notFound("192.168.1.70"), .other("x")] {
+            XCTAssertEqual(AppModel.statusText(.disconnected(reason), running: true, deviceNetwork: true), DeviceNetworkText.lost)
+        }
+        XCTAssertEqual(AppModel.statusText(.disconnected(.reconnectGaveUp), running: true, deviceNetwork: true), DeviceNetworkText.stopped)
+        XCTAssertEqual(AppModel.statusText(.disconnected(.consoleClosedRepeatedly), running: true, deviceNetwork: true),
+                       AppModel.statusText(.disconnected(.consoleClosedRepeatedly), running: true))
+        XCTAssertEqual(XboxText.session(.deviceNetwork), DeviceNetworkText.lost)
+        XCTAssertEqual(XboxText.stopped(.deviceNetwork, "x"), DeviceNetworkText.stopped)
+    }
+
     /// GitHub #519: İngilizce "Remote Play on Console has crashed" yerine yerelleştirilmiş yönlendirme.
     func testConsoleRemotePlayCrashIsExplained() {
         XCTAssertEqual(AppModel.statusText(.disconnected(.consoleRemotePlayCrashed), running: true),

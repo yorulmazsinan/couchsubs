@@ -111,6 +111,8 @@ public static class XboxConnectWatch
 /// bir kopan yayında Xbox'ta bitmeyen "uzaktan yürütme durdu / başladı" bildirimi döngüsü yaratıyordu (#1252). Xbox'tan hiç görüntü gelmeyen bağlantılar ayrıca sayılır: <see cref="MaxNoPictureAttempts"/> ardışık
 /// bağlantıda ilk kare gelmezse yeniden denenmez. Eskiden her biri Xbox'ta "uzaktan oynatma başlatıldı / durduruldu"
 /// bildirimiyle dört kez (yaklaşık beş dakika) açılıp kapanıyor, ekranda yalnız "WebRTC bağlantısı kesildi" görünüyordu (#403).
+/// Kopma bu bilgisayarın kendi ağındansa (<see cref="DeviceNetwork"/>, CS-FP6D4M) bu haktan düşülmez, ayrı sayılır (30 dk içinde
+/// en çok 10, <see cref="DeviceNetworkState.MaxRetries"/>); deneme ağ dönünce yapılır.
 /// </summary>
 public sealed class XboxRetryPlan
 {
@@ -146,6 +148,16 @@ public sealed class XboxRetryPlan
     /// </summary>
     public bool DropLimitReached { get; private set; }
 
+    /// <summary>Bu bilgisayarın ağı koptuğu için yapılan sessiz yeniden bağlanmaların anları (son
+    /// <see cref="DeviceNetworkState.RetryWindowMs"/> içindekiler).</summary>
+    private readonly Queue<long> deviceNetworkRetries = new();
+
+    /// <summary>Son kopma bu bilgisayarın ağındandı ve yeniden denenecek: penceredeki kaçıncı deneme olduğu; değilse 0.</summary>
+    public int DeviceNetworkAttempt { get; private set; }
+
+    /// <summary>Son kopmada bu bilgisayarın ağı için tanınan sınır doldu: yeniden denenmez.</summary>
+    public bool DeviceNetworkLimitReached { get; private set; }
+
     private int[] Delays => hadPicture ? DropDelaysMs : DelaysMs;
 
     /// <summary>Sessiz yeniden bağlanmanın en çok deneme sayısı (günlükte "deneme 2/3").</summary>
@@ -167,9 +179,13 @@ public sealed class XboxRetryPlan
     /// <param name="streamedMs">İlk kareden bu yana geçen süre (görüntü hiç gelmediyse null).</param>
     /// <returns>Bekleme süresi; null ise yeniden denenmez.</returns>
     /// <param name="reason">Ham neden; Xbox uzaktan oynatma hizmetini başlatamadıysa (HTTP hatası olarak gelse de) yeniden denenmez (#871).</param>
-    public int? Failed(bool permanent, bool noFirstFrame, long? streamedMs, string? reason = null)
+    /// <param name="deviceNetwork">Kopma sırasında bu bilgisayarın kendi ağı yoktu (<see cref="DeviceNetwork.Cause"/>).</param>
+    public int? Failed(bool permanent, bool noFirstFrame, long? streamedMs, string? reason = null, bool deviceNetwork = false)
     {
         if (streamedMs >= HealthyStreamMs) Failures = 0;
+        DeviceNetworkAttempt = 0;
+        DeviceNetworkLimitReached = false;
+        if (deviceNetwork && !permanent && !noFirstFrame && XboxStop.CanBeDeviceNetwork(reason)) return FailedForDeviceNetwork();
         Failures++;
         if (noFirstFrame) noPicture++;
         // Xbox ses gönderip görüntü göndermediyse (#1432) yeniden denemek aynı sonucu verir; her deneme Xbox'ta bildirim çıkarır.
@@ -196,6 +212,24 @@ public sealed class XboxRetryPlan
         var backoff = delays[Math.Min(Failures, delays.Length) - 1];
         return grace ? Math.Max(ReconnectGraceMs, backoff) : backoff;
     }
+
+    /// <summary>Bu bilgisayarın ağı koptu: Xbox'ın kopması için tanınan haktan (<see cref="Failures"/>, <c>dropRetries</c>)
+    /// düşülmez, ayrı sayılır.</summary>
+    private int? FailedForDeviceNetwork()
+    {
+        DropLimitReached = false;
+        var now = clock();
+        while (deviceNetworkRetries.Count > 0 && now - deviceNetworkRetries.Peek() >= DeviceNetworkState.RetryWindowMs)
+            deviceNetworkRetries.Dequeue();
+        if (deviceNetworkRetries.Count >= DeviceNetworkState.MaxRetries)
+        {
+            DeviceNetworkLimitReached = true;
+            return null;
+        }
+        deviceNetworkRetries.Enqueue(now);
+        DeviceNetworkAttempt = deviceNetworkRetries.Count;
+        return Delays[0];
+    }
 }
 
 /// <summary>Yayının neden durduğu (kullanıcıya gösterilen metni seçer).</summary>
@@ -205,7 +239,8 @@ public sealed class XboxRetryPlan
 /// </remarks>
 /// <c>Dropped</c>: oynanan yayın koptu ve sessiz yeniden bağlanma sınırı doldu (<see cref="XboxRetryPlan.DropLimitReached"/>, #1252).
 /// <c>StuckPicture</c>: Xbox'tan görüntü gelmedi ama ses geldi; Xbox'ın görüntü yayını takılı (#1432, #1416).
-public enum XboxStopKind { Busy, ConsoleUnavailable, NoPicture, StuckPicture, ServiceNotReady, StartFailed, Dropped, Other }
+/// <c>DeviceNetwork</c>: bu bilgisayarın ağı sık sık kopuyor ya da geri gelmiyor (<see cref="XboxRetryPlan.DeviceNetworkLimitReached"/>).
+public enum XboxStopKind { Busy, ConsoleUnavailable, NoPicture, StuckPicture, ServiceNotReady, StartFailed, Dropped, DeviceNetwork, Other }
 
 /// <summary>Xbox yayını durunca günlük satırı ve kullanıcıya gösterilen metin. Android'deki XboxSessionMachine.classifyFailure ile aynı kurallar.</summary>
 public static partial class XboxStop
@@ -238,6 +273,14 @@ public static partial class XboxStop
     /// başlatıldı / durduruldu" bildirimini tekrarlar; Xbox'ı kullanıcının yeniden başlatması gerekir.
     /// </summary>
     public static bool IsPermanent(string? reason) => Classify(reason) == XboxStopKind.ServiceNotReady;
+
+    /// <summary>
+    /// Bu neden bilgisayarın ağından olabilir mi. Xbox hizmetinin yanıtı (HTTP hatası: ret, başka yayında, hata kodu) olamaz:
+    /// onda bugünkü kurallar geçerlidir. CouchSubsCore ve Android'deki XboxSessionMachine.canBeDeviceNetwork ile aynı sonuç
+    /// (Windows'ta hata türü yok, iletiden anlaşılır).
+    /// </summary>
+    public static bool CanBeDeviceNetwork(string? reason) => !IsPermanent(reason)
+        && (reason?.Contains("Xbox service HTTP", StringComparison.Ordinal) != true || Classify(reason) == XboxStopKind.Other);
 
     /// <summary>İlk kare sınırı nedenine eklenen not: son tanıda ses geliyordu, görüntü 0 bayttı (bkz. <see cref="XboxStreamStats.AudioOnly"/>).</summary>
     public const string AudioOnlyNote = "ses geliyor, görüntü 0 bayt";
@@ -301,14 +344,16 @@ public static partial class XboxStop
 
     /// <summary>Denemeler bitince ya da konsol yayını reddedince gösterilen metin; Xbox'ın JSON hata nesnesi ekranda gösterilmez (#871).</summary>
     /// <param name="dropped">Sessiz yeniden bağlanma sınırı doldu (<see cref="XboxRetryPlan.DropLimitReached"/>).</param>
-    public static string Message(Localizer text, string? reason, bool noFirstFrame = false, bool dropped = false)
+    /// <param name="deviceNetwork">Bu bilgisayarın ağı sık kopuyor ya da dönmedi (<see cref="XboxRetryPlan.DeviceNetworkLimitReached"/>).</param>
+    public static string Message(Localizer text, string? reason, bool noFirstFrame = false, bool dropped = false, bool deviceNetwork = false)
     {
-        var kind = dropped ? XboxStopKind.Dropped : Classify(reason, noFirstFrame);
+        var kind = deviceNetwork ? XboxStopKind.DeviceNetwork : dropped ? XboxStopKind.Dropped : Classify(reason, noFirstFrame);
         return kind switch
         {
             XboxStopKind.NoPicture => text[NoPictureStopped],
             XboxStopKind.StuckPicture => text[StuckPictureStopped],
             XboxStopKind.Dropped => text[DroppedStopped],
+            XboxStopKind.DeviceNetwork => text[DeviceNetworkText.Stopped],
             XboxStopKind.Busy => text["Your Xbox is streaming to another device (the Xbox app, a phone or a PC). Close that session, then start translation again."],
             XboxStopKind.ConsoleUnavailable => text["Can't reach your Xbox. Make sure it's on and remote play is enabled in Settings › Devices & connections › Remote features, then start translation again."],
             XboxStopKind.ServiceNotReady => text[ServiceNotReadyStopped],
