@@ -40,6 +40,9 @@ public sealed class WindowsOcrReader : ITextReader
     /// <summary>Oyun dilinin kendi OCR paketi yüklü mü (değilse ayarlarda eklenmesi önerilir).</summary>
     public static bool HasLanguage(string language) => OcrEngine.IsLanguageSupported(new Language(language));
 
+    /// <summary>Okuyan motorun dili: oyun dilinin paketi yoksa kullanıcının dillerinden biri (<see cref="Create"/>).</summary>
+    public string? RecognizerLanguage => engine?.RecognizerLanguage.LanguageTag;
+
     public string Read(Frame image) => Read(image, deep: true);
 
     public string Read(Frame image, bool deep) => string.Join(' ', ReadLines(image, deep).Lines.Select(line => line.Text));

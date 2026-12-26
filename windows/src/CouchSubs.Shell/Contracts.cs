@@ -401,9 +401,22 @@ public static class SessionSummary
     /// Hangi yazı tanımanın okuduğu (#1913, Metro 2033 Redux: günlükten Windows'un mu gelişmiş okuyucunun mu okuduğu
     /// anlaşılamıyordu; bozuk okumaların kaynağı ayrılamadı). Gelişmiş seçili ama açılamadıysa (model yok ya da ekran kartı
     /// oturumu kurulamadı) Windows'unki okur; sonradan art arda hatada bırakılması FallbackTextReader'ın kendi satırıyla. Yalnız Windows'ta seçim var; Mac/iPhone/Android'de tek okuyucu.
+    /// Oyun dilinin Windows yazı tanıma paketi yoksa kullanıcının başka bir dili okur ve harfler karışır (#1958); o zaman
+    /// okuyan dil de yazılır: "Windows (en paketi yok, tr okuyor)".
     /// </summary>
-    public static string Ocr(OcrEngine selected, bool advancedActive) => advancedActive ? "yazı tanıma: gelişmiş"
-        : selected == OcrEngine.Advanced ? "yazı tanıma: Windows (gelişmiş seçili ama açılamadı)" : "yazı tanıma: Windows";
+    /// <param name="sourceLanguage">Oyunun dili.</param>
+    /// <param name="recognizerLanguage">Okuyucunun gerçek dili (<see cref="ITextReader.RecognizerLanguage"/>); bilinmiyorsa null.</param>
+    public static string Ocr(OcrEngine selected, bool advancedActive, string sourceLanguage = "en", string? recognizerLanguage = null)
+    {
+        if (advancedActive) return "yazı tanıma: gelişmiş";
+        var notes = new List<string>(2);
+        if (selected == OcrEngine.Advanced) notes.Add("gelişmiş seçili ama açılamadı");
+        if (recognizerLanguage is { Length: > 0 } actual && !Primary(actual).Equals(Primary(sourceLanguage), StringComparison.OrdinalIgnoreCase))
+            notes.Add($"{Primary(sourceLanguage)} paketi yok, {Primary(actual)} okuyor");
+        return notes.Count == 0 ? "yazı tanıma: Windows" : $"yazı tanıma: Windows ({string.Join("; ", notes)})";
+
+        static string Primary(string tag) => tag.Split('-')[0];
+    }
 
     /// <summary>Günlük paylaşımının ayar satırı: <see cref="ScreenText"/>, <see cref="ScreenTextKinds"/> ve <see cref="Packs"/>.</summary>
     public static string Header(UserSettings settings) => $"{ScreenText(settings)}, {ScreenTextKinds(settings)}, {Packs(settings)}";

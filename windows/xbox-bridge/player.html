@@ -41,8 +41,12 @@
   // kuruluyordu. Şimdi kare createImageBitmap ile küçültülerek alınır, JPEG'e bir Worker'da (OffscreenCanvas) çevrilir
   // ve uygulamanın paylaşılan arabelleğine ikili yazılır (base64 yok). Worker ya da arabellek yoksa eski yol küçültülmüş
   // kareyle sürer.
-  const MAX_FRAME_WIDTH = 1280;
-  const JPEG_QUALITY = 0.8;
+  // Genişlik (#1958): bağlantı 1280'de başlar, uygulama 10 sn'lik özete göre "frameDone" ile 1600 ya da 1920 isteyebilir
+  // (XboxFrameWidth). Ana iş parçacığında kodlanan yedek yol hep 1280'de kalır: kare onaylarını geciktiren oydu (#1314).
+  const BASE_FRAME_WIDTH = 1280, MAX_FRAME_WIDTH = 1920;
+  let frameWidth = BASE_FRAME_WIDTH;
+  // 0,8 yazının kenarlarını bozuyordu; 0,92 aynı genişlikte daha az hatayla okunuyor, kodlama ~%10 uzuyor (#1958).
+  const JPEG_QUALITY = 0.92;
   const ENCODER_SOURCE = `
     let canvas, context;
     onmessage = async ({ data }) => {
@@ -246,11 +250,10 @@
     lastFrame = now;
     frameSentAt = now;
     frameWaiting = true;
-    // En çok 1280 piksel genişlik (PS5 Uzaktan Oynatma'nın 720p karesi gibi): yazı okunur kalır, kodlama ucuzlar.
-    const scale = Math.min(1, MAX_FRAME_WIDTH / video.videoWidth);
+    const worker = makeEncoder();
+    const scale = Math.min(1, (worker ? frameWidth : BASE_FRAME_WIDTH) / video.videoWidth);
     const width = Math.max(1, Math.round(video.videoWidth * scale));
     const height = Math.max(1, Math.round(video.videoHeight * scale));
-    const worker = makeEncoder();
     if (worker) {
       // Küçültme tarayıcının kendi iş parçacığında; ana iş parçacığında yalnız istek kurulur.
       createImageBitmap(video, { resizeWidth: width, resizeHeight: height, resizeQuality: 'medium' })
@@ -474,6 +477,7 @@
     } else if (message.kind === 'frameDone') {
       frameWaiting = false;
       if (Number.isFinite(message.nextMs)) cadenceMs = Math.min(Math.max(message.nextMs, 0), 1000);
+      if (Number.isFinite(message.maxWidth)) frameWidth = Math.min(Math.max(message.maxWidth, BASE_FRAME_WIDTH), MAX_FRAME_WIDTH);
     }
     else if (message.kind === 'keyframe') {
       if (controlOpen()) player.getChannelProcessor('control')?.requestKeyframeRequest();
