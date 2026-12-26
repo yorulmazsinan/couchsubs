@@ -18,6 +18,7 @@ namespace CouchSubs.App.Tests;
 /// görünen renk ekrandan okunur. Etkileşimli masaüstü ister (GitHub'ın windows-latest koşucusunda var); Mac'te yalnız
 /// derlenir.
 /// </summary>
+[Collection(WindowRecoveryTests.Desktop)]
 public sealed class GameWindowOverlayTests(ITestOutputHelper output)
 {
     private const uint Blue = 0xFF0000, Green = 0x00FF00, Red = 0x0000FF;

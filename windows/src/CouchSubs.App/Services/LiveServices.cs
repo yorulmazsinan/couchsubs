@@ -57,6 +57,7 @@ public sealed class LiveServices : IAppServices
     public LinePool? Pool { get; } = new(Path.Combine(AppPaths.Data, "pool.json"),
         AppVersion.Current(System.Reflection.Assembly.GetEntryAssembly() ?? typeof(LiveServices).Assembly));
     public string? HistoryFile { get; } = Path.Combine(AppPaths.Data, "history.json");
+    public GraphicsCardGuard GraphicsCards { get; } = new(Path.Combine(AppPaths.Data, "ekran-karti.json"));
     // Kullanım verisi: ölçüm kimliği ve API sırrı derlemeden (CouchSubsGaMeasurementId, CouchSubsGaApiSecret); yoksa kapalı.
     public UsageStats? Usage { get; } = UsageStats.Config.FromBuild() is { } usage
         ? new UsageStats(usage, Path.Combine(AppPaths.Data, "usage-id"),
@@ -547,8 +548,9 @@ public sealed class LiveServices : IAppServices
         }
         // Sözlük ve bekletme ayarları (yukarıda) iki okuyucuda da geçerlidir; gelişmiş okuyucu açılamazsa Windows'unki kalır.
         // Süreklilikle yavaşsa ya da art arda hata verirse (ör. DirectML "device removed") oturumları bırakılır, Windows'unki okur.
-        if (advancedOcr.IsInstalled && PaddleOcrReader.Create(advancedOcr.Directory, language) is { } advanced)
-            return new FallbackTextReader(advanced, reader, guard, advanced.Worker, advanced.Release, advanced.Device);
+        // Ekran kartı kilitlenmiş ya da sıfırlanmışsa DirectML açılmaz, gelişmiş okuyucu işlemcide çalışır (#1966).
+        if (advancedOcr.IsInstalled && PaddleOcrReader.Create(advancedOcr.Directory, guard.Cards, language) is { } advanced)
+            return new FallbackTextReader(advanced, reader, guard, advanced.Worker, advanced.Release, advanced.Device, advanced.Card);
         return reader;
     }
 

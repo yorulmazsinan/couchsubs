@@ -81,7 +81,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>Son kurulan hattın yazı tanıması, "oturum başladı" satırına (<see cref="SessionSummary.Ocr"/>).</summary>
     private string ocrSummary = SessionSummary.Ocr(OcrEngine.Windows, advancedActive: false);
     /// <summary>Gelişmiş yazı tanıma bu bilgisayarda kullanılıyor mu; okuma hatları ve oturumlar boyunca tektir (#1958).</summary>
-    private readonly AdvancedReaderGuard advancedReader = new();
+    private readonly AdvancedReaderGuard advancedReader;
     private int extraBusy;
     private bool subtitlesPaused;
     /// <summary>Oyundaki altyazının son görüldüğü yer; deneme altyazısı TV'de oraya yerleşir.</summary>
@@ -144,6 +144,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         this.sleep = sleep;
         this.text = text;
         this.post = post;
+        advancedReader = new(cards: services.GraphicsCards);
         var accessKey = store.Load<string>(StoreKeys.SubtitleAccessKey);
         if (string.IsNullOrEmpty(accessKey))
         {
@@ -1358,7 +1359,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// </summary>
     public bool AdvancedOcrSlow { get => advancedOcrSlow; private set => Set(ref advancedOcrSlow, value); }
 
-    /// <summary>Yazı tanıma notları: eksik dil paketi ve yavaş kalan gelişmiş okuyucu.</summary>
+    private bool advancedOcrLeftCard;
+    /// <summary>
+    /// Ekran kartı bu çalışmada yazı tanıma sırasında yanıt vermedi; gelişmiş yazı tanıma işlemcide sürüyor (#1966). Sonraki
+    /// açılışta kart zaten hiç kullanılmadığı için not çıkmaz.
+    /// </summary>
+    public bool AdvancedOcrLeftCard { get => advancedOcrLeftCard; private set => Set(ref advancedOcrLeftCard, value); }
+
+    /// <summary>Yazı tanıma notları: eksik dil paketi, yavaş kalan gelişmiş okuyucu, bırakılan ekran kartı.</summary>
     private void UpdateReaderNotes(ITextReader? reader)
     {
         // Gelişmiş yazı tanıma Windows'un dil paketine gerek duymaz; bırakıldıysa Windows'unki okur ve paket gerekir. Dönülecek
@@ -1368,10 +1376,16 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         OcrMissing = reader is null || (!advanced && !services.HasOcrLanguage(settings.SourceLanguage));
         AdvancedOcrSlow = settings.OcrEngine == OcrEngine.Advanced && advancedReader.IsSlow
                           && reader is not (null or FallbackTextReader { HasFallback: false });
+        AdvancedOcrLeftCard = advanced && advancedReader.Cards.Left && reader is FallbackTextReader;
     }
 
-    /// <summary>Gelişmiş okuyucu oturum sırasında bırakıldı.</summary>
-    private void OnAdvancedReaderChanged() => post(() => { if (activeReader is { } reader) UpdateReaderNotes(reader); });
+    /// <summary>Gelişmiş okuyucu ya da çalıştığı ekran kartı oturum sırasında bırakıldı.</summary>
+    private void OnAdvancedReaderChanged() => post(() =>
+    {
+        // Ekran kartı bırakıldı (#1966): hat yeniden kurulunca gelişmiş okuyucu işlemcide açılır.
+        if (isRunning && activeReader is FallbackTextReader { Reopens: true }) MakePipeline();
+        else if (activeReader is { } reader) UpdateReaderNotes(reader);
+    });
     /// <summary>Canlı altyazı çevirisi duraklatıldı (Num 0); ek bölge ve serbest alan çevirileri çalışmaya devam eder.</summary>
     public bool SubtitlesPaused { get => subtitlesPaused; private set => Set(ref subtitlesPaused, value); }
 
@@ -1499,7 +1513,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             if (old.OcrEngine != value.OcrEngine)
             {
                 advancedReader.Forget();
-                AdvancedOcrSlow = false;
+                AdvancedOcrSlow = AdvancedOcrLeftCard = false;
             }
             if (isRunning && (old.SourceLanguage != value.SourceLanguage || old.TargetLanguage != value.TargetLanguage
                               || translationChanged || packOnlyChanged || old.FastSubtitleDetection != value.FastSubtitleDetection
@@ -3779,6 +3793,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
 
     public void SystemResumed()
     {
+        advancedReader.Cards.Resumed();
         if (session?.HasGivenUp == true)
         {
             // Oturum yeniden denemeyi bırakmıştı: ReconnectNow bir şey yapmaz; yeni oturum açılır (Mac ve iPhone ile aynı).

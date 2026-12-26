@@ -35,6 +35,12 @@ public sealed class SerialWorker(string name, Func<long>? clock = null)
         get { lock (gate) return Running(); }
     }
 
+    /// <summary><see cref="Close"/> çağrıldı; yeni iş alınmaz.</summary>
+    public bool IsClosed
+    {
+        get { lock (gate) return closed; }
+    }
+
     /// <summary>
     /// İşi sıraya koyar ve en çok <paramref name="waitMs"/> bekler. Süren iş zaten bu kadardır bitmediyse hiç beklenmez:
     /// takılan bir okuma her kareyi ayrıca bekletmesin.
@@ -147,7 +153,15 @@ public static class AwakeClock
     public static long Now() =>
         OperatingSystem.IsWindows() && QueryUnbiasedInterruptTime(out var ticks) ? (long)(ticks / 10_000) : Environment.TickCount64;
 
+    /// <summary>Bilgisayarın açılışından beri uykuda geçen süre (ms); artışı arada uyunduğunu gösterir. Windows dışında 0.</summary>
+    public static long Slept() =>
+        OperatingSystem.IsWindows() && QueryUnbiasedInterruptTime(out var ticks) ? (long)GetTickCount64() - (long)(ticks / 10_000) : 0;
+
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool QueryUnbiasedInterruptTime(out ulong unbiasedTime);
+
+    // Environment.TickCount64 yerine: uykuyu saydığı belgelenmiş olan Win32 işlevi.
+    [DllImport("kernel32.dll")]
+    private static extern ulong GetTickCount64();
 }

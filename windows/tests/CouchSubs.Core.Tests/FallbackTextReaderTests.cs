@@ -242,4 +242,126 @@ public class FallbackTextReaderTests
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
+
+    // --- Ekran kartı (#1966) ---
+
+    private static readonly GraphicsCard Card = new("10de:28e0", "NVIDIA GeForce RTX 4060 Laptop GPU", "32.0.15.9186");
+
+    /// <summary>Ekran kartındaki okuma: elle ilerleyen saatte <c>ms</c> sürer, sonra verilen hatayı verir.</summary>
+    private sealed class CardReader(Action<long> advance, long ms, string? error) : ITextReader
+    {
+        public ManualResetEventSlim? Hold { get; set; }
+        public int Reads;
+        public string Read(Frame image)
+        {
+            Interlocked.Increment(ref Reads);
+            Hold?.Wait();
+            advance(ms);
+            return error is null ? "card" : throw new InvalidOperationException(error);
+        }
+    }
+
+    private const string Removed = "CommandQueue.cpp(29)\\onnxruntime.DLL!00007FF8A21C0D02: (caller: 00007FF8A21C0D02) Exception(1) tid(5a4) 887A0005 GPU";
+
+    /// Kart ilk hatada bırakılır, oturum kapanır, sonra hat yeniden kurulur; işlemcideki okuyucu baştan sayılır.
+    [Fact]
+    public void A_lost_card_is_left_at_the_first_error_and_the_reader_reopens_on_the_processor()
+    {
+        long now = 0;
+        var guard = new AdvancedReaderGuard(() => Volatile.Read(ref now), new GraphicsCardGuard(null, () => Volatile.Read(ref now), () => 0));
+        var worker = new SerialWorker("test", () => 0);
+        var steps = new List<string>();
+        var primary = new CardReader(ms => Interlocked.Add(ref now, ms), 90, Removed);
+        var reader = new FallbackTextReader(primary, new ConstantReader("windows"), guard, worker,
+            () => { steps.Add("release"); worker.Close(() => { }); }, "ekran kartı", Card);
+        guard.Changed += () => steps.Add(reader.Reopens ? "reopen" : "changed");
+
+        Assert.Equal("windows", reader.Read(Image));
+        Assert.Equal(["release", "reopen"], steps);
+        Assert.False(reader.FellBack);
+        // Hat yeniden kurulana kadar Windows'unki okur; kartta bir okuma daha yapılmaz.
+        Assert.Equal("windows", reader.Read(Image));
+        Assert.Equal(1, primary.Reads);
+        Assert.False(guard.Cards.Allows(Card, out _));
+
+        // İşlemcideki okuyucu: gelişmiş okuma sürer, yavaşsa eskisi gibi bırakılır.
+        Assert.True(guard.Opens(hasFallback: true));
+        var cpu = new FallbackTextReader(new SlowReader(ms => Interlocked.Add(ref now, ms), 2_700), new ConstantReader("windows"), guard,
+                                         new SerialWorker("test", () => 0), device: "işlemci");
+        for (var i = 0; i < AdvancedReaderGuard.WarmUpReads + 4; i++) Assert.Equal("advanced", cpu.Read(Image));
+        Assert.True(guard.IsSlow);
+        Assert.Equal("windows", cpu.Read(Image));
+    }
+
+    /// CS-YGY2SZ: okuma 10 sn'yi bulunca karar beklemeden verilir; arkada gelen hata yeni okuyucuya sayılmaz.
+    [Fact]
+    public void A_hung_card_is_left_while_the_read_is_still_running()
+    {
+        long now = 0;
+        using var hold = new ManualResetEventSlim();
+        var guard = new AdvancedReaderGuard(() => Volatile.Read(ref now), new GraphicsCardGuard(null, () => Volatile.Read(ref now), () => 0));
+        var worker = new SerialWorker("test", () => Volatile.Read(ref now));
+        var lost = 0;
+        guard.Cards.Lost += () => Interlocked.Increment(ref lost);
+        var changes = 0;
+        guard.Changed += () => changes++;
+        var closed = new ManualResetEventSlim();
+        var primary = new CardReader(ms => Interlocked.Add(ref now, ms), 5_000, "Unspecified error") { Hold = hold };
+        var reader = new FallbackTextReader(primary, new ConstantReader("windows"), guard, worker, () => worker.Close(closed.Set), "ekran kartı", Card);
+
+        Assert.Equal("windows", reader.Read(Image));
+        Assert.False(guard.Cards.Left);
+        Interlocked.Add(ref now, AdvancedReaderGuard.EndlessReadMs);
+        Assert.Equal("windows", reader.Read(Image));
+        Assert.True(guard.Cards.Left);
+        Assert.True(reader.Reopens);
+        Assert.Equal(1, changes);
+        // Oturum, süren okuma bitmeden bırakılmaz.
+        Assert.False(closed.IsSet);
+        for (var i = 0; i < 3; i++) Assert.Equal("windows", reader.Read(Image));
+        Assert.Equal(0, Volatile.Read(ref lost));
+
+        hold.Set();
+        Assert.True(closed.Wait(10_000));
+        // Kodsuz hata, ama 10 sn'den uzun okumanın sonunda: kart sıfırlandı sayılır, pencere haberdar olur.
+        Assert.Equal(1, Volatile.Read(ref lost));
+        Assert.Equal(1, changes);
+        Assert.Equal(AdvancedReaderGuard.State.Trusted, guard.Current);
+    }
+
+    /// Sağlam kart: kısa hatalar, takılmalar ve olağan okumalar eskisi gibi; kart hiç bırakılmaz.
+    [Fact]
+    public void A_healthy_card_is_read_exactly_as_before()
+    {
+        long now = 0;
+        var guard = new AdvancedReaderGuard(() => Volatile.Read(ref now), new GraphicsCardGuard(null, () => Volatile.Read(ref now), () => 0));
+        var random = new Random(1966);
+        var primary = new CardReader(_ => Interlocked.Add(ref now, random.Next(45, 500)), 0, null);
+        var released = 0;
+        var reader = new FallbackTextReader(primary, new ConstantReader("windows"), guard, new SerialWorker("test", () => 0), () => released++, "ekran kartı", Card);
+        for (var i = 0; i < 2_000; i++) Assert.Equal("card", reader.Read(Image));
+        Interlocked.Add(ref now, 9_000);
+        Assert.Equal("card", reader.Read(Image));
+
+        var failing = new FallbackTextReader(new ScriptedReader(null, null, "ok"), new ConstantReader("windows"), guard,
+                                             new SerialWorker("test", () => 0), () => released++, "ekran kartı", Card);
+        Assert.Equal(["windows", "windows", "ok"], Enumerable.Range(0, 3).Select(_ => failing.Read(Image)));
+        Assert.False(guard.Cards.Left);
+        Assert.False(reader.Reopens);
+        Assert.Equal(0, released);
+        Assert.Equal(AdvancedReaderGuard.State.Trusted, guard.Current);
+    }
+
+    /// İşlemcide kart kuralı işlemez: çok uzun okuma eskisi gibi "yavaş" sayılır.
+    [Fact]
+    public void On_the_processor_an_endless_read_still_means_slow()
+    {
+        long now = 0;
+        var guard = new AdvancedReaderGuard(() => Volatile.Read(ref now));
+        var reader = new FallbackTextReader(new SlowReader(ms => Interlocked.Add(ref now, ms), 12_000), new ConstantReader("windows"), guard,
+                                            new SerialWorker("test", () => 0), device: "işlemci");
+        reader.Read(Image);
+        Assert.True(guard.IsSlow);
+        Assert.False(guard.Cards.Left);
+    }
 }

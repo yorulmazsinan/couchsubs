@@ -17,9 +17,12 @@ namespace CouchSubs.Core;
 /// <item><see cref="State.Failing"/>: okumalar art arda hata verdi (ör. DirectML "device removed"). Yalnız bu çeviri oturumu
 /// için geçerlidir; yeni oturum (<see cref="NewSession"/>) yeniden dener.</item>
 /// </list>
+/// Ekran kartının kilitlenmesi ya da sıfırlanması bunlardan ayrıdır (<see cref="GraphicsCardGuard"/>, #1966): kart bırakılır,
+/// gelişmiş okuyucu işlemcide baştan denenir (<see cref="CardLeft"/>). İşlemcide de yavaşsa yukarıdaki kural işler.
 /// </summary>
 /// <param name="clock">Milisaniye saati; verilmezse <see cref="AwakeClock"/> (uykuda geçen süre okumaya sayılmaz).</param>
-public sealed class AdvancedReaderGuard(Func<long>? clock = null)
+/// <param name="cards">Ekran kartı kararı; verilmezse yalnız bellekte tutulur.</param>
+public sealed class AdvancedReaderGuard(Func<long>? clock = null, GraphicsCardGuard? cards = null)
 {
     /// <summary>
     /// Altyazı karesi gelişmiş okumayı en çok bu kadar bekler, sonra Windows'un yazı tanımasıyla (~110 ms) okunur. Olağan
@@ -65,8 +68,11 @@ public sealed class AdvancedReaderGuard(Func<long>? clock = null)
     private int failures;
     private long? slowSince;
 
-    /// <summary>Karar değişti (gelişmiş okuyucu bırakıldı). Okuyan iş parçacığında gelir.</summary>
+    /// <summary>Karar değişti (gelişmiş okuyucu ya da ekran kartı bırakıldı). Okuyan iş parçacığında gelir.</summary>
     public event Action? Changed;
+
+    /// <summary>Gelişmiş okuyucu ekran kartında çalışabilir mi.</summary>
+    public GraphicsCardGuard Cards { get; } = cards ?? new GraphicsCardGuard();
 
     /// <summary>Okuma sürelerinin ölçüldüğü saat.</summary>
     public Func<long> Now { get; } = clock ?? AwakeClock.Now;
@@ -89,11 +95,22 @@ public sealed class AdvancedReaderGuard(Func<long>? clock = null)
     /// <summary>Kullanıcı ayarda okuyucuyu yeniden seçti: gelişmiş okuyucu baştan denenir.</summary>
     public void Forget()
     {
+        Cards.Forget();
         lock (gate)
         {
             state = State.Trusted;
             Restart();
         }
+    }
+
+    /// <summary>
+    /// Ekran kartı bırakıldı, oturumu kapatıldı: işlemcide açılacak okuyucunun süreleri kartınkilere karışmasın diye sayaçlar
+    /// silinir ve hattı yeniden kurması için uygulamaya haber verilir.
+    /// </summary>
+    public void CardLeft()
+    {
+        lock (gate) Restart();
+        Changed?.Invoke();
     }
 
     // gate altında.

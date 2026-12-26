@@ -21,6 +21,15 @@ internal static class StartupGuard
 
     internal const string UninstallHook = "--veloapp-uninstall";
 
+    /// <summary>Pencere çizimi durduğu için uygulama kendini yeniden açtı (Services.WindowRecovery).</summary>
+    internal const string WindowRecoveryArgument = "--pencere-kurtarma";
+
+    /// <summary>Kurtarmada eski sürecin kapanması için en çok bu kadar beklenir (PS5 oturumunu kapatması birkaç saniye sürer).</summary>
+    internal static readonly TimeSpan RecoveryWait = TimeSpan.FromSeconds(15);
+
+    /// <summary>Hatayı ileti göstermeden ele alabilen kurtarma (Services.WindowRecovery); arayüz açılınca kurulur.</summary>
+    internal static Func<Exception, bool>? Recover { get; set; }
+
     /// <summary>
     /// Velopack'in kurulum, güncelleme ve kaldırma sırasında uygulamayı çağırdığı seçenek (küçük harfle); normal açılışta
     /// null. Kancada arayüz açılmaz, süreç hemen 0 ile döner.
@@ -166,6 +175,7 @@ internal static class StartupGuard
             // (iletiler askıdayken pencere açılamaz) ve o ikinci hata uygulamayı kapatırdı. Her karede yinelenen bir hata
             // da iç içe yüzlerce pencere açıp yığını taşırırdı. İleti sonra, tek seferde gösterilir.
             e.Handled = true;
+            if (Recovers(e.Exception)) return;
             Show(app, ErrorMessage(e.Exception));
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -181,6 +191,19 @@ internal static class StartupGuard
             Log("UnobservedTaskException", e.Exception);
             e.SetObserved();
         };
+    }
+
+    static bool Recovers(Exception error)
+    {
+        try
+        {
+            return Recover?.Invoke(error) == true;
+        }
+        catch (Exception failure)
+        {
+            Log("Kurtarma başlatılamadı", failure);
+            return false;
+        }
     }
 
     static readonly object LogGate = new();
