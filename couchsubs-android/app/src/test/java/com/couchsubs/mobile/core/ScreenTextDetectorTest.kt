@@ -181,7 +181,8 @@ class ScreenTextDetectorTest {
             val start = System.nanoTime()
             detector.update(detector.sample(w, h) { x, y -> reads++; pixels[y * w + x].toInt() and 0xff }, emptyList(), 2000L + i * 100L)
             val elapsed = (System.nanoTime() - start) / 1e6
-            assertEquals(expected, reads)
+            // Bilgi kutusunun köşe denetimi (InfoBox, #1897) kutu yokken en çok birkaç yüz nokta okur.
+            assertTrue("$reads", reads in expected..expected + 500)
             elapsed
         }
         println("ScreenTextDetector 1920x1080: $expected nokta, ortalama %.3f ms, en kötü %.3f ms (100 örnek, yalnız bilgi)".format(times.average(), times.max()))

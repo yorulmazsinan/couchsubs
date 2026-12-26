@@ -342,6 +342,11 @@ public enum ButtonIcons {
         return "data:image/png;base64," + data.base64EncodedString()
     }
 
+    /// Kutudaki simge şeklinin boyu (piksel); şekil yoksa nil (`InfoBox.lines`).
+    static func inkSize(_ frame: CGImage, _ box: TextBox) -> (width: Int, height: Int)? {
+        locate(frame, box).map { ($0.inkWidth, $0.inkHeight) }
+    }
+
     private struct LocatedIcon {
         let pixels: [UInt8]
         let stride, x, y, width, height, inkWidth, inkHeight: Int

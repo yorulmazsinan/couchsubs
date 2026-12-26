@@ -289,6 +289,9 @@ public sealed class ScreenTextDetector
                 if (page[index]) pageSeen[index] = now;
             var onPage = pageSeen.Select(seen => seen is { } at && now - at <= PageHoldMs).ToArray();
             pageReach = PrintedPage.Reach(onPage);
+            // GTA 6 bilgi kutusu (#1897, InfoBox): kendi alanıdır, karoları aday olmaz, o durdukça menü açılmaz.
+            NoteInfoBox(InfoBox.Find(frame), now, subtitle is { } avoided ? [.. excluded, avoided] : excluded);
+            CropRegion? boxed = infoBox is { } shown ? Padded(shown) : null;
             for (var row = 0; row < Rows; row++)
                 for (var column = 0; column < Columns; column++)
                 {
@@ -328,7 +331,8 @@ public sealed class ScreenTextDetector
                         || (menu && dark is >= BrightMin and <= BrightMax && bright >= DarkMin)
                         || (menu && Outlined(bright, dark));
                     var allowed = now - tile.StableSince >= StableMs && !tile.IsRejected
-                                  && !onPage[index] && !Excluded(column, row, excluded);
+                                  && !onPage[index] && !Excluded(column, row, excluded)
+                                  && !(boxed is { } held && Touches(index, held));
                     var outsideSubtitle = subtitle is not { } area || !Excluded(column, row, [area]);
                     anywhere[index] = textLike && allowed;
                     candidate[index] = anywhere[index] && outsideSubtitle;
@@ -432,6 +436,42 @@ public sealed class ScreenTextDetector
     public const int ListMs = 1500;
     private long? listAt;
 
+    /// <summary>Ekrandaki bilgi kutusunun yeri (<see cref="InfoBox"/>); yoksa null.</summary>
+    private CropRegion? infoBox;
+    private readonly InfoBox.Track infoTrack = new();
+
+    /// <summary>Bilgi kutusu izlenir; en az yarısı altyazı alanının, kullanıcının ek alanının ya da telefonun içindeyse kendi alanı olmaz.</summary>
+    private void NoteInfoBox(TextBox? found, long now, IReadOnlyList<CropRegion> avoid)
+    {
+        CropRegion? free = infoTrack.Next(found, now) is { } box ? new CropRegion(box.Top, box.Bottom, box.Left, box.Right) : null;
+        if (free is { } r && avoid.Any(other =>
+            {
+                var w = Math.Min(r.Right, other.Right) - Math.Max(r.Left, other.Left);
+                var h = Math.Min(r.Bottom, other.Bottom) - Math.Max(r.Top, other.Top);
+                return w > 0 && h > 0 && w * h >= 0.5 * (r.Right - r.Left) * (r.Bottom - r.Top);
+            })) free = null;
+        if (free is null != infoBox is null) notes.Add(free is { } line ? InfoBox.FoundLine(line) : InfoBox.GoneLine);
+        infoBox = free;
+        if (free is null) return;
+        // Kutu varken ekranda menü yok: tabelalardan açılmış menü hemen biter (NoteDialogue gibi). Harita düzeni kalır.
+        if (menu && mapHold.Panel is null)
+        {
+            menu = false;
+            menuFloor = now;
+            menuAnchors = [];
+            tracked.RemoveAll(item => item.Menu);
+        }
+        // Kutunun parçalarından kurulmuş alan kalkar; kutuyu kendi alanı okur.
+        var place = Padded(free);
+        tracked.RemoveAll(item => item.Tiles.Any(index => Touches(index, place)));
+    }
+
+    /// <summary>Yarım karo genişletilmiş yer: <see cref="Touches"/> kutuya değen her karoyu verir.</summary>
+    private static CropRegion Padded(CropRegion r) =>
+        new(r.Top - (0.5 / Rows), r.Bottom + (0.5 / Rows), r.Left - (0.5 / Columns), r.Right + (0.5 / Columns));
+
+    private static bool Touches(int index, CropRegion place) => Excluded(index % Columns, index / Columns, [place]);
+
     /// <summary>
     /// Altyazı alanında menünün geçmiş listesi okundu (Reading.IsHistoryList, Sinan Bey beta.100 3380-3383): ekranda menü
     /// vardır. Menü durumu liste durdukça sürer (<see cref="MenuLifeMs"/> dolmaz; listeye bakarken menü bitip satırlar dünya
@@ -462,6 +502,8 @@ public sealed class ScreenTextDetector
             menuFloor = null;
             dialogueAt = null;
             listAt = null;
+            infoBox = null;
+            infoTrack.Reset();
             mapPanelSeen = null;
             mapHold = default;
             notes = [];
@@ -837,6 +879,16 @@ public sealed class ScreenTextDetector
             NotePanel(null, 0);
             return false;
         }
+        // Bilgi kutusu ekranda (#1897): oyun sürüyor. Dükkânın tabelaları ve ürün yazıları kutuyla birlikte belirip menü
+        // sanılıyor, tabelalar çevrilip altyazı bekletiliyordu. Kutu kalkınca da aynı yazılardan menü açılmaz (menuFloor); kutu
+        // son görüldükten sonra beliren yazılardan (oyuncu duraklatma menüsünü açtı) açılır.
+        if (infoBox is not null && !menu)
+        {
+            menuFloor = infoTrack.SeenAt;
+            mapHold = default;
+            NotePanel(null, 0);
+            return false;
+        }
         // Tuş ipucu ve görev/HUD yazısı (MarkHud) menü bileşeni sayılmaz; zeminin sakinliğinde yazı karosu olarak kalır.
         var components = all.Where(item => !item.Tiles.All(index => tiles[index].IsHud)).ToList();
         var inside = all.SelectMany(item => item.Tiles).ToHashSet();
@@ -1148,7 +1200,8 @@ public sealed class ScreenTextDetector
     private List<WatchedArea> Current()
     {
         var panel = mapHold.Panel;
-        return [.. tracked.Select(item =>
+        IEnumerable<WatchedArea> box = infoBox is { } place ? [new WatchedArea(InfoBox.AreaId, InfoBox.AreaName, place)] : [];
+        return [.. box, .. tracked.Select(item =>
         {
             var region = Region(item.Cells);
             if (item.Menu && panel is { } open) region = Clipped(region, item.Tiles, open);

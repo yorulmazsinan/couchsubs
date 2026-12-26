@@ -23,7 +23,7 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
     public static func of(_ area: ExtraArea) -> ScreenTextKind? {
         switch area.id {
         case GameAreaPresets.phoneId: return .phone
-        case GameAreaPresets.helpId: return .help
+        case GameAreaPresets.helpId, InfoBox.areaId: return .help
         case MissionLine.areaId: return .mission
         default: return area.auto && area.menu ? .menu : nil
         }

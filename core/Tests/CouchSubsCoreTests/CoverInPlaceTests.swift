@@ -45,6 +45,8 @@ final class CoverInPlaceTests: XCTestCase {
         return try manifest.frames.compactMap { frame in
             guard let screen = frame.screen else { return nil }
             let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: directory.appendingPathComponent("ocr/screen/\(frame.id).json")))
+            // Bilgi kutusu kareleri (#1897) kendi denemesinde: InfoBoxTests.
+            if fixture.areas.contains(where: { InfoBox.isBox($0.id) }) { return nil }
             let source = try XCTUnwrap(CGImageSourceCreateWithURL(directory.appendingPathComponent(frame.file) as CFURL, nil))
             let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
             let areas = fixture.areas.filter { !$0.lines.isEmpty }.map { area in

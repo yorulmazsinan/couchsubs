@@ -45,7 +45,7 @@ enum class ScreenTextKind {
          */
         fun of(area: ExtraArea): ScreenTextKind? = when (area.id) {
             GameAreaPresets.PHONE_ID -> PHONE
-            GameAreaPresets.HELP_ID -> HELP
+            GameAreaPresets.HELP_ID, InfoBox.AREA_ID -> HELP
             MissionLine.AREA_ID -> MISSION
             else -> if (area.auto && area.menu) MENU else null
         }

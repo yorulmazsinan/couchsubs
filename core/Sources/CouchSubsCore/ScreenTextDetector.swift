@@ -215,10 +215,14 @@ public final class ScreenTextDetector: @unchecked Sendable {
         // Soluk yazı kuralı yalnız gerçek siyahı olan (ya da açılmış) karede (`DimTone.hasBlack`).
         let dimAllowed = black || table != nil
         let measured = Self.measure(lumas, width: pixels.width, table: table)
+        // GTA 6 bilgi kutusu (#1897, `InfoBox`): kendi alanıdır, karoları aday olmaz, o durdukça menü açılmaz.
+        let found = InfoBox.find(frame)
         return lock.withLock {
             if let last = lastSample, now - last < Self.sampleIntervalMs * pacing { return false }
             lastSample = now
             let before = current()
+            noteInfoBox(found, now: now, avoid: excluded + blocked)
+            let boxed = infoBox.map { [Self.padded($0)] } ?? []
             var candidate = [Bool](repeating: false, count: tiles.count)
             var paper = [Bool](repeating: false, count: tiles.count)
             var dimOnly = [Bool](repeating: false, count: tiles.count)
@@ -269,7 +273,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
                         && !onPage[index]
                         // Menü durumunda altyazı alanı dışlanmaz (menü satırları orada da olabilir).
                         && (menu || !Self.excluded(column, row, excluded))
-                        && !Self.excluded(column, row, blocked)
+                        && !Self.excluded(column, row, blocked) && !Self.excluded(column, row, boxed)
                     candidate[index] = textLike && allowed
                     dimOnly[index] = !lightOnDark && dim
                     paper[index] = !textLike && paperLike && allowed && now - tile.inkSince >= Self.stableMs
@@ -350,6 +354,43 @@ public final class ScreenTextDetector: @unchecked Sendable {
         }
     }
 
+    /// Ekrandaki bilgi kutusunun yeri (`InfoBox`); yoksa nil.
+    private var infoBox: CropRegion?
+    private var infoTrack = InfoBox.Track()
+
+    /// Bilgi kutusu izlenir; en az yarısı altyazı alanının, kullanıcının ek alanının ya da telefonun içindeyse kendi alanı olmaz.
+    private func noteInfoBox(_ found: TextBox?, now: Int, avoid: [CropRegion]) {
+        let region = infoTrack.next(found, now: now).map { CropRegion(top: $0.top, bottom: $0.bottom, left: $0.left, right: $0.right) }
+        let free = region.flatMap { box in
+            avoid.contains { other in
+                let w = min(box.right, other.right) - max(box.left, other.left)
+                let h = min(box.bottom, other.bottom) - max(box.top, other.top)
+                return w > 0 && h > 0 && w * h >= 0.5 * (box.right - box.left) * (box.bottom - box.top)
+            } ? nil : box
+        }
+        if (free == nil) != (infoBox == nil) {
+            notes.append(free.map { InfoBox.foundLine($0) } ?? InfoBox.goneLine)
+        }
+        infoBox = free
+        guard let free else { return }
+        // Kutu varken ekranda menü yok: tabelalardan açılmış menü hemen biter (`noteDialogue` gibi). Harita düzeni kalır.
+        if menu, mapHold.panel == nil {
+            menu = false
+            menuFloor = now
+            menuAnchors = []
+            tracked.removeAll { $0.menu }
+        }
+        // Kutunun parçalarından kurulmuş alan kalkar; kutuyu kendi alanı okur.
+        let place = Self.padded(free)
+        tracked.removeAll { $0.tiles.contains { Self.excluded($0 % Self.columns, $0 / Self.columns, [place]) } }
+    }
+
+    /// Yarım karo genişletilmiş yer: `excluded` kutuya değen her karoyu dışlar.
+    private static func padded(_ r: CropRegion) -> CropRegion {
+        let x = 0.5 / Double(columns), y = 0.5 / Double(rows)
+        return CropRegion(top: r.top - y, bottom: r.bottom + y, left: r.left - x, right: r.right + x)
+    }
+
     /// Menü listesi okunduktan sonra bu kadar süre konuşan adlı satır menüyü bitirmez, menü de süresi dolmuş sayılmaz.
     public static let listMs = 1500
     private var listAt: Int?
@@ -377,6 +418,8 @@ public final class ScreenTextDetector: @unchecked Sendable {
             dialogueAt = nil
             mapPanelSeen = nil
             mapHold = MapHold()
+            infoBox = nil
+            infoTrack = InfoBox.Track()
             notes = []
             areaLog = AutoAreaLog()
             tone.reset()
@@ -726,6 +769,15 @@ public final class ScreenTextDetector: @unchecked Sendable {
             notePanel(nil, quietShare: 0)
             return false
         }
+        // Bilgi kutusu ekranda (#1897): oyun sürüyor. Dükkânın tabelaları ve ürün yazıları kutuyla birlikte belirip menü
+        // sanılıyor, tabelalar çevrilip altyazı bekletiliyordu. Kutu kalkınca da aynı yazılardan menü açılmaz (`menuFloor`); kutu
+        // son görüldükten sonra beliren yazılardan (oyuncu duraklatma menüsünü açtı) açılır.
+        if infoBox != nil, !menu {
+            menuFloor = infoTrack.seenAt
+            mapHold = MapHold()
+            notePanel(nil, quietShare: 0)
+            return false
+        }
         // Tuş ipucu ve görev/HUD yazısı (`markHud`) menü bileşeni sayılmaz; zeminin sakinliğinde yazı karosu olarak kalır.
         let components = all.filter { !$0.tiles.allSatisfy { tiles[$0].isHud } }
         let inside = Set(all.flatMap(\.tiles))
@@ -988,7 +1040,8 @@ public final class ScreenTextDetector: @unchecked Sendable {
 
     private func current() -> [ExtraArea] {
         let panel = mapHold.panel
-        return tracked.map {
+        let boxes = infoBox.map { [ExtraArea(id: InfoBox.areaId, name: InfoBox.areaName, region: $0)] } ?? []
+        return boxes + tracked.map {
             var region = Self.region($0.cells)
             if $0.menu, let panel { region = Self.clipped(region, tiles: $0.tiles, panel: panel) }
             var area = ExtraArea(id: $0.id, name: Self.areaName, region: region, auto: true)

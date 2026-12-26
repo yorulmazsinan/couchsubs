@@ -37,7 +37,7 @@ public static class ScreenTextKinds
     public static ScreenTextKind? Of(WatchedArea area) => area.Id switch
     {
         GameAreaPresets.PhoneId => ScreenTextKind.Phone,
-        GameAreaPresets.HelpId => ScreenTextKind.Help,
+        GameAreaPresets.HelpId or InfoBox.AreaId => ScreenTextKind.Help,
         MissionLine.AreaId => ScreenTextKind.Mission,
         _ => area.Auto && area.Menu ? ScreenTextKind.Menu : null,
     };

@@ -306,6 +306,9 @@ object ButtonIcons {
             Base64.getEncoder().encodeToString(png(frame, icon.left, icon.top, icon.width, icon.height))
     }
 
+    /** Kutudaki simge şeklinin eni ve boyu (piksel); şekil yoksa null ([InfoBox.lines]). */
+    internal fun inkSize(frame: GrayFrame, box: TextBox): Pair<Int, Int>? = locate(frame, box)?.let { it.inkWidth to it.inkHeight }
+
     /** Karede bulunan simge: kesilecek parça (piksel, kırpma payıyla) ve simgenin kendi genişliği/yüksekliği. */
     private class Located(val left: Int, val top: Int, val width: Int, val height: Int, val inkWidth: Int, val inkHeight: Int)
 

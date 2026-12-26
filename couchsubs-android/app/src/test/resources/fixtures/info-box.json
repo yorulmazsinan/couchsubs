@@ -1,0 +1,190 @@
+{
+ "about": "GTA 6'nın sol kenardaki bilgi kutusu (#1897). frames: kutunun karedeki yeri [sol, üst, sağ, alt] ve kutudan çevrilen parçalar (\\ufffc: simge); testdata/frames'teki öteki bütün karelerde kutu yok. outside: kutu varken otomatik alandaki satır (ortası karede x, y) kalır mı. track: [ms, bulunan sağ kenar ya da null, bulunan alt kenar] → açık kutunun sağ kenarı ya da null.",
+ "tolerance": 0.004,
+ "frames": [
+  {
+   "frame": "gta6-1897-ipucu-merchants",
+   "box": [0.0167, 0.2667, 0.234, 0.369],
+   "rows": 3,
+   "texts": [
+    "Dirt Merchants offers exclusive builds to style and tune bikes for off-roading \ufffc"
+   ]
+  },
+  {
+   "frame": "gta6-1897-ipucu-motosiklet",
+   "box": [0.0167, 0.2667, 0.225, 0.369],
+   "rows": 3,
+   "texts": [
+    "They specialize in dirt bikes, but offer basic services for any motorcycle."
+   ]
+  },
+  {
+   "frame": "gta6-1897-ipucu-garaj",
+   "box": [0.0167, 0.2667, 0.216, 0.398],
+   "rows": 4,
+   "texts": [
+    "Specialty garages \ufffc will be marked while in a compatible vehicle, to access exclusive cosmetic and bodywork mods."
+   ]
+  }
+ ],
+ "outside": {
+  "box": [0.0167, 0.2667, 0.234, 0.369],
+  "lines": [
+   {
+    "text": "builds to style and tune bikes for",
+    "x": 0.12,
+    "y": 0.32,
+    "kept": false
+   },
+   {
+    "text": "ZENITH",
+    "x": 0.15,
+    "y": 0.53,
+    "kept": false
+   },
+   {
+    "text": "LUBRICANTS",
+    "x": 0.15,
+    "y": 0.385,
+    "kept": false
+   },
+   {
+    "text": "MAXIMUM DURABILITY",
+    "x": 0.2,
+    "y": 0.81,
+    "kept": false
+   },
+   {
+    "text": "RECENTER L3",
+    "x": 0.4,
+    "y": 0.55,
+    "kept": true
+   },
+   {
+    "text": "DISMOUNT",
+    "x": 0.9,
+    "y": 0.93,
+    "kept": true
+   },
+   {
+    "text": "Sorry, we are closed",
+    "x": 0.5,
+    "y": 0.5,
+    "kept": true
+   }
+  ]
+ },
+ "glyphs": {
+  "yes": [
+   "I",
+   "1",
+   "•",
+   "13",
+   "(H",
+   "1y"
+  ],
+  "no": [
+   "&",
+   "+",
+   "to",
+   "any",
+   "motorcycle.",
+   "The"
+  ]
+ },
+ "paragraphs": [
+  {
+   "lines": [
+    "\ufffc Accelerate",
+    "\ufffc Brake and reverse"
+   ],
+   "texts": [
+    "\ufffc Accelerate",
+    "\ufffc Brake and reverse"
+   ]
+  },
+  {
+   "lines": [
+    "This is your house \ufffc Brian lets",
+    "you stay here."
+   ],
+   "texts": [
+    "This is your house \ufffc",
+    "Brian lets you stay here."
+   ]
+  },
+  {
+   "lines": [
+    "Press \ufffc to open the",
+    "phone. Use it to call",
+    "your friends."
+   ],
+   "texts": [
+    "Press \ufffc to open the phone. Use it to call your friends."
+   ]
+  },
+  {
+   "lines": [
+    "Follow the car.",
+    "Stay out of sight."
+   ],
+   "texts": [
+    "Follow the car.",
+    "Stay out of sight."
+   ]
+  },
+  {
+   "lines": [
+    "Hold \ufffc",
+    "to sprint. I run faster",
+    "than you."
+   ],
+   "texts": [
+    "Hold \ufffc to sprint. I run faster than you."
+   ]
+  }
+ ],
+ "track": [
+  {
+   "note": "iki örnekte açılır, 700 ms görülmeyince kapanır",
+   "steps": [
+    [0, 0.234, 0.369],
+    [100, 0.234, 0.369],
+    [200, null, 0],
+    [700, null, 0],
+    [800, null, 0]
+   ],
+   "open": [null, 0.234, 0.234, 0.234, null]
+  },
+  {
+   "note": "tek örnekte bulunan kutu açılmaz",
+   "steps": [
+    [0, 0.234, 0.369],
+    [100, null, 0],
+    [200, 0.234, 0.369],
+    [300, null, 0]
+   ],
+   "open": [null, null, null, null]
+  },
+  {
+   "note": "sağ kenarı bir an geniş ölçülen kutu yerinde kalır",
+   "steps": [
+    [0, 0.234, 0.369],
+    [100, 0.234, 0.369],
+    [200, 0.3, 0.369],
+    [300, 0.234, 0.369]
+   ],
+   "open": [null, 0.234, 0.234, 0.234]
+  },
+  {
+   "note": "yeni kutu iki örnekte yerini alır",
+   "steps": [
+    [0, 0.234, 0.369],
+    [100, 0.234, 0.369],
+    [200, 0.216, 0.398],
+    [300, 0.216, 0.398]
+   ],
+   "open": [null, 0.234, 0.234, 0.216]
+  }
+ ]
+}

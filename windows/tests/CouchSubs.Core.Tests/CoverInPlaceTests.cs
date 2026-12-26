@@ -44,6 +44,8 @@ public class CoverInPlaceTests
             if (!frame.TryGetProperty("screen", out var screen)) continue;
             var id = frame.GetProperty("id").GetString()!;
             using var fixture = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "ocr", "screen", id + ".json")));
+            // Bilgi kutusu kareleri (#1897) kendi denemesinde: InfoBoxTests.
+            if (fixture.RootElement.GetProperty("areas").EnumerateArray().Any(area => InfoBox.IsBox(area.GetProperty("id").GetString()!))) continue;
             var clear = screen.TryGetProperty("clear", out var zones) ? zones.EnumerateArray().Select(Box).ToList() : [];
             var areas = new List<(CropRegion, Reading, bool)>();
             foreach (var area in fixture.RootElement.GetProperty("areas").EnumerateArray())

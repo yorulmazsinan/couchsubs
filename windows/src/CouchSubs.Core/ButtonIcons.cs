@@ -279,6 +279,10 @@ public static class ButtonIcons
         return "data:image/png;base64," + Convert.ToBase64String(Png(frame.Crop(ink.Left, ink.Top, ink.Width, ink.Height)));
     }
 
+    /// <summary>Kutudaki simge şeklinin eni ve boyu (piksel); şekil yoksa null (<see cref="InfoBox.Lines"/>).</summary>
+    internal static (int Width, int Height)? InkSize(Frame frame, TextBox box) =>
+        Locate(frame, box) is { } ink ? (ink.InkWidth, ink.InkHeight) : null;
+
     /// <summary>Kutudaki simgenin karedeki yeri (piksel, kenar payıyla); simge yoksa null. Bkz. <see cref="Crop"/>.</summary>
     private static (int Left, int Top, int Width, int Height, int InkWidth, int InkHeight)? Locate(Frame frame, TextBox box)
     {
