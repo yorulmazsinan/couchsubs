@@ -2,11 +2,26 @@
 package com.couchsubs.mobile.service
 
 import com.couchsubs.mobile.core.GamePackLibrary
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayedGameReleaseTest {
+    /** Paketler ayarda kapalıyken (hiç okunmadı) oyun seçimi paketleri okutmaz: ekranı saniyelerce bekletirdi. */
+    @Test
+    fun choosingAGameDoesNotOpenThePacks() {
+        var opened = 0
+        val library = GamePackLibrary({ opened++; emptyList() }, userDirectory = null)
+        PlayedGame.packs = library
+        PlayedGame.choose("Elden Ring")
+        PlayedGame.consoleReported(null)
+        PlayedGame.stop()
+        assertEquals(0, opened)
+        assertFalse(library.isLoaded)
+    }
+
     @Test
     fun stoppedSessionDoesNotKeepThePackLibrary() {
         // #1282: biten oturumun kitaplığı tutuluyordu; sonraki oturum yenisini açarken bellek yetmiyor, paketsiz sürüyordu.

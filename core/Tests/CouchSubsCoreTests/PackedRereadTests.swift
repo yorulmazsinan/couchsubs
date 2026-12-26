@@ -17,14 +17,13 @@ private final class PackedSender: SubtitleSending {
 }
 private final class PackedTranslator: TextTranslator {
     var requested: [String] = []
-    var open = false
-    var gates: [CheckedContinuation<Void, Never>] = []
+    private let gate = TestGate()
     func translate(_ text: String) async throws -> String {
         requested.append(text)
-        if !open { await withCheckedContinuation { gates.append($0) } }
+        await gate.wait()
         return "TR: " + text
     }
-    func release() { open = true; gates.forEach { $0.resume() }; gates.removeAll() }
+    func release() { gate.open() }
 }
 
 @MainActor

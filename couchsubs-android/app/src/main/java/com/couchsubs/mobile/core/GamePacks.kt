@@ -335,7 +335,11 @@ class GamePackLibrary(
     data class Info(val id: String, val title: String, val entries: Int, val builtIn: Boolean)
 
     private val lock = Any()
-    private var loaded = false
+    /** Dosyaların okunması boyunca tutulur (ilk okuma ve [reload] sıraya girer); [lock] okuma sırasında hiç tutulmaz. */
+    private val loading = Any()
+    /** Paketler bir kez okundu mu. Soran okumayı başlatmaz ve beklemez. */
+    @Volatile var isLoaded = false
+        private set
     private var packs: List<Pair<GamePack, Boolean>> = emptyList()
     @Volatile private var disabled: Set<String> = emptySet()
     /**
@@ -354,9 +358,9 @@ class GamePackLibrary(
         private set
 
     val infos: List<Info>
-        get() = synchronized(lock) {
-            loadIfNeeded()
-            packs.map { (pack, builtIn) -> Info(pack.id, pack.title, pack.size, builtIn) }
+        get() {
+            ensureLoaded()
+            return synchronized(lock) { packs }.map { (pack, builtIn) -> Info(pack.id, pack.title, pack.size, builtIn) }
         }
 
     /** Kapatılan paket kimlikleri (ayarlardan). */
@@ -369,13 +373,7 @@ class GamePackLibrary(
      * çözmek yavaş telefonda saniyeler sürüyor, kilidi o süre tutan yeniden okuma her paket sorgusunu bekletiyordu
      * (iPhone'da açılışta 0x8BADF00D, CS-E4NP92). Okuma sürerken sorgular eski paketlerle yanıtlanır.
      */
-    fun reload() {
-        val list = readPacks()
-        synchronized(lock) {
-            loaded = true
-            install(list)
-        }
-    }
+    fun reload() = synchronized(loading) { install(readPacks()) }
 
     /** Yüklemeyi şimdi yapar (açılışta arka planda; ilk altyazı beklemesin). */
     fun warmUp() {
@@ -421,10 +419,8 @@ class GamePackLibrary(
     fun limitLog(game: String?): String? {
         val name = game ?: return null
         val key = GameName.key(name).takeIf { it.isNotEmpty() } ?: return null
-        val current = synchronized(lock) {
-            loadIfNeeded()
-            packs
-        }
+        ensureLoaded()
+        val current = synchronized(lock) { packs }
         val titles = limitIndices(current.map { it.first.id to it.first.title }, key, disabled).sorted().map { index ->
             val pack = current[index].first
             if (pack.id.startsWith(COMMUNITY_PREFIX)) "${pack.title} (içe aktarılan)" else pack.title
@@ -435,10 +431,8 @@ class GamePackLibrary(
 
     /** Satırın tamamı için paketteki Türkçe ve paketin kimliği (parçalara bölme yok; bkz. [PackLookup]). */
     fun findWithPack(text: String): PackMatch? {
-        val (current, key) = synchronized(lock) {
-            loadIfNeeded()
-            packs to limitKey
-        }
+        ensureLoaded()
+        val (current, key) = synchronized(lock) { packs to limitKey }
         if (current.isEmpty()) return null
         val only = searched(current, key)
         if (only?.isEmpty() == true) return null
@@ -453,10 +447,8 @@ class GamePackLibrary(
      * düzeltmesiyle ([PackFuzzy.variants]) tam anahtar, sonra bulanık imza. Hiç tam eşleşme olmadıysa null.
      */
     fun nearestWithPack(text: String): PackMatch? {
-        val (current, chosen, limit) = synchronized(lock) {
-            loadIfNeeded()
-            Triple(packs, scope, limitKey)
-        }
+        ensureLoaded()
+        val (current, chosen, limit) = synchronized(lock) { Triple(packs, scope, limitKey) }
         // Elle seçilen oyunda bulanık arama da hep onun paketinde (tam eşleşme beklenmez); paketi yoksa yapılmaz.
         val only = searched(current, limit)
         // Elle seçilen oyunda bütün paketlerine (sonraki önce) bakılır; seçim yoksa son tam eşleşmenin paketine.
@@ -560,15 +552,29 @@ class GamePackLibrary(
 
     fun find(text: String): String? = findWithPack(text)?.text
 
-    private fun loadIfNeeded() {
-        if (loaded) return
-        loaded = true
-        install(readPacks())
+    /**
+     * İlk okuma. Kilidin ([lock]) dışında yapılır: bütün paketleri okumak telefonda saniyeler sürüyor, o sırada oyun seçilince
+     * ([limitToGame]) ekran okumanın bitmesini bekliyordu (iPhone'da 4-9 sn donma). Paketleri soran arka plan işi okuma bitene
+     * kadar bekler; aynı anda soranlar için bir kez okunur. Bellek yetmezse yeniden denenmez (her satırda yeniden okunurdu).
+     */
+    private fun ensureLoaded() {
+        if (isLoaded) return
+        synchronized(loading) {
+            if (isLoaded) return
+            val list = try {
+                readPacks()
+            } catch (error: Throwable) {
+                isLoaded = true
+                throw error
+            }
+            install(list)
+        }
     }
 
-    /** Kilit altında çağrılır; yalnız takas. */
-    private fun install(list: List<Pair<GamePack, Boolean>>) {
+    /** Yeni listeyi takar. */
+    private fun install(list: List<Pair<GamePack, Boolean>>) = synchronized(lock) {
         packs = list
+        isLoaded = true
         isOpen = list.isNotEmpty()
         scope = null
         distinctive = null

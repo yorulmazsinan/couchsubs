@@ -21,15 +21,14 @@ private final class GrowingSender: SubtitleSending {
 /// Çeviri "TR: " + harfleri ROT13 ile kaydırılmış kaynak (kaynağa benzemesin; "zaten hedef dilde" sayılmasın).
 private final class GrowingTranslator: TextTranslator {
     var requested: [String] = []
-    var open: Bool
-    var gates: [CheckedContinuation<Void, Never>] = []
-    init(blocked: Bool) { open = !blocked }
+    private let gate: TestGate
+    init(blocked: Bool) { gate = TestGate(open: !blocked) }
     func translate(_ text: String) async throws -> String {
         requested.append(text)
-        if !open { await withCheckedContinuation { gates.append($0) } }
+        await gate.wait()
         return "TR: " + GrowingLinesTests.rot13(text)
     }
-    func release() { open = true; gates.forEach { $0.resume() }; gates.removeAll() }
+    func release() { gate.open() }
 }
 
 /// Uzun altyazı satırları: aşama aşama beliren satır tek altyazıdır ve yerinde güncellenir, yazı tanıma farkıyla okunan

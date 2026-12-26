@@ -105,6 +105,60 @@ final class GamePackTests: XCTestCase {
         return GamePackLibrary(bundled: directory, user: nil)
     }
 
+    /// Paketler ilk kez okunurken oyun sınırı konur ve kapsam sorulur, hiçbiri okumayı beklemez: açılıştan hemen sonra
+    /// "Çeviriyi Başlat"a basınca iPhone ekranı 4-9 sn donuyordu (App Store donma kayıtları). Satır soran okumayı bekler;
+    /// aynı anda soranlar için bir kez okunur. Windows ve Android ile aynı.
+    func testFirstLoadDoesNotBlockTheGameLimit() throws {
+        let library = try eldenAndRdr()
+        let reading = expectation(description: "okuma başladı"), release = DispatchSemaphore(value: 0)
+        var loads = 0
+        library.beforeLoad = { loads += 1; reading.fulfill(); release.wait() }
+        let answered = expectation(description: "satır soranlar")
+        answered.expectedFulfillmentCount = 3
+        for _ in 0..<3 {
+            DispatchQueue.global().async {
+                if library.translation(forKey: PackKey.key("Easy, girl.")!) == "Sakin ol kızım." { answered.fulfill() }
+            }
+        }
+        wait(for: [reading], timeout: 5)
+        let limited = expectation(description: "sınır beklemedi")
+        DispatchQueue.global().async {
+            library.limit(toGame: "Elden Ring")
+            _ = (library.searchScope, library.scopeTitle, library.takeDistinctiveHit(), library.isLoaded)
+            limited.fulfill()
+        }
+        wait(for: [limited], timeout: 5)
+        XCTAssertFalse(library.isLoaded)
+        release.signal()
+        wait(for: [answered], timeout: 5)
+        XCTAssertTrue(library.isLoaded)
+        XCTAssertEqual(loads, 1)
+        // Okuma sürerken konan sınır geçerli.
+        XCTAssertNil(library.match("Easy, girl."))
+        XCTAssertEqual(library.match("Let's go.")?.text, "Gidelim.")
+    }
+
+    /// Okuma sürerken seçilen oyunun günlük satırı ekranı bekletmez, okuma bitince bir kez yazılır.
+    @MainActor
+    func testLimitLineIsLoggedAfterTheFirstLoad() async throws {
+        let library = try eldenAndRdr()
+        let release = DispatchSemaphore(value: 0)
+        library.beforeLoad = { release.wait() }
+        let choice = GameChoice(defaults: TestDefaults.make("game-choice"))
+        var log: [String] = []
+        choice.onLog = { log.append($0) }
+        choice.packs = library
+        choice.start(console: "PS5") { false }
+        choice.choose("Elden Ring")
+        choice.consoleReported(nil)
+        XCTAssertEqual(log, [])
+        release.signal()
+        for _ in 0..<200 where log.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        choice.consoleReported(nil)
+        XCTAssertEqual(log, ["Paket araması seçilen oyunla sınırlı (Elden Ring): Elden Ring"])
+        choice.stop()
+    }
+
     /// Tek tek kapatılan paketten satır gelmez, öbür paketler sürer (iPhone'daki kapalı karo ile aynı kural).
     func testDisabledPackGivesNoLines() throws {
         let library = try eldenAndRdr()

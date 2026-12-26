@@ -252,7 +252,9 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
     public string? Folder => userDirectory;
 
     private readonly object gate = new();
-    private bool loaded;
+    /// <summary>Dosyaların okunması boyunca tutulur (ilk okuma ve <see cref="Reload"/> sıraya girer); okuma sırasında <see cref="gate"/> hiç tutulmaz.</summary>
+    private readonly object loading = new();
+    private volatile bool loaded;
     private Dictionary<ulong, string> entries = [];
     private IReadOnlyList<GamePack> loadedPacks = [];
     /// <summary>
@@ -287,8 +289,11 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
     /// <summary>Kurulu paketler; ilk çağrıda yüklenir.</summary>
     public IReadOnlyList<Info> Packs
     {
-        get { lock (gate) { LoadIfNeeded(); return infos; } }
+        get { EnsureLoaded(); lock (gate) return infos; }
     }
+
+    /// <summary>Paketler bir kez okundu mu. Soran okumayı başlatmaz ve beklemez.</summary>
+    public bool IsLoaded => loaded;
 
     /// <summary>
     /// Paketleri (yeniden) okur. Bozuk dosya sessizce atlanır. Dosyalar kilidin dışında okunur, kilit altında yalnız yeni
@@ -298,12 +303,7 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
     /// </summary>
     public void Reload()
     {
-        var snapshot = Read();
-        lock (gate)
-        {
-            loaded = true;
-            Apply(snapshot);
-        }
+        lock (loading) Install(Read());
     }
 
     /// <summary>Yüklemeyi şimdi yapar (açılışta arka planda çağrılır; ilk altyazı beklemesin).</summary>
@@ -313,11 +313,8 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
     public string? Translation(string key)
     {
         if (PackKey.Number(key) is not { } number) return null;
-        lock (gate)
-        {
-            LoadIfNeeded();
-            return entries.GetValueOrDefault(number);
-        }
+        EnsureLoaded();
+        lock (gate) return entries.GetValueOrDefault(number);
     }
 
     /// <summary>
@@ -407,9 +404,9 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
         Dictionary<ulong, string> current;
         IReadOnlyList<GamePack> packs;
         int[]? only;
+        EnsureLoaded();
         lock (gate)
         {
-            LoadIfNeeded();
             current = entries;
             packs = loadedPacks;
             only = LimitedPacks();
@@ -465,9 +462,9 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
         Dictionary<ulong, string> current;
         List<GamePack> searched;
         Func<ulong, string?> translation;
+        EnsureLoaded();
         lock (gate)
         {
-            LoadIfNeeded();
             current = entries;
             // Elle seçilen oyunda bulanık arama da hep onun paketlerinde, Türkçesi de oradan; paketi yoksa yapılmaz.
             if (LimitedPacks() is { } limit)
@@ -549,11 +546,33 @@ public sealed class GamePackLibrary(Func<IEnumerable<(string Name, byte[] Data)>
         return low < sorted.Count && sorted[low] == key;
     }
 
-    private void LoadIfNeeded()
+    /// <summary>
+    /// İlk okuma. Kilidin (<see cref="gate"/>) dışında yapılır: bütün paketleri okumak saniyeler sürüyor. Okuma kilit
+    /// altındayken açılıştan hemen sonra "Çeviriyi Başlat"a basınca arayüz oyun sınırını koyarken (<see cref="LimitToGame"/>)
+    /// okumanın bitmesini bekliyordu (iPhone'da 4-9 sn donma). Paketleri soran arka plan işi okuma bitene kadar bekler; aynı
+    /// anda soranlar için bir kez okunur. Okuma hata verirse yeniden denenmez (her satırda yeniden okunurdu).
+    /// </summary>
+    private void EnsureLoaded()
     {
         if (loaded) return;
-        loaded = true;
-        Apply(Read());
+        lock (loading)
+        {
+            if (loaded) return;
+            Snapshot snapshot;
+            try { snapshot = Read(); }
+            catch { loaded = true; throw; }
+            Install(snapshot);
+        }
+    }
+
+    /// <summary>Yeni listeyi takar.</summary>
+    private void Install(Snapshot snapshot)
+    {
+        lock (gate)
+        {
+            Apply(snapshot);
+            loaded = true;
+        }
     }
 
     /// <summary>Okunan ve birleştirilen paketler; kilit gerektirmeden hazırlanır.</summary>

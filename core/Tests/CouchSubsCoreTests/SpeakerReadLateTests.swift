@@ -16,14 +16,13 @@ private final class LateSender: SubtitleSending {
 }
 private final class LateTranslator: TextTranslator {
     var requested: [String] = []
-    var open = true
-    var gates: [CheckedContinuation<Void, Never>] = []
+    let gate = TestGate(open: true)
     func translate(_ text: String) async throws -> String {
         requested.append(text)
-        if !open { await withCheckedContinuation { gates.append($0) } }
+        await gate.wait()
         return "Çeviri \(requested.count)."
     }
-    func release() { open = true; gates.forEach { $0.resume() }; gates.removeAll() }
+    func release() { gate.open() }
 }
 
 /// X'te iki kişi: diyalogda her altyazı iki kez çıkıyor, önce beyaz (adsız), sonra adıyla renkli. Renkli konuşan adı ilk
@@ -44,7 +43,7 @@ final class SpeakerReadLateTests: XCTestCase {
         pipeline.showSpeakerNames = showNames
         for index in frames.indices {
             await pipeline.process(image, region: CropRegion())
-            if translator.open { await pipeline.waitForTranslations() }
+            if translator.gate.isOpen { await pipeline.waitForTranslations() }
             if index == 0 {
                 for _ in 0..<1000 where translator.requested.isEmpty { await Task.yield() }
             }
@@ -86,7 +85,7 @@ final class SpeakerReadLateTests: XCTestCase {
 
     func testNameReadWhileTranslatingShowsOnlyTheNamedLine() async {
         let translator = LateTranslator()
-        translator.open = false
+        translator.gate.close()
         let sender = await replay(["We need to go now.", "JASON: We need to go now.", "JASON: We need to go now."],
                                   translator: translator)
         XCTAssertEqual(translator.requested, ["We need to go now."])
