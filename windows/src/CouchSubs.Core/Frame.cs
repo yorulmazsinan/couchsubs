@@ -285,6 +285,11 @@ public interface ITextReader
     /// menü, görev ve bilgi yazıları okumadan düşüyordu (GTA 6: "Ekranı çevir yalnız altyazıyı çeviriyor").
     /// </summary>
     Reading ReadScreen(Frame image) => ReadLines(image, false);
+    /// <summary>
+    /// Yazı tanımanın gerçekte okuduğu dil (BCP-47); bilinmiyorsa ya da dile bağlı değilse null. Oyun dilinin Windows paketi
+    /// yoksa kullanıcının başka bir dili okur (#1958); "oturum başladı" satırına girer (SessionSummary.Ocr).
+    /// </summary>
+    string? RecognizerLanguage => null;
 }
 
 /// <summary>

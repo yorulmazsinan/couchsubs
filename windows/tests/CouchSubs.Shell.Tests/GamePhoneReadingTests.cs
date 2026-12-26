@@ -55,6 +55,19 @@ public class GamePhoneReadingTests
         Assert.Equal("yazı tanıma: Windows (gelişmiş seçili ama açılamadı)", SessionSummary.Ocr(OcrEngine.Advanced, advancedActive: false));
     }
 
+    /// <summary>Oyun dilinin Windows paketi yoksa hangi dilin okuduğu da yazılır (#1958); bölge farkı (en-US / en) yazılmaz.</summary>
+    [Fact]
+    public void SessionLogSaysWhichLanguageWindowsReadsWith()
+    {
+        Assert.Equal("yazı tanıma: Windows", SessionSummary.Ocr(OcrEngine.Windows, false, "en", "en-US"));
+        Assert.Equal("yazı tanıma: Windows", SessionSummary.Ocr(OcrEngine.Windows, false, "zh-Hans", "zh-Hans-CN"));
+        Assert.Equal("yazı tanıma: Windows", SessionSummary.Ocr(OcrEngine.Windows, false, "en", null));
+        Assert.Equal("yazı tanıma: Windows (en paketi yok, tr okuyor)", SessionSummary.Ocr(OcrEngine.Windows, false, "en", "tr"));
+        Assert.Equal("yazı tanıma: Windows (gelişmiş seçili ama açılamadı; ja paketi yok, tr okuyor)",
+            SessionSummary.Ocr(OcrEngine.Advanced, false, "ja", "tr-TR"));
+        Assert.Equal("yazı tanıma: gelişmiş", SessionSummary.Ocr(OcrEngine.Advanced, true, "en", "tr"));
+    }
+
     [Fact]
     public void SessionLogSaysWhetherThePhoneIsRead()
     {

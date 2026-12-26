@@ -4665,7 +4665,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         ActiveSourceLanguage = settings.SourceLanguage;
         var reader = services.MakeReader(settings.SourceLanguage, settings.OcrEngine);
         activeReader = reader;
-        ocrSummary = SessionSummary.Ocr(settings.OcrEngine, reader is FallbackTextReader);
+        ocrSummary = SessionSummary.Ocr(settings.OcrEngine, reader is FallbackTextReader, settings.SourceLanguage, reader?.RecognizerLanguage);
         // Gelişmiş yazı tanıma Windows'un dil paketine gerek duymaz.
         OcrMissing = reader is null || (!(settings.OcrEngine == OcrEngine.Advanced && AdvancedOcrInstalled)
                                         && !services.HasOcrLanguage(settings.SourceLanguage));

@@ -62,6 +62,11 @@ internal sealed class XboxStreamSession(XboxBridge bridge, XboxConsole console, 
     /// </summary>
     private FrameCadence cadence = new();
     private readonly SystemCpuLoad cpu = new();
+    /// <summary>Sayfanın kareyi en çok indireceği genişlik; 10 sn'lik özete göre 1280, 1600 ya da 1920 (#1958). Arayüz iş parçacığında değişir.</summary>
+    private readonly XboxFrameWidth frameWidth = new();
+    /// <summary>Son özetten bu yana çözülen kareler: sayı, çözme süresi ve istenen kare aralığı toplamı (<see cref="decodeGate"/>).</summary>
+    private readonly object decodeGate = new();
+    private (int Frames, double DecodeMs, double IntervalMs) decoded;
 
     public void UseCadence(FrameCadence value) => cadence = value;
 
@@ -429,7 +434,11 @@ internal sealed class XboxStreamSession(XboxBridge bridge, XboxConsole console, 
                     break;
                 case "pipe":
                     // Oynatıcının 10 sn'lik özeti: yakalama ana iş parçacığını ne kadar tuttu, kare onayı aralıkları (#1314).
-                    Log(XboxPlayerPipe.Describe(message));
+                    Log(XboxPlayerPipe.Describe(message, frameWidth.Width));
+                    (int Frames, double DecodeMs, double IntervalMs) work;
+                    lock (decodeGate) (work, decoded) = (decoded, default);
+                    if (frameWidth.Report(XboxPlayerPipe.Measure(message, work.Frames, work.DecodeMs, work.IntervalMs), Environment.TickCount64) is { } resized)
+                        Log(resized);
                     break;
                 case "ice":
                     // RTCPeerConnection.iceConnectionState: görüntü bekçisi asıl ICE durumunu görür (Mac/iPhone, Android gibi).
@@ -598,6 +607,9 @@ internal sealed class XboxStreamSession(XboxBridge bridge, XboxConsole console, 
         watch = new XboxFirstFrameWatch();
         lastAudioOnly = false;
         connectedAt = Environment.TickCount64;
+        // Yeni bağlantı 1280 genişlikte başlar; önceki bağlantının ölçümü sayılmaz (#1958).
+        frameWidth.Connected(connectedAt);
+        lock (decodeGate) decoded = default;
         var view = browser;
         watchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         watchTimer.Tick += (_, _) =>
@@ -699,7 +711,10 @@ internal sealed class XboxStreamSession(XboxBridge bridge, XboxConsole console, 
                 }
                 if (bytes != null)
                 {
+                    var started = System.Diagnostics.Stopwatch.GetTimestamp();
                     var frame = DecodeJpeg(bytes, streamSize);
+                    var decodeMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    lock (decodeGate) decoded = (decoded.Frames + 1, decoded.DecodeMs + decodeMs, decoded.IntervalMs + cadence.IntervalMs);
                     Interlocked.Increment(ref connectionFrames);
                     FrameReceived?.Invoke(frame);
                 }
@@ -715,7 +730,7 @@ internal sealed class XboxStreamSession(XboxBridge bridge, XboxConsole console, 
                 var next = cadence.IntervalMs;
                 view?.Dispatcher.InvokeAsync(() =>
                 {
-                    try { if (browser == view) view.CoreWebView2?.PostWebMessageAsJson($"{{\"kind\":\"frameDone\",\"nextMs\":{next}}}"); }
+                    try { if (browser == view) view.CoreWebView2?.PostWebMessageAsJson($"{{\"kind\":\"frameDone\",\"nextMs\":{next},\"maxWidth\":{frameWidth.Width}}}"); }
                     catch { /* Oynatıcı bu arada kapandı. */ }
                 });
             }
