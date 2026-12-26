@@ -204,6 +204,23 @@ final class RemotePlayLogTests: XCTestCase {
         XCTAssertFalse(text.contains("yazılmamalı"))
     }
 
+    /// Dosya 1 MB'yi geçince eski yarısı silinir; kalan kısım satır başından başlar, yeni satır sonuna yazılır.
+    func testOlderHalfIsDroppedWhenTheFileIsFull() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("remoteplay-log-\(UUID())")
+        let file = folder.appendingPathComponent("remoteplay.log")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let line = "[2026-12-26 12:00:00] eski satır\n"
+        try Data(String(repeating: line, count: (1 << 20) / line.utf8.count + 1).utf8).write(to: file)
+        RemotePlayLog.enable(file: file)
+        RemotePlayLog.write("yeni satır")
+        RemotePlayLog.disable()
+        let text = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertLessThan(text.utf8.count, (1 << 19) + 200)
+        XCTAssertTrue(text.hasPrefix(line))
+        XCTAssertTrue(text.hasSuffix("] yeni satır\n"))
+    }
+
     func testDisplayPathPointsToUserLogs() {
         XCTAssertTrue(RemotePlayLog.defaultFile.path.hasSuffix("Library/Logs/CouchSubs/remoteplay.log"))
         XCTAssertEqual(RemotePlayLog.displayPath, "~/Library/Logs/CouchSubs/remoteplay.log")
