@@ -358,6 +358,8 @@ public final class SubtitlePipeline {
     /// Doğruysa bu karede okunan blok `echo`'ya kaydedilmez: ekranda menü var, altyazı bekletiliyor; okunan menü satırları
     /// altyazı sayılmaz (yoksa menünün kendi çevirisi metin eşleşmesiyle atılırdı). Windows: EchoPaused.
     public var echoPaused: (() -> Bool)?
+    /// Karedeki kutu basılı sayfanın (kitap) üstünde mi; uygulama `ScreenTextDetector.onPage` verir (`PrintedPage`, #1385).
+    public var onPage: ((TextBox) -> Bool)?
     /// Paket isabetinde satırın geldiği paket (günlük için; bilinmiyorsa nil).
     public var packName: (() -> String?)?
     /// Oturumun (hat kurulunca ya da sıfırlanınca) başladığı an; ilk karenin ne kadar sonra geldiği günlüğe yazılır.
@@ -586,6 +588,17 @@ public final class SubtitlePipeline {
                 }
                 seen = Reading(lines: kept)
                 countReject(unconfirmed ? "telefon adayı bekletti" : "telefon yazısı")
+            }
+        }
+        // Elde tutulan kitabın sayfasındaki satır altyazı değildir (`PrintedPage`, #1385): görev satırı ve bekçi yolları da
+        // onu çevirmez, ekran yazısı aynı metnin okuma panelini altyazının yankısı saymaz.
+        if let onPage {
+            let page = PrintedPage.split(seen, place: place, onPage: onPage, ink: InkTone.pageSampler(area))
+            if !page.dropped.isEmpty {
+                let texts = page.dropped.map(\.text)
+                logSceneText(texts.joined(separator: " "), PrintedPage.reason)
+                silence.paper(texts, at: now())
+                seen = page.kept
             }
         }
         if let first = ownLines.first, first.text != loggedOwn {

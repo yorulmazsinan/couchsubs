@@ -69,6 +69,7 @@ public static class PhoneTrace
         GamePhoneGeometry.Step.Shape => "boy/oran tutmadı",
         GamePhoneGeometry.Step.Rim => "kasa kenarı düz değil",
         GamePhoneGeometry.Step.Sides => "yan kenarlar zayıf",
+        GamePhoneGeometry.Step.Text => "yan kenar yazının içinden geçiyor",
         GamePhoneGeometry.Step.Implausible => "kutu akla yatkın değil",
         _ => "bulundu",
     };

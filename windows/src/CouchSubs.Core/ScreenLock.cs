@@ -239,6 +239,40 @@ internal sealed class ScreenLock
         return new Diff(gone, added, changed, moved, Math.Max(old.Count, fresh.Count));
     }
 
+    /// <summary>
+    /// Okuma panelinin kaydığı (#1385, GTA 6 kitabının "SHOW TEXT" paneli): uzun bir paragraf (en az <see cref="ScrollKey"/>
+    /// harf) aynı yazıyla, boyu değişmeden en az <see cref="ScrollShift"/> yukarıda ya da aşağıda okundu. Bir iki satırlık
+    /// kaymada paragrafın eski ve yeni kutusu yarıdan çok örtüştüğü için kilit kutuyu eski yerinde tutuyordu; özgün yazının izi
+    /// kaçınca çeviri kalkıyor, ekran değişti sayılana dek (iki tur) dönmüyordu. Tek okuma yeter: aynı uzun yazı başka
+    /// yerdeyse kaymıştır. Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static bool Scrolled(IReadOnlyList<Block> old, IReadOnlyList<Block> fresh)
+    {
+        foreach (var block in old)
+        {
+            if (block.Key.Length < ScrollKey) continue;
+            var same = fresh.Where(other => Similar(other.Key, block.Key)).ToList();
+            if (same.Count == 0) continue;
+            var nearest = same.MinBy(other => Math.Abs(other.Box.Top - block.Box.Top));
+            double top = nearest.Box.Top - block.Box.Top, bottom = nearest.Box.Bottom - block.Box.Bottom;
+            if (Math.Abs(top) >= ScrollShift && Math.Abs(top - bottom) <= ScrollShift / 2) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Hazır alanın yarısını okuyup kilitlediği yazının bütününü öncelikli yol (otomatik ekran yazısı) okudu: yuvanın yazısı
+    /// aynı yerdeki daha uzun yazının parçası. #1385: okuma paneli açılınca sol üstteki yardım alanı paragrafın yalnız ilk
+    /// satırını kilitliyor, panelin tamamı birkaç saniye çizilmiyordu (dokuz bloktan biri yeni: ekran değişmiş sayılmıyordu).
+    /// Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static bool Completed(IReadOnlyList<Slot> slots, IReadOnlyList<Block> blocks) =>
+        slots.Any(slot => slot.Observed && blocks.Any(block => block.Route < slot.Route && block.Key.Length > slot.Key.Length
+            && Overlap(block.Box, slot.Box) >= SamePlace && Part(slot.Key, block.Key) && !Similar(slot.Key, block.Key)));
+
+    internal const int ScrollKey = 40;
+    internal const double ScrollShift = 0.02;
+
     /// <summary>Ekranın önbellek anahtarı: yazıların sadeleştirilmiş kümesi.</summary>
     internal static string ScreenKey(IEnumerable<Block> blocks) =>
         string.Join('\u001F', blocks.Select(b => b.Key).Where(k => k.Length > 0).Distinct().OrderBy(k => k, StringComparer.Ordinal));
@@ -392,6 +426,12 @@ internal sealed class ScreenLock
                     unreadLogged = held;
                 }
                 var diff = Compare(layout, evidence);
+                if (Routes && (Scrolled(layout, evidence) || Completed(slots, blocks)))
+                {
+                    previous = [.. blocks];
+                    return Unlock(Scrolled(layout, evidence) ? "yazı kaydırıldı" : "yazının bütününü öncelikli yol okudu",
+                                  clear: false, blocks, settled: false);
+                }
                 if (diff.Share >= ChangeShare)
                 {
                     // Ekran değişiyor: bekleyen yazı uygulanmaz; değişiklik sürerse kilit açılır.
@@ -426,7 +466,7 @@ internal sealed class ScreenLock
             }
             var last = previous;
             previous = [.. blocks];
-            if (last is null || last.Count != blocks.Count || Compare(last, blocks).Share != 0) return [];
+            if (last is null || last.Count != blocks.Count || Compare(last, blocks).Share != 0 || Scrolled(last, blocks)) return [];
             LockOn(blocks);
             return [];
         }
@@ -517,7 +557,7 @@ internal sealed class ScreenLock
     {
         if (!cache.TryGetValue(ScreenKey(blocks), out var saved) || !saved.Slots.Any(s => s.Item is not null)) return null;
         var layout = saved.Slots.Where(s => s.Observed).Select(s => new Block(s.Key, s.Box)).ToList();
-        return Compare(layout, blocks).Share < ChangeShare ? saved : null;
+        return Compare(layout, blocks).Share < ChangeShare && !Scrolled(layout, blocks) ? saved : null;
     }
 
     private List<Send> Restore(Saved saved, string key, int count)

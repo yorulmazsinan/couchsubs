@@ -91,6 +91,7 @@ extension Runner {
             var clock = 0
             let watcher = RegionWatcher(reader: reader, translator: auto, server: server, clock: { clock })
             watcher.slowdown = { 1 }
+            watcher.onPage = { detector.onPage($0) }
             for _ in 0..<3 {
                 await watcher.pass(image, areas: areas)
                 clock += RegionWatcher.autoIntervalMs
@@ -126,6 +127,7 @@ extension Runner {
         var presetClock = 0
         let presetWatcher = RegionWatcher(reader: reader, translator: presetTranslator, server: presetServer, clock: { presetClock })
         presetWatcher.slowdown = { 1 }
+        presetWatcher.onPage = { detector.onPage($0) }
         let presets = GameAreaPresets.areas(frame.game)
         for _ in 0..<3 {
             await presetWatcher.pass(image, areas: presets)

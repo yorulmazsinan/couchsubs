@@ -1055,6 +1055,8 @@ internal static class GamePhoneGeometry
         Rim,
         /// <summary>Telefonun yan kenarları zayıf (açık kasa açık zeminde, el örtüyor).</summary>
         Sides,
+        /// <summary>Yan kenar bir yazının içinden geçiyor (elde tutulan kitap, gazete, kart; <see cref="CutsText"/>).</summary>
+        Text,
         /// <summary>Sıkı arama buldu ama kutu akla yatkın değil (<see cref="GamePhoneTracker.Plausible"/>; izleyici koyar).</summary>
         Implausible,
         /// <summary>Bulundu.</summary>
@@ -1130,6 +1132,11 @@ internal static class GamePhoneGeometry
                     h < 12 * bottom.Length || h > 30 * bottom.Length) continue;
                 if (step < Step.Rim) step = Step.Rim;
                 if (!SmoothRim(grid, top, dx, h) || !SmoothRim(grid, bottom, dx, h)) continue;
+                if (CutsText(grid, top, dx, h))
+                {
+                    if (step < Step.Text) step = Step.Text;
+                    continue;
+                }
                 if (step < Step.Sides) step = Step.Sides;
                 int left = SideStrength(grid, top, dx, h, -1);
                 int right = SideStrength(grid, top, dx, h, 1);
@@ -1246,6 +1253,55 @@ internal static class GamePhoneGeometry
             best = Math.Max(best, samples[2]);
         }
         return best;
+    }
+
+    /// <summary>Yan kenarın pürüzü içerinin pürüzünün en az 1/<see cref="TextCut"/>'ü ise kenar yazının içinden geçiyordur.</summary>
+    internal const int TextCut = 2;
+
+    /// <summary>
+    /// Telefon sanılan yerin bir yanı yazının içinden geçiyor mu. #1385 (Android, Xbox, GTA 6 "PASSION B.C."): elde açık duran
+    /// kitabın sayfasında üst bilgi ("Passion B.C.") hoparlör yarığına, harfleri ön kameraya, sayfa numarası ve son satır alt
+    /// çentiğe, harflerin kenarları da telefonun yan kenarına benziyordu; loş sahnede sıkı arama sayfanın ortasında telefon
+    /// buluyor, sayfanın soldan kesik satırları ("nbing onto the land…") tek mesaj balonu diye çevriliyordu. Gerçek telefonun
+    /// yanı kasadır: yukarıdan aşağı düz iner, ekranın içindeki yazı kasaya değmez. Sayfada ise kenar satırları keser:
+    /// boyunca ton harf harf, satır satır oynar. Her yanda kasanın aranan eninde (karenin %22–28 boyu) en düz çizginin pürüzü
+    /// (komşu iki örneğin ortasından sapma), içerideki çizgilerin ortancasıyla karşılaştırılır. Ölçüm (gerçek kareler, tonu,
+    /// ölçeği ve yeri değiştirilmiş 4600 hâl): doğru bulunan telefonlarda oran en çok 0,41, sayfada en az 0,66; sıkı aramanın
+    /// telefonu kaydırıp sohbetin içinden kestiği yanlış yerler de elenir. Ham tonla ölçülür: kazançtan ve ton eşitlemeden
+    /// bağımsızdır. Yazısız (düz) içeride ölçülemez, false. Mac/iPhone ve Android ile birebir aynı.
+    /// </summary>
+    private static bool CutsText(Samples grid, Slot slot, double dx, int h)
+    {
+        int from = (int)(h * .08), to = (int)(h * .92);
+        if (to - from < 8) return false;
+        Span<int> line = stackalloc int[to - from + 1];
+        Span<int> inner = stackalloc int[15];
+        for (var i = 0; i < inner.Length; i++) inner[i] = Roughness(grid, slot, dx, h, 2 * i - 14, from, line);
+        inner.Sort();
+        // Ortalama yarım tondan az pürüz: içeride yazı yok.
+        if (inner[7] < (to - from - 3) * 1024) return false;
+        for (var side = -1; side <= 1; side += 2)
+        {
+            var smoothest = int.MaxValue;
+            for (var width = 22; width <= 28; width++)
+                smoothest = Math.Min(smoothest, Roughness(grid, slot, dx, h, side * width, from, line));
+            if (smoothest * TextCut >= inner[7]) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Yarığın ortasından boyun <paramref name="percent"/>'i kadar yanda, telefonun ekseni boyunca inen çizginin pürüzü.</summary>
+    private static int Roughness(Samples grid, Slot slot, double dx, int h, int percent, int from, Span<int> line)
+    {
+        var r = percent * .01;
+        for (var i = 0; i < line.Length; i++)
+        {
+            double k = from + i;
+            line[i] = grid.RawAt((int)Math.Round(slot.X + k / h * dx + r * h), (int)Math.Round(slot.Y + k - r * dx));
+        }
+        var sum = 0;
+        for (var i = 2; i < line.Length - 2; i++) sum += Math.Abs(2 * line[i] - line[i - 2] - line[i + 2]);
+        return sum;
     }
 
     // İki paralel uzun kenarı ayrı ayrı doğrula; ekrandaki bir metin çizgisi hoparlör gibi görünebilir.
@@ -1389,6 +1445,13 @@ internal static class GamePhoneGeometry
             // Izgaranın dışındaki örnek kenardan okunur: dizinin dışına okumak hata atar (#1369).
             (int a, int b) = Rows(Math.Clamp(y, 0, Height - 1));
             return Sample(Math.Clamp(x, 0, Width - 1), a, b);
+        }
+
+        /// <summary>Kazançsız ham toplam (<see cref="RawGrid"/> ile aynı ölçü); ızgaranın dışı kenardan okunur.</summary>
+        internal int RawAt(int x, int y)
+        {
+            (int a, int b) = Rows(Math.Clamp(y, 0, Height - 1));
+            return Raw(Math.Clamp(x, 0, Width - 1), a, b);
         }
 
         private (int, int) Rows(int y) => (

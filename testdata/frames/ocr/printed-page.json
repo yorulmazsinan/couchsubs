@@ -1,0 +1,153 @@
+{
+  "about": "#1385 (Android beta.133, Xbox, GTA 6 'PASSION B.C.' kitabı): kitap açılınca elde eğik, loş ışıklı iki sayfa görünür; 'SHOW TEXT' aynı metni solda düz bir okuma panelinde açar. Sayfanın yazısı alınmaz (PrintedPage), panelinki paragraf paragraf çevrilir. Kareler Xbox'ın kendi ekran görüntüleri (testdata/frames/gta6-1385-kitap-*.jpg). 'gammas': kareler olduğu gibi ve kullanıcının akışındaki kadar koyu (parlaklık^gama) sınanır. 'books': bulucu kareyi 100 ms arayla 12 kez örnekler (altyazı alanı 'subtitle' menü dışında dışlanır); 'onPage' kutularının ortası sayfada; 'covered' kutularının her biri bir otomatik alanın içinde; hiçbir alan 'onPage' kutusunun ortasını taşımaz; kâğıt kartı bulunmaz; 'menu' verilmişse menü durumu o; karede telefon yok. 'phone': kitap kareleri bu dönüşümlerle (phone-first-sighting.json'daki gibi) ve 'shifts' kadar yana ve dikey kaydırılınca da (el titrer) telefon bulunmaz. 'noPage': bu karelerde sayfa bulunmaz (telefon, harita, menü, eğitim kartı, kâğıt ilan, gece). Kutular kareye oranla [sol, üst, sağ, alt]. Kayıtlı altyazı okumalarında (ocr/<kare>.json) ve bütün kare okumalarında (ocr/screen/<kare>.json) 'page' işaretli satırlar tam olarak PrintedPage.split'in attıkları olmalı (panel, tuş çubuğu kalır). 'faded': kayıtlı ekran okumasında (ocr/screen/<kare>.json) alanın solan kenar satırları (FadedEdge). 'buttons': bulucunun sayfasıyla hazır alanların kayıtlı okumaları; sonunda yalnız bu yazılar çizilir. 'flow': aynı izleyiciye kayıtlı okumalar art arda verilir (tur 500 ms); her adımın sonunda çizilen kutuların özgün yazıları 'drawn' (sırasız), adımda motora giden yeni parça sayısı 'requests' (tuşlar komut sözlüğünden), 'drawn' en geç 'by' turda tamam (dönülen sayfa motora hiç gitmez). 'flat': düz sütun mu (RegionWatcher.isFlat; satır başına [sol, üst, sağ, alt], 'aspect' alanın eni/boyu). 'article': satır başındaki 'A' belirtme sözcüğü mü (ButtonIcons.isArticle). 'garbled': bozuk okuma mı (ScreenTextNoise.isGarbled). 'sameParagraph': iki okuma aynı uzun paragraf mı (TextMatch.isSameParagraph). 'scrolled': iki okumanın blokları ([yazı, üst, alt]) arasında panel kaydı mı (ScreenLock.scrolled). Mac/iPhone PrintedPageTests.swift, Windows PrintedPageTests.cs ve Android PrintedPageTest.kt aynı dosyayı okur.",
+  "subtitle": [0.14, 0.62, 0.86, 0.97],
+  "samples": 12,
+  "gammas": [1.0, 1.5],
+  "books": [
+    {
+      "file": "gta6-1385-kitap-panel-ust.jpg",
+      "onPage": {
+        "Passion B.C.": [0.632, 0.176, 0.666, 0.183],
+        "her moment. If she could prove herself useful as a": [0.555, 0.239, 0.753, 0.272],
+        "Nathalia spent her afternoon at a neighboring watering": [0.277, 0.393, 0.474, 0.426],
+        "been the most successful hunter this winter, but still,": [0.270, 0.575, 0.471, 0.596],
+        "herself down. The edge was near, and there was nothing": [0.555, 0.642, 0.763, 0.662],
+        "beautiful of the tribe king's daughters, according to her": [0.266, 0.711, 0.470, 0.732],
+        "had been chasing moments before. She lurched forward,": [0.555, 0.780, 0.765, 0.808],
+        "Her heart began to beat as fast as the wings of a": [0.263, 0.828, 0.470, 0.849]
+      },
+      "covered": {
+        "PASSION B.C.": [0.016, 0.038, 0.131, 0.080],
+        "neighboring watering hole,": [0.017, 0.269, 0.189, 0.292],
+        "become ruler over their Cro-Magnon": [0.016, 0.625, 0.253, 0.654],
+        "40,000 BCE, after all.": [0.016, 0.842, 0.154, 0.871]
+      }
+    },
+    {
+      "file": "gta6-1385-kitap-panel-kaydirilmis.jpg",
+      "onPage": {
+        "her moment. If she could prove herself useful as a": [0.555, 0.239, 0.753, 0.272],
+        "Nathalia spent her afternoon at a neighboring watering": [0.276, 0.393, 0.474, 0.426],
+        "been the most successful hunter this winter, but still,": [0.270, 0.576, 0.471, 0.596],
+        "herself down. The edge was near, and there was nothing": [0.555, 0.642, 0.763, 0.662],
+        "beautiful of the tribe king's daughters, according to her": [0.267, 0.711, 0.470, 0.732],
+        "had been chasing moments before. She lurched forward,": [0.555, 0.780, 0.765, 0.808]
+      },
+      "covered": {
+        "A sudden movement from the tree": [0.017, 0.095, 0.243, 0.117],
+        "reached for her spear... and then she": [0.016, 0.490, 0.253, 0.516],
+        "Divje Babe flute.": [0.016, 0.814, 0.124, 0.840]
+      }
+    },
+    {
+      "file": "gta6-1385-kitap-panel-kapali.jpg",
+      "onPage": {
+        "Passion B.C.": [0.632, 0.176, 0.666, 0.183],
+        "CHAPTER 4": [0.334, 0.251, 0.425, 0.286],
+        "her moment. If she could prove herself useful as a": [0.555, 0.239, 0.753, 0.272],
+        "Nathalia spent her afternoon at a neighboring watering": [0.276, 0.393, 0.474, 0.425],
+        "been the most successful hunter this winter, but still,": [0.270, 0.575, 0.471, 0.596],
+        "herself down. The edge was near, and there was nothing": [0.555, 0.642, 0.762, 0.662],
+        "beautiful of the tribe king's daughters, according to her": [0.266, 0.709, 0.470, 0.732],
+        "had been chasing moments before. She lurched forward,": [0.555, 0.780, 0.765, 0.807],
+        "Her heart began to beat as fast as the wings of a": [0.262, 0.828, 0.470, 0.849]
+      },
+      "menu": false,
+      "covered": {}
+    }
+  ],
+  "phone": { "transforms": ["gamma:1.5", "gamma:2.2", "scale:0.35"], "shifts": [-0.02, 0, 0.02] },
+  "noPage": [
+    "gta6-n1-kitap.jpg", "gta6-telefon-ana-1.jpg", "gta6-telefon-sohbet-1.jpg", "gta6-telefon-araba.jpg", "gta6-telefon-gece-sokak.jpg",
+    "gta6-harita-kart.jpg", "gta6-menu-gorevler.jpg", "gta6-1717-kart-casa.jpg", "lop-1774-guard.jpg", "lop-1774-kemer.jpg",
+    "lop-1774-yukleme.jpg", "sentetik-1124-kagit-ilan.jpg", "gta6-05-tabela.jpg", "gta6-19-gece.jpg", "rdr2-04-gorev.jpg", "elden-n1-hud.jpg"
+  ],
+  "faded": [
+    { "screen": "gta6-1385-kitap-panel-ust", "area": "auto-1", "lines": [] },
+    { "screen": "gta6-1385-kitap-panel-kaydirilmis", "area": "auto-1", "lines": ["O00 poE, alter all.", "4U,"] },
+    { "screen": "gta6-1385-kitap-panel-kaydirilmis", "area": "auto-2", "lines": [] },
+    { "screen": "gta6-harita-kart", "lines": [] },
+    { "screen": "gta6-menu-gorevler", "lines": [] },
+    { "screen": "gta6-1717-kart-hitnrun", "lines": [] }
+  ],
+  "passMs": 500,
+  "buttons": [
+    { "screen": "gta6-1385-kitap-panel-kapali", "drawn": ["CLOSE LE", "NEXT PAGE", "SHOW TEXT", "PUT BACK"] }
+  ],
+  "flow": [
+    { "screen": "gta6-1385-kitap-panel-ust", "passes": 4, "by": 4, "requests": 4,
+      "drawn": ["PASSION B.C.",
+        "CHAPTER",
+        "Nathalia spent her afternoon at a neighboring watering hole, scrubbing her body free of her tumultuous morning. 'Ooga booga unga booga,' her father's words echoed in her ears.",
+        "As hard as she tried, she just couldn't wrap her thick skull around how he could offer her up to breed with Jarc. Sure, Jarc would soon become ruler over their Cro-Magnon tribe, and perhaps it was true that he had been the most successtul hunter this winter, but still, it wasn't fair. She should be able to choose her own suitor, this was the big 40,000 BCE, after all.",
+        "CLOSE",
+        "NEXT PAGE",
+        "SCROLL",
+        "HIDE TEXT",
+        "PUT BACK"] },
+    { "screen": "gta6-1385-kitap-panel-kaydirilmis", "passes": 4, "by": 4, "requests": 2,
+      "drawn": ["A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe king's daughters, according to her brother/soon-to-be baby daddy, Jarc.",
+        "She shifted slowly, making no sudden movements as she quietly reached for her spear... and then she saw it: two swampy brown eyes piercing through the bushes. Her heart began to beat as fast as the wings of a Falco peregrinus; usually she would run, but this was her moment. If she could prove herself useful as a hunter, perhaps her father would change the tune of his Divje Babe flute.",
+        "CLOSE",
+        "NEXT PAGE",
+        "SCROLL",
+        "HIDE TEXT",
+        "PUT BACK"] },
+    { "screen": "gta6-1385-kitap-panel-ust", "passes": 3, "by": 2, "requests": 0,
+      "drawn": ["PASSION B.C.",
+        "CHAPTER",
+        "Nathalia spent her afternoon at a neighboring watering hole, scrubbing her body free of her tumultuous morning. 'Ooga booga unga booga,' her father's words echoed in her ears.",
+        "As hard as she tried, she just couldn't wrap her thick skull around how he could offer her up to breed with Jarc. Sure, Jarc would soon become ruler over their Cro-Magnon tribe, and perhaps it was true that he had been the most successtul hunter this winter, but still, it wasn't fair. She should be able to choose her own suitor, this was the big 40,000 BCE, after all.",
+        "CLOSE",
+        "NEXT PAGE",
+        "SCROLL",
+        "HIDE TEXT",
+        "PUT BACK"] }
+  ],
+  "flat": [
+    { "about": "okuma panelinin düz paragrafı", "aspect": 0.55, "flat": true,
+      "boxes": [[0.059, 0.255, 0.815, 0.281], [0.059, 0.293, 0.670, 0.321], [0.059, 0.333, 0.770, 0.360], [0.056, 0.370, 0.833, 0.398]] },
+    { "about": "kitap sayfasının eğik satırları: sol kenar kayıyor", "aspect": 0.55, "flat": false,
+      "boxes": [[0.300, 0.255, 0.815, 0.281], [0.240, 0.293, 0.670, 0.321], [0.180, 0.333, 0.770, 0.360], [0.120, 0.370, 0.833, 0.398]] },
+    { "about": "iki satır düz sütun sayılmaz", "aspect": 0.55, "flat": false,
+      "boxes": [[0.059, 0.255, 0.815, 0.281], [0.059, 0.293, 0.670, 0.321]] }
+  ],
+  "article": [
+    { "text": "A sudden movement from the tree", "expected": true },
+    { "text": "A new day", "expected": true },
+    { "text": "A Select", "expected": false },
+    { "text": "A", "expected": false },
+    { "text": "B sudden movement", "expected": false }
+  ],
+  "garbled": [
+    { "text": "brother/soon-to-be baby daddy, Jarc.", "expected": false },
+    { "text": "on/off", "expected": false },
+    { "text": "brth/r", "expected": true },
+    { "text": "frnt#a/bc", "expected": true }
+  ],
+  "sameParagraph": [
+    { "same": true, "a": "Nathalia spent her afternoon at a neighboring watering hole, scrubbing her body free of her tumultuous morning. 'Ooga booga unga booga,' her father's words echoed in her ears.",
+      "b": "Nathalia spent her afternoon at a neighborinq watering hole, scrubbing her body free of her tumultuous morning. 'Ooga booga unga booga,' her father's words echoed in her ears." },
+    { "same": false, "a": "Nathalia spent her afternoon at a neighboring watering hole, scrubbing her body free of her tumultuous morning. 'Ooga booga unga booga,' her father's words echoed in her ears.",
+      "b": "Nathalia spent her afternoon at a neighboring watering hole, scrubbing her body free of her tumultuous morning." },
+    { "same": false, "a": "He could offer her up to breed with Jarc before the big winter hunt.",
+      "b": "He couldn't offer her up to breed with Jarc before the big winter hunt." },
+    { "same": false, "a": "Bring 5 boxes of ammo to the old gas station in La Perle by noon.",
+      "b": "Bring 9 boxes of ammo to the old gas station in La Perle by noon." },
+    { "same": false, "a": "Close the door", "b": "Close the d0or" }
+  ],
+  "scrolled": [
+    { "about": "panel iki satır yukarı kaydı", "scrolled": true,
+      "old": [{ "text": "A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe", "top": 0.30, "bottom": 0.50 }],
+      "new": [{ "text": "A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe", "top": 0.23, "bottom": 0.43 }] },
+    { "about": "okuma oynaması", "scrolled": false,
+      "old": [{ "text": "A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe", "top": 0.30, "bottom": 0.50 }],
+      "new": [{ "text": "A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe", "top": 0.306, "bottom": 0.503 }] },
+    { "about": "paragrafın bir satırı eksik okundu: kayma değil", "scrolled": false,
+      "old": [{ "text": "A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe", "top": 0.30, "bottom": 0.50 }],
+      "new": [{ "text": "A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe", "top": 0.335, "bottom": 0.50 }] },
+    { "about": "kısa menü satırı başka yerde de var: kayma değil", "scrolled": false,
+      "old": [{ "text": "Settings", "top": 0.30, "bottom": 0.34 }],
+      "new": [{ "text": "Settings", "top": 0.50, "bottom": 0.54 }] }
+  ]
+}

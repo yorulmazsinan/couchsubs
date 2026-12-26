@@ -326,6 +326,8 @@ class SubtitlePipeline(
      * altyazı sayılmaz (yoksa menünün kendi çevirisi metin eşleşmesiyle atılırdı). Windows: EchoPaused.
      */
     @Volatile var echoPaused: (() -> Boolean)? = null
+    /** Karedeki kutu basılı sayfanın (kitap) üstünde mi; uygulama [ScreenTextDetector.onPage] verir ([PrintedPage], #1385). */
+    @Volatile var onPage: ((TextBox) -> Boolean)? = null
 
     /**
      * Altyazı alanında yazı çıkmayan sürenin tanısı ([QuietReads]); sessizlik [QuietReads.REPORT_AFTER_MS] sürerse nedeni
@@ -574,12 +576,13 @@ class SubtitlePipeline(
      * ([CANDIDATE_HOLD_MS]); ekranındaki satırlar yine altyazı sayılmaz, günlükte "telefon adayı" yazılır. [noticeCard]:
      * GTA 6'nın sağ alttaki bildirim kartının karedeki yeri ([NoticeCard.sampler]; blok kutusu karede); verilirse kart
      * blokları sahne yazısı süzgeçlerinden önce ayrılır, kartın tamamı "auto-notice-<n>" olur (#1443). Uygulama oyun GTA 6
-     * iken ve ekran yazısı ya da telefon çevirisi açıkken verir (Mac/iPhone ve Windows: findsNoticeCards).
+     * iken ve ekran yazısı ya da telefon çevirisi açıkken verir (Mac/iPhone ve Windows: findsNoticeCards). [pageInk]: basılı
+     * sayfadaki satırın rengi ([InkTone.pageSampler]; [onPage] ile).
      */
     fun process(raw: Reading, area: TextBox, signature: ByteArray? = null, capturedAt: Long? = null, ocrMs: Int? = null,
                 phone: ScreenPhoneCard.Handset? = null, reused: Boolean = false, darkInk: ((TextBox) -> Boolean)? = null,
                 packageLook: ((TextBox, List<TextBox>) -> PackageText.Look?)? = null, unconfirmed: Boolean = false,
-                noticeCard: ((TextBox) -> TextBox?)? = null) {
+                noticeCard: ((TextBox) -> TextBox?)? = null, pageInk: ((TextBox) -> Boolean?)? = null) {
         frameAt = capturedAt
         frameOcrMs = ocrMs
         synchronized(lock) {
@@ -622,6 +625,20 @@ class SubtitlePipeline(
                     else "telefon yazısı: \"$excerpt\" telefonun ekranında, altyazı sayılmadı")
                 seen = Reading(kept)
                 countReject(if (unconfirmed) "telefon adayı bekletti" else "telefon yazısı")
+            }
+        }
+        // Elde tutulan kitabın sayfasındaki satır altyazı değildir ([PrintedPage], #1385): görev satırı ve bekçi yolları da onu
+        // çevirmez, ekran yazısı aynı metnin okuma panelini altyazının yankısı saymaz. Mac/iPhone ve Windows aynı.
+        val pages = onPage
+        if (pages != null && pageInk != null) {
+            val (kept, dropped) = PrintedPage.split(seen, area, pages, pageInk)
+            if (dropped.isNotEmpty()) {
+                val texts = dropped.map { it.text }
+                synchronized(lock) {
+                    logSceneText(texts.joinToString(" "), PrintedPage.REASON)
+                    silence.paper(texts, now())
+                }
+                seen = kept
             }
         }
         if (ownLines.isNotEmpty()) {

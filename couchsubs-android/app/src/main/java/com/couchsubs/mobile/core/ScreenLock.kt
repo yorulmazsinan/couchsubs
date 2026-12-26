@@ -239,6 +239,11 @@ class ScreenLock {
                 unreadLogged = held
             }
             val diff = compare(layout, evidence)
+            if (routes && (scrolled(layout, evidence) || completed(slots, blocks))) {
+                previous = blocks.toList()
+                return unlock(if (scrolled(layout, evidence)) "yazı kaydırıldı" else "yazının bütününü öncelikli yol okudu",
+                    clear = false, next = blocks)
+            }
             if (diff.share >= CHANGE_SHARE) {
                 // Ekran değişiyor: bekleyen yazı uygulanmaz; değişiklik sürerse kilit açılır.
                 changing++
@@ -270,7 +275,7 @@ class ScreenLock {
         }
         val last = previous
         previous = blocks.toList()
-        if (last == null || last.size != blocks.size || compare(last, blocks).share != 0.0) return emptyList()
+        if (last == null || last.size != blocks.size || compare(last, blocks).share != 0.0 || scrolled(last, blocks)) return emptyList()
         lockOn(blocks)
         return emptyList()
     }
@@ -337,7 +342,7 @@ class ScreenLock {
         val saved = cache[screenKey(blocks)] ?: return null
         if (saved.slots.none { it.item != null }) return null
         val layout = saved.slots.filter { it.observed }.map { Block(it.key, it.box) }
-        return if (compare(layout, blocks).share < CHANGE_SHARE) saved else null
+        return if (compare(layout, blocks).share < CHANGE_SHARE && !scrolled(layout, blocks)) saved else null
     }
 
     private fun restore(saved: Saved, key: String, count: Int): List<Send> {
@@ -690,6 +695,38 @@ class ScreenLock {
             if (surface == old.surface && paint == old.paint) return null
             return old.copy(surface = surface, paint = paint)
         }
+
+        /**
+         * Okuma panelinin kaydığı (#1385, GTA 6 kitabının "SHOW TEXT" paneli): uzun bir paragraf (en az [SCROLL_KEY] harf)
+         * aynı yazıyla, boyu değişmeden en az [SCROLL_SHIFT] yukarıda ya da aşağıda okundu. Bir iki satırlık kaymada
+         * paragrafın eski ve yeni kutusu yarıdan çok örtüştüğü için kilit kutuyu eski yerinde tutuyordu; özgün yazının izi
+         * kaçınca çeviri kalkıyor, ekran değişti sayılana dek (iki tur) dönmüyordu. Tek okuma yeter: aynı uzun yazı başka
+         * yerdeyse kaymıştır. Mac/iPhone ve Windows aynı.
+         */
+        fun scrolled(old: List<Block>, fresh: List<Block>): Boolean = old.any { block ->
+            if (block.key.length < SCROLL_KEY) return@any false
+            val nearest = fresh.filter { similar(it.key, block.key) }.minByOrNull { kotlin.math.abs(it.box.top - block.box.top) }
+                ?: return@any false
+            val top = nearest.box.top - block.box.top
+            val bottom = nearest.box.bottom - block.box.bottom
+            kotlin.math.abs(top) >= SCROLL_SHIFT && kotlin.math.abs(top - bottom) <= SCROLL_SHIFT / 2
+        }
+
+        /**
+         * Hazır alanın yarısını okuyup kilitlediği yazının bütününü öncelikli yol (otomatik ekran yazısı) okudu: yuvanın
+         * yazısı aynı yerdeki daha uzun yazının parçası. #1385: okuma paneli açılınca sol üstteki yardım alanı paragrafın
+         * yalnız ilk satırını kilitliyor, panelin tamamı birkaç saniye çizilmiyordu (dokuz bloktan biri yeni: ekran değişmiş
+         * sayılmıyordu). Mac/iPhone ve Windows aynı.
+         */
+        fun completed(slots: List<Slot>, blocks: List<Block>): Boolean = slots.any { slot ->
+            slot.observed && blocks.any {
+                it.route < slot.route && it.key.length > slot.key.length && overlap(it.box, slot.box) >= SAME_PLACE &&
+                    part(slot.key, it.key) && !similar(slot.key, it.key)
+            }
+        }
+
+        const val SCROLL_KEY = 40
+        const val SCROLL_SHIFT = 0.02
 
         /** Ekranın önbellek anahtarı: yazıların sadeleştirilmiş kümesi. */
         fun screenKey(blocks: List<Block>): String =

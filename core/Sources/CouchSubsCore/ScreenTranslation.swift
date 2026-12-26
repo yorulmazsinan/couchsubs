@@ -900,7 +900,7 @@ public enum ScreenTranslation {
             while list.count > 1, ButtonIcons.isButtonName(list[list.count - 1].text) {
                 right = min(right, list.removeLast().box.left)
             }
-            while list.count > 1, ButtonIcons.isButtonName(list[0].text) {
+            while list.count > 1, ButtonIcons.isButtonName(list[0].text), !ButtonIcons.isArticle(list) {
                 left = max(left, list.removeFirst().box.right)
             }
             text = list.map(\.text).joined(separator: " ")

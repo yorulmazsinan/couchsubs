@@ -43,13 +43,23 @@ object InkTone {
     /** Altyazı günlüğündeki atılma nedeni. */
     const val REASON = "koyu yazı açık zeminde (kâğıt/tabela)"
 
+    /** Koyu yazı sayılma sınırları: yerel zemin en az [ground], yazı zeminden en az [gap] koyu ve zeminin en çok [shade] katı. */
+    class Limits(val ground: Int, val gap: Int, val shade: Double) {
+        companion object {
+            /** Kâğıt ilan, tabela: yeri bilinmez, kesin kontrast istenir. */
+            val SIGN = Limits(LIGHT_GROUND, INK_GAP, INK_SHADE)
+            /** Yeri bilinen basılı sayfanın satırı ([PrintedPage], #1385): loş ışıkta kâğıt ~90-170, mürekkep ondan 25-60 koyu. */
+            val PAGE = Limits(60, 20, 0.85)
+        }
+    }
+
     private const val SAMPLES_X = 48
     private const val SAMPLES_Y = 10
     private const val RING_SAMPLES = 2
     private const val MIN_SAMPLES = 16
 
     /** [box] (görüntüye oranla) açık zemin üzerinde koyu yazı mı. [luma]: (x, y) pikselinin parlaklığı, 0–255. */
-    fun isDarkOnLight(box: TextBox, width: Int, height: Int, luma: (Int, Int) -> Int): Boolean {
+    fun isDarkOnLight(box: TextBox, width: Int, height: Int, limits: Limits = Limits.SIGN, luma: (Int, Int) -> Int): Boolean {
         if (width <= 0 || height <= 0) return false
         val w = width.toDouble()
         val h = height.toDouble()
@@ -73,13 +83,37 @@ object InkTone {
                 if (s.l >= 0 && s.t >= 0 && s.r <= w && s.b <= h) strips[i] = grid(s.l, s.t, s.r, s.b, s.nx, s.ny, width, height, luma)
             }
         }
-        return decide(inside, strips[0], strips[1], strips[2], strips[3])
+        return decide(inside, strips[0], strips[1], strips[2], strips[3], limits)
+    }
+
+    /**
+     * Kutudaki yazı açık renkli mi: komşu sütunların ortancasından ([PROFILE_REACH]; harfler kutunun yarısından azını kaplar,
+     * ortanca zemindir) belirgin parlak nokta payı en az [GLOW_SHARE]. Çevreye bakmaz: iyice eğik sayfa satırının çevresinde
+     * komşu satırların harfleri var. Basılı sayfanın önündeki beyaz altyazı böyle ayrılır ([PrintedPage]).
+     */
+    fun isLight(box: TextBox, width: Int, height: Int, luma: (Int, Int) -> Int): Boolean {
+        if (width <= 0 || height <= 0 || box.right <= box.left || box.bottom <= box.top) return false
+        val inside = grid(maxOf(0.0, box.left) * width, maxOf(0.0, box.top) * height, minOf(1.0, box.right) * width,
+            minOf(1.0, box.bottom) * height, SAMPLES_X, SAMPLES_Y, width, height, luma)
+        var glowing = 0
+        for (c in 0 until SAMPLES_X) {
+            val near = mutableListOf<Int>()
+            for (r in 0 until SAMPLES_Y) {
+                for (k in maxOf(0, c - PROFILE_REACH)..minOf(SAMPLES_X - 1, c + PROFILE_REACH)) near += inside[r * SAMPLES_X + k]
+            }
+            near.sort()
+            val ground = near[near.size / 2]
+            for (r in 0 until SAMPLES_Y) if (inside[r * SAMPLES_X + c] >= minOf(ground + GLOW, GLOW_CEILING)) glowing++
+        }
+        return glowing.toDouble() / inside.size >= GLOW_SHARE
     }
 
     private class Strip(val l: Double, val t: Double, val r: Double, val b: Double, val nx: Int, val ny: Int)
 
     /** Kutunun içindeki ([inside], SAMPLES_X × SAMPLES_Y) ve dışındaki şeritlerin parlaklıklarıyla karar. */
-    internal fun decide(inside: List<Int>, top: List<Int>?, bottom: List<Int>?, left: List<Int>?, right: List<Int>?): Boolean {
+    internal fun decide(
+        inside: List<Int>, top: List<Int>?, bottom: List<Int>?, left: List<Int>?, right: List<Int>?, limits: Limits = Limits.SIGN,
+    ): Boolean {
         val ringCount = listOf(top, bottom, left, right).sumOf { it?.size ?: 0 }
         if (inside.size != SAMPLES_X * SAMPLES_Y || ringCount < MIN_SAMPLES) return false
         // Zemin çizgisi: üst ve alt şeridin sütun sütun ortancası; biri yoksa öteki, ikisi de yoksa yan şeritlerin ortancası.
@@ -93,7 +127,7 @@ object InkTone {
         val down = lower ?: upper!!
         fun ground(column: Int, row: Int) = up[column] + (down[column] - up[column]) * (2 * row + 1) / (2 * SAMPLES_Y)
         val line = (up + down).sorted()
-        if (line[line.size / 2] < LIGHT_GROUND || line[0] < LIGHT_GROUND - GROUND_SPREAD) return false
+        if (line[line.size / 2] < limits.ground || line[0] < limits.ground - GROUND_SPREAD) return false
         for (p in listOf(up, down)) {
             for (c in 1 until SAMPLES_X) if (kotlin.math.abs(p[c] - p[c - 1]) > GROUND_STEP) return false
         }
@@ -114,7 +148,7 @@ object InkTone {
         if (share < MIN_INK || share > MAX_INK) return false
         val inkMean = ink.sumOf { inside[it] }.toDouble() / ink.size
         val groundMean = ink.sumOf { grounds[it] }.toDouble() / ink.size
-        if (groundMean - inkMean < INK_GAP || inkMean > groundMean * INK_SHADE) return false
+        if (groundMean - inkMean < limits.gap || inkMean > groundMean * limits.shade) return false
         val glowing = inside.indices.count { inside[it] >= minOf(grounds[it] + GLOW, GLOW_CEILING) }
         return glowing.toDouble() / inside.size < GLOW_SHARE
     }
@@ -141,10 +175,25 @@ object InkTone {
      * aralıktadır (16–235); Mac ve Windows'un RGB parlaklığıyla aynı eşikler için tam aralığa açılır.
      */
     fun sampler(frame: GrayFrame): (TextBox) -> Boolean = { box ->
-        frame.isValid && isDarkOnLight(box, frame.width, frame.height) { x, y ->
-            ((frame.at(x, y) - 16) * 255 / 219).coerceIn(0, 255)
+        frame.isValid && isDarkOnLight(box, frame.width, frame.height) { x, y -> brightness(frame, x, y) }
+    }
+
+    /**
+     * Basılı sayfadaki satırın rengi ([PrintedPage.split]): koyu (true, [Limits.PAGE]), açık (false, [isLight]) ya da
+     * belirsiz (null).
+     */
+    fun pageSampler(frame: GrayFrame): (TextBox) -> Boolean? = { box ->
+        val luma = { x: Int, y: Int -> brightness(frame, x, y) }
+        when {
+            !frame.isValid -> null
+            isDarkOnLight(box, frame.width, frame.height, Limits.PAGE, luma) -> true
+            isLight(box, frame.width, frame.height, luma) -> false
+            else -> null
         }
     }
+
+    /** NV21 parlaklığı tam aralığa açılmış hâliyle. */
+    private fun brightness(frame: GrayFrame, x: Int, y: Int): Int = ((frame.at(x, y) - 16) * 255 / 219).coerceIn(0, 255)
 
     private fun grid(
         left: Double, top: Double, right: Double, bottom: Double, nx: Int, ny: Int, width: Int, height: Int,

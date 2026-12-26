@@ -15,8 +15,8 @@ public sealed class ReadTally(int read = 0)
     /// <summary>Süzgeçlerin günlükteki sırası (okuma hattındaki sırayla); bilinmeyen ad sona, eklendiği sırayla.</summary>
     public static readonly IReadOnlyList<string> Order =
     [
-        "telefon", "altyazı", "harita tuş çubuğu", "tuş çubuğu", "çöp", "paket etiketi", "eğik", "tuhaf harf", "logo",
-        "sözcük değil", "saat", "kenar", "düşük güven", "emin değil",
+        "telefon", "basılı sayfa", "altyazı", "harita tuş çubuğu", "tuş çubuğu", "çöp", "paket etiketi", "eğik", "tuhaf harf", "logo",
+        "sözcük değil", "saat", "kenar", "soluk kenar", "düşük güven", "emin değil",
     ];
 
     internal const int ExcerptLength = 30;

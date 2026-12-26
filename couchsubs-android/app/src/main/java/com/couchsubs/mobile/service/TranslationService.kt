@@ -1496,6 +1496,8 @@ class TranslationService : Service() {
                 held.forget()
             }
             echoPaused = { detector.menu }
+            // Elde tutulan kitabın sayfası altyazı ve ekran yazısı sayılmaz (PrintedPage, #1385).
+            onPage = detector::onPage
             // Yarım ya da bozuk okuma hemen çevrilmez; aynı satırın en iyi okuması çevrilir (Windows ve iPhone ile aynı).
             holdReadings = true
             // "Yalnızca Oyun Paketi" (#1431): paketler bu oturumda açıksa ve ayar açıksa; deneme modunda kapalı (Mac ile aynı).
@@ -1583,6 +1585,7 @@ class TranslationService : Service() {
             // Kendi ek alandaki tuş çubuğu da arayüz sözlüğünden (#1606; Mac/iPhone ve Windows gibi, hedef dil Türkçe).
             translatesUiCommands = settings.sourceLanguage == "en" && settings.targetLanguage == "tr"
             subtitleEcho = com.couchsubs.mobile.core.SubtitleEcho.shared
+            onPage = detector::onPage
             // Aşama süreleri (okuma, çizim, telefon izleme, bütün kare kopyası) 30 sn'de bir (beta.103 yavaşlık bildirimi).
             onTiming = { Log.i(TAG, it) }
             // Ek alanda (telefon mesajı, görev, bildirim) okunup çevrilmeyen yazının nedeni, telefon satırları ve düzeni altyazı
@@ -2238,7 +2241,8 @@ class TranslationService : Service() {
                 capturedAt, ocrMs, phone, reused = reused,
                 darkInk = com.couchsubs.mobile.core.InkTone.sampler(pixels.gray),
                 packageLook = com.couchsubs.mobile.core.PackageText.sampler(pixels.gray, pixels.color), unconfirmed = unconfirmed,
-                noticeCard = cards?.let { com.couchsubs.mobile.core.NoticeCard.sampler(it) })
+                noticeCard = cards?.let { com.couchsubs.mobile.core.NoticeCard.sampler(it) },
+                pageInk = com.couchsubs.mobile.core.InkTone.pageSampler(pixels.gray))
         } catch (error: java.util.concurrent.TimeoutException) {
             pipeline?.noteReadFailure(error)
             // Okuma süresinde bitmedi: takılan tanıyıcı bırakılır, sonraki kare yenisiyle okunur (yoksa yeni okuma da

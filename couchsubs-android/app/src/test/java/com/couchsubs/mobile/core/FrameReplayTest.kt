@@ -59,7 +59,8 @@ class FrameReplayTest {
             val dark = (0 until recorded.length()).map { recorded.getJSONObject(it) }
                 .filter { it.optBoolean("dark", false) && it.has("box") }.map { box(it.getJSONArray("box")) }
             val darkBlocks = mutableListOf<Reading>()
-            var lines = reading(fixture.getJSONArray("lines"))
+            // Altyazı hattı gibi: elde tutulan sayfanın satırları ("page") okunmaz (SubtitlePipeline.onPage).
+            var lines = reading(JSONArray((0 until recorded.length()).map { recorded.getJSONObject(it) }.filter { !it.optBoolean("page", false) }))
             fixture.optJSONArray("phone")?.let { p ->
                 // Altyazı hattı gibi: telefonun ekranındaki satırlar okunmaz (SubtitlePipeline.process phone).
                 val handset = ScreenPhoneCard.Handset(

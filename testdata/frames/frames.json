@@ -293,6 +293,52 @@
       "note": "altyazı yok; elde kitap kapağı"
     },
     {
+      "id": "gta6-1385-kitap-panel-ust",
+      "file": "gta6-1385-kitap-panel-ust.jpg",
+      "source": "GitHub #1385 (Android beta.133, Xbox): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "note": "elde açık kitap (PASSION B.C.), 'Show text' ile solda okuma paneli açık, sayfa başı (#1385): altyazı ve telefon yok; sayfadaki yazı panelin eğik kopyası, alınmaz. Panelin her paragrafı kendi yerinde ayrı çevrilir",
+      "screen": {
+        "blocks": [
+          "PASSION B.C.",
+          "Nathalia spent her afternoon at a neighboring watering hole, scrubbing her body free of her tumultuous morning. 'Ooga booga unga booga,' her father's words echoed in her ears.",
+          "As hard as she tried, she just couldn't wrap her thick skull around how he could offer her up to breed with Jarc. Sure, Jarc would soon become ruler over their Cro-Magnon tribe, and perhaps it was true that he had been the most successful hunter this winter, but still, it wasn't fair. She should be able to choose her own suitor, this was the big 40,000 BCE, after all."
+        ],
+        "within": [
+          0,
+          0,
+          0.262,
+          0.9
+        ]
+      }
+    },
+    {
+      "id": "gta6-1385-kitap-panel-kaydirilmis",
+      "file": "gta6-1385-kitap-panel-kaydirilmis.jpg",
+      "source": "GitHub #1385 (Android beta.133, Xbox): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "note": "aynı kitap, okuma paneli kaydırılmış (#1385): altyazı ve telefon yok; panelin üst ve alt kenarında soluklaşan yarım satırlar ('40,000 BCE, after all.', 'She thrashed…') tek başına çevrilmez",
+      "screen": {
+        "blocks": [
+          "A sudden movement from the tree line sent a shiver down Nathalia's hairy spine. She knew all too well the feeling of being watched, as she was the most beautiful of the tribe king's daughters, according to her brother/soon-to-be baby daddy, Jarc.",
+          "She shifted slowly, making no sudden movements as she quietly reached for her spear... and then she saw it: two swampy brown eyes piercing through the bushes. Her heart began to beat as fast as the wings of a Falco peregrinus; usually she would run, but this was her moment. If she could prove herself useful as a hunter, perhaps her father would change the tune of his Divje Babe flute."
+        ],
+        "within": [
+          0,
+          0,
+          0.262,
+          0.9
+        ]
+      }
+    },
+    {
+      "id": "gta6-1385-kitap-panel-kapali",
+      "file": "gta6-1385-kitap-panel-kapali.jpg",
+      "source": "GitHub #1385 (Android beta.133, Xbox): Xbox'ın kendi ekran görüntüsü (Paylaş düğmesi), çevirisiz temiz kare",
+      "game": "GTA 6",
+      "note": "aynı kitap, okuma paneli kapalı (#1385): altyazı ve telefon yok (sayfa GTA 6 telefonu sanılıyordu); sayfanın hiç alınmadığını, sağ alttaki tuş çubuğunun alındığını ocr/printed-page.json sınar"
+    },
+    {
       "id": "gta6-n2-boya",
       "file": "gta6-n2-boya.jpg",
       "source": "youtube.com/watch?v=YDNs_sPEcJc&t=2910s — GTA 6 Walkthrough Part 1 (MKIceAndFire, no commentary)",

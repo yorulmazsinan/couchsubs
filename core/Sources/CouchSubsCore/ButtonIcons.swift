@@ -175,6 +175,13 @@ public enum ButtonIcons {
     /// Sözcük bir kumanda tuşunun adı ya da simgesi mi ("R3", "(L1)", "△").
     static func isButtonName(_ text: String) -> Bool { names.contains(trimming(text, brackets).uppercased()) }
 
+    /// Satır başındaki "A" tuş değil belirtme sözcüğü mü: ardında küçük harfle başlayan sözcük var ("A sudden movement from
+    /// the tree" okuma panelinde simge sayılıp atılıyor, çeviri "sudden movement…"dan yapılıyordu; #1385). Tuşun eylemi
+    /// büyük harfle yazılır ("A Select"). Windows ve Android aynı.
+    static func isArticle(_ words: [TextWord]) -> Bool {
+        words.count > 1 && words[0].text == "A" && words[1].text.first?.isLowercase == true
+    }
+
     /// Tuş adının düzgün yazılışı, yazı tanımanın R1/L1/R2/L2 okuyuşlarıyla da (#1809, Android beta.125: "Ri", "RI", "Rl",
     /// "R|" → "R1"; "RZ", "Rz" → "R2"); parantezler atılır. Tuş adı değilse nil. Windows ve Android (ButtonName /
     /// buttonName) aynı.
@@ -448,7 +455,7 @@ public enum ButtonIcons {
             let suspicious = bar ? (named || core.utf16.count == 1 || ["11", "12", "13", "21", "22", "23"].contains(core)
                                      || (i == words.count - 1 && i > 0 && core.utf16.count == 2 && core.last?.isNumber == true)
                                      || (core.utf16.count <= 2 && !hasLettersOrDigits))
-                                 : (i == 0 && words.count >= 2 && isIconToken(word.text))
+                                 : (i == 0 && words.count >= 2 && isIconToken(word.text) && !isArticle(words))
             if suspicious {
                 let halfWidth = (word.box.right - word.box.left) / 2
                 var left = i > 0 ? min(word.box.left, (words[i - 1].box.right + word.box.left) / 2) : word.box.left - halfWidth

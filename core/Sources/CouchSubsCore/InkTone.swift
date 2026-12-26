@@ -53,13 +53,23 @@ public enum InkTone {
     /// Altyazı günlüğündeki atılma nedeni.
     public static let reason = "koyu yazı açık zeminde (kâğıt/tabela)"
 
+    /// Koyu yazı sayılma sınırları: yerel zemin en az `ground`, yazı zeminden en az `gap` koyu ve zeminin en çok `shade` katı.
+    public struct Limits: Sendable {
+        public let ground: Int, gap: Int, shade: Double
+        /// Kâğıt ilan, tabela: yeri bilinmez, kesin kontrast istenir.
+        public static let sign = Limits(ground: lightGround, gap: inkGap, shade: inkShade)
+        /// Yeri bilinen basılı sayfanın satırı (`PrintedPage`, #1385): loş ışıkta kâğıt ~90-170, mürekkep ondan 25-60 koyu.
+        public static let page = Limits(ground: 60, gap: 20, shade: 0.85)
+    }
+
     static let samplesX = 48
     static let samplesY = 10
     static let ringSamples = 2
     static let minSamples = 16
 
     /// `box` (görüntüye oranla) açık zemin üzerinde koyu yazı mı. `luma(x, y)`: görüntünün (piksel) parlaklığı, 0–255.
-    public static func isDarkOnLight(_ box: TextBox, width: Int, height: Int, luma: (Int, Int) -> Int) -> Bool {
+    public static func isDarkOnLight(_ box: TextBox, width: Int, height: Int, limits: Limits = .sign,
+                                     luma: (Int, Int) -> Int) -> Bool {
         guard width > 0, height > 0 else { return false }
         let w = Double(width), h = Double(height)
         let left = max(0, min(1, box.left)) * w, right = max(0, min(1, box.right)) * w
@@ -80,11 +90,31 @@ public enum InkTone {
                 strips[i] = grid(l, t, r, b, nx, ny, width, height, luma)
             }
         }
-        return decide(inside: inside, top: strips[0], bottom: strips[1], left: strips[2], right: strips[3])
+        return decide(inside: inside, top: strips[0], bottom: strips[1], left: strips[2], right: strips[3], limits: limits)
+    }
+
+    /// Kutudaki yazı açık renkli mi: komşu sütunların ortancasından (`profileReach`; harfler kutunun yarısından azını
+    /// kaplar, ortanca zemindir) belirgin parlak nokta payı en az `glowShare`. Çevreye bakmaz: iyice eğik sayfa satırının
+    /// çevresinde komşu satırların harfleri var. Basılı sayfanın önündeki beyaz altyazı böyle ayrılır (`PrintedPage`).
+    public static func isLight(_ box: TextBox, width: Int, height: Int, luma: (Int, Int) -> Int) -> Bool {
+        guard width > 0, height > 0, box.right > box.left, box.bottom > box.top else { return false }
+        let inside = grid(max(0, box.left) * Double(width), max(0, box.top) * Double(height), min(1, box.right) * Double(width),
+                          min(1, box.bottom) * Double(height), samplesX, samplesY, width, height, luma)
+        var glowing = 0
+        for c in 0..<samplesX {
+            var near: [Int] = []
+            for r in 0..<samplesY {
+                for k in max(0, c - profileReach)...min(samplesX - 1, c + profileReach) { near.append(inside[r * samplesX + k]) }
+            }
+            near.sort()
+            let ground = near[near.count / 2]
+            for r in 0..<samplesY where inside[r * samplesX + c] >= min(ground + glow, glowCeiling) { glowing += 1 }
+        }
+        return Double(glowing) / Double(inside.count) >= glowShare
     }
 
     /// Kutunun içindeki (`inside`, samplesX × samplesY) ve dışındaki şeritlerin parlaklıklarıyla karar.
-    static func decide(inside: [Int], top: [Int]?, bottom: [Int]?, left: [Int]?, right: [Int]?) -> Bool {
+    static func decide(inside: [Int], top: [Int]?, bottom: [Int]?, left: [Int]?, right: [Int]?, limits: Limits = .sign) -> Bool {
         let ringCount = [top, bottom, left, right].reduce(0) { $0 + ($1?.count ?? 0) }
         guard inside.count == samplesX * samplesY, ringCount >= minSamples else { return false }
         // Zemin çizgisi: üst ve alt şeridin sütun sütun ortancası; biri yoksa öteki, ikisi de yoksa yan şeritlerin ortancası.
@@ -98,7 +128,7 @@ public enum InkTone {
             up[column] + (down[column] - up[column]) * (2 * row + 1) / (2 * samplesY)
         }
         let line = (up + down).sorted()
-        guard line[line.count / 2] >= lightGround, line[0] >= lightGround - groundSpread else { return false }
+        guard line[line.count / 2] >= limits.ground, line[0] >= limits.ground - groundSpread else { return false }
         for p in [up, down] {
             for c in 1..<samplesX where abs(p[c] - p[c - 1]) > groundStep { return false }
         }
@@ -119,7 +149,7 @@ public enum InkTone {
         guard share >= minInk, share <= maxInk else { return false }
         let inkMean = Double(ink.reduce(0) { $0 + inside[$1] }) / Double(ink.count)
         let groundMean = Double(ink.reduce(0) { $0 + grounds[$1] }) / Double(ink.count)
-        guard groundMean - inkMean >= Double(inkGap), inkMean <= groundMean * inkShade else { return false }
+        guard groundMean - inkMean >= Double(limits.gap), inkMean <= groundMean * limits.shade else { return false }
         let glowing = inside.indices.filter { inside[$0] >= min(grounds[$0] + glow, glowCeiling) }.count
         return Double(glowing) / Double(inside.count) < glowShare
     }
@@ -148,11 +178,25 @@ public enum InkTone {
         let pixels = LazyPixels(image)
         return { box in
             guard let grid = pixels.value else { return false }
-            return isDarkOnLight(box, width: grid.width, height: grid.height) { x, y in
-                let i = (y * grid.width + x) * 4
-                return (299 * Int(grid.bytes[i]) + 587 * Int(grid.bytes[i + 1]) + 114 * Int(grid.bytes[i + 2])) / 1000
-            }
+            return isDarkOnLight(box, width: grid.width, height: grid.height) { x, y in brightness(grid, x, y) }
         }
+    }
+
+    /// Basılı sayfadaki satırın rengi (`PrintedPage.split`): koyu (true, `Limits.page`), açık (false, `isLight`) ya da
+    /// belirsiz (nil).
+    public static func pageSampler(_ image: CGImage) -> (TextBox) -> Bool? {
+        let pixels = LazyPixels(image)
+        return { box in
+            guard let grid = pixels.value else { return nil }
+            let luma = { (x: Int, y: Int) in brightness(grid, x, y) }
+            if isDarkOnLight(box, width: grid.width, height: grid.height, limits: .page, luma: luma) { return true }
+            return isLight(box, width: grid.width, height: grid.height, luma: luma) ? false : nil
+        }
+    }
+
+    static func brightness(_ grid: GamePhonePixels, _ x: Int, _ y: Int) -> Int {
+        let i = (y * grid.width + x) * 4
+        return (299 * Int(grid.bytes[i]) + 587 * Int(grid.bytes[i + 1]) + 114 * Int(grid.bytes[i + 2])) / 1000
     }
 
     private final class LazyPixels {

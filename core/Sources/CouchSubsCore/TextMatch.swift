@@ -265,6 +265,20 @@ public enum TextMatch {
         return isSimilar(a, b, threshold: 0.9) && x.filter { !isJunkToken($0) }.count <= y.count
     }
 
+    /// İki okuma aynı uzun paragraf mı (en az `paragraphLetters` harf): sözcük sayıları eşit, sözcüklerin en az onda dokuzu
+    /// aynı sırada birebir aynı ve biri ötekinde olmayan bir anlam işareti (olumsuzluk, sayı) taşımıyor. Kaydırılan
+    /// paragrafın satır eksilen ya da eklenen okuması başka yazıdır (sıra kayar). Sözcük sözcük bakılır; karakter
+    /// benzerliği uzun yazıda hem pahalı hem bir satırlık farkı göremeyecek kadar gevşektir (#1385). Windows
+    /// (TextMatch.IsSameParagraph) ve Android (TextMatch.isSameParagraph) aynı.
+    static func isSameParagraph(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        let x = normalize(a).split(separator: " "), y = normalize(b).split(separator: " ")
+        guard x.count == y.count, min(x.reduce(0) { $0 + $1.count }, y.reduce(0) { $0 + $1.count }) >= paragraphLetters else { return false }
+        let same = zip(x, y).filter { $0 == $1 }.count
+        return same * 10 >= x.count * 9 && !addsMeaning(a, to: b) && !addsMeaning(b, to: a)
+    }
+    static let paragraphLetters = 40
+
     /// İngilizcede tek başına geçen kısa sözcükler (Windows: SubtitleStabilizer.ShortWords).
     private static let shortWords: Set<String> = [
         "a", "i", "o", "an", "am", "as", "at", "be", "by", "do", "go", "ha", "he", "hi", "if", "in", "is", "it", "me", "mr",

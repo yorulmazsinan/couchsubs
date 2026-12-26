@@ -45,6 +45,8 @@ public static class UiCommands
         ["SCRUB"] = "Ovala", ["LEAVE AND DRESS"] = "Çık ve giyin", ["MOVE HANDS"] = "Ellerini oynat",
         // GTA 6 sualtı ve elde eşya tuş ipuçları (#1897: sağ alttaki "DIVE", "SURFACE", "THROW (R2)").
         ["DIVE"] = "Dal", ["SURFACE"] = "Yüzeye çık", ["THROW"] = "Fırlat",
+        // GTA 6 kitap ve belge tuş ipuçları (#1385: "CLOSE", "NEXT PAGE", "HIDE TEXT", "PUT BACK").
+        ["HIDE TEXT"] = "Metni gizle", ["PUT BACK"] = "Yerine koy",
     };
 
     /// <summary>
@@ -388,7 +390,7 @@ public static class UiCommands
     public static readonly IReadOnlySet<string> BarActions = new HashSet<string>(StringComparer.Ordinal)
     {
         "EQUIP", "UNEQUIP", "NEXT", "PREVIOUS", "CLOSE", "CLOSE MENU", "BACK", "CONFIRM", "CANCEL", "SELECT", "ROTATE",
-        "SWITCH DISPLAY", "EXIT", "ZOOM", "RECENTER", "NEXT PAGE", "PREVIOUS PAGE", "SHOW TEXT", "OPTIONS", "MENU",
+        "SWITCH DISPLAY", "EXIT", "ZOOM", "RECENTER", "NEXT PAGE", "PREVIOUS PAGE", "SHOW TEXT", "HIDE TEXT", "OPTIONS", "MENU",
         "APPLY", "RESET", "RESTORE DEFAULT", "RESTORE ALL", "DEFAULT", "PREVIEW", "ADJUST", "SCROLL", "INSPECT",
         "INTERACT", "TOGGLE", "SKIP", "DELETE", "ADD MARKER", "ADD WAYPOINT", "SET DESTINATION", "2D VIEW", "3D VIEW",
     };

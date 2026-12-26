@@ -245,6 +245,33 @@ final class ScreenLock {
         return result
     }
 
+    /// Okuma panelinin kaydığı (#1385, GTA 6 kitabının "SHOW TEXT" paneli): uzun bir paragraf (en az `scrollKey` harf) aynı
+    /// yazıyla, boyu değişmeden en az `scrollShift` yukarıda ya da aşağıda okundu. Bir iki satırlık kaymada paragrafın eski
+    /// ve yeni kutusu yarıdan çok örtüştüğü için kilit kutuyu eski yerinde tutuyordu; özgün yazının izi kaçınca çeviri
+    /// kalkıyor, ekran değişti sayılana dek (iki tur) dönmüyordu. Tek okuma yeter: aynı uzun yazı başka yerdeyse kaymıştır.
+    static func scrolled(_ old: [Block], _ new: [Block]) -> Bool {
+        old.contains { block in
+            guard block.key.count >= scrollKey, let nearest = new.filter({ similar($0.key, block.key) })
+                .min(by: { abs($0.box.top - block.box.top) < abs($1.box.top - block.box.top) }) else { return false }
+            let top = nearest.box.top - block.box.top, bottom = nearest.box.bottom - block.box.bottom
+            return abs(top) >= scrollShift && abs(top - bottom) <= scrollShift / 2
+        }
+    }
+    /// Hazır alanın yarısını okuyup kilitlediği yazının bütününü öncelikli yol (otomatik ekran yazısı) okudu: yuvanın yazısı
+    /// aynı yerdeki daha uzun yazının parçası. #1385: okuma paneli açılınca sol üstteki yardım alanı paragrafın yalnız ilk
+    /// satırını kilitliyor, panelin tamamı birkaç saniye çizilmiyordu (dokuz bloktan biri yeni: ekran değişmiş sayılmıyordu).
+    static func completed(_ slots: [Slot], _ blocks: [Block]) -> Bool {
+        slots.contains { slot in
+            slot.observed && blocks.contains {
+                $0.route < slot.route && $0.key.count > slot.key.count && overlap($0.box, slot.box) >= samePlace && part(slot.key, $0.key)
+                    && !similar(slot.key, $0.key)
+            }
+        }
+    }
+
+    static let scrollKey = 40
+    static let scrollShift = 0.02
+
     /// Ekranın önbellek anahtarı: yazıların sadeleştirilmiş kümesi.
     static func screenKey(_ blocks: [Block]) -> String {
         Set(blocks.map(\.key).filter { !$0.isEmpty }).sorted().joined(separator: "\u{1F}")
@@ -366,6 +393,11 @@ final class ScreenLock {
                 unreadLogged = held
             }
             let diff = Self.diff(layout, evidence)
+            if routes, Self.scrolled(layout, evidence) || Self.completed(slots, blocks) {
+                previous = blocks
+                return unlock(reason: Self.scrolled(layout, evidence) ? "yazı kaydırıldı" : "yazının bütününü öncelikli yol okudu",
+                              clear: false, next: blocks)
+            }
             if diff.share >= Self.changeShare {
                 // Ekran değişiyor: bekleyen yazı uygulanmaz; değişiklik sürerse kilit açılır.
                 changing += 1
@@ -395,7 +427,8 @@ final class ScreenLock {
             return restore(saved, key: Self.screenKey(blocks), count: blocks.count)
         }
         defer { previous = blocks }
-        guard let previous, previous.count == blocks.count, Self.diff(previous, blocks).share == 0 else { return [] }
+        guard let previous, previous.count == blocks.count, Self.diff(previous, blocks).share == 0,
+              !Self.scrolled(previous, blocks) else { return [] }
         lock(blocks)
         return []
     }
@@ -490,7 +523,7 @@ final class ScreenLock {
     private func cached(_ blocks: [Block]) -> Saved? {
         guard let saved = cache[Self.screenKey(blocks)], saved.slots.contains(where: { $0.item != nil }) else { return nil }
         let layout = saved.slots.filter(\.observed).map { Block(key: $0.key, box: $0.box) }
-        return Self.diff(layout, blocks).share < Self.changeShare ? saved : nil
+        return Self.diff(layout, blocks).share < Self.changeShare && !Self.scrolled(layout, blocks) ? saved : nil
     }
 
     /// `settled`: yeni ekran iki turdur aynı okunuyor; çizildikten sonra hemen kilitlenir (tek yeniden kurulum).

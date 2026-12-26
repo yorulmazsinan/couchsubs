@@ -44,8 +44,8 @@ class NoticeCardTest {
         val json = JSONObject(file.readText())
         if (!json.has("region")) return null
         val lines = json.getJSONArray("lines")
-        return Reading((0 until lines.length()).map {
-            val line = lines.getJSONObject(it)
+        // Basılı sayfanın satırları altyazı hattında karttan önce atılır (PrintedPage, #1385).
+        return Reading((0 until lines.length()).map { lines.getJSONObject(it) }.filter { !it.optBoolean("page", false) }.map { line ->
             TextLine(line.getString("text"), box(line.getJSONArray("box")), confidence = 1f)
         }) to box(json.getJSONArray("region"))
     }

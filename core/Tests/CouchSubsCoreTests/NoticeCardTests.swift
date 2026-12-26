@@ -29,7 +29,7 @@ final class NoticeCardTests: XCTestCase {
     }
 
     private struct Recorded: Decodable {
-        struct Line: Decodable { let text: String; let box: [Double] }
+        struct Line: Decodable { let text: String; let box: [Double]; let page: Bool? }
         let lines: [Line]
         let region: [Double]?
     }
@@ -46,7 +46,8 @@ final class NoticeCardTests: XCTestCase {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let fixture = try JSONDecoder().decode(Recorded.self, from: data)
         guard let region = fixture.region else { return nil }
-        return (Reading(lines: fixture.lines.map { TextLine($0.text, box: box($0.box), confidence: 1) }), box(region))
+        // Basılı sayfanın satırları altyazı hattında karttan önce atılır (`PrintedPage`, #1385).
+        return (Reading(lines: fixture.lines.filter { $0.page != true }.map { TextLine($0.text, box: box($0.box), confidence: 1) }), box(region))
     }
 
     private static func image(_ id: String) -> CGImage? {

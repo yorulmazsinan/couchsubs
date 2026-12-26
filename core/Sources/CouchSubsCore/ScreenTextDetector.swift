@@ -138,6 +138,23 @@ public final class ScreenTextDetector: @unchecked Sendable {
     /// Tanınmış harita düzeni; tek karelik ıskada düşmez (`MapHold`).
     private var mapHold = MapHold()
 
+    /// Karonun basılı sayfada (`PrintedPage`) son görüldüğü an; `pageHoldMs` sürer: tek örneklik ıskada (sayfa çevrilirken
+    /// parlayan kâğıt) sayfanın yazısı alan olmasın, menü sayılmasın.
+    private var pageSeen = [Int?](repeating: nil, count: columns * rows)
+    public static let pageHoldMs = 500
+
+    /// Son örnekte sayfanın yetiştiği yer (`PrintedPage.reach`); sayfa yoksa nil.
+    private var pageReach: Cells?
+
+    /// Kutunun (kareye oranla) ortası basılı sayfanın üstünde ya da yanında mı (`PrintedPage.reach`, #1385). Orada yalnız
+    /// koyu yazı sayfanındır (`PrintedPage.split`): okuma panelinin ve altyazının açık yazısı kalır.
+    public func onPage(_ box: TextBox) -> Bool {
+        let column = Int((box.left + box.right) / 2 * Double(Self.columns)), row = Int((box.top + box.bottom) / 2 * Double(Self.rows))
+        return lock.withLock {
+            pageReach.map { ($0.left...$0.right).contains(column) && ($0.top...$0.bottom).contains(row) } ?? false
+        }
+    }
+
     /// Son örnekte kâğıt kartı bulundu (`paperCards`; testler).
     private(set) var paperCardSeen = false
 
@@ -207,6 +224,12 @@ public final class ScreenTextDetector: @unchecked Sendable {
             var dimOnly = [Bool](repeating: false, count: tiles.count)
             var surface = [Bool](repeating: false, count: tiles.count)
             var tone = [Double](repeating: 0, count: tiles.count)
+            // Basılı sayfanın karoları aday olmaz: ne alan ne menü bileşeni ne de kâğıt kartı (`PrintedPage`, #1385).
+            let page = PrintedPage.tiles(surface: measured.map(Self.paperSurface), text: measured.map(Self.paperText),
+                                         tone: measured.map(\.paperTone))
+            for index in page.indices where page[index] { pageSeen[index] = now }
+            let onPage = pageSeen.map { $0.map { now - $0 <= Self.pageHoldMs } ?? false }
+            pageReach = PrintedPage.reach(onPage)
             for row in 0..<Self.rows {
                 for column in 0..<Self.columns {
                     let index = row * Self.columns + column
@@ -243,6 +266,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
                         || (menu && (24...288).contains(dark) && bright >= 144)
                         || (menu && Self.outlined(bright: bright, dark: dark))
                     let allowed = now - tile.stableSince >= Self.stableMs && !tile.isRejected
+                        && !onPage[index]
                         // Menü durumunda altyazı alanı dışlanmaz (menü satırları orada da olabilir).
                         && (menu || !Self.excluded(column, row, excluded))
                         && !Self.excluded(column, row, blocked)
@@ -342,6 +366,8 @@ public final class ScreenTextDetector: @unchecked Sendable {
         lock.withLock {
             listAt = nil
             tiles = [Tile](repeating: Tile(), count: tiles.count)
+            pageSeen = [Int?](repeating: nil, count: tiles.count)
+            pageReach = nil
             tracked.removeAll()
             lastSample = nil
             menu = false
@@ -383,8 +409,9 @@ public final class ScreenTextDetector: @unchecked Sendable {
         var mean = 0.0
         /// `dimLight` ve üstü noktalar (soluk ince yazı, #1774).
         var lit = 0
-        /// `paperLow`..`paperHigh` arası noktalar ve parlaklık sapmaları (orta tonlu düz kâğıt zemin, #1774).
+        /// `paperLow`..`paperHigh` arası noktalar, ortalamaları ve parlaklık sapmaları (orta tonlu düz kâğıt zemin, #1774).
         var paper = 0
+        var paperTone = 0.0
         var paperDeviation = 0.0
         /// `inkDark` ve altı noktalar (kâğıt üstündeki koyu yazı).
         var ink = 0
@@ -430,6 +457,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
                     m.deviation = max(0, Double(squares) / count - m.mean * m.mean).squareRoot()
                     if m.paper > 0 {
                         let paperMean = Double(paperSum) / Double(m.paper)
+                        m.paperTone = paperMean
                         m.paperDeviation = max(0, Double(paperSquares) / Double(m.paper) - paperMean * paperMean).squareRoot()
                     }
                     result[row * columns + column] = m
@@ -541,8 +569,9 @@ public final class ScreenTextDetector: @unchecked Sendable {
         return regions.contains { x >= $0.left && x <= $0.right && y >= $0.top && y <= $0.bottom }
     }
 
-    /// Aday karoların bileşenleri: 4-komşuluk ve aynı satırda en çok bir boş karo aralık.
-    static func components(_ candidate: [Bool]) -> [(cells: Cells, tiles: [Int])] {
+    /// Aday karoların bileşenleri: 4-komşuluk ve aynı satırda en çok bir boş karo aralık. `whole`: ekranın büyük bölümünü
+    /// kaplayan bileşen de döner, bileşenler birleştirilmez (`PrintedPage`).
+    static func components(_ candidate: [Bool], whole: Bool = false) -> [(cells: Cells, tiles: [Int])] {
         var parent = Array(candidate.indices)
         func find(_ i: Int) -> Int {
             var i = i
@@ -575,10 +604,10 @@ public final class ScreenTextDetector: @unchecked Sendable {
             let cells = Cells(left: list.map { $0 % columns }.min()!, top: list.map { $0 / columns }.min()!,
                               right: list.map { $0 % columns }.max()!, bottom: list.map { $0 / columns }.max()!)
             // Ekranın büyük bölümünü kaplayan bileşen yazı kutusu değil, sahne dokusudur.
-            if Double(cells.area) > maxShare * Double(columns * rows) { continue }
+            if !whole, Double(cells.area) > maxShare * Double(columns * rows) { continue }
             result.append((cells, list))
         }
-        return merged(result)
+        return whole ? result : merged(result)
     }
 
     /// Bölgeleri kesişen bileşenler birleşir: aynı yazı iki alanda yarım yarım okunmasın (gerçek karede tuş çubuğu iki
@@ -1006,9 +1035,11 @@ public enum ScreenTextNoise {
         guard letters > 0 else { return false }
         let odd = words.filter { word in
             let body = word.trimmingCharacters(in: CharacterSet(charactersIn: ".,:;!?()[]'\u{2019}\"/"))
-            let mixedCase = body.split(separator: "-").contains { isMixedCase(String($0)) }
+            let mixedCase = body.split(whereSeparator: { "-/".contains($0) }).contains { isMixedCase(String($0)) }
+            // Eğik çizgiyle bitişik sözcükler olağandır ("brother/soon-to-be", #1385); "brth/r" değil.
+            let slashed = body.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { $0.filter(\.isLetter).count >= 2 }
             let mixedSymbols = body.contains(where: \.isLetter)
-                && body.contains(where: { !$0.isLetter && !$0.isNumber && !"-'\u{2019}&".contains($0) })
+                && body.contains(where: { !$0.isLetter && !$0.isNumber && !"-'\u{2019}&".contains($0) && !($0 == "/" && slashed) })
             return mixedCase || mixedSymbols
         }.reduce(0) { $0 + $1.filter(\.isLetter).count }
         return Double(odd) > 0.3 * Double(letters)

@@ -255,8 +255,11 @@ final class Runner {
         // Görev satırının kendi yerinde açılan bölgesi (auto-mission); karede açık kaldıysa not edilir.
         var mission: CropRegion?
         pipeline.onMissionChanged = { mission = $0 }
+        let detector = ScreenTextDetector()
+        pipeline.onPage = { detector.onPage($0) }
         for frame in frames {
             let image = images[frame.id]!
+            detector.sample(image, now: now, excluded: [CropRegion()])
             let blank = Images.blank(width: image.width, height: image.height)
             let region = frame.cropRegion
             server.current = frame.id
