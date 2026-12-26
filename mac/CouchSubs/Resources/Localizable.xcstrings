@@ -7772,6 +7772,7 @@
         }
       }
     },
+    "Your %1$@ key has reached its usage limit. A free key's daily limit renews every day at %2$@.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Your %1$@ key has reached its usage limit. A free key's daily limit renews every day at %2$@."}}, "tr": {"stringUnit": {"state": "translated", "value": "%1$@ anahtarınızın kullanım sınırı doldu. Ücretsiz anahtarın günlük sınırı her gün şu saatte yenilenir: %2$@."}}}},
     "Your %@ account has no credit left or has reached its limit.": {
       "localizations": {
         "en": {

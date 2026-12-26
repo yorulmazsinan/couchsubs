@@ -848,12 +848,22 @@ private fun screenTranslateAction(status: LiveStatus): HelperAction {
 @Composable
 internal fun onlineIssueText(issue: com.couchsubs.mobile.translation.OnlineKeyState, engine: String): String =
     stringResource(R.string.online_issue_title, engine) + ". " +
-        (onlineIssueReason(issue)?.let { stringResource(it, engine) + " " } ?: "") + stringResource(R.string.online_issue_meanwhile)
+        (onlineIssueReason(issue, engine)?.let { stringResource(it, engine, geminiRenewalClock()) + " " } ?: "") +
+        stringResource(R.string.online_issue_meanwhile)
 
-/** Hatanın nedeni (Mac/iPhone OnlineIssueText.describe, Windows Contracts.Describe ile aynı metinler); yoksa null. */
-internal fun onlineIssueReason(issue: com.couchsubs.mobile.translation.OnlineKeyState): Int? = when (issue) {
+/** Gemini'nin ücretsiz günlük sınırının yenilendiği saat (Pasifik gece yarısı), telefonun saat diliminde. */
+internal fun geminiRenewalClock(nowMs: Long = System.currentTimeMillis()): String =
+    com.couchsubs.mobile.translation.QuotaHold.clockText(com.couchsubs.mobile.translation.QuotaHold.nextPacificMidnight(nowMs))
+
+/**
+ * Hatanın nedeni (Mac/iPhone OnlineIssueText.describe, Windows Contracts.Describe ile aynı metinler); yoksa null. [engine]
+ * motorun adıdır: Gemini'nin ücretsiz anahtarında bakiye yoktur, "bakiye kalmadı" ödeme sorunu sanılıyordu; kotada sınırın
+ * dolduğu ve yenilenme saati ([geminiRenewalClock], ikinci değişken) yazılır.
+ */
+internal fun onlineIssueReason(issue: com.couchsubs.mobile.translation.OnlineKeyState, engine: String): Int? = when (issue) {
     com.couchsubs.mobile.translation.OnlineKeyState.INVALID -> R.string.online_issue_invalid
-    com.couchsubs.mobile.translation.OnlineKeyState.QUOTA_EXCEEDED -> R.string.online_issue_quota
+    com.couchsubs.mobile.translation.OnlineKeyState.QUOTA_EXCEEDED ->
+        if (engine == "Gemini") R.string.online_issue_quota_gemini else R.string.online_issue_quota
     com.couchsubs.mobile.translation.OnlineKeyState.MODEL_REJECTED -> R.string.online_issue_model
     com.couchsubs.mobile.translation.OnlineKeyState.UNREACHABLE -> R.string.online_issue_unreachable
     com.couchsubs.mobile.translation.OnlineKeyState.BUSY -> R.string.online_issue_busy

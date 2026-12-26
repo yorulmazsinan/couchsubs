@@ -1214,6 +1214,7 @@ final class AITranslationTests: XCTestCase {
     func testDailyHoldLastsUntilPacificMidnight() {
         XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-12-03T22:43:00Z")), date("2026-12-04T08:00:00Z"))
         XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-12-04T08:00:00Z")), date("2026-12-05T08:00:00Z"))
+        XCTAssertEqual(QuotaHold.clockText(date("2026-12-05T08:00:00Z"), timeZone: TimeZone(identifier: "Europe/Istanbul")!), "11:00")
         XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-07-01T20:00:00Z")), date("2026-07-02T07:00:00Z"))
         XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-03-08T12:00:00Z")), date("2026-03-09T07:00:00Z"))
         XCTAssertEqual(QuotaHold.nextPacificMidnight(after: date("2026-11-01T12:00:00Z")), date("2026-11-02T08:00:00Z"))

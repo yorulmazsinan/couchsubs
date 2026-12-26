@@ -972,6 +972,7 @@
     <string name="online_issue_title">%1$s şu an çevirmiyor</string>
     <string name="online_issue_invalid">%1$s bu anahtarı kabul etmedi. Hesap sayfanızdan yeniden kopyalayın.</string>
     <string name="online_issue_quota">%1$s hesabınızda bakiye kalmadı ya da sınıra ulaşıldı.</string>
+    <string name="online_issue_quota_gemini">%1$s anahtarınızın kullanım sınırı doldu. Ücretsiz anahtarın günlük sınırı her gün şu saatte yenilenir: %2$s.</string>
     <string name="online_issue_model">%1$s isteği kabul etmedi. Diğer modeli seçin ya da daha sonra yeniden deneyin.</string>
     <string name="online_issue_unreachable">%1$s hizmetine ulaşılamadı. İnternet bağlantınızı denetleyin.</string>
     <string name="online_issue_busy">%1$s şu an yoğun ya da zamanında yanıt vermedi. Biraz sonra yeniden deneyin ya da daha hızlı modeli seçin.</string>

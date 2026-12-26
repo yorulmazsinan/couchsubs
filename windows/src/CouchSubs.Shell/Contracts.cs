@@ -187,6 +187,11 @@ public static class TranslationEngines
         {
             OnlineKeyState.Valid => text["It works."],
             OnlineKeyState.Invalid => text.Format("%@ did not accept this key. Copy it again from your account page.", name),
+            // Gemini'nin ücretsiz anahtarında bakiye yoktur; "bakiye kalmadı" ödeme sorunu sanılıyordu. Günlük sınır Pasifik
+            // gece yarısında yenilenir (QuotaHold), saati bilgisayarın saat diliminde yazılır. Mac/iPhone ve Android aynı.
+            OnlineKeyState.QuotaExceeded when engine == TranslationEngine.Gemini =>
+                text.Format("Your %1$@ key has reached its usage limit. A free key's daily limit renews every day at %2$@.",
+                    name, QuotaHold.ClockText(QuotaHold.NextPacificMidnight(DateTimeOffset.UtcNow))),
             OnlineKeyState.QuotaExceeded => text.Format("Your %@ account has no credit left or has reached its limit.", name),
             OnlineKeyState.ModelRejected => text.Format("%@ did not accept the request. Choose the other model or try again later.", name),
             OnlineKeyState.Busy => text.Format("%@ is busy or did not answer in time. Try again in a moment, or choose the faster model.", name),

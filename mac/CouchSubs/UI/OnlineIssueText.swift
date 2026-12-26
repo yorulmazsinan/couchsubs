@@ -12,6 +12,11 @@ enum OnlineIssueText {
         return switch state {
         case .valid: String(localized: "It works.")
         case .invalid: String(format: String(localized: "%@ did not accept this key. Copy it again from your account page."), name)
+        // Gemini'nin ücretsiz anahtarında bakiye yoktur; "bakiye kalmadı" ödeme sorunu sanılıyordu. Günlük sınır Pasifik gece
+        // yarısında yenilenir (`QuotaHold`), saati cihazın saat diliminde yazılır. Windows ve Android aynı.
+        case .quotaExceeded where engine == .gemini:
+            String(format: String(localized: "Your %1$@ key has reached its usage limit. A free key's daily limit renews every day at %2$@."),
+                   name, QuotaHold.clockText(QuotaHold.nextPacificMidnight(after: Date())))
         case .quotaExceeded: String(format: String(localized: "Your %@ account has no credit left or has reached its limit."), name)
         case .modelRejected: String(format: String(localized: "%@ did not accept the request. Choose the other model or try again later."), name)
         case .unreachable: String(format: String(localized: "%@ could not be reached. Check your internet connection."), name)
