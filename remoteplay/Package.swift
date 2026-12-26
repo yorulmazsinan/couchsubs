@@ -23,7 +23,7 @@ let package = Package(
         .binaryTarget(name: "CChiaki", path: "../third-party/build/CChiaki.xcframework"),
         .target(
             name: "RemotePlay",
-            dependencies: ["CChiaki"],
+            dependencies: ["CChiaki", .product(name: "CouchSubsCore", package: "core")],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedLibrary("z"),

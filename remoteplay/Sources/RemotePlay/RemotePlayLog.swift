@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import CouchSubsCore
 import Foundation
 
 /// Remote Play günlüğü: libchiaki'nin satırları ve PS5 eşleştirmesinin sonucu ~/Library/Logs/CouchSubs/remoteplay.log
@@ -35,6 +36,8 @@ public enum RemotePlayLog {
         let lock = NSLock()
         var file: URL?
         var observer: (@Sendable (String) -> Void)?
+        /// Yalnız `queue`da kullanılır.
+        let writer = LogFile()
         let formatter: DateFormatter = {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -56,6 +59,7 @@ public enum RemotePlayLog {
         state.lock.lock()
         state.file = nil
         state.lock.unlock()
+        state.queue.sync { state.writer.close() }
     }
 
     /// Her satır (dosyaya yazılsa da yazılmasa da) buna da verilir; altyazı günlüğü görüntü duraklamalarını ("FEC failed,
@@ -84,26 +88,13 @@ public enum RemotePlayLog {
     }
 
     private static func append(_ data: Data, to file: URL) {
-        let manager = FileManager.default
-        do {
-            try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let size = (try? manager.attributesOfItem(atPath: file.path)[.size]) as? Int, size > maxBytes {
-                let old = try Data(contentsOf: file)
-                // Eski yarı silinir; kalan kısım satır başından başlar.
-                var start = old.count / 2
-                if let newline = old[start...].firstIndex(of: UInt8(ascii: "\n")) { start = newline + 1 }
-                try old[start...].write(to: file, options: .atomic)
-            }
-            if !manager.fileExists(atPath: file.path) {
-                try data.write(to: file)
-                return
-            }
-            let handle = try FileHandle(forWritingTo: file)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: data)
-        } catch {
-            // Günlük yazılamasa da uygulama sürer.
+        // Günlük yazılamasa da uygulama sürer.
+        try? state.writer.append(data, to: file, maxBytes: maxBytes) { file in
+            let old = try Data(contentsOf: file)
+            // Eski yarı silinir; kalan kısım satır başından başlar.
+            var start = old.count / 2
+            if let newline = old[start...].firstIndex(of: UInt8(ascii: "\n")) { start = newline + 1 }
+            try old[start...].write(to: file, options: .atomic)
         }
     }
 }
