@@ -94,4 +94,12 @@ final class SubtitlePositionTests: XCTestCase {
         XCTAssertEqual(PhoneSubtitleLayout.restingShift(-100, height: 1200, bottomInset: 200, area: 1000), 400)
         XCTAssertEqual(PhoneSubtitleLayout.restingShift(-100, height: .nan, bottomInset: 200, area: 0), -100)
     }
+
+    /// #1970: görüntü gelirken düğmeler ve durum yazısı kendiliğinden gizlenir; bağlantı yokken ve ekran okuyucu açıkken kalır.
+    func testPhoneSubtitleControlsHideOnlyWhileLive() {
+        XCTAssertTrue(PhoneSubtitleLayout.hidesControls(live: true, assisted: false))
+        XCTAssertFalse(PhoneSubtitleLayout.hidesControls(live: false, assisted: false))
+        XCTAssertFalse(PhoneSubtitleLayout.hidesControls(live: true, assisted: true))
+        XCTAssertEqual(PhoneSubtitleLayout.controlsHideAfter, 4)
+    }
 }

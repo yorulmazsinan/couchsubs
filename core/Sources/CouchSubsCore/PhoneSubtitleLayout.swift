@@ -10,6 +10,14 @@ public enum PhoneSubtitleLayout {
     /// Altyazı ekranın en çok bu oranı kadar yukarı ya da aşağı kaydırılır (yazı ekrandan çıkmaz).
     public static let largestOffset = 0.4
 
+    /// Son dokunuştan bu kadar saniye sonra düğmeler ve durum yazısı gizlenir (#1970).
+    public static let controlsHideAfter = 4.0
+
+    /// Altyazı ekranının düğmeleri ve durum yazısı kendiliğinden gizlensin mi (#1970): konsolun görüntüsü gelirken ekranda
+    /// yalnız altyazı kalır, dokununca geri gelirler. Bağlantı yokken durum ve "Yeniden Bağlan" hep görünür; ekran okuyucu
+    /// ya da anahtar denetimi açıkken (`assisted`) hiç gizlenmezler. Android: PhoneSubtitleLayout.hidesControls.
+    public static func hidesControls(live: Bool, assisted: Bool) -> Bool { live && !assisted }
+
     public static func clampScale(_ scale: Double) -> Double {
         scale.isFinite && scale > 0 ? min(largestScale, max(smallestScale, scale)) : 1
     }

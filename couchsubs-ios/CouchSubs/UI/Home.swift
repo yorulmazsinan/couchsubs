@@ -660,6 +660,21 @@ struct SubtitleScreen: View {
     /// uygulanmış çerçeveden ölçülmez: kaydırma kendi ölçüsüne bağlanıp gidip geliyor, ekran donuyordu (#1926).
     @State private var subtitleHeight: CGFloat = 0
     @State private var areaHeight: CGFloat = 0
+    /// Düğmeler ve durum yazısı görüntü gelirken birkaç saniye sonra gizlenir, dokununca geri gelir (#1970).
+    @State private var controlsShown = true
+    /// Dokunuş sayısı: her dokunuş süreyi baştan başlatır.
+    @State private var touches = 0
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
+
+    private var hidesControls: Bool {
+        PhoneSubtitleLayout.hidesControls(live: model.sessionState == .streaming, assisted: voiceOver || switchControl || Showcase.on)
+    }
+
+    private func touched() {
+        controlsShown = true
+        touches += 1
+    }
 
     /// Sürükleme ve iki parmak hareketi sürerken anlık değerler; bitince kaydedilir.
     private var liveScale: Double { PhoneSubtitleLayout.scale(from: phoneScale, magnification: Double(pinched)) }
@@ -671,10 +686,14 @@ struct SubtitleScreen: View {
                 .updating($dragged) { value, state, _ in state = value.translation.height }
                 .onEnded { value in
                     phoneOffset = PhoneSubtitleLayout.offset(from: phoneOffset, moved: Double(value.translation.height), height: Double(screenHeight))
+                    touched()
                 },
             MagnificationGesture()
                 .updating($pinched) { value, state, _ in state = value }
-                .onEnded { value in phoneScale = PhoneSubtitleLayout.scale(from: phoneScale, magnification: Double(value)) })
+                .onEnded { value in
+                    phoneScale = PhoneSubtitleLayout.scale(from: phoneScale, magnification: Double(value))
+                    touched()
+                })
     }
 
     var body: some View {
@@ -794,7 +813,7 @@ struct SubtitleScreen: View {
             // Hizalı telefon paneli solarak gelir ve gider (TV, Mac, Windows, Android ile aynı).
             .animation(.easeOut(duration: 0.25), value: panel == nil)
             VStack(spacing: Mobile.Space.micro) {
-                Text("Drag the subtitle up or down; pinch to change the text size.")
+                Text("Tap the screen for the buttons. Drag the subtitle up or down; pinch to change the text size.")
                 Text("Keep the phone screen on while you play; translation stops when the screen turns off. Keep it plugged in.")
             }
             .font(Mobile.TypeScale.caption)
@@ -812,6 +831,7 @@ struct SubtitleScreen: View {
         })
         .contentShape(Rectangle())
         .gesture(placeGesture)
+        .simultaneousGesture(TapGesture().onEnded { touched() })
         .overlay(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: Mobile.Space.inline) {
                 MobilePill(text: statusText, live: model.sessionState == .streaming)
@@ -825,6 +845,7 @@ struct SubtitleScreen: View {
                 }
             }
             .padding(Mobile.Space.screen)
+            .modifier(FadingControls(shown: controlsShown || !hidesControls))
         }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: Mobile.Space.inline) {
@@ -832,6 +853,7 @@ struct SubtitleScreen: View {
                 // çoklu görevi açık iPad uygulamasında iOS yön isteğini yok sayar, tablet elle döndürülür.
                 if !Self.pad {
                     IconButton(symbol: "rotate.right", label: "Rotate screen") {
+                        touched()
                         landscape.toggle()
                         Orientation.request(Orientation.subtitleMask(landscape: landscape))
                     }
@@ -839,12 +861,22 @@ struct SubtitleScreen: View {
                 if model.sessionState == .streaming {
                     IconButton(symbol: model.screenState == .idle ? "text.viewfinder" : "xmark.circle",
                                label: model.screenState == .idle ? "Translate the Screen" : "Remove screen translations") {
+                        touched()
                         model.translateScreen()
                     }
                 }
                 IconButton(symbol: "xmark", label: "Close") { dismiss() }
             }
             .padding(Mobile.Space.screen)
+            .modifier(FadingControls(shown: controlsShown || !hidesControls))
+        }
+        // Son dokunuştan ya da görüntü geldikten birkaç saniye sonra gizlenir.
+        .task(id: [touches, hidesControls ? 1 : 0]) {
+            controlsShown = true
+            guard hidesControls else { return }
+            try? await Task.sleep(for: .seconds(PhoneSubtitleLayout.controlsHideAfter))
+            guard !Task.isCancelled else { return }
+            controlsShown = false
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -946,6 +978,19 @@ struct SubtitleScreen: View {
 
     // Parlaklık kısılmaz: altyazı ekranı açıkken parlaklık 0,4'e indiriliyordu, kullanıcı ekranı karanlık buluyordu (#559).
     // Ekran çeviri sürerken zaten kararmaz (PhoneModel.keepScreenAwake).
+}
+
+/// Altyazı ekranının düğmeleri ve durum yazısı: solarak gizlenir; gizliyken dokunuşu almaz, dokunuş ekrana gider (#1970).
+private struct FadingControls: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+            .animation(.easeOut(duration: 0.25), value: shown)
+    }
 }
 
 /// Altyazı ekranı açılınca telefon yataya döner. Uygulamanın izin verdiği yönler (`allowed`, AppDelegate okur) önce

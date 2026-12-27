@@ -6,6 +6,7 @@ import com.couchsubs.mobile.core.SpeakerColors
 import com.couchsubs.mobile.core.SubtitleWrap
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -132,7 +133,10 @@ class PhoneSubtitleActivity : ComponentActivity() {
                 // yerlerine çizilir. 4:3 ya da 16:10 tablet ekranında tüm ekrana yayılsalar dikeyde kayarlardı. Telefonda eskisi
                 // gibi tüm ekran.
                 val tablet = LocalConfiguration.current.smallestScreenWidthDp >= Tokens.Layout.tabletDp
-                Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding().padding(Tokens.Space.screen)
+                val connected = status.running && status.streaming
+                // Dokunuş sayısı: düğmeleri geri getirir ve gizlenme süresini baştan başlatır (#1970).
+                var touches by remember { mutableIntStateOf(0) }
+                Box(Modifier.fillMaxSize().background(Color.Black).onAnyTouch { touches++ }.safeDrawingPadding().padding(Tokens.Space.screen)
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             phoneOffset = PhoneSubtitleLayout.offset(phoneOffset, pan.y, size.height.toFloat())
@@ -141,34 +145,35 @@ class PhoneSubtitleActivity : ComponentActivity() {
                             settings.phoneSubtitleScale = phoneScale
                         }
                     }) {
-                    Row(Modifier.fillMaxWidth().align(Alignment.TopCenter), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
-                        val connected = status.running && status.streaming
-                        StatusLabel(stringResource(if (connected) ConsoleText.connected(settings.xbox) else R.string.subtitle_waiting), ok = connected, live = connected)
-                        status.packInUse?.let { Pill(stringResource(R.string.running_pack, it), pro = true) }
-                        // Bağlantı gidince bu ekrandan da yeniden bağlanılır (iPhone altyazı ekranı ve ana ekranla aynı
-                        // kural: ReconnectOffer).
-                        var now by remember { mutableStateOf(System.currentTimeMillis()) }
-                        LaunchedEffect(Unit) {
-                            while (true) {
-                                kotlinx.coroutines.delay(1000)
-                                now = System.currentTimeMillis()
+                    SubtitleControls(live = connected, touches = touches, modifier = Modifier.align(Alignment.TopCenter)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.gap)) {
+                            StatusLabel(stringResource(if (connected) ConsoleText.connected(settings.xbox) else R.string.subtitle_waiting), ok = connected, live = connected)
+                            status.packInUse?.let { Pill(stringResource(R.string.running_pack, it), pro = true) }
+                            // Bağlantı gidince bu ekrandan da yeniden bağlanılır (iPhone altyazı ekranı ve ana ekranla aynı
+                            // kural: ReconnectOffer).
+                            var now by remember { mutableStateOf(System.currentTimeMillis()) }
+                            LaunchedEffect(Unit) {
+                                while (true) {
+                                    kotlinx.coroutines.delay(1000)
+                                    now = System.currentTimeMillis()
+                                }
                             }
+                            if (status.running && !status.demo && !status.streaming &&
+                                com.couchsubs.mobile.remoteplay.ReconnectOffer.shows(status.notLiveSince, status.gaveUp, now))
+                                GhostButton(stringResource(R.string.reconnect)) { TranslationService.reconnect() }
+                            Spacer(Modifier.weight(1f))
+                            // Tablette yok (iPad ile aynı): Android 16, hedefi 36 olan uygulamanın büyük ekrandaki yön isteğini yok
+                            // sayar; tablet elle döndürülür.
+                            if (!tablet) IconAction(Icons.Filled.Refresh, stringResource(R.string.screen_rotate)) {
+                                requestedOrientation = nextOrientation(requestedOrientation)
+                            }
+                            if (connected) IconAction(
+                                if (status.screenState == LiveStatus.ScreenState.IDLE) Icons.Filled.Search else Icons.Filled.Delete,
+                                stringResource(if (status.screenState == LiveStatus.ScreenState.IDLE) R.string.screen_translate else R.string.screen_remove),
+                            ) { TranslationService.translateScreen() }
+                            IconAction(Icons.Filled.Close, stringResource(R.string.close)) { finish() }
                         }
-                        if (status.running && !status.demo && !status.streaming &&
-                            com.couchsubs.mobile.remoteplay.ReconnectOffer.shows(status.notLiveSince, status.gaveUp, now))
-                            GhostButton(stringResource(R.string.reconnect)) { TranslationService.reconnect() }
-                        Spacer(Modifier.weight(1f))
-                        // Tablette yok (iPad ile aynı): Android 16, hedefi 36 olan uygulamanın büyük ekrandaki yön isteğini yok
-                        // sayar; tablet elle döndürülür.
-                        if (!tablet) IconAction(Icons.Filled.Refresh, stringResource(R.string.screen_rotate)) {
-                            requestedOrientation = nextOrientation(requestedOrientation)
-                        }
-                        if (connected) IconAction(
-                            if (status.screenState == LiveStatus.ScreenState.IDLE) Icons.Filled.Search else Icons.Filled.Delete,
-                            stringResource(if (status.screenState == LiveStatus.ScreenState.IDLE) R.string.screen_translate else R.string.screen_remove),
-                        ) { TranslationService.translateScreen() }
-                        IconAction(Icons.Filled.Close, stringResource(R.string.close)) { finish() }
                     }
                     // Altyazı ekranın tamamını kullanır (ipucu satırının yeri dahil); sığmazsa küçülür, taşınınca ekrandan
                     // çıkmaz; altyazı varken ipucu gizlenir (#1903).
@@ -276,6 +281,40 @@ class PhoneSubtitleActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
     }
+}
+
+/** Parmak ekrana her değdiğinde [onTouch]; dokunuş altındaki düğmeye ve harekete olduğu gibi gider. */
+internal fun Modifier.onAnyTouch(onTouch: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) onTouch()
+        }
+    }
+}
+
+/**
+ * Altyazı ekranının üst satırı (durum ve düğmeler): görüntü gelirken ([live]) son dokunuştan birkaç saniye sonra solarak
+ * gizlenir, ekranda yalnız altyazı kalır; dokununca geri gelir (#1970). Ekran okuyucu açıkken gizlenmez, "işlem yapma
+ * süresi" uzatılmışsa sistemin önerdiği kadar bekler. iPhone: SubtitleScreen (FadingControls) aynı kural.
+ */
+@androidx.compose.runtime.Composable
+internal fun SubtitleControls(live: Boolean, touches: Int, modifier: Modifier = Modifier,
+                              content: @androidx.compose.runtime.Composable () -> Unit) {
+    val hideAfter = androidx.compose.ui.platform.LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
+        PhoneSubtitleLayout.CONTROLS_HIDE_AFTER_MS, containsIcons = true, containsText = true, containsControls = true)
+        ?: PhoneSubtitleLayout.CONTROLS_HIDE_AFTER_MS
+    val hides = PhoneSubtitleLayout.hidesControls(live, assisted = hideAfter == Long.MAX_VALUE)
+    var shown by remember { mutableStateOf(true) }
+    LaunchedEffect(touches, hides) {
+        shown = true
+        if (hides) {
+            kotlinx.coroutines.delay(hideAfter)
+            shown = false
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(shown || !hides, modifier,
+        enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) { content() }
 }
 
 /**

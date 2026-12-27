@@ -11,6 +11,16 @@ object PhoneSubtitleLayout {
     /** Altyazı ekranın en çok bu oranı kadar yukarı ya da aşağı kaydırılır (yazı ekrandan çıkmaz). */
     const val LARGEST_OFFSET = 0.4f
 
+    /** Son dokunuştan bu kadar ms sonra düğmeler ve durum yazısı gizlenir (#1970). */
+    const val CONTROLS_HIDE_AFTER_MS = 4_000L
+
+    /**
+     * Altyazı ekranının düğmeleri ve durum yazısı kendiliğinden gizlensin mi (#1970): konsolun görüntüsü gelirken ekranda
+     * yalnız altyazı kalır, dokununca geri gelirler. Bağlantı yokken durum ve "Yeniden Bağlan" hep görünür; ekran okuyucu
+     * ya da anahtar denetimi açıkken ([assisted]) hiç gizlenmezler. iPhone: PhoneSubtitleLayout.hidesControls.
+     */
+    fun hidesControls(live: Boolean, assisted: Boolean): Boolean = live && !assisted
+
     fun clampScale(scale: Float): Float = if (scale.isFinite() && scale > 0f) scale.coerceIn(SMALLEST_SCALE, LARGEST_SCALE) else 1f
 
     fun clampOffset(offset: Float): Float = if (offset.isFinite()) offset.coerceIn(-LARGEST_OFFSET, LARGEST_OFFSET) else 0f

@@ -38,4 +38,15 @@ class PhoneSubtitleLayoutTest {
         assertEquals(0f, PhoneSubtitleLayout.shift(-150f, 0f, 1000f, 1000f), 1e-3f)
         assertEquals(30f, PhoneSubtitleLayout.shift(Float.NaN, -30f, 1030f, 1000f), 1e-3f)
     }
+
+    /**
+     * #1970: görüntü gelirken düğmeler ve durum yazısı kendiliğinden gizlenir; bağlantı yokken ve ekran okuyucu açıkken
+     * kalır. iPhone: testPhoneSubtitleControlsHideOnlyWhileLive.
+     */
+    @Test fun controlsHideOnlyWhileLive() {
+        assertEquals(true, PhoneSubtitleLayout.hidesControls(live = true, assisted = false))
+        assertEquals(false, PhoneSubtitleLayout.hidesControls(live = false, assisted = false))
+        assertEquals(false, PhoneSubtitleLayout.hidesControls(live = true, assisted = true))
+        assertEquals(4_000L, PhoneSubtitleLayout.CONTROLS_HIDE_AFTER_MS)
+    }
 }
