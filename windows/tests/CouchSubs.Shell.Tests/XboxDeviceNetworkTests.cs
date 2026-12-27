@@ -67,7 +67,7 @@ public sealed class XboxDeviceNetworkTests
     [Fact]
     public void StopTextBlamesThisComputersNetwork()
     {
-        Assert.Equal("Bu bilgisayarın ağ bağlantısı sık sık kopuyor ya da geri gelmiyor. Wi-Fi kullanıyorsanız modeme yaklaşın, kabloluysa kabloyu kontrol edin. Düzelmezse modemi ve bilgisayarı yeniden başlatın, sonra Yeniden bağlan'a basın.",
+        Assert.Equal("Bu bilgisayarın ağ bağlantısı sık sık kopuyor ya da geri gelmiyor. Wi-Fi kullanıyorsanız modeme yaklaşın ya da modemin 5 GHz ağına geçin, kabloluysa kabloyu kontrol edin. Düzelmezse modemi ve bilgisayarı yeniden başlatın, sonra Yeniden bağlan'a basın.",
             XboxStop.Message(Localizer.ForLanguage("tr"), "Xbox'tan 12 sn'dir görüntü gelmiyor", deviceNetwork: true));
         Assert.Equal(Localizer.ForLanguage("en")[XboxStop.DroppedStopped], XboxStop.Message(Localizer.ForLanguage("en"), "x", dropped: true));
     }

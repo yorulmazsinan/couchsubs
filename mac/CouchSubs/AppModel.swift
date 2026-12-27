@@ -3033,6 +3033,8 @@ final class AppModel: ObservableObject {
             + SubtitleLog.outputSummary(settings) + ", " + SubtitleLog.settingsSummary(settings))
         // Dinlenen port her oturumda günlüğe (#1709: 8787 başka uygulamadaydı, günlükte görünmüyordu).
         SubtitleLog.write(SubtitleServer.portLogLine(listening: Int(serverPort), busy: serverPortBusy ? Int(AppIdentity.serverPort) : nil))
+        // Wi-Fi bandı ve sinyali: kopan ağın nedeni günlükten okunabilsin (CS-FP6D4M; Windows/Android ile aynı).
+        if let wifi = SetupCheck.wifiLogLine() { SubtitleLog.write(wifi) }
 
         let session: StreamControlling
         if demoMode {
@@ -3210,6 +3212,7 @@ final class AppModel: ObservableObject {
     func senderAddressChanged(old: [String], new: [String]) {
         guard isRunning else { return }
         TVInstallLog.write(SenderAddressWatcher.line(old: old, new: new))
+        if let wifi = SetupCheck.wifiLogLine() { SubtitleLog.write(wifi) }
         guard keeper != nil else { return }
         keeper?.stop()
         keeper = nil

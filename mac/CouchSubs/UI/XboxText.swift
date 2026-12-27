@@ -57,9 +57,9 @@ enum DeviceNetworkText {
     /// Ağ sık sık kopuyor ya da dönmüyor: kendiliğinden yeniden bağlanma bırakıldı.
     static var stopped: String {
         #if os(iOS)
-        String(localized: "This phone's Wi-Fi connection keeps dropping or isn't coming back. Move closer to the router, or restart the router and the phone, then press Reconnect.")
+        String(localized: "This phone's Wi-Fi connection keeps dropping or isn't coming back. If you're far from the router, move closer; if you're near it, connect the phone to its 5 GHz network. If that doesn't help, restart the router and the phone, then press Reconnect.")
         #else
-        String(localized: "This computer's network connection keeps dropping or isn't coming back. On Wi-Fi, move closer to the router; on a cable, check the cable. If that doesn't help, restart the router and the computer, then press Reconnect.")
+        String(localized: "This computer's network connection keeps dropping or isn't coming back. On Wi-Fi, move closer to the router or use its 5 GHz network; on a cable, check the cable. If that doesn't help, restart the router and the computer, then press Reconnect.")
         #endif
     }
 }

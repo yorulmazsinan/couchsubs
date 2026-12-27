@@ -3470,6 +3470,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 + $", {SessionSummary.Output(settings)}, {ocrSummary}, {SessionSummary.ScreenText(settings)}, {SessionSummary.ScreenTextKinds(settings)}, {SessionSummary.Packs(settings)}");
             // Dinlenen port her oturumda günlüğe (#1709: 8787 başka uygulamadaydı, günlükte görünmüyordu).
             SubtitleLog.Write(serverStarted ? PortLogLine() : "Altyazı sunucusu açılamadı; TV bağlanamaz");
+            // Wi-Fi bandı ve sinyali: kopan ağın nedeni günlükten okunabilsin (CS-FP6D4M; Mac/Android ile aynı).
+            _ = WriteWifiLineAsync();
 
             IStreamSession stream;
             if (demoMode)
@@ -3811,6 +3813,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         if (!isRunning) return;
         services.WriteTvInstallLog(SenderAddressWatcher.Line(old, now));
+        _ = WriteWifiLineAsync();
         if (keeper is null) return;
         RestartKeeperForMovedTv();
         keeper?.Reconnect();
@@ -5718,6 +5721,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     public bool ServerPortBusy { get => serverPortBusy; private set => Set(ref serverPortBusy, value); }
     private bool serverPortBusy;
     public string ServerPortBusyText => text[TvOpenText.ServerPortBusyReason];
+
+    /// <summary>Bu bilgisayarın Wi-Fi bandı ve sinyali günlüğe (kablolu ya da okunamazsa yazılmaz).</summary>
+    private static async Task WriteWifiLineAsync()
+    {
+        if (await WifiLink.ReadAsync().ConfigureAwait(false) is { } output && WifiLink.Parse(output) is { } line) SubtitleLog.Write(line);
+    }
 
     /// <summary>Her oturumda günlüğe yazılan port satırı (#1709).</summary>
     private string PortLogLine() =>

@@ -2,6 +2,7 @@
 
 import AVFoundation
 import CoreWLAN
+import CouchSubsCore
 import Darwin
 import Foundation
 import RemotePlay
@@ -40,6 +41,21 @@ struct SetupCheck: Identifiable, Equatable {
         case .band2GHz: return .problem
         default: return .unknown
         }
+    }
+
+    /// Bu Mac'in Wi-Fi bağlantısının günlük satırı (`WifiLink`); Wi-Fi'da değilse nil. Ağın adı okunmaz ve yazılmaz.
+    static func wifiLogLine() -> String? {
+        guard let interface = CWWiFiClient.shared().interface(), let channel = interface.wlanChannel() else { return nil }
+        let ghz: String
+        switch channel.channelBand {
+        case .band2GHz: ghz = "2,4"
+        case .band5GHz: ghz = "5"
+        case .band6GHz: ghz = "6"
+        default: return nil
+        }
+        let rssi = interface.rssiValue()
+        return WifiLink.line(ghz: ghz, channel: channel.channelNumber, signal: rssi < 0 ? "\(rssi) dBm" : nil,
+                             mbps: Int(interface.transmitRate()))
     }
 
     private struct Interfaces {

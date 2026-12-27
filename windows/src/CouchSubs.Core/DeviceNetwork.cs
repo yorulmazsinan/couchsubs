@@ -259,5 +259,5 @@ public sealed class DeviceNetworkDrop(DeviceNetwork? network = null)
 public static class DeviceNetworkText
 {
     public const string Lost = "This computer lost its network connection. It will reconnect on its own when the connection is back.";
-    public const string Stopped = "This computer's network connection keeps dropping or isn't coming back. On Wi-Fi, move closer to the router; on a cable, check the cable. If that doesn't help, restart the router and the computer, then press Reconnect.";
+    public const string Stopped = "This computer's network connection keeps dropping or isn't coming back. On Wi-Fi, move closer to the router or use its 5 GHz network; on a cable, check the cable. If that doesn't help, restart the router and the computer, then press Reconnect.";
 }

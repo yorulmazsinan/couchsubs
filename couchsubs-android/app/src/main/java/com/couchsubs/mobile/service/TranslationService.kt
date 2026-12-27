@@ -412,6 +412,13 @@ class TranslationService : Service() {
     private val tvLaunchGeneration = java.util.concurrent.atomic.AtomicInteger()
     private var addressWatcher: com.couchsubs.mobile.tv.SenderAddressWatcher? = null
 
+    /** Telefonun Wi-Fi bandı ve sinyali kalıcı günlüğe: oturum başında ve ağ yeniden gelince. */
+    private fun logWifi() {
+        val line = com.couchsubs.mobile.core.WifiLink.read(this) ?: return
+        Log.i(TAG, line)
+        com.couchsubs.mobile.translation.TranslationLog.write(line)
+    }
+
     /**
      * Telefonun ev ağı adresini izler (çeviri sürerken). Adres değişince (modem yeniden başladı, başka Wi-Fi) TV açma
      * döngüsü yeni adresle yeniden kurulur: LG ve Samsung'da açma komutu, Android TV'de adres komutu yeni sunucu adresini
@@ -425,6 +432,7 @@ class TranslationService : Service() {
             val line = com.couchsubs.mobile.tv.SenderAddressWatcher.line(old, new)
             Log.i(TAG, line)
             com.couchsubs.mobile.tv.TvRelocation.log(this).write(line)
+            logWifi()
             launchTv(key)
         }.also { it.start(this) }
     }
@@ -988,6 +996,8 @@ class TranslationService : Service() {
         // Ayar ve paket özeti kalıcı günlüğe de (CS-23K2TN: oyun dili ve paketlerin durumu ceviri.log'da görünmüyordu).
         com.couchsubs.mobile.translation.TranslationLog.write("oturum başladı: " +
             com.couchsubs.mobile.settings.SessionLogSummary.of(settings))
+        // Wi-Fi bandı ve sinyali: kopan telefon ağının nedeni günlükten okunabilsin (CS-FP6D4M; Mac/Windows ile aynı).
+        logWifi()
         // breadcrumb kalıcı ceviri.log'a da yazar.
         com.couchsubs.mobile.translation.SentenceTranslator.responseLog = Backend::breadcrumb
         startedAt = System.currentTimeMillis()
