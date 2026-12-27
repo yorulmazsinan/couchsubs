@@ -716,6 +716,8 @@
     <string name="dubbing_setup">In the game\'s audio settings, turn the dialogue (voice) volume down; keep music and effects. If the game can show speaker names in subtitles, turn them on: every character then speaks with its own voice.</string>
     <string name="dubbing_engine_note">This phone\'s own Turkish voice: speaks at once, nothing to download. Sounds more mechanical.</string>
     <string name="dubbing_no_voice">No Turkish voice is installed on this phone. Add Turkish in the phone\'s text-to-speech settings (Settings › Accessibility › Text-to-speech output).</string>
+    <string name="dubbing_no_male_voice">No male Turkish voice is installed on this phone; male characters speak with a deeper tone of the same voice.</string>
+    <string name="dubbing_no_female_voice">No female Turkish voice is installed on this phone; female characters speak with a higher tone of the same voice.</string>
     <string name="dubbing_output">Play the voice on</string>
     <string name="dubbing_narrator">Narrator and unnamed lines</string>
     <string name="dubbing_partner">Second speaker in dialogue</string>

@@ -14,6 +14,19 @@ public struct SpeechAudio: Equatable, Sendable {
 
     public var duration: Double { Double(samples.count) / Double(sampleRate) }
 
+    /// Sesi `playback` hızında çalınmış gibi yavaşlatır (0,75: tonu ve tınısı 0,75'ine iner, süresi 1/0,75'ine uzar). Örnekleme
+    /// hızı değişmez: TV tarayıcıları alışılmadık hızları çalmayabilir.
+    public func slowed(to playback: Double) -> SpeechAudio {
+        guard playback > 0, playback < 1, samples.count > 1 else { return self }
+        let count = Int(Double(samples.count - 1) / playback)
+        let output = (0..<count).map { index -> Float in
+            let at = Double(index) * playback
+            let left = Int(at)
+            return samples[left] + (samples[left + 1] - samples[left]) * Float(at - Double(left))
+        }
+        return SpeechAudio(samples: output, sampleRate: sampleRate)
+    }
+
     // MARK: - WAV
 
     public enum WAVError: Error { case notWAV, unsupportedFormat }

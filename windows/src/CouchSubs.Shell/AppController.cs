@@ -6105,6 +6105,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>Bu derlemede dublaj var mı (ses motoru uygulamayla geliyor mu).</summary>
     public bool DubbingAvailable => services.Dubbing is not null || services.FastDubbing is not null;
     public bool FastDubbingAvailable => services.FastDubbing is not null;
+    /// <summary>Hızlı ses seçiliyken bilgisayarda hiç Türkçe sesi olmayan cinsiyet (seslendirme kartındaki not).</summary>
+    public VoiceGender? MissingDubbingGender => settings.Dubbing.Engine == DubbingEngine.Fast ? services.FastDubbing?.MissingGender : null;
     /// <summary>Ayarlarda seçili motor; hızlı ses yoksa doğal sese düşer.</summary>
     private IDubbingModel? ActiveDubbing =>
         settings.Dubbing.Engine == DubbingEngine.Fast && services.FastDubbing is { } fast ? fast : services.Dubbing;

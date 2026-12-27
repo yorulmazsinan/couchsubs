@@ -9,13 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Telefonda Türkçe dublaj: ses dağıtımı Swift VoiceCast ile, sesin tonu Windows "Hızlı" dublajıyla aynı. */
+/** Telefonda Türkçe dublaj: ses dağıtımı Swift VoiceCast ile aynı (sesin seçimi ve tonu: SystemVoicesTest). */
 class DubbingTest {
     @Test
-    fun systemTonesMatchTheDesktop() {
-        // Windows WindowsVoiceModel.Tone ve Swift DubbingVoice.systemTone.
-        assertEquals(listOf(1.55f to 1.1f, 1.4f to 1.0f, 1.48f to 1.05f, 0.85f to 0.95f, 1.05f to 1.15f, 0.95f to 1.05f),
-            DubbingVoice.entries.map { it.pitch to it.rate })
+    fun voiceNamesMatchTheDesktop() {
         assertEquals(listOf("female_1", "female_2", "female_3", "male_1", "male_2", "male_3"), DubbingVoice.entries.map { it.id })
     }
 

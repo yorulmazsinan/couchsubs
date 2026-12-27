@@ -7,16 +7,16 @@ import java.util.Locale
 
 /**
  * Türkçe dublaj sesleri: masaüstündeki Pocket TTS seslerinin adları (Mac/iPhone VoiceCast.swift, Windows VoiceCast.cs).
- * Telefonda sesler telefonun kendi Türkçe sesidir (TextToSpeech; Windows'taki "Hızlı" dublaj); karakterler ton ve hızla
- * ayrılır ([pitch], [rate]; Windows WindowsVoiceModel.Tone ve Swift DubbingVoice.systemTone ile aynı değerler).
+ * Telefonda sesler telefonun kendi Türkçe sesleridir (TextToSpeech; Windows'taki "Hızlı" dublaj); hangi sesin hangi tonla
+ * konuşacağını [SystemVoices] seçer.
  */
-enum class DubbingVoice(val id: String, val female: Boolean, val pitch: Float, val rate: Float) {
-    FEMALE_1("female_1", true, 1.55f, 1.1f),
-    FEMALE_2("female_2", true, 1.4f, 1.0f),
-    FEMALE_3("female_3", true, 1.48f, 1.05f),
-    MALE_1("male_1", false, 0.85f, 0.95f),
-    MALE_2("male_2", false, 1.05f, 1.15f),
-    MALE_3("male_3", false, 0.95f, 1.05f);
+enum class DubbingVoice(val id: String, val female: Boolean) {
+    FEMALE_1("female_1", true),
+    FEMALE_2("female_2", true),
+    FEMALE_3("female_3", true),
+    MALE_1("male_1", false),
+    MALE_2("male_2", false),
+    MALE_3("male_3", false);
 
     companion object {
         fun of(id: String?): DubbingVoice? = entries.firstOrNull { it.id == id }

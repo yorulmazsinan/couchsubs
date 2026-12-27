@@ -6,6 +6,8 @@ import SwiftUI
 /// Ayarlardaki Türkçe dublaj bölümü: açma, ses modelini indirme, çıkış, karakter sesleri.
 struct DubbingCard: View {
     @EnvironmentObject private var model: AppModel
+    /// Mac'te hiç Türkçe sesi olmayan cinsiyet (Hızlı seste not yazılır).
+    @State private var missingVoice: DubbingVoice.Gender?
 
     var body: some View {
         Card(title: "Turkish dubbing") {
@@ -22,6 +24,11 @@ struct DubbingCard: View {
                 }
                 if model.settings.dubbing.engine == .fast, !SystemSpeech.hasTurkishVoice {
                     ErrorText(error: String(localized: "No Turkish voice is installed on this Mac. Add one in System Settings › Accessibility › Spoken Content › System Voice › Manage Voices."))
+                }
+                if model.settings.dubbing.engine == .fast, let missingVoice {
+                    HintText(text: missingVoice == .male
+                        ? "No male Turkish voice is installed on this Mac; male characters speak with a deeper tone of the same voice. To add one: System Settings › Accessibility › Read & Speak (Spoken Content on older versions) › System Voice › Turkish › Cem."
+                        : "No female Turkish voice is installed on this Mac; female characters speak with a higher tone of the same voice.")
                 }
                 if let progress = model.dubbingDownload, model.settings.dubbing.engine == .natural {
                     ProgressView(value: progress) {
@@ -68,6 +75,16 @@ struct DubbingCard: View {
                 }
             }
         }
+        .task(id: [model.settings.dubbing.enabled, model.settings.dubbing.engine == .fast]) { await readVoices() }
+        // Ses, uygulama açıkken Sistem Ayarları'ndan indirilebilir: dönünce liste yeniden okunur.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await readVoices() }
+        }
+    }
+
+    private func readVoices() async {
+        guard model.settings.dubbing.enabled, model.settings.dubbing.engine == .fast else { return }
+        missingVoice = await SystemSpeech.missingGender()
     }
 
     /// "OLD MAN" → "Old Man"

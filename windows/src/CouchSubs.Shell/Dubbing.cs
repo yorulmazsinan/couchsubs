@@ -56,6 +56,8 @@ public interface IDubbingModel
     Task DownloadAsync(IProgress<double> progress, CancellationToken cancellationToken);
     byte[] VoiceFile(DubbingVoice voice);
     ISpeechSynthesizer CreateSynthesizer();
+    /// <summary>Sistemde hiç Türkçe sesi olmayan cinsiyet (kartta not yazılır); indirilen seslerde null.</summary>
+    VoiceGender? MissingGender => null;
 }
 
 /// <summary>

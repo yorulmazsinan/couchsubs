@@ -21,6 +21,7 @@
                             </UniformGrid>
                         </Border>
                         <TextBlock x:Name="EngineHint" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}" />
+                        <TextBlock x:Name="MissingVoice" Style="{StaticResource HintText}" Margin="{t:Sp '0,unitHint,0,0'}" Visibility="Collapsed" />
                     </StackPanel>
                 </c:Unit>
                 <c:Unit x:Name="DownloadPanel" Hint="{t:T 'The voices are downloaded once (440 MB).'}">

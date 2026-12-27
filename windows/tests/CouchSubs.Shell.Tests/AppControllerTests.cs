@@ -2500,12 +2500,15 @@ public class AppControllerRunTests
     [Fact]
     public void FastVoiceNeedsNoDownload()
     {
-        var services = new FakeServices { Dubbing = new FakeDubbingModel(installed: false), FastDubbing = new FakeDubbingModel(installed: true) };
+        var services = new FakeServices { Dubbing = new FakeDubbingModel(installed: false), FastDubbing = new FakeDubbingModel(installed: true, VoiceGender.Female) };
         var (controller, _, _) = Ready(services);
         Assert.True(controller.DubbingAvailable);
         Assert.False(controller.DubbingInstalled);
+        Assert.Null(controller.MissingDubbingGender);
         controller.Settings = controller.Settings with { Dubbing = controller.Settings.Dubbing with { Engine = DubbingEngine.Fast } };
         Assert.True(controller.DubbingInstalled);
+        // Windows'ta yalnız Tolga (erkek) var: not yalnız Hızlı seste yazılır, doğal seslerde iki cinsiyet de var.
+        Assert.Equal(VoiceGender.Female, controller.MissingDubbingGender);
         controller.Dispose();
     }
 
@@ -4391,8 +4394,9 @@ public class TvAppInstallTests
     }
 }
 
-internal sealed class FakeDubbingModel(bool installed) : IDubbingModel
+internal sealed class FakeDubbingModel(bool installed, VoiceGender? missing = null) : IDubbingModel
 {
+    public VoiceGender? MissingGender => missing;
     public bool IsInstalled => installed;
     public long DownloadBytes => 0;
     public Task DownloadAsync(IProgress<double> progress, CancellationToken cancellationToken) => Task.CompletedTask;

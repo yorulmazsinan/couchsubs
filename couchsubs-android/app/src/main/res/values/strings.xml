@@ -726,6 +726,8 @@
     <string name="dubbing_setup">Oyunun ses ayarlarından konuşma (diyalog) sesini kıs; müzik ve efektler kalsın. Oyun altyazıda konuşmacı adını gösterebiliyorsa bunu aç: her karakter kendi sesiyle konuşur.</string>
     <string name="dubbing_engine_note">Telefonun kendi Türkçe sesi: hemen konuşur, indirme gerekmez. Daha mekanik duyulur.</string>
     <string name="dubbing_no_voice">Bu telefonda Türkçe ses yüklü değil. Telefonun metin okuma ayarlarından Türkçe ekle (Ayarlar › Erişilebilirlik › Metin okuma çıkışı).</string>
+    <string name="dubbing_no_male_voice">Bu telefonda Türkçe erkek sesi yok; erkek karakterler aynı sesin kalın tonuyla konuşur.</string>
+    <string name="dubbing_no_female_voice">Bu telefonda Türkçe kadın sesi yok; kadın karakterler aynı sesin ince tonuyla konuşur.</string>
     <string name="dubbing_output">Ses nereden çalsın</string>
     <string name="dubbing_narrator">Anlatıcı ve adı yazmayan satırlar</string>
     <string name="dubbing_partner">Karşılıklı konuşmada ikinci kişi</string>

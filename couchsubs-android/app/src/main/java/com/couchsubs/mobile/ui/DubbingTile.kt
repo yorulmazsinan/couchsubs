@@ -11,6 +11,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,11 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.Services
 import com.couchsubs.mobile.core.DubbingOutput
 import com.couchsubs.mobile.core.DubbingVoice
 import com.couchsubs.mobile.core.VoiceCast
+import com.couchsubs.mobile.core.VoiceGender
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -51,6 +54,16 @@ fun DubbingTile() {
         if (enabled) {
             Caption(stringResource(R.string.dubbing_engine_note))
             if (!hasVoice) Caption(stringResource(R.string.dubbing_no_voice))
+            // Ses, uygulama açıkken telefon ayarlarından eklenebilir: dönünce liste yeniden okunur.
+            LifecycleResumeEffect(Unit) {
+                Services.dubber.refreshVoices()
+                onPauseOrDispose {}
+            }
+            when (Services.dubber.missingVoice.collectAsState().value) {
+                VoiceGender.MALE -> Caption(stringResource(R.string.dubbing_no_male_voice))
+                VoiceGender.FEMALE -> Caption(stringResource(R.string.dubbing_no_female_voice))
+                null -> {}
+            }
             TileLabel(stringResource(R.string.dubbing_output))
             Segmented(listOf(stringResource(R.string.main_target_tv), stringResource(R.string.main_target_phone)),
                 if (output == DubbingOutput.TV) 0 else 1) {

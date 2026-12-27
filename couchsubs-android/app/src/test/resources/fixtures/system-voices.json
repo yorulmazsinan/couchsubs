@@ -1,0 +1,122 @@
+{
+  "about": "Hızlı seslendirmede cihazın Türkçe sesleri arasından seçim (SystemVoices). Mac/iPhone SystemVoicesTests.swift, Windows SystemVoicesTests.cs ve Android SystemVoicesTest.kt aynı dosyayı okur. Listenin ilk sesi cihazın varsayılanı; id null: varsayılan ses; missing: kartta 'bu cihazda … sesi yok' yazılacak cinsiyet.",
+  "cases": [
+    {
+      "name": "Windows: yalnız Microsoft Tolga (erkek); duyulan sonuç eskisiyle aynı",
+      "voices": [{"id": "tolga", "gender": "male"}],
+      "missing": "female",
+      "picks": [
+        {"voice": "female_1", "id": "tolga", "pitch": 1.55, "rate": 1.1},
+        {"voice": "female_2", "id": "tolga", "pitch": 1.4, "rate": 1.0},
+        {"voice": "female_3", "id": "tolga", "pitch": 1.48, "rate": 1.05},
+        {"voice": "male_1", "id": "tolga", "pitch": 0.85, "rate": 0.95},
+        {"voice": "male_2", "id": "tolga", "pitch": 1.05, "rate": 1.15},
+        {"voice": "male_3", "id": "tolga", "pitch": 0.95, "rate": 1.05}
+      ]
+    },
+    {
+      "name": "iPhone ve Mac: yalnız Yelda (kadın); erkek sesler aynı sesin kalın tonu",
+      "voices": [{"id": "yelda", "gender": "female"}],
+      "missing": "male",
+      "picks": [
+        {"voice": "female_1", "id": "yelda", "pitch": 1.2, "rate": 1.08},
+        {"voice": "female_2", "id": "yelda", "pitch": 0.95, "rate": 0.95},
+        {"voice": "female_3", "id": "yelda", "pitch": 1.08, "rate": 1.05},
+        {"voice": "male_1", "id": "yelda", "pitch": 0.58, "rate": 0.95},
+        {"voice": "male_2", "id": "yelda", "pitch": 0.66, "rate": 1.15},
+        {"voice": "male_3", "id": "yelda", "pitch": 0.62, "rate": 1.05}
+      ]
+    },
+    {
+      "name": "iPhone ve Mac: Yelda ve indirilen Cem",
+      "voices": [{"id": "yelda", "gender": "female"}, {"id": "cem", "gender": "male"}],
+      "missing": null,
+      "picks": [
+        {"voice": "female_1", "id": "yelda", "pitch": 1.2, "rate": 1.08},
+        {"voice": "female_2", "id": "yelda", "pitch": 0.95, "rate": 0.95},
+        {"voice": "female_3", "id": "yelda", "pitch": 1.08, "rate": 1.05},
+        {"voice": "male_1", "id": "cem", "pitch": 0.85, "rate": 0.95},
+        {"voice": "male_2", "id": "cem", "pitch": 1.05, "rate": 1.15},
+        {"voice": "male_3", "id": "cem", "pitch": 0.95, "rate": 1.05}
+      ]
+    },
+    {
+      "name": "Google ses motoru: üç kadın, iki erkek ses (ölçülmüş frekanslar)",
+      "voices": [{"id": "mfm", "gender": "female", "hertz": 216.2}, {"id": "ama", "gender": "male", "hertz": 140.4}, {"id": "cfs", "gender": "female", "hertz": 242.4}, {"id": "efu", "gender": "female", "hertz": 210.5}, {"id": "tmc", "gender": "male", "hertz": 111.1}],
+      "missing": null,
+      "picks": [
+        {"voice": "female_1", "id": "cfs", "pitch": 1, "rate": 1},
+        {"voice": "female_2", "id": "mfm", "pitch": 1, "rate": 1},
+        {"voice": "female_3", "id": "efu", "pitch": 1, "rate": 1},
+        {"voice": "male_1", "id": "tmc", "pitch": 0.85, "rate": 0.95},
+        {"voice": "male_2", "id": "ama", "pitch": 1, "rate": 1},
+        {"voice": "male_3", "id": "tmc", "pitch": 0.95, "rate": 1.05}
+      ]
+    },
+    {
+      "name": "Üç erkek ses, frekans bilinmiyor: cihazın sırası, tonlara dokunulmaz",
+      "voices": [{"id": "a", "gender": "male"}, {"id": "k", "gender": "female"}, {"id": "b", "gender": "male"}, {"id": "c", "gender": "male"}],
+      "missing": null,
+      "picks": [
+        {"voice": "female_1", "id": "k", "pitch": 1.2, "rate": 1.08},
+        {"voice": "female_2", "id": "k", "pitch": 0.95, "rate": 0.95},
+        {"voice": "female_3", "id": "k", "pitch": 1.08, "rate": 1.05},
+        {"voice": "male_1", "id": "a", "pitch": 1, "rate": 1},
+        {"voice": "male_2", "id": "b", "pitch": 1, "rate": 1},
+        {"voice": "male_3", "id": "c", "pitch": 1, "rate": 1}
+      ]
+    },
+    {
+      "name": "İki kadın ses: karşı cinsiyet için cihazın varsayılanı kullanılır",
+      "voices": [{"id": "bir", "gender": "female"}, {"id": "iki", "gender": "female"}],
+      "missing": "male",
+      "picks": [
+        {"voice": "female_1", "id": "bir", "pitch": 1.2, "rate": 1.08},
+        {"voice": "female_2", "id": "iki", "pitch": 1, "rate": 1},
+        {"voice": "female_3", "id": "bir", "pitch": 1.08, "rate": 1.05},
+        {"voice": "male_1", "id": "bir", "pitch": 0.58, "rate": 0.95},
+        {"voice": "male_2", "id": "bir", "pitch": 0.66, "rate": 1.15},
+        {"voice": "male_3", "id": "bir", "pitch": 0.62, "rate": 1.05}
+      ]
+    },
+    {
+      "name": "Cinsiyet henüz ölçülmedi: varsayılan ses, orta karar ton, not yok",
+      "voices": [{"id": "varsayilan", "gender": null}, {"id": "x", "gender": null}],
+      "missing": null,
+      "picks": [
+        {"voice": "female_1", "id": "varsayilan", "pitch": 1.3, "rate": 1.1},
+        {"voice": "female_2", "id": "varsayilan", "pitch": 1.15, "rate": 1.0},
+        {"voice": "female_3", "id": "varsayilan", "pitch": 1.22, "rate": 1.05},
+        {"voice": "male_1", "id": "varsayilan", "pitch": 0.7, "rate": 0.95},
+        {"voice": "male_2", "id": "varsayilan", "pitch": 0.82, "rate": 1.15},
+        {"voice": "male_3", "id": "varsayilan", "pitch": 0.76, "rate": 1.05}
+      ]
+    },
+    {
+      "name": "Biri kadın, öbürü belirsiz: erkek için belirsiz ses orta tonla, not yok",
+      "voices": [{"id": "k", "gender": "female"}, {"id": "x", "gender": null}],
+      "missing": null,
+      "picks": [
+        {"voice": "female_1", "id": "k", "pitch": 1.2, "rate": 1.08},
+        {"voice": "female_2", "id": "k", "pitch": 0.95, "rate": 0.95},
+        {"voice": "female_3", "id": "k", "pitch": 1.08, "rate": 1.05},
+        {"voice": "male_1", "id": "x", "pitch": 0.7, "rate": 0.95},
+        {"voice": "male_2", "id": "x", "pitch": 0.82, "rate": 1.15},
+        {"voice": "male_3", "id": "x", "pitch": 0.76, "rate": 1.05}
+      ]
+    },
+    {
+      "name": "Ses listesi okunamadı: cihazın varsayılan sesi",
+      "voices": [],
+      "missing": null,
+      "picks": [
+        {"voice": "female_1", "id": null, "pitch": 1.3, "rate": 1.1},
+        {"voice": "female_2", "id": null, "pitch": 1.15, "rate": 1.0},
+        {"voice": "female_3", "id": null, "pitch": 1.22, "rate": 1.05},
+        {"voice": "male_1", "id": null, "pitch": 0.7, "rate": 0.95},
+        {"voice": "male_2", "id": null, "pitch": 0.82, "rate": 1.15},
+        {"voice": "male_3", "id": null, "pitch": 0.76, "rate": 1.05}
+      ]
+    }
+  ]
+}

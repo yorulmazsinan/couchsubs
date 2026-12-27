@@ -15,10 +15,8 @@ final class DubbingEngineSettingTests: XCTestCase {
         XCTAssertEqual(saved.engine, .fast)
     }
 
-    /// Sistem sesi duygu etiketini okumaz; ton ve hız sesin `systemTone`'undan gelir.
+    /// Sistem sesi duygu etiketini okumaz; hangi sesin hangi tonla konuşacağı: SystemVoicesTests.
     func testSystemVoiceTextHasNoEmotionTag() {
-        let utterance = SystemSpeech.utterance("Geri çekil!", voice: .male2)
-        XCTAssertEqual(utterance.speechString, "geri çekil!")
-        XCTAssertEqual(utterance.pitchMultiplier, 1.05, accuracy: 0.001)
+        XCTAssertEqual(SystemSpeech.utterance("Geri çekil!", voice: .male2).utterance.speechString, "geri çekil!")
     }
 }

@@ -28,6 +28,7 @@
       "Xbox and connection": "Xbox",
       "Save": "Save and test",
       "No Turkish voice is installed on this phone. Add one in Settings › Accessibility › Spoken Content › Voices › Turkish.": "No Turkish voice is installed on this phone. Add Turkish in the phone's text-to-speech settings (Settings › Accessibility › Text-to-speech output).",
+      "No male Turkish voice is installed on this phone; male characters speak with a deeper tone of the same voice. To add one: Settings › Accessibility › Read & Speak (Spoken Content on older versions) › Voices › Turkish › Cem.": "No male Turkish voice is installed on this phone; male characters speak with a deeper tone of the same voice.",
       "Setup · Step 3/3": "Setup · Step %1$d/3"
     },
     "iphone_only": {

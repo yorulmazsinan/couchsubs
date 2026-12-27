@@ -79,6 +79,12 @@ public partial class DubbingCard : UserControl
         EngineHint.Text = Localizer.Current[fast
             ? "Windows' own Turkish voice: speaks at once, nothing to download. Sounds more mechanical."
             : "Natural voices, downloaded once. Each line takes a moment to prepare, so the voice can come a little after the subtitle."];
+        // Bilgisayarda o cinsiyette Türkçe ses yoksa karakterlerin neden aynı sesle konuştuğu yazılır.
+        var missing = controller.MissingDubbingGender;
+        MissingVoice.Text = missing is null ? "" : Localizer.Current[missing == VoiceGender.Male
+            ? "No male Turkish voice is installed on this computer; male characters speak with a deeper tone of the same voice."
+            : "No female Turkish voice is installed on this computer; female characters speak with a higher tone of the same voice."];
+        MissingVoice.Visibility = missing is null ? Visibility.Collapsed : Visibility.Visible;
         Credits.Visibility = fast ? Visibility.Collapsed : Visibility.Visible;
         Options.Visibility = settings.Enabled ? Visibility.Visible : Visibility.Collapsed;
         DownloadPanel.Visibility = controller.DubbingInstalled ? Visibility.Collapsed : Visibility.Visible;

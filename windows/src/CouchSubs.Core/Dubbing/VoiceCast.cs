@@ -28,6 +28,9 @@ public static class DubbingVoices
         _ => "male_3",
     };
 
+    /// <summary>Dosya adından ses ("female_1"); bilinmeyen ad varsayılan anlatıcıdır.</summary>
+    public static DubbingVoice Named(string? fileName) => All.FirstOrDefault(voice => voice.FileName() == fileName, DubbingVoice.Male1);
+
     public static VoiceGender Gender(this DubbingVoice voice) =>
         voice is DubbingVoice.Female1 or DubbingVoice.Female2 or DubbingVoice.Female3 ? VoiceGender.Female : VoiceGender.Male;
 

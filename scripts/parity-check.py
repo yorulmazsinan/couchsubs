@@ -448,6 +448,25 @@ CAPABILITIES = {
         ("windows", _WIN_TESTS + "DubbingTests.cs", r"voice-cast\.json"),
         ("android", _DROID_TESTS + "DubbingTest.kt", r"voice-cast\.json"),
     ],
+    # "Hızlı" seslendirme cihazın tek (kadın) sesini kullanıyordu: her karakter kadın sesiyle konuşuyordu. Sesin seçimi,
+    # tonu ve cihazda o cinsiyette ses yokken yazılan not dört platformda aynı kural.
+    "Seslendirmede cihazın gerçek erkek ve kadın sesleri (SystemVoices) ve ses yoksa yazılan not": [
+        ("mac", _CORE + "Dubbing/SystemVoices.swift", r"static func choose\("),
+        ("mac", _CORE + "Dubbing/SystemSpeech.swift", r"SystemVoices\.choose\("),
+        ("mac", "mac/CouchSubs/UI/DubbingCard.swift", r"SystemSpeech\.missingGender\("),
+        ("mac", "couchsubs-ios/CouchSubs/UI/DubbingTile.swift", r"SystemSpeech\.missingGender\("),
+        ("windows", _WIN + "Dubbing/SystemVoices.cs", r"public static SystemVoiceChoice Choose\("),
+        ("windows", "windows/src/CouchSubs.App/Services/WindowsVoiceModel.cs", r"SystemVoices\.Choose\("),
+        ("windows", "windows/src/CouchSubs.App/Views/DubbingCard.xaml.cs", r"MissingDubbingGender"),
+        ("android", _DROID + "SystemVoices.kt", r"fun choose\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/PhoneDubber.kt", r"SystemVoices\.choose\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/DubbingTile.kt", r"missingVoice"),
+    ],
+    "Ortak deneme dosyası system-voices.json": [
+        ("mac", _CORE_TESTS + "SystemVoicesTests.swift", r"system-voices\.json|\"system-voices\""),
+        ("windows", _WIN_TESTS + "SystemVoicesTests.cs", r"system-voices\.json"),
+        ("android", _DROID_TESTS + "SystemVoicesTest.kt", r"system-voices\.json"),
+    ],
     # Yalnız masaüstü (#853): Xbox seçiliyken görüntü Xbox uygulaması / play.xbox.com / capture card ile OBS penceresinden
     # okunur, CouchSubs Xbox'a bağlanmaz. iPhone ve Android'de okunacak bilgisayar penceresi yoktur; telefonlarda bu seçim
     # bilinçli olarak yoktur (Android = iPhone eşitliği bozulmaz). Windows = Mac eşitliği burada denetlenir.

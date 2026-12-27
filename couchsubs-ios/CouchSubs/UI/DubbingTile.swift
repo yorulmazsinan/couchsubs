@@ -8,6 +8,9 @@ import SwiftUI
 /// "Hızlı"); indirme gerekmez. Android'de aynı kutu (DubbingTile.kt).
 struct DubbingTile: View {
     @EnvironmentObject private var model: PhoneModel
+    @Environment(\.scenePhase) private var scenePhase
+    /// Telefonda hiç Türkçe sesi olmayan cinsiyet (not yazılır).
+    @State private var missingVoice: DubbingVoice.Gender?
 
     var body: some View {
         Tile {
@@ -23,6 +26,14 @@ struct DubbingTile: View {
                 caption("This phone's own Turkish voice: speaks at once, nothing to download. Sounds more mechanical.")
                 if !PhoneDubber.hasTurkishVoice {
                     caption("No Turkish voice is installed on this phone. Add one in Settings › Accessibility › Spoken Content › Voices › Turkish.")
+                }
+                switch missingVoice {
+                case .male?:
+                    caption("No male Turkish voice is installed on this phone; male characters speak with a deeper tone of the same voice. To add one: Settings › Accessibility › Read & Speak (Spoken Content on older versions) › Voices › Turkish › Cem.")
+                case .female?:
+                    caption("No female Turkish voice is installed on this phone; female characters speak with a higher tone of the same voice.")
+                case nil:
+                    EmptyView()
                 }
                 Text("Play the voice on").font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
                 SegmentedTabs(options: [DubbingOutput.tv: "TV", .computer: "This phone"], selection: $model.settings.dubbing.output)
@@ -44,6 +55,11 @@ struct DubbingTile: View {
                     }
                 }
             }
+        }
+        // Ses, uygulama açıkken Ayarlar'dan indirilebilir: dönünce liste yeniden okunur.
+        .task(id: [model.settings.dubbing.enabled, scenePhase == .active]) {
+            guard model.settings.dubbing.enabled, scenePhase == .active else { return }
+            missingVoice = await SystemSpeech.missingGender()
         }
     }
 
