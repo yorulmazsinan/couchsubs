@@ -137,9 +137,20 @@ public class DemoModeTests
     public async Task SourceKeepsTheLastFrameWhenDrawingFails()
     {
         var calls = 0;
+        var now = 0.0;
         var good = Frame.Blank(8, 8);
         var source = new DemoFrameSource((_, _) => Interlocked.Increment(ref calls) == 1 ? good : throw new InvalidOperationException(),
-            lineSeconds: 0.05, gapSeconds: 0.05, framesPerSecond: 50);
+            lineSeconds: 0.05, gapSeconds: 0.05, framesPerSecond: 50)
+        {
+            // Saat elle ilerler: gerçek saatle CI'de iş parçacığı havuzu tıkanınca üç satır değişimi 5 sn'ye sığmıyordu.
+            NewClock = () => () => Volatile.Read(ref now),
+            Wait = (interval, token) =>
+            {
+                if (Volatile.Read(ref calls) >= 3) return Task.Delay(Timeout.Infinite, token);
+                Volatile.Write(ref now, now + interval.TotalSeconds);
+                return Task.CompletedTask;
+            },
+        };
         var got = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var wrong = false;
         source.FrameReady += frame =>
@@ -148,7 +159,7 @@ public class DemoModeTests
             if (Volatile.Read(ref calls) >= 3) got.TrySetResult();
         };
         source.Start();
-        await got.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await got.Task.WaitAsync(TimeSpan.FromSeconds(30));
         source.Stop();
         Assert.False(wrong);
     }
