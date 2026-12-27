@@ -248,6 +248,19 @@ class SubtitleAccessTest {
     @Test fun tvOpenedLineNamesHostAndCount() {
         assertEquals("TV bağlandı: 192.168.1.40, bağlı TV 1", SubtitleServer.tvOpenedLine("192.168.1.40", 1))
         assertEquals("TV bağlandı: ?, bağlı TV 2", SubtitleServer.tvOpenedLine("", 2))
+        assertEquals("TV bağlandı: 192.168.1.40 (bu cihazın 192.168.1.105 adresine), bağlı TV 1",
+            SubtitleServer.tvOpenedLine("192.168.1.40", 1, "192.168.1.105"))
+    }
+
+    /** CS-5TN2J2: TV'nin bağlandığı adres bu cihazdan kalktıysa kopma satırı söyler. */
+    @Test fun closedLineSaysWhenTheAddressTheTvUsedIsGone() {
+        assertEquals("; TV'nin bağlı olduğu 192.168.1.105 adresi bu cihazda artık yok (şimdi: 192.168.1.103)",
+            SubtitleServer.ownAddressGoneNote("192.168.1.105", true, listOf("192.168.1.103")))
+        assertEquals("; TV'nin bağlı olduğu 192.168.1.105 adresi bu cihazda artık yok (şimdi: adres yok)",
+            SubtitleServer.ownAddressGoneNote("192.168.1.105", true, emptyList()))
+        assertEquals("", SubtitleServer.ownAddressGoneNote("192.168.1.105", true, listOf("192.168.1.103", "192.168.1.105")))
+        assertEquals("", SubtitleServer.ownAddressGoneNote("10.8.0.2", false, listOf("192.168.1.103")))
+        assertEquals("", SubtitleServer.ownAddressGoneNote("", false, emptyList()))
     }
     /** İkinci ekran eski TV'lere tanınan anahtarsız geçişten yararlanmaz (Mac ve Windows'ta aynı durumlar). */
     @Test fun secondScreenAlwaysNeedsTheKey() {

@@ -295,6 +295,7 @@ public final class SubtitleServer: @unchecked Sendable {
             linkIds.removeAll()
             ackMisses.removeAll()
             tvLinks.removeAll()
+            tvOwnAddresses.removeAll()
             notifyClientsChanged()
         }
     }
@@ -381,9 +382,22 @@ public final class SubtitleServer: @unchecked Sendable {
     /// kapanınca nedeniyle günlüğe yazılır (`tvClosedLine`).
     private var tvLinks: [ObjectIdentifier: (host: String, openedAt: Int, ackAt: Int?)] = [:]
 
-    /// TV akışı açıldı: günlük satırı (Windows ve Android ile aynı metin).
-    public static func tvOpenedLine(host: String, tvCount: Int) -> String {
-        "TV bağlandı: \(host.isEmpty ? "?" : host), bağlı TV \(tvCount)"
+    /// TV'nin bağlandığı, bu cihazdaki adres; bağlanırken ev ağı adresleri arasında mıydı (`ownAddressGoneNote`).
+    private var tvOwnAddresses: [ObjectIdentifier: (own: String, listed: Bool)] = [:]
+
+    /// TV akışı açıldı: günlük satırı (Windows ve Android ile aynı metin). `own`: TV'nin bağlandığı, bu cihazdaki adres
+    /// (bilinmiyorsa boş).
+    public static func tvOpenedLine(host: String, tvCount: Int, own: String = "") -> String {
+        "TV bağlandı: \(host.isEmpty ? "?" : host)\(own.isEmpty ? "" : " (bu cihazın \(own) adresine)"), bağlı TV \(tvCount)"
+    }
+
+    /// Kopma satırının sonu: TV'nin bağlandığı adres (`own`) bu cihazdan kalktıysa söyler, yoksa boş. CS-5TN2J2 (Xiaomi):
+    /// telefon ağda bazen iki adresliydi ve TV bağlantısı uygulama arka plana geçtikten 35-55 sn sonra kopuyordu; TV'nin
+    /// kalkan adrese mi bağlı olduğu günlükte yoktu. `listed`: adres bağlanırken `now` listesindeydi (VPN adresleri listede
+    /// olmayabilir; onlar için bir şey söylenmez). Windows ve Android ile aynı metin.
+    public static func ownAddressGoneNote(own: String, listed: Bool, now: [String]) -> String {
+        guard !own.isEmpty, listed, !now.contains(own) else { return "" }
+        return "; TV'nin bağlı olduğu \(own) adresi bu cihazda artık yok (şimdi: \(now.isEmpty ? "adres yok" : now.joined(separator: ", ")))"
     }
 
     /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
@@ -686,6 +700,7 @@ public final class SubtitleServer: @unchecked Sendable {
             linkIds.removeAll()
             ackMisses.removeAll()
             tvLinks.removeAll()
+            tvOwnAddresses.removeAll()
             if !keepPairing { liveRegions.removeAll() }
         }
     }
@@ -1445,8 +1460,11 @@ public final class SubtitleServer: @unchecked Sendable {
             var host = ""
             if case let .hostPort(peer, _) = connection.endpoint { host = SubtitleAccess.tvHost(fromPeer: "\(peer)") }
             tvLinks[id] = (host, Self.uptimeMs(), nil)
+            var own = ""
+            if case let .hostPort(local, _)? = connection.currentPath?.localEndpoint { own = SubtitleAccess.tvHost(fromPeer: "\(local)") }
+            tvOwnAddresses[id] = (own, !own.isEmpty && NetworkAddress.homeAddresses().contains(own))
             // TV akışı açıldı: kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün (dört platform aynı).
-            SubtitleLog.write(Self.tvOpenedLine(host: host, tvCount: clients.count - viewers.count))
+            SubtitleLog.write(Self.tvOpenedLine(host: host, tvCount: clients.count - viewers.count, own: own))
         }
         if legacy { legacyClients.insert(id) }
         notifyClientsChanged()
@@ -1472,7 +1490,8 @@ public final class SubtitleServer: @unchecked Sendable {
         if let why, clients[id] != nil, let link = tvLinks[id] {
             let now = Self.uptimeMs()
             SubtitleLog.write(Self.tvClosedLine(why: why, host: link.host, openSeconds: (now - link.openedAt) / 1000,
-                                                ackSecondsAgo: link.ackAt.map { (now - $0) / 1000 }))
+                                                ackSecondsAgo: link.ackAt.map { (now - $0) / 1000 })
+                + (tvOwnAddresses[id].map { Self.ownAddressGoneNote(own: $0.own, listed: $0.listed, now: NetworkAddress.homeAddresses()) } ?? ""))
         }
         if clients[id] != nil, let link = viewerLinks[id] {
             let open = (Self.uptimeMs() - link.openedAt) / 1000
@@ -1482,6 +1501,7 @@ public final class SubtitleServer: @unchecked Sendable {
         }
         viewerLinks[id] = nil
         tvLinks[id] = nil
+        tvOwnAddresses[id] = nil
         connection.cancel()
         viewers.remove(id)
         legacyClients.remove(id)

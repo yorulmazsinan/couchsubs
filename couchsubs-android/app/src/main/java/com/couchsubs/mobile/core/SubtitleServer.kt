@@ -260,8 +260,22 @@ class SubtitleServer(
          * dakikada bir kopuyor" bildirimlerinde kopmanın hangi taraftan ve ne kadar açık kaldıktan sonra olduğu günlükte
          * yoktu. Mac/iPhone ve Windows ile aynı metin.
          */
-        /** TV akışı açıldı: günlük satırı (Mac/iPhone ve Windows ile aynı metin). */
-        fun tvOpenedLine(host: String, tvCount: Int): String = "TV bağlandı: ${host.ifEmpty { "?" }}, bağlı TV $tvCount"
+        /**
+         * TV akışı açıldı: günlük satırı (Mac/iPhone ve Windows ile aynı metin). [own]: TV'nin bağlandığı, bu cihazdaki adres
+         * (bilinmiyorsa boş).
+         */
+        fun tvOpenedLine(host: String, tvCount: Int, own: String = ""): String =
+            "TV bağlandı: ${host.ifEmpty { "?" }}${if (own.isEmpty()) "" else " (bu cihazın $own adresine)"}, bağlı TV $tvCount"
+
+        /**
+         * Kopma satırının sonu: TV'nin bağlandığı adres ([own]) bu cihazdan kalktıysa söyler, yoksa boş. CS-5TN2J2 (Xiaomi):
+         * telefon ağda bazen iki adresliydi ve TV bağlantısı uygulama arka plana geçtikten 35-55 sn sonra kopuyordu; TV'nin
+         * kalkan adrese mi bağlı olduğu günlükte yoktu. [listed]: adres bağlanırken [now] listesindeydi (VPN, tethering
+         * adresleri listede olmayabilir; onlar için bir şey söylenmez). Mac/iPhone ve Windows ile aynı metin.
+         */
+        fun ownAddressGoneNote(own: String, listed: Boolean, now: List<String>): String =
+            if (own.isEmpty() || !listed || own in now) ""
+            else "; TV'nin bağlı olduğu $own adresi bu cihazda artık yok (şimdi: ${now.joinToString(", ").ifEmpty { "adres yok" }})"
 
         /**
          * Bağlantı satırı: uygulamanın günlüğü ([DropLog.sink], logcat) ve kalıcı ceviri.log (logcat kod çözücü satırlarıyla
@@ -275,6 +289,10 @@ class SubtitleServer(
         fun tvClosedLine(why: String, host: String, openSeconds: Long, ackSecondsAgo: Long?): String =
             "TV bağlantısı koptu ($why): ${host.ifEmpty { "?" }}, ${maxOf(openSeconds, 0)} sn açıktı, son alındı " +
                 (ackSecondsAgo?.let { "${maxOf(it, 0)} sn önce" } ?: "yok") + "; TV yeniden bağlanacak"
+
+        /** Bu cihazın ev ağındaki adresleri; okunamazsa boş. */
+        private fun homeAddresses(): List<String> =
+            runCatching { com.couchsubs.mobile.tv.SenderAddressWatcher.homeAddresses() }.getOrDefault(emptyList())
 
         /** Kopma satırının süreleri için tekdüze saat (ms; birim testlerinde Android saati olmadan da çalışır). */
         private fun monotonicMs(): Long = System.nanoTime() / 1_000_000
@@ -566,6 +584,9 @@ class SubtitleServer(
         /** TV'nin adresi ([SubtitleAccess.tvHost]), akışın açıldığı ve son alındının geldiği an: kopma satırı ([tvClosedLine]). */
         val host: String = if (viewer) "" else SubtitleAccess.tvHost(socket.inetAddress)
         val openedAt: Long = monotonicMs()
+        /** TV'nin bağlandığı, bu cihazdaki adres; bağlanırken ev ağı adresleri arasında mıydı ([ownAddressGoneNote]). */
+        val own: String = if (viewer) "" else SubtitleAccess.tvHost(socket.localAddress)
+        val ownListed: Boolean = own.isNotEmpty() && own in homeAddresses()
         @Volatile var ackAt: Long = -1
         /** Son yazma hatası (kopma satırı için). */
         @Volatile var writeError: String? = null
@@ -1265,7 +1286,7 @@ class SubtitleServer(
             count
         }
         // TV akışı açıldı: kalıcı günlüğe (kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün; dört platform aynı).
-        if (!viewer) logPersistent(tvOpenedLine(client.host, count))
+        if (!viewer) logPersistent(tvOpenedLine(client.host, count, client.own))
         else viewerLog.opened(client.viewerKind, client.local, client.openedAt)?.let {
             // İzleyici (OBS, ikinci ekran) bağlandı: "altyazı OBS'e gitmiyor"da bağlanıp bağlanmadığı görünsün (CS-JVARMM).
             client.viewerLogged = true
@@ -1348,7 +1369,8 @@ class SubtitleServer(
         if (why != null && !client.viewer) {
             val now = monotonicMs()
             logPersistent(tvClosedLine(why, client.host, (now - client.openedAt) / 1000,
-                client.ackAt.takeIf { it >= 0 }?.let { (now - it) / 1000 }))
+                client.ackAt.takeIf { it >= 0 }?.let { (now - it) / 1000 }) +
+                ownAddressGoneNote(client.own, client.ownListed, homeAddresses()))
         } else if (client.viewer) {
             val open = (monotonicMs() - client.openedAt) / 1000
             if (ViewerLinkLog.logsClose(client.viewerLogged, open)) {

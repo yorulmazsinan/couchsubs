@@ -186,6 +186,19 @@ final class SubtitleServerTests: XCTestCase {
     func testTVOpenedLine() {
         XCTAssertEqual(SubtitleServer.tvOpenedLine(host: "192.168.1.40", tvCount: 1), "TV bağlandı: 192.168.1.40, bağlı TV 1")
         XCTAssertEqual(SubtitleServer.tvOpenedLine(host: "", tvCount: 2), "TV bağlandı: ?, bağlı TV 2")
+        XCTAssertEqual(SubtitleServer.tvOpenedLine(host: "192.168.1.40", tvCount: 1, own: "192.168.1.105"),
+                       "TV bağlandı: 192.168.1.40 (bu cihazın 192.168.1.105 adresine), bağlı TV 1")
+    }
+
+    /// CS-5TN2J2: TV'nin bağlandığı adres bu cihazdan kalktıysa kopma satırı söyler.
+    func testClosedLineSaysWhenTheAddressTheTVUsedIsGone() {
+        XCTAssertEqual(SubtitleServer.ownAddressGoneNote(own: "192.168.1.105", listed: true, now: ["192.168.1.103"]),
+                       "; TV'nin bağlı olduğu 192.168.1.105 adresi bu cihazda artık yok (şimdi: 192.168.1.103)")
+        XCTAssertEqual(SubtitleServer.ownAddressGoneNote(own: "192.168.1.105", listed: true, now: []),
+                       "; TV'nin bağlı olduğu 192.168.1.105 adresi bu cihazda artık yok (şimdi: adres yok)")
+        XCTAssertEqual(SubtitleServer.ownAddressGoneNote(own: "192.168.1.105", listed: true, now: ["192.168.1.103", "192.168.1.105"]), "")
+        XCTAssertEqual(SubtitleServer.ownAddressGoneNote(own: "10.8.0.2", listed: false, now: ["192.168.1.103"]), "")
+        XCTAssertEqual(SubtitleServer.ownAddressGoneNote(own: "", listed: false, now: []), "")
     }
 
     /// Eski TV uygulaması (sürüm bildirmeyen; 0.9.7'den önceki sürümler `clear` gelir gelmez satırı kaldırır): `clear`

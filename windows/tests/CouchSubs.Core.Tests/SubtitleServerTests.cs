@@ -253,6 +253,21 @@ public class SubtitleServerTests
     {
         Assert.Equal("TV bağlandı: 192.168.1.40, bağlı TV 1", SubtitleServer.TvOpenedLine("192.168.1.40", 1));
         Assert.Equal("TV bağlandı: ?, bağlı TV 2", SubtitleServer.TvOpenedLine("", 2));
+        Assert.Equal("TV bağlandı: 192.168.1.40 (bu cihazın 192.168.1.105 adresine), bağlı TV 1",
+            SubtitleServer.TvOpenedLine("192.168.1.40", 1, "192.168.1.105"));
+    }
+
+    /// <summary>CS-5TN2J2: TV'nin bağlandığı adres bu cihazdan kalktıysa kopma satırı söyler.</summary>
+    [Fact]
+    public void ClosedLineSaysWhenTheAddressTheTvUsedIsGone()
+    {
+        Assert.Equal("; TV'nin bağlı olduğu 192.168.1.105 adresi bu cihazda artık yok (şimdi: 192.168.1.103)",
+            SubtitleServer.OwnAddressGoneNote("192.168.1.105", true, ["192.168.1.103"]));
+        Assert.Equal("; TV'nin bağlı olduğu 192.168.1.105 adresi bu cihazda artık yok (şimdi: adres yok)",
+            SubtitleServer.OwnAddressGoneNote("192.168.1.105", true, []));
+        Assert.Equal("", SubtitleServer.OwnAddressGoneNote("192.168.1.105", true, ["192.168.1.103", "192.168.1.105"]));
+        Assert.Equal("", SubtitleServer.OwnAddressGoneNote("10.8.0.2", false, ["192.168.1.103"]));
+        Assert.Equal("", SubtitleServer.OwnAddressGoneNote("", false, []));
     }
 
     /// Konuşan adını renklendir açıkken adlı satır "speakerNames" alanını taşır (eski "speakers" hiç gitmez: 0.9.79'dan eski

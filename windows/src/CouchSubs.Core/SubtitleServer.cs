@@ -246,6 +246,10 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         /// <summary>TV'nin adresi (<see cref="SubtitleAccess.TvHost"/>; bilinmiyorsa boş), akışın açıldığı ve son alındının
         /// geldiği an (<see cref="Environment.TickCount64"/>): kopma satırı için (<see cref="TvClosedLine"/>).</summary>
         public string Host { get; init; } = "";
+        /// <summary>TV'nin bağlandığı, bu cihazdaki adres; bağlanırken ev ağı adresleri arasında mıydı
+        /// (<see cref="OwnAddressGoneNote"/>).</summary>
+        public string Own { get; init; } = "";
+        public bool OwnListed { get; init; }
         public long OpenedAt { get; } = Environment.TickCount64;
         public long? AckAt { get; set; }
         /// <summary>İzleyicinin türü (<c>obs</c> / <c>viewer</c>; TV'de boş), bu cihazdan mı bağlandığı ve bağlanma satırının
@@ -262,8 +266,28 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
     /// izleyici kullanıldığını kaydeder: sonraki açılışta sunucu hemen açılır, OBS kaynağı her an yüklenebilir.</summary>
     public event Action<string>? ViewerConnected;
 
-    /// <summary>TV akışı açıldı: günlük satırı (Mac/iPhone ve Android ile aynı metin).</summary>
-    public static string TvOpenedLine(string host, int tvCount) => $"TV bağlandı: {(host.Length == 0 ? "?" : host)}, bağlı TV {tvCount}";
+    /// <summary>TV akışı açıldı: günlük satırı (Mac/iPhone ve Android ile aynı metin). <paramref name="own"/>: TV'nin
+    /// bağlandığı, bu cihazdaki adres (bilinmiyorsa boş).</summary>
+    public static string TvOpenedLine(string host, int tvCount, string own = "") =>
+        $"TV bağlandı: {(host.Length == 0 ? "?" : host)}{(own.Length == 0 ? "" : $" (bu cihazın {own} adresine)")}, bağlı TV {tvCount}";
+
+    /// <summary>
+    /// Kopma satırının sonu: TV'nin bağlandığı adres (<paramref name="own"/>) bu cihazdan kalktıysa söyler, yoksa boş.
+    /// CS-5TN2J2 (Xiaomi): telefon ağda bazen iki adresliydi ve TV bağlantısı uygulama arka plana geçtikten 35-55 sn sonra
+    /// kopuyordu; TV'nin kalkan adrese mi bağlı olduğu günlükte yoktu. <paramref name="listed"/>: adres bağlanırken
+    /// <paramref name="now"/> listesindeydi (VPN adresleri listede olmayabilir; onlar için bir şey söylenmez). Mac/iPhone ve
+    /// Android ile aynı metin.
+    /// </summary>
+    public static string OwnAddressGoneNote(string own, bool listed, IReadOnlyList<string> now) =>
+        own.Length == 0 || !listed || now.Contains(own) ? ""
+            : $"; TV'nin bağlı olduğu {own} adresi bu cihazda artık yok (şimdi: {(now.Count == 0 ? "adres yok" : string.Join(", ", now))})";
+
+    /// <summary>Bu cihazın ev ağındaki adresleri; okunamazsa boş.</summary>
+    private static IReadOnlyList<string> OwnAddresses()
+    {
+        try { return LgTv.LocalNetwork.HomeAddresses(); }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { return []; }
+    }
 
     /// <summary>
     /// TV akışı bizim dışımızda (TV kapattı, okuma/yazma hatası) kapandı: günlük satırı. Beta-106/107'de "bağlantı birkaç
@@ -1438,8 +1462,11 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
             .Append("Connection: keep-alive\r\n")
             .Append(cors).Append("\r\n")
             .Append("retry: 2000\n\n");
+        var own = !viewer && tcp.Client.LocalEndPoint is IPEndPoint local ? SubtitleAccess.TvHost(local.Address) : "";
         var client = new Client(tcp, viewer, legacy)
         {
+            Own = own,
+            OwnListed = own.Length > 0 && OwnAddresses().Contains(own),
             LinkId = viewer ? null : MakeLinkId(),
             Host = !viewer && tcp.Client.RemoteEndPoint is IPEndPoint peer ? SubtitleAccess.TvHost(peer.Address) : "",
             ViewerKind = viewer ? (viewerKind.Length == 0 ? "viewer" : viewerKind) : "",
@@ -1465,7 +1492,7 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         }
         await Write(client, head.ToString());
         // TV akışı açıldı: kopma satırıyla birlikte bağlantının ne zaman kurulduğu görünsün (dört platform aynı).
-        if (!client.Viewer) SubtitleLog.Write(TvOpenedLine(client.Host, count));
+        if (!client.Viewer) SubtitleLog.Write(TvOpenedLine(client.Host, count, client.Own));
         else
         {
             // İzleyici (OBS, ikinci ekran) bağlandı: "altyazı OBS'e gitmiyor"da OBS'in bağlanıp bağlanmadığı görünsün (CS-JVARMM).
@@ -1578,7 +1605,8 @@ public sealed class SubtitleServer(int port = 8787, TimeSpan? pingInterval = nul
         if (why is not null && !client.Viewer)
         {
             var now = Environment.TickCount64;
-            SubtitleLog.Write(TvClosedLine(why, client.Host, (now - client.OpenedAt) / 1000, client.AckAt is { } ack ? (now - ack) / 1000 : null));
+            SubtitleLog.Write(TvClosedLine(why, client.Host, (now - client.OpenedAt) / 1000, client.AckAt is { } ack ? (now - ack) / 1000 : null)
+                + (client.OwnListed ? OwnAddressGoneNote(client.Own, true, OwnAddresses()) : ""));
         }
         else if (client.Viewer)
         {
