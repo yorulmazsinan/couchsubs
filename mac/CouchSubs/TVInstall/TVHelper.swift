@@ -118,7 +118,7 @@ enum TVHelper {
         var version: String?
         var installed = false
         var hosts: [String] = []
-        /// samsung-open: `was_execute` yanıtı ("launched", "resumed", "failed"); eski yardımcı yazmaz.
+        /// samsung-open: `was_execute` yanıtı ("launched", "resumed", "failed") ya da "unreachable"; eski yardımcı yazmaz.
         var state: String?
     }
 

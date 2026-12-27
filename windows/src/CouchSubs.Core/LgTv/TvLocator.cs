@@ -30,13 +30,7 @@ public sealed class TvLocator(
         catch (Exception) when (SearchDue())
         {
             // TV kapalıyken de buraya gelinir; ağ her denemede taranmaz.
-            var found = await search();
-            if (Learned(current, found) is { } learned)
-            {
-                current = learned;
-                log?.Invoke(TvIdentity.LearnedLine(learned));
-                onMoved(learned);
-            }
+            var found = await SearchAsync();
             if (Locate(current, found) is not { } hit || hit.Tv.Host == current.Host) throw;
             var control = await connect(hit.Tv);
             log?.Invoke(TvIdentity.MovedLine(current.Host, hit.Tv.Host, hit.How));
@@ -44,6 +38,35 @@ public sealed class TvLocator(
             onMoved(hit.Tv);
             return control;
         }
+    }
+
+    /// <summary>
+    /// TV'ye bağlanmadan yalnız yerini arar (Samsung'da 8002 bağlantısı TV'de izin penceresi çıkarabilir, #1862). Bağlantıyla
+    /// sınanmadığı için yalnız kimliği (UUID/MAC) kayıttakiyle aynı TV'nin yeni adresi alınır; bulunduysa true. Aralık
+    /// <see cref="ConnectAsync"/> ile ortaktır.
+    /// </summary>
+    public async Task<bool> RelocateAsync()
+    {
+        if (!SearchDue()) return false;
+        var found = await SearchAsync();
+        if (Locate(current, found) is not { How: TvMatch.Uuid or TvMatch.Mac } hit || hit.Tv.Host == current.Host) return false;
+        log?.Invoke(TvIdentity.MovedLine(current.Host, hit.Tv.Host, hit.How));
+        current = hit.Tv;
+        onMoved(hit.Tv);
+        return true;
+    }
+
+    /// <summary>Ağı arar; eski kayda kimliği yazılır.</summary>
+    private async Task<IReadOnlyList<LgTv>> SearchAsync()
+    {
+        var found = await search();
+        if (Learned(current, found) is { } learned)
+        {
+            current = learned;
+            log?.Invoke(TvIdentity.LearnedLine(learned));
+            onMoved(learned);
+        }
+        return found;
     }
 
     private bool SearchDue()

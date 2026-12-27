@@ -12,12 +12,14 @@ namespace CouchSubs.TvInstall.Samsung;
 /// <summary>sdb <c>0 was_execute</c> yanıtının anlamı (Mac/iPhone SamsungSdbOpen, Android SdbOpen ile aynı).</summary>
 public enum SamsungAppLaunch
 {
-    /// <summary>Açılamadı: geliştirici modu kapalı, Host PC IP başka cihaz, TV "launch failed" dedi ya da yanıt anlaşılmadı.</summary>
+    /// <summary>TV yanıt verdi ama açmadı: "launch failed" dedi ya da yanıt anlaşılmadı.</summary>
     Failed,
     /// <summary>Uygulama kapalıydı, yeni açıldı ("app_id[…] launched"): sayfa baştan yüklenir.</summary>
     Launched,
     /// <summary>Uygulama zaten çalışıyordu, yalnız öne geldi ("app_id[…] resumed"): sayfa yeniden yüklenmez.</summary>
     Resumed,
+    /// <summary>sdb'ye bağlanılamadı ya da bağlantı koptu: geliştirici modu kapalı, Host PC IP başka cihaz ya da TV o an ağda değil.</summary>
+    Unreachable,
 }
 
 public enum SamsungInstallError
@@ -148,7 +150,8 @@ public sealed partial class SamsungTvInstaller(string host, string profilesDirec
     /// <summary>
     /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb, <c>was_execute</c>) açar; arka plandaysa öne getirir.
     /// Uzaktan kumanda bağlantısıyla (8002) açma bazı TV'lerde (Tizen 9.0) sessizce çalışmıyordu; sdb izin sormaz ve
-    /// TV'de bildirim çıkarmaz. Geliştirici modu kapalıysa ya da Host PC IP başka bilgisayarınsa false döner.
+    /// TV'de bildirim çıkarmaz. Geliştirici modu kapalıysa, Host PC IP başka bilgisayarınsa ya da TV o an ağda değilse
+    /// <see cref="SamsungAppLaunch.Unreachable"/> döner.
     /// </summary>
     /// <remarks>
     /// <paramref name="restart"/>: uygulama önce <c>was_kill</c> ile kapatılır, sonra açılır (sayfa temiz yüklenir). #1248:
@@ -175,7 +178,7 @@ public sealed partial class SamsungTvInstaller(string host, string profilesDirec
         catch (Exception error) when (error is not OperationCanceledException)
         {
             Log.Write($"Uygulama açılamadı: {error.Message}");
-            return SamsungAppLaunch.Failed;
+            return SamsungAppLaunch.Unreachable;
         }
     }
 

@@ -1565,7 +1565,9 @@ final class PhoneModel: ObservableObject {
 
     private func openResult(_ problem: TVOpenProblem?, brand: TVBrand) {
         guard isRunning, tvClients == 0 else { tvOpenProblem = nil; return }
-        tvOpenProblem = TVOpenProblem.shown(problem, brand: brand, hasKey: store.load(String.self, for: StoreKey.tvKey) != nil)
+        tvOpenProblem = TVOpenProblem.shown(problem, brand: brand, hasKey: store.load(String.self, for: StoreKey.tvKey) != nil
+                                                // sdb ile açılan Samsung'da uzaktan kumanda izni gerekmez.
+                                                || (brand == .samsung && SamsungAppKnowledge.shared.opensWithSdb(host: tv?.host)))
         if tvOpenProblem != nil, brand == .samsung { checkHostPcDrift() }
         if tvOpenProblem != nil, brand == .lg { checkLGDevMode() }
     }
@@ -1663,7 +1665,7 @@ final class PhoneModel: ObservableObject {
         lgDevModeChecked = -1
         forgetSourceSwitch()
         guard isRunning else { return }
-        if keeper == nil { startKeeper() } else { keeper?.reconnect() }
+        if keeper == nil { startKeeper() } else { keeper?.openNow() }
     }
 
     private func outputChanged() {
@@ -3322,6 +3324,8 @@ final class PhoneModel: ObservableObject {
         } else {
             tvAppUpdate = nil
         }
+        // Sürüm sdb'den okundu: bu Samsung geliştirici bağlantısıyla açılabiliyor (SamsungRemoteRule; Android ile aynı).
+        if target.0 == .samsung { SamsungAppKnowledge.shared.markSdb(host: target.1) }
         saveInstalledTVApp(InstalledTVApp(brand: target.0, host: target.1, port: target.2, version: version, fromPlay: target.0 == .androidTV ? source.fromPlay : nil))
     }
 
@@ -3476,6 +3480,8 @@ final class PhoneModel: ObservableObject {
             tvAppStaleRunning = nil
         }
         saveInstalledTVApp(InstalledTVApp(brand: brand, host: host, port: port, version: version, fromPlay: brand == .androidTV ? fromPlay : nil))
+        // Samsung'a sdb ile kuruldu: bu TV geliştirici bağlantısıyla açılabiliyor (SamsungRemoteRule).
+        if brand == .samsung { SamsungAppKnowledge.shared.markSdb(host: host) }
         if tvAppUpdate?.brand == brand, fromPlay || !Versions.isNewer(tvAppUpdate?.bundled ?? "", than: version) { tvAppUpdate = nil }
         tvAppMissing = false
         // Kurulan TV altyazı hedefi olur (Android'deki TvAppUpdate.installed gibi); yoksa kurulumun 3. adımında "Devam"

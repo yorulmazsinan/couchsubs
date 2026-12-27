@@ -178,11 +178,12 @@ public sealed class LiveServices : IAppServices
         {
             SamsungAppKnowledge.InstallLog = new TvInstall.InstallLog(TvInstallLogPath).Write;
             var token = new SamsungTokenHolder(key, onKey);
+            var ask = new SamsungOpenAsk();
             var samsungLocator = new TvLocator(tv, async target =>
             {
                 // Adresi değişen TV'de kurulu olduğu bilgisi yeni adrese de geçer (yoksa bekçi listeye bakıp açmayabilir).
                 SamsungAppKnowledge.Carry(tv.Host, target.Host);
-                var client = new SamsungClient(target, token.Current);
+                var client = new SamsungClient(target, token.Current) { AppConnected = appConnected };
                 try
                 {
                     token.Received(await client.ConnectAsync());
@@ -198,10 +199,17 @@ public sealed class LiveServices : IAppServices
             // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
             // sdb yeniden bulucunun o anki adresine gider: TV yeni adreste bulununca eskiden çeviri bitene kadar eski adrese
             // gidiyordu (Samsung 55QN70F, 30 Kas; Tizen 9.0 8002'den açmayı yok saydığı için uygulama hiç açılmıyordu).
+            // TV uygulaması bağlıyken ve sdb ile açılan TV'de kısa kesintide 8002 açılmaz, TV izin sormaz (SamsungRemoteRule).
             return new Keeper(new TvKeeper(() => Task.FromResult<ITvControl>(new SamsungLauncher(
                     restart => OpenSamsungAppAsync(samsungLocator.Current.Host, restart),
-                    appConnected, samsungLocator.ConnectAsync, currentHost: () => samsungLocator.Current.Host)),
-                SamsungClient.AppId, parameters, appConnected, onOpenResult: onOpenResult));
+                    appConnected, samsungLocator.ConnectAsync, currentHost: () => samsungLocator.Current.Host, ask: ask,
+                    hasPermission: () => !string.IsNullOrEmpty(token.Current), relocate: async () =>
+                    {
+                        if (!await samsungLocator.RelocateAsync()) return false;
+                        SamsungAppKnowledge.Carry(tv.Host, samsungLocator.Current.Host);
+                        return true;
+                    })),
+                SamsungClient.AppId, parameters, appConnected, onOpenResult: onOpenResult, ask: ask));
         }
         var locator = new TvLocator(tv, async target =>
         {
@@ -332,11 +340,12 @@ public sealed class LiveServices : IAppServices
 
     /// <summary>
     /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb) açar; <paramref name="restart"/> ise önce kapatır. Geliştirici
-    /// modu kapalıysa, Host PC IP başka bilgisayarınsa ya da TV açmadıysa Failed; uygulama zaten çalışıyorsa Resumed.
+    /// modu kapalıysa, Host PC IP başka bilgisayarınsa ya da TV o an ağda değilse Unreachable; TV açmadıysa Failed; uygulama
+    /// zaten çalışıyorsa Resumed.
     /// </summary>
     private static async Task<SamsungSdbOpen> OpenSamsungAppAsync(string host, bool restart)
     {
-        if (string.IsNullOrEmpty(host) || !await SamsungTvInstaller.IsDevModeOnAsync(host)) return SamsungSdbOpen.Failed;
+        if (string.IsNullOrEmpty(host) || !await SamsungTvInstaller.IsDevModeOnAsync(host)) return SamsungSdbOpen.Unreachable;
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         var log = new TvInstall.InstallLog(TvInstallLogPath);
         var installer = new SamsungTvInstaller(host, DataDirectory("samsung"), new SamsungCertificates(http, log)) { Log = log };
@@ -346,13 +355,14 @@ public sealed class LiveServices : IAppServices
             {
                 SamsungAppLaunch.Launched => SamsungSdbOpen.Launched,
                 SamsungAppLaunch.Resumed => SamsungSdbOpen.Resumed,
+                SamsungAppLaunch.Unreachable => SamsungSdbOpen.Unreachable,
                 _ => SamsungSdbOpen.Failed,
             };
         }
         catch (Exception error)
         {
             log.Write($"Uygulama açılamadı: {error.Message}");
-            return SamsungSdbOpen.Failed;
+            return SamsungSdbOpen.Unreachable;
         }
     }
 
@@ -569,6 +579,7 @@ public sealed class LiveServices : IAppServices
         public void Start(TimeSpan interval) => keeper.Start(interval);
         public void Stop() => keeper.Stop();
         public void Reconnect() => keeper.Reconnect();
+        public void OpenNow() => keeper.OpenNow();
         public void ReopenApp() => keeper.ReopenApp();
     }
 

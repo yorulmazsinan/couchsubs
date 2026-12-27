@@ -94,7 +94,8 @@ public sealed class LinuxServices : IAppServices
             var token = new SamsungTokenHolder(key, onKey);
             var samsungLocator = new TvLocator(tv, async target =>
             {
-                var client = new SamsungClient(target, token.Current);
+                // TV izin sorarken uygulama kendisi bağlandıysa açma komutu gitmez (Windows ile aynı, #1862).
+                var client = new SamsungClient(target, token.Current) { AppConnected = appConnected };
                 try
                 {
                     token.Received(await client.ConnectAsync());

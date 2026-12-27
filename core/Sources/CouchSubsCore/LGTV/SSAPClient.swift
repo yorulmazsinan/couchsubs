@@ -275,6 +275,8 @@ public final class TVKeeper: @unchecked Sendable {
     private var exhaustedLogged = false
     /// `samsungRule`'un tekdüze saatinin başlangıcı.
     private let started: ContinuousClock.Instant
+    /// Samsung: açma istendi mi; TV uygulaması bağlanınca biter (`SamsungRemoteRule`).
+    private let ask: SamsungOpenAsk?
     /// Samsung: son açma komutunun gittiği an (uygulama bağlanınca ya da "TV açmadı" bildirilince sıfırlanır).
     private var sentAt: ContinuousClock.Instant?
     private var lastReported: TVOpenProblem?
@@ -306,13 +308,16 @@ public final class TVKeeper: @unchecked Sendable {
     /// gereksizdi; birkaç saniyede bir yeniden kurulan bağlantı TV'de "uzaktan kumanda bağlandı" bildirimi çıkarıyor, PS5
     /// kolunu düşürüyordu (#5). Denemeler `relaunchInterval`'dan başlayıp seyrelir ve sınırlıdır (bkz. `SamsungOpenRule`).
     /// `consolePort`: TV uygulamasının gösterdiği HDMI girişi (1-4; altyazı akışına bağlanırken bildirir), bilinmiyorsa nil.
+    /// `ask` (Samsung): `SamsungLauncher` ile ortak; denemenin kullanıcının isteği mi arka plan denemesi mi olduğu.
     public init(connect: @escaping () async throws -> TVControlling, appId: String, params: [String: Any],
                 appConnected: (@Sendable () -> Bool)? = nil, relaunchInterval: Duration = .seconds(30),
                 consolePort: (@Sendable () -> Int?)? = nil,
                 onOpenResult: (@Sendable (TVOpenProblem?) -> Void)? = nil,
                 tvConnected: (@Sendable () -> Bool)? = nil,
+                ask: SamsungOpenAsk? = nil,
                 now: @escaping () -> ContinuousClock.Instant = { .now }) {
         self.now = now
+        self.ask = ask
         self.tvConnected = tvConnected
         self.onOpenResult = onOpenResult
         self.connect = connect
@@ -484,6 +489,7 @@ public final class TVKeeper: @unchecked Sendable {
         let tryNow = samsungRule.shouldTry(connected: connected, now: Self.seconds(time - started))
         guard !connected else {
             sentAt = nil
+            ask?.connected()
             return
         }
         if let sentAt, time - sentAt >= Self.samsungOpenCheck {
@@ -505,6 +511,7 @@ public final class TVKeeper: @unchecked Sendable {
         }
         defer { fresh.close() }
         var notInstalled = false
+        var waiting = false
         let opened: Bool
         do {
             try await fresh.launch(appId: appId, params: params)
@@ -512,9 +519,11 @@ public final class TVKeeper: @unchecked Sendable {
         } catch {
             // Samsung: TV kurulu olduğunu doğrulamadı, açma komutu gönderilmedi (kurulum gerekiyor; TV yanıt verdi).
             notInstalled = (error as? SamsungClient.SamsungError) == .notInstalled
+            // sdb'ye o an ulaşılamadı; izin penceresi çıkarabilecek 8002 bilerek denenmedi (`SamsungRemoteRule`).
+            waiting = error is SamsungOpenWaiting
             opened = false
         }
-        SubtitleLog.write("TV uygulamasını açma denemesi \(attempt) (\(appId)): \(opened ? "açma komutu gitti" : notInstalled ? "kurulu değil" : "TV açma komutunu almadı")")
+        SubtitleLog.write("TV uygulamasını açma denemesi \(attempt) (\(appId)): \(opened ? "açma komutu gitti" : notInstalled ? "kurulu değil" : waiting ? "sdb'ye ulaşılamadı, sonraki deneme bekleniyor" : "TV açma komutunu almadı")")
         if opened {
             sentAt = now()
             // TV bir önceki komutta da açmadıysa neden satırı yeniden gönderilen komutla silinmez (her 30 sn'de yanıp sönmesin).
@@ -558,10 +567,17 @@ public final class TVKeeper: @unchecked Sendable {
         lastForced = nil
     }
 
+    /// Kullanıcı TV uygulamasının açılmasını istedi ("Otomatik açmayı dene", "TV'de test et"): `reconnect` gibi beklemeden açar;
+    /// Samsung'da gerekirse 8002'den açılır, TV izin sorabilir (`SamsungRemoteRule`). Bekçinin kendi yenilemesinde `reconnect`.
+    public func openNow() {
+        ask?.request()
+        reconnect()
+    }
+
     /// LG: TV uygulaması kurulumdan sonra (ya da eski sürümde çalıştığı için) kapatıldı; bağlantı yeniden kurulur ve uygulama
     /// bağlı görünse de bir kez açılır (adres ve anahtar parametreyle). Windows TvKeeper.ReopenApp ile aynı.
     public func reopenApp() {
-        reconnect()
+        openNow()
         launchAfterClose = true
     }
 

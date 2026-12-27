@@ -274,6 +274,12 @@ final class FakeKeeper: KeeperControlling {
     func start(interval: Duration) { running = true }
     func stop() { running = false }
     func reconnect() { reconnects += 1 }
+    /// Kullanıcının istediği açmalar (`reconnects` da artar).
+    var openNows = 0
+    func openNow() {
+        openNows += 1
+        reconnect()
+    }
 }
 
 @MainActor
@@ -1019,6 +1025,11 @@ final class AppModelRunTests: XCTestCase {
         model.retryTVOpen()
         XCTAssertNil(model.tvOpenProblem)
         XCTAssertEqual(keeper.reconnects, 1)
+        // Kullanıcının isteği: Samsung'da gerekirse TV izin sorabilir (SamsungRemoteRule, #1862).
+        XCTAssertEqual(keeper.openNows, 1)
+        model.systemWoke()
+        XCTAssertEqual(keeper.reconnects, 2)
+        XCTAssertEqual(keeper.openNows, 1)
         model.stop()
         XCTAssertNil(model.tvOpenProblem)
     }
@@ -2306,6 +2317,7 @@ final class TVAppInstallTests: XCTestCase {
         XCTAssertEqual(TVHelper.sdbOpen(resumed), .resumed)
         XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: true, state: "launched")), .launched)
         XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: false, state: "failed")), .failed)
+        XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: false, state: "unreachable")), .unreachable)
         XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: true)), .launched)
         XCTAssertEqual(TVHelper.sdbOpen(TVHelper.Result(version: "", installed: false)), .failed)
     }

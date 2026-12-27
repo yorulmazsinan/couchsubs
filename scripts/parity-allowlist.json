@@ -151,6 +151,7 @@
       "onboarded": "Bilinçli (cihaz/oturum durumu, kullanıcı ayarı değil): iPhone'da PhoneModel/UserDefaults/Anahtarlık'ta ayrı anahtarla tutulur.",
       "platformChoice": "Bilinçli (cihaz/oturum durumu, kullanıcı ayarı değil): iPhone'da PhoneModel/UserDefaults/Anahtarlık'ta ayrı anahtarla tutulur.",
       "samsungAppSeenHost": "Bilinçli (cihaz/oturum durumu, kullanıcı ayarı değil): iPhone'da PhoneModel/UserDefaults/Anahtarlık'ta ayrı anahtarla tutulur.",
+      "samsungSdbHost": "Bilinçli (cihaz/oturum durumu, kullanıcı ayarı değil): iPhone'da SamsungAppKnowledge aynı bilgiyi UserDefaults'ta tutar (samsungSdbHosts).",
       "setupSkipped": "Bilinçli (cihaz/oturum durumu, kullanıcı ayarı değil): iPhone'da PhoneModel/UserDefaults/Anahtarlık'ta ayrı anahtarla tutulur.",
       "tourShown": "Bilinçli (cihaz/oturum durumu, kullanıcı ayarı değil): iPhone'da PhoneModel/UserDefaults/Anahtarlık'ta ayrı anahtarla tutulur.",
       "translating": "Bilinçli (cihaz/oturum durumu, kullanıcı ayarı değil): iPhone'da PhoneModel/UserDefaults/Anahtarlık'ta ayrı anahtarla tutulur.",

@@ -1,0 +1,31 @@
+{
+  "_": "Samsung'da sdb (geliştirici bağlantısı) TV uygulamasını açamayınca 8002 uzaktan kumanda bağlantısına geçilsin mi (#1862, CS-YRXPWZ). Mac/iPhone SamsungRemoteRuleTests, Windows SamsungRemoteRuleTests ve Android SamsungRemoteRuleTest aynı dosyayı okur. Android kopyası: couchsubs-android/app/src/test/resources/fixtures/. steps: karar (waits = arka arkaya kaç deneme beklendi, yoksa 0); asks: çeviri başladıktan sonraki olaylardan sonra açma istenmiş mi ve kaç deneme beklendi (connected = TV uygulaması bağlandı, request = kullanıcı istedi, waited = 8002 denenmeden beklendi); lines: tvinstall.log satırları.",
+  "steps": [
+    { "name": "uygulama bağlı: 8002 hiç açılmaz", "connected": true, "asked": false, "sdb": "unreachable", "sdbKnown": true, "step": "connected" },
+    { "name": "uygulama bağlı, kullanıcı istedi: yine açılmaz", "connected": true, "asked": true, "sdb": "failed", "sdbKnown": false, "step": "connected" },
+    { "name": "kısa kesinti, sdb ile açılan TV: izin penceresi yok, beklenir", "connected": false, "asked": false, "sdb": "unreachable", "sdbKnown": true, "step": "wait" },
+    { "name": "ikinci denemede de ulaşılamadı: bir kez daha beklenir", "connected": false, "asked": false, "sdb": "unreachable", "sdbKnown": true, "waits": 1, "step": "wait" },
+    { "name": "iki deneme beklendi: sdb artık çalışmıyor olabilir (Host PC IP değişti, geliştirici modu kapandı), 8002", "connected": false, "asked": false, "sdb": "unreachable", "sdbKnown": true, "waits": 2, "step": "remote" },
+    { "name": "sdb hiç çalışmamış TV: arka planda da 8002", "connected": false, "asked": false, "sdb": "unreachable", "sdbKnown": false, "step": "remote" },
+    { "name": "çeviri başlıyor ya da kullanıcı istedi: 8002", "connected": false, "asked": true, "sdb": "unreachable", "sdbKnown": true, "step": "remote" },
+    { "name": "çeviri başlıyor, sdb bilinmiyor: 8002", "connected": false, "asked": true, "sdb": "unreachable", "sdbKnown": false, "step": "remote" },
+    { "name": "TV sdb'de yanıt verdi ama açmadı (uygulama silinmiş olabilir, #1158): 8002 listeye bakar", "connected": false, "asked": false, "sdb": "failed", "sdbKnown": true, "step": "remote" }
+  ],
+  "asks": [
+    { "name": "çeviri başlangıcı istektir; uygulama hiç bağlanmadıkça sürer", "events": [], "asked": true, "waits": 0 },
+    { "name": "uygulama bağlanınca istek biter", "events": ["connected"], "asked": false, "waits": 0 },
+    { "name": "bekleyen denemeler sayılır", "events": ["connected", "waited", "waited"], "asked": false, "waits": 2 },
+    { "name": "yeniden bağlanınca bekleme sayısı sıfırlanır", "events": ["connected", "waited", "connected"], "asked": false, "waits": 0 },
+    { "name": "\"Otomatik açmayı dene\" istektir, bekleme sayısı sıfırlanır", "events": ["connected", "waited", "request"], "asked": true, "waits": 0 },
+    { "name": "istekten sonra bağlanınca yine biter", "events": ["connected", "request", "connected"], "asked": false, "waits": 0 }
+  ],
+  "lines": [
+    { "kind": "remote", "sdb": "unreachable", "permission": false, "host": "192.168.1.50", "text": "Samsung 192.168.1.50: geliştirici bağlantısına (sdb) ulaşılamadı; uzaktan kumanda yolu (8002) deneniyor, saklı izin yok: TV'de izin penceresi çıkabilir" },
+    { "kind": "remote", "sdb": "failed", "permission": true, "host": "192.168.1.50", "text": "Samsung 192.168.1.50: geliştirici bağlantısı (sdb) uygulamayı açamadı; uzaktan kumanda yolu (8002) deneniyor, saklı izin var" },
+    { "kind": "wait", "host": "192.168.1.50", "text": "Samsung 192.168.1.50: geliştirici bağlantısına (sdb) o an ulaşılamadı; bu TV sdb ile açılıyor, uzaktan kumanda yolu (8002) denenmedi, sonraki deneme beklenecek" },
+    { "kind": "connected", "host": "192.168.1.50", "text": "Samsung 192.168.1.50: TV uygulaması bu arada bağlandı; uzaktan kumanda yolu (8002) açılmadı" },
+    { "kind": "notSent", "host": "192.168.1.50", "text": "Samsung 192.168.1.50: 8002 bağlantısı kuruldu ama TV uygulaması bu arada bağlandı; açma komutu gönderilmedi" },
+    { "kind": "sent", "host": "192.168.1.50", "text": "Samsung 192.168.1.50: açma komutu 8002'den gönderildi" },
+    { "kind": "noConnection", "host": "192.168.1.50", "text": "Samsung 192.168.1.50: 8002 bağlantısı kurulamadı ya da TV'deki izin onaylanmadı; açma komutu gönderilmedi" }
+  ]
+}

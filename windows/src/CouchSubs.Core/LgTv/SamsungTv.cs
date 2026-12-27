@@ -178,8 +178,56 @@ public static class SamsungAppKnowledge
             added = hosts.Add(host.Trim());
             unconfirmed.Remove(host.Trim());
             staleReported.Remove(host.Trim());
+            noted.Clear();
         }
         if (added && notify) Changed?.Invoke(host.Trim());
+    }
+
+    /// <summary>Geliştirici bağlantısının (sdb) çalıştığı TV'ler (<see cref="SamsungRemoteRule"/>).</summary>
+    private static readonly HashSet<string> sdbHosts = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>TV uygulaması son bağlandığından beri yazılan 8002 satırları (<see cref="Note"/>).</summary>
+    private static readonly HashSet<string> noted = [];
+
+    /// <summary>sdb'nin çalıştığı TV değişti (saklamak için): adres ve çalışıyor mu.</summary>
+    public static Action<string, bool>? SdbChanged { get; set; }
+
+    /// <summary>
+    /// Bu TV'de geliştirici bağlantısı (sdb) çalışıyor mu: uygulama sdb ile açıldı, kuruldu ya da sürümü okundu. Böyle bir
+    /// TV'de kısa kesintide izin penceresi çıkarılmaz (<see cref="SamsungRemoteRule"/>; Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    public static bool OpensWithSdb(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return false;
+        lock (hosts) return sdbHosts.Contains(host.Trim());
+    }
+
+    public static void MarkSdb(string? host, bool notify = true)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return;
+        bool added;
+        lock (hosts) added = sdbHosts.Add(host.Trim());
+        if (added && notify) SdbChanged?.Invoke(host.Trim(), true);
+    }
+
+    /// <summary>TV'ye 8002'den ulaşıldı ama sdb'ye ulaşılamadı: sdb artık çalışmıyor sayılır.</summary>
+    public static void ForgetSdb(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return;
+        bool removed;
+        lock (hosts) removed = sdbHosts.Remove(host.Trim());
+        if (removed) SdbChanged?.Invoke(host.Trim(), false);
+    }
+
+    /// <summary>
+    /// 8002 yolunun satırı (<see cref="SamsungRemoteRule"/>) subtitles.log'a (<paramref name="log"/>) ve tvinstall.log'a
+    /// yazılır; bekçi yinelediği için aynı satır TV uygulaması yeniden bağlanana kadar bir kez yazılır (Mac/iPhone ve Android
+    /// ile aynı).
+    /// </summary>
+    internal static void Note(string line, Action<string> log)
+    {
+        lock (hosts) if (!noted.Add(line)) return;
+        log(line);
+        InstallLog?.Invoke(line);
     }
 
     /// <summary>Listeye bakılmadan DEEP_LINK gönderilen ama TV uygulaması o günden beri bağlanmayan TV'ler (yalnız bellekte).</summary>
@@ -221,12 +269,13 @@ public static class SamsungAppKnowledge
     /// Eşleşmiş TV ağda yeni adreste bulundu (modem yeni adres verdi, bkz. <see cref="TvLocator"/>): eski adreste kurulu
     /// olduğu biliniyorsa yeni adres de bilinen sayılır. Bilgi adrese bağlı olduğundan, adresi değişen TV'de bekçi önce
     /// listeye bakıyor, liste geliştirici moduyla kurulan uygulamayı içermiyorsa uygulamayı hiç açmıyordu (beta.62'de
-    /// adres değişse de açıyordu).
+    /// adres değişse de açıyordu). sdb ile açılabildiği bilgisi de taşınır.
     /// </summary>
     public static void Carry(string? from, string? to)
     {
-        if (string.IsNullOrWhiteSpace(to) || !IsKnown(from) || IsKnown(to)) return;
-        Mark(to);
+        if (string.IsNullOrWhiteSpace(to)) return;
+        if (IsKnown(from) && !IsKnown(to)) Mark(to);
+        if (OpensWithSdb(from)) MarkSdb(to);
     }
 
     public static void Forget(string? host)
@@ -357,6 +406,8 @@ public sealed class SamsungClient(Uri url, TimeSpan? approvalTimeout = null) : I
     public const string AppId = "CouchSubsT.CouchSubs";
     /// <summary><see cref="SsapException.Reason"/>: TV uygulamanın kurulu olduğunu doğrulamadı, açma komutu gönderilmedi.</summary>
     public const string NotInstalledReason = "not installed";
+    /// <summary><see cref="SsapException.Reason"/>: TV izin sorarken uygulama kendisi bağlandı, açma komutu gönderilmedi.</summary>
+    public const string AlreadyConnectedReason = "already connected";
 
     private ClientWebSocket? socket;
     private readonly string? host;
@@ -369,6 +420,12 @@ public sealed class SamsungClient(Uri url, TimeSpan? approvalTimeout = null) : I
     /// TV uygulamasının bu TV'de kurulu olduğu biliniyor mu; verilmezse <see cref="SamsungAppKnowledge"/>'a sorulur.
     /// </summary>
     public bool? KnownInstalled { get; init; }
+
+    /// <summary>
+    /// Bekçi: TV uygulaması bağlı mı. TV izin verdikten ve liste yanıtından (en çok 3 sn) sonra bakılır; bağlandıysa açma
+    /// komutu gitmez (komut çalışan uygulamayı baştan başlatıyor, #1862).
+    /// </summary>
+    public Func<bool>? AppConnected { get; init; }
 
     /// <summary>Bağlanır ve jetonu döner. Kullanıcı TV'de onay verene kadar bekler.</summary>
     public async Task<string> ConnectAsync(CancellationToken cancellationToken = default)
@@ -425,6 +482,7 @@ public sealed class SamsungClient(Uri url, TimeSpan? approvalTimeout = null) : I
     public async Task LaunchAsync(string appId, IReadOnlyDictionary<string, string> parameters, CancellationToken cancellationToken = default)
     {
         if (socket is null) throw new SsapException("cannot connect");
+        if (AppConnected?.Invoke() == true) throw new SsapException(AlreadyConnectedReason);
         // Uygulama bu TV'den daha önce bağlandıysa ya da bu cihaz kurduysa listeye bakılmaz, eskisi gibi doğrudan açılır:
         // listenin geliştirici moduyla kurulan uygulamayı içerdiği gerçek TV'de doğrulanmadı (beta.63'te içermeyen TV'de
         // bekçi uygulamayı hiç açmıyordu).
@@ -438,6 +496,7 @@ public sealed class SamsungClient(Uri url, TimeSpan? approvalTimeout = null) : I
             return;
         }
         var presence = await InstalledAppAsync(socket, appId, cancellationToken);
+        if (AppConnected?.Invoke() == true) throw new SsapException(AlreadyConnectedReason);
         // Bilinen TV'de bayat bilgi yüzünden listeye bakıldıysa ve liste "yok" diyorsa uygulama silinmiş (#1158).
         if (KnownInstalled is null && SamsungAppKnowledge.ForgetsOnList(presence)) SamsungAppKnowledge.AppMissing(host);
         if (SamsungAppKnowledge.ActionFor(false, presence) is null)

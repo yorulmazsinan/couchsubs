@@ -1160,7 +1160,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     private void OpenResult(TvOpenProblem? problem, TvBrand brand)
     {
         OpenProblem = isRunning && tvClients == 0
-            ? TvOpenText.Shown(problem, brand, !string.IsNullOrEmpty(store.Load<string>(StoreKeys.TvKey))) : null;
+            // sdb ile açılan Samsung'da uzaktan kumanda izni gerekmez.
+            ? TvOpenText.Shown(problem, brand, !string.IsNullOrEmpty(store.Load<string>(StoreKeys.TvKey))
+                                               || (brand == TvBrand.Samsung && SamsungAppKnowledge.OpensWithSdb(tv?.Host))) : null;
         if (OpenProblem is not null && brand == TvBrand.Samsung) _ = CheckHostPcDriftAsync();
         if (OpenProblem is not null && brand == TvBrand.Lg) _ = CheckLgDevModeAsync();
     }
@@ -1222,7 +1224,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         ForgetSourceSwitch();
         if (!isRunning) return;
         if (keeper is null) StartKeeper();
-        else keeper.Reconnect();
+        else keeper.OpenNow();
     }
 
     private bool TestTvNotConnected { get => testTvNotConnected; set => Set(ref testTvNotConnected, value, [nameof(ShowTestTvHint)]); }
@@ -2125,6 +2127,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             version = string.IsNullOrWhiteSpace(version) ? bundled.Version : version;
             store.Save(StoreKeys.TvAppVersion, version);
             SamsungAppKnowledge.Mark(target.Host);
+            // sdb ile kuruldu ya da sürümü okundu: bu TV geliştirici bağlantısıyla açılabiliyor (SamsungRemoteRule).
+            SamsungAppKnowledge.MarkSdb(target.Host);
             TvApp = new TvAppState(TvAppKind.UpToDate, version);
             if (installed) await OpenTvAppAfterInstallAsync(target);
         }
@@ -2536,6 +2540,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             // Bilgi bu denetleyicinin kaydına doğrudan yazılır: SamsungAppKnowledge.Changed ortak bir kanca, aynı anda başka bir
             // denetleyici kurulursa (testlerde paralel) başka kayda gidebiliyordu.
             if (SamsungAppKnowledge.IsKnown(moved.Host)) store.Save(StoreKeys.TvAppSeen, moved.Host);
+            if (SamsungAppKnowledge.OpensWithSdb(moved.Host)) store.Save(StoreKeys.TvSamsungSdb, moved.Host);
         }
         tv = moved;
         store.Save(StoreKeys.Tv, moved);
@@ -2647,6 +2652,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         store.Remove(StoreKeys.TvDevKey);
         store.Remove(StoreKeys.TvAppVersion);
         store.Remove(StoreKeys.TvAppSeen);
+        store.Remove(StoreKeys.TvSamsungSdb);
+        SamsungAppKnowledge.ForgetSdb(target.Host);
         tvAppMissing = false;
         lastLgSkipReason = null;
         TvNotResponding = false;
@@ -2986,7 +2993,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         IKeeper? temporary = null;
         ForgetSourceSwitch();
-        if (keeper is not null) keeper.Reconnect();
+        if (keeper is not null) keeper.OpenNow();
         else
         {
             var running = server;
@@ -3382,8 +3389,9 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         xboxGeneration++;
         services.Xbox?.Clear();
         foreach (var key in new[] { StoreKeys.AccountId, StoreKeys.Console, StoreKeys.ConsoleKind, StoreKeys.ConsoleKindLocked, StoreKeys.XboxToken, StoreKeys.XboxConsole,
-                     StoreKeys.Tv, StoreKeys.TvKey, StoreKeys.TvDevKey, StoreKeys.TvAppVersion, StoreKeys.TvAppFromPlay, StoreKeys.TvAppSeen, StoreKeys.SetupComplete, StoreKeys.LoginPasscode }) store.Remove(key);
+                     StoreKeys.Tv, StoreKeys.TvKey, StoreKeys.TvDevKey, StoreKeys.TvAppVersion, StoreKeys.TvAppFromPlay, StoreKeys.TvAppSeen, StoreKeys.TvSamsungSdb, StoreKeys.SetupComplete, StoreKeys.LoginPasscode }) store.Remove(key);
         SamsungAppKnowledge.Forget(tv?.Host);
+        SamsungAppKnowledge.ForgetSdb(tv?.Host);
         accountId = null;
         console = null;
         consoleKind = GameConsoleKind.PlayStation;
@@ -5729,6 +5737,12 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         SamsungAppKnowledge.Missing = host => post(() => SamsungAppMissing(host));
         SamsungAppKnowledge.Log = SubtitleLog.Write;
         SamsungAppKnowledge.Mark(store.Load<string>(StoreKeys.TvAppSeen), notify: false);
+        SamsungAppKnowledge.SdbChanged = (host, works) =>
+        {
+            if (works) store.Save(StoreKeys.TvSamsungSdb, host);
+            else if (SamsungAppKnowledge.SameHost(store.Load<string>(StoreKeys.TvSamsungSdb), host)) store.Remove(StoreKeys.TvSamsungSdb);
+        };
+        SamsungAppKnowledge.MarkSdb(store.Load<string>(StoreKeys.TvSamsungSdb), notify: false);
         if (tv is { Brand: TvBrand.Samsung } known && InstalledAppVersion is not null) SamsungAppKnowledge.Mark(known.Host, notify: false);
     }
 

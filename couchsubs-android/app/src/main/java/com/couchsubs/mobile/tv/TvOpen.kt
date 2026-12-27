@@ -67,10 +67,24 @@ enum class TvOpenProblem {
  */
 object TvOpenRetry {
     private val requested = java.util.concurrent.atomic.AtomicBoolean(false)
-    fun request() = requested.set(true)
+    private val asked = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * [byUser] false: istek kullanıcıdan değil (TV alındı göndermeyi bıraktı, hizmet kendiliğinden yeniler). Samsung'da böyle
+     * bir deneme TV'de izin penceresi çıkarmaz ([SamsungRemoteRule]).
+     */
+    fun request(byUser: Boolean = true) {
+        if (byUser) asked.set(true)
+        requested.set(true)
+    }
     /** İstek varsa bir kez true döner. */
     fun take(): Boolean = requested.getAndSet(false)
-    fun clear() = requested.set(false)
+    /** İsteklerden biri kullanıcıdansa bir kez true döner. */
+    fun takeAsked(): Boolean = asked.getAndSet(false)
+    fun clear() {
+        requested.set(false)
+        asked.set(false)
+    }
 
     /**
      * En çok [ms] bekler; "Otomatik açmayı dene" istenirse hemen döner (açma döngülerinin varsayılan beklemesi). İstek

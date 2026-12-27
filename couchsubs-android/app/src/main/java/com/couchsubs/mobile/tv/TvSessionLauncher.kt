@@ -113,6 +113,20 @@ object TvSessionLauncher {
         val key = host.trim().lowercase()
         samsungUnconfirmed.remove(key)
         samsungStaleReported.remove(key)
+        samsungNoted.clear()
+    }
+
+    /** Uygulama son bağlandığından beri yazılan 8002 satırları ([samsungNote]). */
+    private val samsungNoted = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * 8002 yolunun satırı ([SamsungRemoteRule]) günlüklere yazılır; bekçi yinelediği için aynı satır TV uygulaması yeniden
+     * bağlanana kadar bir kez yazılır (Mac/iPhone ve Windows'taki SamsungAppKnowledge.note ile aynı).
+     */
+    internal fun samsungNote(line: String, log: (String) -> Unit, installLog: (String) -> Unit) {
+        if (!samsungNoted.add(line)) return
+        log(line)
+        installLog(line)
     }
 
     /** Listesiz açma bilgisi silinir (uygulama TV'den silindi); yeniden kurulup bağlanınca hak yine verilir. */
@@ -335,21 +349,26 @@ object TvSessionLauncher {
      * yalnız açılır). "Otomatik açmayı dene" sayacı sıfırlar ve beklemeyi keser. Eskiden Android telefon Samsung'da uygulamayı
      * yalnız bir kez açmayı deniyordu. Bloklar. [openWithSdb]: önce geliştirici bağlantısıyla (sdb `was_execute`) açmayı
      * dener (bkz. [launch]). [lastResult]: ana ekranda şu an gösterilen neden. Her denemenin sonucu [log]'a yazılır.
+     * Buradaki denemeler kullanıcının isteği değildir: TV uygulaması bir kez bağlandıktan sonra ("Otomatik açmayı dene"
+     * denene kadar) kısa kesintide TV'den izin istenmez (bkz. [SamsungRemoteRule], [SamsungOpenAsk]).
      */
     fun keepSamsungOpen(settings: AppSettings, port: Int, key: String, connected: () -> Boolean, log: (String) -> Unit = {},
                         onOpenResult: (TvOpenProblem?) -> Unit = {}, openWithSdb: ((Boolean) -> com.couchsubs.mobile.tv.samsung.SdbOpen)? = null,
                         lastResult: () -> TvOpenProblem? = { null }, installLog: (String) -> Unit = {},
-                        relocate: () -> Boolean = { false }, onRetry: () -> Unit = {}, active: () -> Boolean) =
+                        relocate: () -> Boolean = { false }, onRetry: () -> Unit = {}, active: () -> Boolean) {
+        val ask = SamsungOpenAsk()
         keepSamsungOpen(settings.installedTv, connected, active, log = log,
-            notOpened = { if (lastResult() == null) onOpenResult(TvOpenProblem.NOT_OPENED) }, relocate = relocate, onRetry = onRetry) { attempt ->
+            notOpened = { if (lastResult() == null) onOpenResult(TvOpenProblem.NOT_OPENED) }, relocate = relocate, onRetry = onRetry,
+            ask = ask) { attempt ->
             // TV bir önceki komutta da açmadıysa neden satırı yeniden gönderilen komutla silinmez (her 30 sn'de yanıp sönmesin).
             val keep = lastResult() == TvOpenProblem.NOT_OPENED
             launch(settings, port, key, connected = connected, log = log, openWithSdb = openWithSdb,
                 onOpenResult = {
                     log("TV uygulamasını açma denemesi $attempt (Samsung): ${it?.let { problem -> "olmadı, $problem" } ?: "açma komutu gitti"}")
                     if (!(keep && it == null)) onOpenResult(it)
-                }, installLog = installLog, active = active)
+                }, installLog = installLog, ask = ask, active = active)
         }
+    }
 
     /**
      * Her [SAMSUNG_OPEN_CHECK_MS]'de bir bakar: son açma komutundan bu kadar sonra uygulama hâlâ bağlı değilse [notOpened];
@@ -360,15 +379,19 @@ object TvSessionLauncher {
                                  sleep: (Long) -> Boolean = { TvOpenRetry.waitOrRetry(it) }, notOpened: () -> Unit = {},
                                  relocate: () -> Boolean = { false }, onRetry: () -> Unit = {},
                                  now: () -> Long = { android.os.SystemClock.elapsedRealtime() }, log: (String) -> Unit = {},
-                                 rule: SamsungOpenRule = SamsungOpenRule(), open: (String) -> Unit) {
+                                 rule: SamsungOpenRule = SamsungOpenRule(), ask: SamsungOpenAsk = SamsungOpenAsk(),
+                                 retryAsked: () -> Boolean = TvOpenRetry::takeAsked, open: (String) -> Unit) {
         if (tv?.brand != TvBrand.SAMSUNG) return
+        if (connected()) ask.connected()
         rule.shouldTry(connected = false, now = now())
         var sentAt: Long? = now()
         var exhaustedLogged = false
         while (active()) {
             if (sleep(SAMSUNG_OPEN_CHECK_MS)) {
                 // "Otomatik açmayı dene": "açmadı" denetimi atlanır, sayaç sıfırlanır, hemen açılır (Anynet+ döngüsü de unutulur).
+                // TV alındı göndermeyi bırakınca da buraya gelinir; o istek kullanıcının değildir.
                 onRetry()
+                if (retryAsked()) ask.request()
                 rule.reset()
                 exhaustedLogged = false
                 sentAt = null
@@ -376,7 +399,10 @@ object TvSessionLauncher {
             if (!active()) return
             val isConnected = connected()
             val time = now()
-            if (isConnected) sentAt = null
+            if (isConnected) {
+                sentAt = null
+                ask.connected()
+            }
             sentAt?.let {
                 if (time - it >= SAMSUNG_OPEN_CHECK_MS) {
                     sentAt = null
@@ -417,7 +443,7 @@ object TvSessionLauncher {
                                     sleep: (Long) -> Unit = { Thread.sleep(it) }, log: (String) -> Unit = {}): Boolean {
         when (openWithSdb(false)) {
             com.couchsubs.mobile.tv.samsung.SdbOpen.LAUNCHED -> return true
-            com.couchsubs.mobile.tv.samsung.SdbOpen.FAILED -> return false
+            com.couchsubs.mobile.tv.samsung.SdbOpen.FAILED, com.couchsubs.mobile.tv.samsung.SdbOpen.UNREACHABLE -> return false
             com.couchsubs.mobile.tv.samsung.SdbOpen.RESUMED -> {
                 val deadline = now() + waitMs
                 while (now() < deadline) {
@@ -454,11 +480,13 @@ object TvSessionLauncher {
 
     /**
      * [onOpenResult]: açma denemesinin sonucu (ana ekrandaki satır); TV izni alındıysa ya da açıldıysa null. [relocate]:
-     * Samsung'da sdb açamayınca TV ağda aranır (bkz. [openSamsungFirst]).
+     * Samsung'da sdb açamayınca TV ağda aranır (bkz. [openSamsungFirst]). [ask]: Samsung'da açma istendi mi (çeviri başlıyor
+     * ya da kullanıcı istedi), yoksa arka plandaki bekçinin denemesi mi ([SamsungRemoteRule]).
      */
     fun launch(settings: AppSettings, port: Int, key: String, adbKeyFile: java.io.File? = null, connected: () -> Boolean = { false },
                log: (String) -> Unit = {}, onOpenResult: (TvOpenProblem?) -> Unit = {}, openWithSdb: ((Boolean) -> com.couchsubs.mobile.tv.samsung.SdbOpen)? = null,
-               installLog: (String) -> Unit = {}, relocate: () -> Boolean = { false }, active: () -> Boolean) {
+               installLog: (String) -> Unit = {}, relocate: () -> Boolean = { false }, ask: SamsungOpenAsk = SamsungOpenAsk(),
+               active: () -> Boolean) {
         val tv = settings.installedTv ?: return
         if (!active()) return
         val remote = InetAddress.getByName(tv.host)
@@ -482,18 +510,28 @@ object TvSessionLauncher {
                 })
             return
         }
-        // Samsung: önce geliştirici bağlantısı (sdb `was_execute`; Windows, Mac ve iPhone ile aynı). Uzaktan kumanda
-        // bağlantısıyla açmayı bazı TV'ler sessizce yok sayıyor (Tizen 9.0, #412; iPhone build 27). sdb yalnız geliştirici modu
-        // açık ve Host PC IP bu telefonsa çalışır (telefondan kurulduysa öyledir); değilse uzaktan kumandaya geçilir.
         // LG: uygulama zaten açık ve bağlıysa açma komutu gitmez; webOS önde çalışan uygulamayı yeniden başlatıp HDMI
-        // görüntüsünü yeniden kuruyor, ekran kararıyordu (#1055; Mac, iPhone ve Windows ile aynı).
-        if (tv.brand == TvBrand.LG && connected()) {
+        // görüntüsünü yeniden kuruyor, ekran kararıyordu (#1055; Mac, iPhone ve Windows ile aynı). Samsung'da da öyle (#1862).
+        if (connected()) {
             onOpenResult(null)
             return
         }
+        // Samsung: önce geliştirici bağlantısı (sdb `was_execute`; Windows, Mac ve iPhone ile aynı). Uzaktan kumanda
+        // bağlantısıyla açmayı bazı TV'ler sessizce yok sayıyor (Tizen 9.0, #412; iPhone build 27). sdb yalnız geliştirici modu
+        // açık ve Host PC IP bu telefonsa çalışır (telefondan kurulduysa öyledir); değilse uzaktan kumandaya geçilir.
+        val note: (String) -> Unit = { samsungNote(it, log, installLog) }
+        var sdb = com.couchsubs.mobile.tv.samsung.SdbOpen.UNREACHABLE
         if (tv.brand == TvBrand.SAMSUNG && openWithSdb != null) {
             val first = openSamsungFirst(sdb = {
-                openSamsungWithSdb(openWithSdb, connected, log = { line ->
+                openSamsungWithSdb({ restart ->
+                    openWithSdb(restart).also {
+                        sdb = it
+                        // Bu TV sdb ile açılabiliyor: arka planda kısa kesintide izin penceresi çıkarılmaz (SamsungRemoteRule).
+                        if (it == com.couchsubs.mobile.tv.samsung.SdbOpen.LAUNCHED || it == com.couchsubs.mobile.tv.samsung.SdbOpen.RESUMED) {
+                            settings.samsungSdbHost = tv.host
+                        }
+                    }
+                }, connected, log = { line ->
                     log(line)
                     installLog(line)
                 })
@@ -512,12 +550,30 @@ object TvSessionLauncher {
                         installLog(it)
                     }
                     return launch(settings, port, key, adbKeyFile, connected, log, onOpenResult, openWithSdb, installLog,
-                        relocate = { false }, active = active)
+                        relocate = { false }, ask = ask, active = active)
                 }
                 SamsungFirstOpen.NOT_OPENED -> Unit
             }
         }
         val tokenKey = "tv.control.${tv.brand}.${tv.host}"
+        if (tv.brand == TvBrand.SAMSUNG) {
+            // sdb denemesi ve TV'nin aranması birkaç saniye sürer; uygulama bu arada bağlanmış olabilir (#1862).
+            val known = samsungSameHost(settings.samsungSdbHost, tv.host)
+            when (SamsungRemoteRule.step(connected(), ask.asked, sdb, known, ask.waits)) {
+                SamsungRemoteStep.CONNECTED -> {
+                    note(SamsungRemoteRule.connectedLine(tv.host))
+                    onOpenResult(null)
+                    return
+                }
+                SamsungRemoteStep.WAIT -> {
+                    ask.waited()
+                    note(SamsungRemoteRule.waitLine(tv.host))
+                    onOpenResult(TvOpenProblem.UNREACHABLE)
+                    return
+                }
+                SamsungRemoteStep.REMOTE -> note(SamsungRemoteRule.remoteLine(tv.host, sdb, settings.secrets.get(tokenKey) != null))
+            }
+        }
         val pinKey = "$tokenKey.certificate"
         val storedPin = settings.secrets.get(pinKey)
         var certificatePin: String? = null
@@ -551,6 +607,20 @@ object TvSessionLauncher {
                 var sent = false
                 // Samsung: TV kurulu olduğunu doğrulamadı, açma komutu gönderilmedi (ana ekran kurulumu önerir).
                 var notInstalled = false
+                // Samsung: TV izin verene ya da liste gelene kadar uygulama kendisi bağlandıysa açma komutu gitmez: komut çalışan
+                // uygulamayı baştan başlatıyor (#1862).
+                fun samsungAlreadyOpen(webSocket: WebSocket): Boolean {
+                    if (!connected()) return false
+                    note(SamsungRemoteRule.notSentLine(tv.host))
+                    webSocket.close(1000, null)
+                    done.countDown()
+                    return true
+                }
+                fun samsungSend(webSocket: WebSocket, action: String): Boolean {
+                    // TV'ye ulaşılıyor ama sdb'ye ulaşılamadı: sdb artık çalışmıyor sayılır, bekçi 8002'yi yine kullanır.
+                    if (sdb == com.couchsubs.mobile.tv.samsung.SdbOpen.UNREACHABLE && samsungSameHost(settings.samsungSdbHost, tv.host)) settings.samsungSdbHost = null
+                    return webSocket.send(launchMessage(tv.brand, server, key, action)).also { if (it) note(SamsungRemoteRule.sentLine(tv.host)) }
+                }
                 // Samsung: kurulu uygulama listesinin yanıtı bekleniyor mu. Yanıt 3 saniyede gelmezse eski yol (DEEP_LINK).
                 val awaitingList = java.util.concurrent.atomic.AtomicBoolean(false)
                 // Uygulamanın bu TV'de kurulu olduğu biliniyorsa listeye bakılmaz, eskisi gibi doğrudan açılır.
@@ -563,6 +633,7 @@ object TvSessionLauncher {
                 val probing = java.util.concurrent.atomic.AtomicBoolean(false)
                 fun samsungLaunch(webSocket: WebSocket, presence: SamsungAppPresence?) {
                     if (!awaitingList.getAndSet(false)) return
+                    if (tv.brand == TvBrand.SAMSUNG && samsungAlreadyOpen(webSocket)) return
                     // Bayat bilgide liste "yok" diyor: uygulama TV'den silinmiş (#1158); "kurulu" kaydı silinir.
                     if (tv.brand == TvBrand.SAMSUNG && samsungForgetsOnList(knownStale, presence)) {
                         val line = samsungMissingLine(tv.host)
@@ -574,7 +645,7 @@ object TvSessionLauncher {
                     // altında (1544007)" ya da "Samsung sunucusuna bağlanılamıyor (AS400)" çıkıyordu (#402, #511, #637);
                     // listede yoksa ya da liste 3 sn'de gelmezse hiçbir şey gönderilmez.
                     val action = samsungAction(false, presence)
-                    if (action != null) sent = webSocket.send(launchMessage(tv.brand, server, key, action))
+                    if (action != null) sent = samsungSend(webSocket, action)
                     else {
                         notInstalled = true
                         val line = samsungNotSentLine(tv.host, presence)
@@ -614,8 +685,9 @@ object TvSessionLauncher {
                                 val received = if (tv.brand == TvBrand.LG) message.optJSONObject("payload")?.optString("client-key") else message.optJSONObject("data")?.optString("token")
                                 if (!received.isNullOrEmpty()) settings.secrets.put(tokenKey, received)
                                 certificatePin?.let { settings.secrets.put(pinKey, it) }
+                                if (tv.brand == TvBrand.SAMSUNG && samsungAlreadyOpen(webSocket)) return
                                 if (tv.brand == TvBrand.SAMSUNG && known) {
-                                    sent = webSocket.send(launchMessage(tv.brand, server, key, samsungAction(true, null)!!))
+                                    sent = samsungSend(webSocket, samsungAction(true, null)!!)
                                     if (samsungProbed.compareAndSet(false, true) && webSocket.send(SAMSUNG_INSTALLED_APPS_REQUEST)) {
                                         probing.set(true)
                                         Thread { Thread.sleep(3000); samsungProbeDone(webSocket, null) }.apply { isDaemon = true }.start()
@@ -632,6 +704,7 @@ object TvSessionLauncher {
                     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { done.countDown() }
                 })
                 try { done.await(60, TimeUnit.SECONDS) } finally { socket.close(1000, null); socket.cancel() }
+                if (tv.brand == TvBrand.SAMSUNG && !registered && active()) note(SamsungRemoteRule.noConnectionLine(tv.host))
                 // Açılış başarısız olsa bile TV /pair ile onay isteyebilir; sürekli yeniden başlatma yok.
                 if (registered || sent || storedPin != null) {
                     onOpenResult(if (notInstalled && !sent) TvOpenProblem.NOT_INSTALLED else if (registered || sent) null else TvOpenProblem.UNREACHABLE)

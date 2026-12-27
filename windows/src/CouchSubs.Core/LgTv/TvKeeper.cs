@@ -31,10 +31,12 @@ namespace CouchSubs.Core.LgTv;
 /// <see cref="TvOpenProblem.Unreachable"/> (ana ekrandaki satır).</param>
 /// <param name="tvConnected">LG: TV uygulaması bilgisayara bağlı mı (altyazı akışı açık). Verilirse açık ve bağlı uygulamaya
 /// yeni kurulan bağlantıda açma komutu gitmez (bkz. <see cref="ReopenBackoff"/>).</param>
+/// <param name="ask">Samsung: <see cref="SamsungLauncher"/> ile ortak; denemenin kullanıcının isteği mi arka plan denemesi mi
+/// olduğu. TV uygulaması bağlanınca istek biter (<see cref="SamsungRemoteRule"/>).</param>
 public sealed class TvKeeper(Func<Task<ITvControl>> connect, string appId, IReadOnlyDictionary<string, string> parameters,
                              Func<bool>? appConnected = null, TimeSpan? relaunchInterval = null, Func<DateTime>? clock = null,
                              Func<int?>? consolePort = null, Action<TvOpenProblem?>? onOpenResult = null,
-                             Func<bool>? tvConnected = null) : IDisposable
+                             Func<bool>? tvConnected = null, SamsungOpenAsk? ask = null) : IDisposable
 {
     /// <summary>
     /// LG'de yeniden kurulan SSAP bağlantısında (TV kapanıp açıldı, bağlantı koptu, alındı kesildi) iki açma arasındaki en
@@ -270,6 +272,7 @@ public sealed class TvKeeper(Func<Task<ITvControl>> connect, string appId, IRead
         if (connected)
         {
             sentAt = null;
+            ask?.Connected();
             return;
         }
         if (sentAt is { } sent && time - sent >= SamsungOpenCheck)
@@ -302,6 +305,12 @@ public sealed class TvKeeper(Func<Task<ITvControl>> connect, string appId, IRead
             // Samsung: TV kurulu olduğunu doğrulamadı, açma komutu gönderilmedi (kurulum gerekiyor; TV yanıt verdi).
             SubtitleLog.Write($"TV uygulamasını açma denemesi {attempt} ({appId}): kurulu değil");
             Report(TvOpenProblem.NotInstalled);
+        }
+        catch (SamsungOpenWaitingException waiting)
+        {
+            // sdb'ye o an ulaşılamadı; izin penceresi çıkarabilecek 8002 bilerek denenmedi (SamsungRemoteRule).
+            SubtitleLog.Write($"TV uygulamasını açma denemesi {attempt} ({appId}): {waiting.Message}");
+            Report(TvOpenProblem.Unreachable);
         }
         catch (Exception error)
         {
@@ -357,12 +366,23 @@ public sealed class TvKeeper(Func<Task<ITvControl>> connect, string appId, IRead
     }
 
     /// <summary>
+    /// Kullanıcı TV uygulamasının açılmasını istedi ("Otomatik açmayı dene", "TV'de test et"): <see cref="Reconnect"/> gibi
+    /// beklemeden açar; Samsung'da gerekirse 8002'den açılır, TV izin sorabilir (<see cref="SamsungRemoteRule"/>). Bekçinin
+    /// kendi yenilemesinde <see cref="Reconnect"/>. Mac TVKeeper.openNow ile aynı.
+    /// </summary>
+    public void OpenNow()
+    {
+        ask?.Request();
+        Reconnect();
+    }
+
+    /// <summary>
     /// LG: TV uygulaması kurulumdan sonra (ya da eski sürümde çalıştığı için) kapatıldı; bağlantı yeniden kurulur ve uygulama
     /// bağlı görünse de bir kez açılır (adres ve anahtar parametreyle). Mac TVKeeper.reopenApp ile aynı.
     /// </summary>
     public void ReopenApp()
     {
-        Reconnect();
+        OpenNow();
         launchAfterClose = true;
     }
 

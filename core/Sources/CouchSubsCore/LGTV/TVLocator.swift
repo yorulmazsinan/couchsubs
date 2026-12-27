@@ -31,23 +31,38 @@ public final class TVLocator: @unchecked Sendable {
         do {
             return try await connectTo(tv)
         } catch {
-            // TV kapalıyken de buraya gelinir; ağ her denemede taranmaz.
-            let now = ContinuousClock.now
-            if let lastSearch, lastSearch.duration(to: now) < searchInterval { throw error }
-            lastSearch = now
-            let found = await search()
-            if let learned = Self.learned(tv, among: found) {
-                tv = learned
-                log(TVIdentity.learnedLine(learned))
-                onMoved(learned)
-            }
-            guard let (moved, how) = Self.locate(tv, among: found), moved.host != tv.host else { throw error }
+            guard let found = await searchIfDue(), let (moved, how) = Self.locate(tv, among: found), moved.host != tv.host else { throw error }
             let control = try await connectTo(moved)
             log(TVIdentity.movedLine(from: tv.host, to: moved.host, how: how))
             tv = moved
             onMoved(moved)
             return control
         }
+    }
+
+    /// TV'ye bağlanmadan yalnız yerini arar (Samsung'da 8002 bağlantısı TV'de izin penceresi çıkarabilir, #1862). Bağlantıyla
+    /// sınanmadığı için yalnız kimliği (UUID/MAC) kayıttakiyle aynı TV'nin yeni adresi alınır; bulunduysa true.
+    public func relocate() async -> Bool {
+        guard let found = await searchIfDue(), let (moved, how) = Self.locate(tv, among: found), moved.host != tv.host,
+              how == .uuid || how == .mac else { return false }
+        log(TVIdentity.movedLine(from: tv.host, to: moved.host, how: how))
+        tv = moved
+        onMoved(moved)
+        return true
+    }
+
+    /// Ağı arar; TV kapalıyken de buraya gelindiği için her denemede taranmaz (aralık dolmadıysa nil). Eski kayda kimliği yazılır.
+    private func searchIfDue() async -> [LGTV]? {
+        let now = ContinuousClock.now
+        if let lastSearch, lastSearch.duration(to: now) < searchInterval { return nil }
+        lastSearch = now
+        let found = await search()
+        if let learned = Self.learned(tv, among: found) {
+            tv = learned
+            log(TVIdentity.learnedLine(learned))
+            onMoved(learned)
+        }
+        return found
     }
 
     /// Bulunanlar içinde kayıtlı TV'nin yeni adresi; TV kayıtlı adresteyse ya da emin olunamazsa nil.

@@ -39,10 +39,12 @@ class InstallLog(val file: File?) {
 enum class InstallStep { CONNECTING, READING, SIGN_IN, CERTIFICATE, SIGNING, INSTALLING, UNINSTALLING, LAUNCHING, PAIRING, APPROVE_ON_TV, KEY, OPEN_PLAY }
 
 /**
- * sdb `0 was_execute` yanıtının anlamı (Windows SamsungAppLaunch, Mac/iPhone SamsungSdbOpen ile aynı). FAILED: açılamadı;
- * LAUNCHED: kapalıydı, yeni açıldı; RESUMED: zaten çalışıyordu, yalnız öne geldi (sayfa yeniden yüklenmez).
+ * sdb `0 was_execute` yanıtının anlamı (Windows SamsungAppLaunch, Mac/iPhone SamsungSdbOpen ile aynı). FAILED: TV yanıt verdi
+ * ama açmadı ("launch failed" ya da anlaşılmayan yanıt); LAUNCHED: kapalıydı, yeni açıldı; RESUMED: zaten çalışıyordu, yalnız
+ * öne geldi (sayfa yeniden yüklenmez); UNREACHABLE: sdb'ye bağlanılamadı ya da bağlantı koptu (geliştirici modu kapalı, Host PC
+ * IP başka cihaz, TV o an ağda değil).
  */
-enum class SdbOpen { FAILED, LAUNCHED, RESUMED }
+enum class SdbOpen { FAILED, LAUNCHED, RESUMED, UNREACHABLE }
 
 /**
  * CouchSubs'ın Samsung TV uygulamasını geliştirici modu açık TV'ye bu telefondan kurar: TV'nin DUID'ini okur, gerekirse
@@ -313,9 +315,9 @@ class SamsungInstaller(
 
     /**
      * Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb, `was_execute`) açar; arka plandaysa öne getirir (Windows, Mac ve
-     * iPhone'daki bekçiyle aynı). sdb izin sormaz, TV'de bildirim çıkarmaz. Geliştirici modu kapalıysa ya da Host PC IP başka
-     * cihazınsa [SdbOpen.FAILED]; uygulama zaten çalışıyorsa [SdbOpen.RESUMED]. [restart]: önce `was_kill` ile kapatılır,
-     * sonra açılır (sayfa temiz yüklenir; #1248).
+     * iPhone'daki bekçiyle aynı). sdb izin sormaz, TV'de bildirim çıkarmaz. Geliştirici modu kapalıysa, Host PC IP başka
+     * cihazınsa ya da TV o an ağda değilse [SdbOpen.UNREACHABLE]; uygulama zaten çalışıyorsa [SdbOpen.RESUMED]. [restart]:
+     * önce `was_kill` ile kapatılır, sonra açılır (sayfa temiz yüklenir; #1248).
      */
     fun openApp(restart: Boolean = false): SdbOpen =
         // Aynı TV'de kurulum ya da başka bir sdb oturumu sürüyorsa sırası beklenir (#1223; TvLane).
@@ -330,7 +332,7 @@ class SamsungInstaller(
             }
         } catch (error: Exception) {
             log.write("Uygulama açılamadı: ${error.message}")
-            SdbOpen.FAILED
+            SdbOpen.UNREACHABLE
         }
     }
 

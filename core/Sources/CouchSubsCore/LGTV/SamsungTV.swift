@@ -225,10 +225,15 @@ public final class SamsungTokenHolder: @unchecked Sendable {
 public final class SamsungAppKnowledge: @unchecked Sendable {
     public static let shared = SamsungAppKnowledge()
     static let storeKey = "samsungAppKnownHosts"
+    static let sdbStoreKey = "samsungSdbHosts"
 
     private let lock = NSLock()
     private let defaults: UserDefaults?
     private var hosts: Set<String>
+    /// Geliştirici bağlantısının (sdb) çalıştığı TV'ler (`SamsungRemoteRule`).
+    private var sdbHosts: Set<String>
+    /// TV uygulaması son bağlandığından beri yazılan 8002 satırları (`note`).
+    private var noted: Set<String> = []
     private var probed = false
     /// Listeye bakılmadan DEEP_LINK gönderilen ama TV uygulaması o günden beri bağlanmayan TV'ler (yalnız bellekte).
     private var unconfirmed: Set<String> = []
@@ -239,6 +244,7 @@ public final class SamsungAppKnowledge: @unchecked Sendable {
     init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
         hosts = Set(defaults?.stringArray(forKey: Self.storeKey) ?? [])
+        sdbHosts = Set(defaults?.stringArray(forKey: Self.sdbStoreKey) ?? [])
     }
 
     private static func normalized(_ host: String?) -> String? {
@@ -263,6 +269,7 @@ public final class SamsungAppKnowledge: @unchecked Sendable {
         lock.withLock {
             unconfirmed.remove(host)
             staleReported.remove(host)
+            noted.removeAll()
             guard hosts.insert(host).inserted else { return }
             defaults?.set(hosts.sorted(), forKey: Self.storeKey)
         }
@@ -271,10 +278,43 @@ public final class SamsungAppKnowledge: @unchecked Sendable {
     /// Eşleşmiş TV ağda yeni adreste bulundu (modem yeni adres verdi, bkz. `TVLocator`): eski adreste kurulu olduğu
     /// biliniyorsa yeni adres de bilinen sayılır. Bilgi adrese bağlı olduğundan, adresi değişen TV'de bekçi önce listeye
     /// bakıyor, liste geliştirici moduyla kurulan uygulamayı içermiyorsa uygulamayı hiç açmıyordu (beta.62'de adres
-    /// değişse de açıyordu; Windows'taki Carry ile aynı).
+    /// değişse de açıyordu; Windows'taki Carry ile aynı). sdb ile açılabildiği bilgisi de taşınır.
     public func carry(from old: String?, to new: String?) {
-        guard Self.normalized(new) != nil, isKnown(host: old) else { return }
-        mark(host: new)
+        guard Self.normalized(new) != nil else { return }
+        if isKnown(host: old) { mark(host: new) }
+        if opensWithSdb(host: old) { markSdb(host: new) }
+    }
+
+    /// Bu TV'de geliştirici bağlantısı (sdb) çalışıyor mu: uygulama sdb ile açıldı, kuruldu ya da sürümü okundu. Böyle bir
+    /// TV'de kısa kesintide izin penceresi çıkarılmaz (`SamsungRemoteRule`; Windows ve Android ile aynı).
+    public func opensWithSdb(host: String?) -> Bool {
+        guard let host = Self.normalized(host) else { return false }
+        return lock.withLock { sdbHosts.contains(host) }
+    }
+
+    public func markSdb(host: String?) {
+        guard let host = Self.normalized(host) else { return }
+        lock.withLock {
+            guard sdbHosts.insert(host).inserted else { return }
+            defaults?.set(sdbHosts.sorted(), forKey: Self.sdbStoreKey)
+        }
+    }
+
+    /// TV'ye 8002'den ulaşıldı ama sdb'ye ulaşılamadı: sdb artık çalışmıyor sayılır.
+    public func forgetSdb(host: String?) {
+        guard let host = Self.normalized(host) else { return }
+        lock.withLock {
+            guard sdbHosts.remove(host) != nil else { return }
+            defaults?.set(sdbHosts.sorted(), forKey: Self.sdbStoreKey)
+        }
+    }
+
+    /// 8002 yolunun satırı (`SamsungRemoteRule`) subtitles.log'a (`log`) ve tvinstall.log'a yazılır; bekçi yinelediği için aynı
+    /// satır TV uygulaması yeniden bağlanana kadar bir kez yazılır (Windows ve Android ile aynı).
+    func note(_ line: String, log: (String) -> Void) {
+        guard lock.withLock({ noted.insert(line).inserted }) else { return }
+        log(line)
+        Self.installLog?(line)
     }
 
     public func forget(host: String?) {
@@ -390,7 +430,8 @@ public final class SamsungAppKnowledge: @unchecked Sendable {
 /// Samsung TV ile uzaktan kumanda WebSocket'i üzerinden konuşur. İlk bağlantıda TV izin sorar.
 public final class SamsungClient: NSObject, TVControlling, URLSessionDelegate, @unchecked Sendable {
     /// `notInstalled`: TV'nin kurulu uygulama listesinde CouchSubs yok ya da liste yanıtsız; açma komutu gönderilmedi.
-    public enum SamsungError: Error { case cannotConnect, rejected, notInstalled }
+    /// `alreadyConnected`: liste beklenirken TV uygulaması kendisi bağlandı; açma komutu gönderilmedi (`appConnected`).
+    public enum SamsungError: Error { case cannotConnect, rejected, notInstalled, alreadyConnected }
 
     private let url: URL?
     private let approvalTimeout: Duration
@@ -398,6 +439,9 @@ public final class SamsungClient: NSObject, TVControlling, URLSessionDelegate, @
     private var socket: URLSessionWebSocketTask?
     /// TV uygulamasının bu TV'de kurulu olduğu biliniyor mu; nil ise `SamsungAppKnowledge.shared`'a sorulur.
     public var knownInstalled: Bool?
+    /// Bekçi: TV uygulaması bağlı mı. Liste yanıtından (en çok 3 sn) sonra yeniden bakılır; bağlandıysa açma komutu gitmez
+    /// (komut çalışan uygulamayı baştan başlatıyor, #1862).
+    public var appConnected: (@Sendable () -> Bool)?
 
     public convenience init(tv: LGTV, token: String?) {
         self.init(url: SamsungMessages.url(host: tv.host, token: token))
@@ -475,6 +519,7 @@ public final class SamsungClient: NSObject, TVControlling, URLSessionDelegate, @
             return
         }
         let presence = await installedApp(appId: appId, socket: socket)
+        if appConnected?() == true { throw SamsungError.alreadyConnected }
         // Bilinen TV'de bayat bilgi yüzünden listeye bakıldıysa ve liste "yok" diyorsa uygulama silinmiş (#1158).
         if knownInstalled == nil, SamsungAppKnowledge.forgetsOnList(presence) { SamsungAppKnowledge.shared.appMissing(host: host) }
         guard let action = SamsungAppKnowledge.action(knownInstalled: false, presence: presence) else {
@@ -552,8 +597,10 @@ public final class SamsungClient: NSObject, TVControlling, URLSessionDelegate, @
 
 /// sdb `0 was_execute` yanıtının anlamı (Windows SamsungAppLaunch, Android SdbOpen ile aynı).
 public enum SamsungSdbOpen: String, Equatable, Sendable {
-    /// Açılamadı: geliştirici modu kapalı, Host PC IP başka cihaz, TV "launch failed" dedi ya da yanıt anlaşılmadı.
+    /// TV yanıt verdi ama açmadı: "launch failed" dedi ya da yanıt anlaşılmadı.
     case failed
+    /// sdb'ye bağlanılamadı ya da bağlantı koptu: geliştirici modu kapalı, Host PC IP başka cihaz ya da TV o an ağda değil.
+    case unreachable
     /// Uygulama kapalıydı, yeni açıldı ("app_id[…] launched"): sayfa baştan yüklenir.
     case launched
     /// Uygulama zaten çalışıyordu, yalnız öne geldi ("app_id[…] resumed"): sayfa yeniden yüklenmez.
@@ -566,7 +613,8 @@ public enum SamsungSdbOpen: String, Equatable, Sendable {
 /// Mac ve Windows sdb'yi Tizen 9.0'da uzaktan kumandayla açma sessizce çalışmadığı için (#412) önce deniyordu; iPhone
 /// (ve Android telefon) yalnız uzaktan kumanda yolunu kullanıyordu: TV komutu alıp açmayınca kullanıcı CouchSubs'ı
 /// kumandayla açmak zorunda kalıyordu (iPhone, TestFlight build 27, 21 Kas). sdb yalnız TV'nin geliştirici modu açık ve
-/// Host PC IP bu cihazsa çalışır (telefondan kurulduysa öyledir); değilse hemen uzaktan kumandaya geçilir.
+/// Host PC IP bu cihazsa çalışır (telefondan kurulduysa öyledir); değilse uzaktan kumandaya geçilir. sdb ile açıldığı bilinen
+/// TV'de arka plandaki bekçi kısa kesintide 8002'ye geçmez, TV uygulaması bağlıyken 8002 hiç açılmaz (`SamsungRemoteRule`).
 ///
 /// #1248 (beta.95, Samsung 2020): bilgisayar altyazı akışını "alındı gelmedi" diye kapattıktan sonra TV uygulaması hâlâ
 /// çalışıyordu; `was_execute` her seferinde "resumed" diyordu (uygulama yalnız öne geliyor, sayfa yeniden yüklenmiyor ve
@@ -594,12 +642,21 @@ public final class SamsungLauncher: TVControlling, @unchecked Sendable {
     private let connectRemote: () async throws -> TVControlling
     /// TV'nin şu an bilinen adresi (bekçinin yeniden bulucusundaki kayıt); `openWithSdb` da bu adrese gitmeli.
     private let currentHost: () -> String
+    /// Açma istendi mi (çeviri başlıyor, kullanıcı istedi), yoksa arka plandaki bekçinin denemesi mi.
+    private let ask: SamsungOpenAsk
+    /// TV'nin uzaktan kumanda izni (jeton) saklı mı; yalnız günlük için.
+    private let hasPermission: () -> Bool
+    /// 8002 açılmadan TV'yi ağda yeniden arar; yeni adreste bulunduysa true (`TVLocator.relocate`).
+    private let relocate: () async -> Bool
+    private let knowledge: SamsungAppKnowledge
 
     public init(openWithSdb: @escaping (_ restart: Bool) async -> SamsungSdbOpen,
                 appConnected: @escaping @Sendable () -> Bool = { false },
                 resumeWait: Duration = SamsungLauncher.resumeWait, poll: Duration = .milliseconds(500),
                 log: @escaping @Sendable (String) -> Void = { SubtitleLog.write($0) },
                 currentHost: @escaping () -> String = { "" },
+                ask: SamsungOpenAsk = SamsungOpenAsk(), hasPermission: @escaping () -> Bool = { false },
+                relocate: @escaping () async -> Bool = { false }, knowledge: SamsungAppKnowledge = .shared,
                 connectRemote: @escaping () async throws -> TVControlling) {
         self.openWithSdb = openWithSdb
         self.appConnected = appConnected
@@ -607,37 +664,96 @@ public final class SamsungLauncher: TVControlling, @unchecked Sendable {
         self.poll = poll
         self.log = log
         self.currentHost = currentHost
+        self.ask = ask
+        self.hasPermission = hasPermission
+        self.relocate = relocate
+        self.knowledge = knowledge
         self.connectRemote = connectRemote
     }
 
     public func launch(appId: String, params: [String: Any]) async throws {
+        guard var sdb = await openWithDeveloperConnection() else { return }
+        var step = nextStep(after: sdb)
+        if step == .wait {
+            // Beklemeden önce: TV yeni adres almış olabilir (8002 açılmadan, izin sorulmadan aranır).
+            let old = currentHost()
+            if await relocate() {
+                guard let again = await openAtNewAddress(from: old) else { return }
+                sdb = again
+                step = nextStep(after: sdb)
+            }
+        }
         let before = currentHost()
-        if await openWithDeveloperConnection() { return }
-        let remote = try await connectRemote()
+        switch step {
+        case .connected:
+            note(SamsungRemoteRule.connectedLine(host: before))
+            return
+        case .wait:
+            ask.noteWait()
+            note(SamsungRemoteRule.waitLine(host: before))
+            throw SamsungOpenWaiting()
+        case .remote:
+            note(SamsungRemoteRule.remoteLine(host: before, sdb: sdb, hasPermission: hasPermission()))
+        }
+        let remote: TVControlling
+        do {
+            remote = try await connectRemote()
+        } catch {
+            note(SamsungRemoteRule.noConnectionLine(host: before))
+            throw error
+        }
         defer { remote.close() }
         let now = currentHost()
         if now != before {
-            log("Samsung: TV yeni adreste bulundu (\(before) → \(now)); geliştirici bağlantısı (sdb) yeni adreste deneniyor")
-            if await openWithDeveloperConnection() { return }
+            guard let again = await openAtNewAddress(from: before) else { return }
+            sdb = again
         }
-        try await remote.launch(appId: appId, params: params)
+        // TV izin sorarken uygulama kendisi bağlanmış olabilir: komut çalışan uygulamayı baştan başlatır (#1862).
+        guard !appConnected() else {
+            note(SamsungRemoteRule.notSentLine(host: now))
+            return
+        }
+        // TV'ye ulaşılıyor ama sdb'ye ulaşılamadı: sdb artık çalışmıyor sayılır, bekçi 8002'yi yine kullanır.
+        if sdb == .unreachable { knowledge.forgetSdb(host: now) }
+        do {
+            try await remote.launch(appId: appId, params: params)
+        } catch SamsungClient.SamsungError.alreadyConnected {
+            note(SamsungRemoteRule.notSentLine(host: now))
+            return
+        }
+        note(SamsungRemoteRule.sentLine(host: now))
     }
 
-    /// sdb ile açar. Açıldıysa ya da uygulama zaten çalışıyorsa ("resumed") true: uzaktan kumanda yolu denenmez.
-    private func openWithDeveloperConnection() async -> Bool {
-        switch await openWithSdb(false) {
+    private func nextStep(after sdb: SamsungSdbOpen) -> SamsungRemoteRule.Step {
+        SamsungRemoteRule.step(connected: appConnected(), asked: ask.asked, sdb: sdb,
+                               sdbKnown: knowledge.opensWithSdb(host: currentHost()), waits: ask.waits)
+    }
+
+    private func note(_ line: String) { knowledge.note(line, log: log) }
+
+    private func openAtNewAddress(from old: String) async -> SamsungSdbOpen? {
+        log("Samsung: TV yeni adreste bulundu (\(old) → \(currentHost())); geliştirici bağlantısı (sdb) yeni adreste deneniyor")
+        return await openWithDeveloperConnection()
+    }
+
+    /// sdb ile açar. Açıldıysa ya da uygulama zaten çalışıyorsa ("resumed") nil: uzaktan kumanda yolu denenmez. Açılamadıysa
+    /// sonucu (`failed`, `unreachable`).
+    private func openWithDeveloperConnection() async -> SamsungSdbOpen? {
+        let result = await openWithSdb(false)
+        if result == .launched || result == .resumed { knowledge.markSdb(host: currentHost()) }
+        switch result {
         case .launched:
-            return true
+            return nil
         case .resumed:
-            if await waitForConnection() { return true }
+            if await waitForConnection() { return nil }
             log("Samsung: TV uygulaması çalışıyordu (resumed) ama \(resumeWait.components.seconds) sn'de bağlanmadı; kapatılıp yeniden açılıyor")
             let restarted = await openWithSdb(true)
             if restarted != .launched {
                 log("Samsung: TV uygulaması kapatılıp açılamadı (\(restarted.rawValue)); uzaktan kumanda yolu denenmiyor, bekçi yeniden dener")
             }
-            return true
-        case .failed:
-            return false
+            return nil
+        case .failed, .unreachable:
+            return result
         }
     }
 

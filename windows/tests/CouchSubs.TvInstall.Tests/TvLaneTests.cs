@@ -144,8 +144,8 @@ public class TvLaneTests
         Assert.False(open.IsCompleted);
         release.SetResult();
         await install;
-        // Sahte TV'de sdb yok: açma bağlanamaz ve Failed döner; önemli olan kurulum bitmeden denenmemesi.
-        Assert.Equal(SamsungAppLaunch.Failed, await open.WaitAsync(TimeSpan.FromSeconds(30)));
+        // Sahte TV'de sdb yok: açma bağlanamaz ve Unreachable döner; önemli olan kurulum bitmeden denenmemesi.
+        Assert.Equal(SamsungAppLaunch.Unreachable, await open.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
     /// <summary>Samsung kurulumu sürerken ikinci "güncelle" yeni sdb kurulumu başlatmaz, sürenin sonucunu alır.</summary>

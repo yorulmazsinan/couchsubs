@@ -237,11 +237,14 @@ protocol KeeperControlling: AnyObject {
     func start(interval: Duration)
     func stop()
     func reconnect()
+    /// Kullanıcı açılmasını istedi ("Otomatik açmayı dene", "TV'de test et"; `TVKeeper.openNow`).
+    func openNow()
     /// LG: uygulama kapatıldı (kurulumdan sonra); bağlı görünse de bir kez açılır (TVKeeper.reopenApp).
     func reopenApp()
 }
 
 extension KeeperControlling {
+    func openNow() { reconnect() }
     func reopenApp() { reconnect() }
 }
 
@@ -371,10 +374,12 @@ final class LiveServices: AppServices {
             SamsungAppKnowledge.installLog = { TVInstallLog.write($0) }
             let token = SamsungTokenHolder(token: key, onChange: onKey)
             let paired = tv.host
+            let ask = SamsungOpenAsk()
             let locator = TVLocator(tv: tv, connect: { tv in
                 // Adresi değişen TV'de kurulu olduğu bilgisi yeni adrese de geçer (yoksa bekçi listeye bakıp açmayabilir).
                 SamsungAppKnowledge.shared.carry(from: paired, to: tv.host)
                 let client = SamsungClient(tv: tv, token: token.current)
+                client.appConnected = appConnected
                 do {
                     let received = try await client.connect()
                     token.received(received)
@@ -389,11 +394,18 @@ final class LiveServices: AppServices {
             // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
             // sdb yeniden bulucunun o anki adresine gider: TV yeni adreste bulununca eskiden çeviri bitene kadar eski adrese
             // gidiyordu (Samsung 55QN70F, 30 Kas; Tizen 9.0 8002'den açmayı yok saydığı için uygulama hiç açılmıyordu).
+            // TV uygulaması bağlıyken ve sdb ile açılan TV'de kısa kesintide 8002 açılmaz, TV izin sormaz (SamsungRemoteRule).
             return TVKeeper(connect: { SamsungLauncher(openWithSdb: { await Self.openSamsungApp(host: locator.current.host, restart: $0) },
                                                        appConnected: appConnected,
                                                        currentHost: { locator.current.host },
+                                                       ask: ask, hasPermission: { !(token.current ?? "").isEmpty },
+                                                       relocate: {
+                                                           guard await locator.relocate() else { return false }
+                                                           SamsungAppKnowledge.shared.carry(from: paired, to: locator.current.host)
+                                                           return true
+                                                       },
                                                        connectRemote: { try await locator.connect() }) },
-                            appId: AppIdentity.samsungAppId, params: params, appConnected: appConnected, onOpenResult: onOpenResult)
+                            appId: AppIdentity.samsungAppId, params: params, appConnected: appConnected, onOpenResult: onOpenResult, ask: ask)
         case .lg:
             break
         }
@@ -510,10 +522,10 @@ final class LiveServices: AppServices {
     }
 
     /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb, `was_execute`) açar; `restart` ise önce kapatır (`was_kill`).
-    /// Geliştirici modu kapalıysa, Host PC IP başka bilgisayarınsa ya da TV açmadıysa `.failed`; uygulama zaten çalışıyor
-    /// ve yalnız öne geldiyse `.resumed`.
+    /// Geliştirici modu kapalıysa, Host PC IP başka bilgisayarınsa ya da TV o an ağda değilse `.unreachable`; TV açmadıysa
+    /// `.failed`; uygulama zaten çalışıyor ve yalnız öne geldiyse `.resumed`.
     static func openSamsungApp(host: String, restart: Bool = false) async -> SamsungSdbOpen {
-        guard !host.isEmpty, await isPortOpen(host: host, port: 26101) else { return .failed }
+        guard !host.isEmpty, await isPortOpen(host: host, port: 26101) else { return .unreachable }
         let arguments = ["samsung-open", "--host", host,
                          "--profiles", TVHelper.dataDirectory.appendingPathComponent("samsung").path,
                          "--log", TVInstallLog.file.path] + (restart ? ["--restart"] : [])
@@ -521,7 +533,7 @@ final class LiveServices: AppServices {
         let result = await TVLane.shared.runAsync(host: host, restart ? "kapatıp açma" : "açma", log: { TVInstallLog.write($0) }) {
             try? await TVHelper.run(arguments)
         }
-        return result.map(TVHelper.sdbOpen) ?? .failed
+        return result.map(TVHelper.sdbOpen) ?? .unreachable
     }
 
     /// 5555 ya da bu TV'nin hatırlanan kablosuz hata ayıklama portu yanıt veriyor (yardımcının `wireless.json`'u; AdbWireless).
@@ -2345,6 +2357,8 @@ final class AppModel: ObservableObject {
             }
             store.save(result.version, for: StoreKey.tvAppVersion)
             SamsungAppKnowledge.shared.mark(host: tv.host)
+            // sdb ile kuruldu: bu TV geliştirici bağlantısıyla açılabiliyor (SamsungRemoteRule).
+            SamsungAppKnowledge.shared.markSdb(host: tv.host)
             tvApp = .upToDate(result.version)
             if result.installed { await openTVAppAfterInstall(tv) }
         } catch let failure as DevModeFailure where remembered && failure.error == .unreachable {
@@ -2904,7 +2918,7 @@ final class AppModel: ObservableObject {
         var temporary: KeeperControlling?
         forgetSourceSwitch()
         if let keeper {
-            keeper.reconnect()
+            keeper.openNow()
         } else {
             let server = self.server
             let made = services.makeKeeper(tv: tv, key: store.load(String.self, for: StoreKey.tvKey), params: ["server": serverAddress(for: tv), "key": server.accessKey],
@@ -3305,7 +3319,9 @@ final class AppModel: ObservableObject {
 
     private func openResult(_ problem: TVOpenProblem?, brand: TVBrand) {
         guard isRunning, tvClients == 0 else { tvOpenProblem = nil; return }
-        tvOpenProblem = TVOpenProblem.shown(problem, brand: brand, hasKey: !(store.load(String.self, for: StoreKey.tvKey) ?? "").isEmpty)
+        tvOpenProblem = TVOpenProblem.shown(problem, brand: brand, hasKey: !(store.load(String.self, for: StoreKey.tvKey) ?? "").isEmpty
+                                                // sdb ile açılan Samsung'da uzaktan kumanda izni gerekmez.
+                                                || (brand == .samsung && SamsungAppKnowledge.shared.opensWithSdb(host: tv?.host)))
         if tvOpenProblem != nil, brand == .samsung { checkHostPcDrift() }
         if tvOpenProblem != nil, brand == .lg { checkLGDevMode() }
     }
@@ -3360,7 +3376,7 @@ final class AppModel: ObservableObject {
         lgDevModeChecked = -1
         forgetSourceSwitch()
         guard isRunning else { return }
-        if let keeper { keeper.reconnect() } else { startKeeper() }
+        if let keeper { keeper.openNow() } else { startKeeper() }
     }
 
     /// Çeviri sürerken bilgisayar ekranı da açık kalsın mı: görüntü bu Mac'teki Remote Play penceresinden okunuyorsa

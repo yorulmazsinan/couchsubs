@@ -723,7 +723,8 @@ final class SamsungInstaller {
 
     /// Kurulu TV uygulamasını geliştirici bağlantısıyla (sdb, `was_execute`) açar; arka plandaysa öne getirir (bekçi, bkz.
     /// `SamsungLauncher`; Mac ve Windows'taki samsung-open ile aynı). sdb izin sormaz, TV'de bildirim çıkarmaz.
-    /// Geliştirici modu kapalıysa ya da Host PC IP başka cihazınsa `.failed`; uygulama zaten çalışıyorsa `.resumed`.
+    /// Geliştirici modu kapalıysa, Host PC IP başka cihazınsa ya da TV o an ağda değilse `.unreachable`; uygulama zaten
+    /// çalışıyorsa `.resumed`.
     /// `restart`: uygulama önce `was_kill` ile kapatılır, sonra açılır (sayfa temiz yüklenir; #1248).
     ///
     /// Aynı TV'de kurulum ya da başka bir sdb oturumu sürüyorsa sırası beklenir (#1223; `TVLane`).
@@ -742,7 +743,7 @@ final class SamsungInstaller {
                                                    log: { log.write($0) })
         } catch {
             log.write("Uygulama açılamadı: \(error)")
-            return .failed
+            return .unreachable
         }
     }
 

@@ -33,6 +33,8 @@ public static class StoreKeys
     public const string TvAppFromPlay = "tvAppFromPlay";
     /// <summary>TV uygulamasının daha önce bağlandığı Samsung TV'nin adresi (bkz. SamsungAppKnowledge).</summary>
     public const string TvAppSeen = "tvAppSeen";
+    /// <summary>Geliştirici bağlantısının (sdb) çalıştığı Samsung TV'nin adresi (bkz. SamsungRemoteRule).</summary>
+    public const string TvSamsungSdb = "tvSamsungSdb";
     /// <summary>LG geliştirici modu süresinin son uzatıldığı an.</summary>
     public const string DevSessionRenewed = "devSessionRenewed";
     public static string DevSessionRenewedFor(string host) => $"{DevSessionRenewed}.{host.Trim().ToLowerInvariant()}";
@@ -955,6 +957,8 @@ public interface IKeeper
     void Start(TimeSpan interval);
     void Stop();
     void Reconnect();
+    /// <summary>Kullanıcı açılmasını istedi ("Otomatik açmayı dene", "TV'de test et"; TvKeeper.OpenNow).</summary>
+    void OpenNow() => Reconnect();
     /// <summary>LG: uygulama kapatıldı (kurulumdan sonra); bağlı görünse de bir kez açılır (TvKeeper.ReopenApp).</summary>
     void ReopenApp() => Reconnect();
 }

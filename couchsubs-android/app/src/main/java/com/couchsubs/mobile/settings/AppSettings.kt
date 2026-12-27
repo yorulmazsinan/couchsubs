@@ -1035,6 +1035,14 @@ class AppSettings(context: Context) : AreaStore {
         get() = prefs.getString("tvApp.samsungSeenHost", null)
         set(value) = prefs.edit().putString("tvApp.samsungSeenHost", value).apply()
 
+    /**
+     * Geliştirici bağlantısının (sdb) çalıştığı Samsung TV'nin adresi: kısa bir kesintide TV'den izin istenmez, sdb'nin geri
+     * gelmesi beklenir (bkz. SamsungRemoteRule).
+     */
+    var samsungSdbHost: String?
+        get() = prefs.getString("tvApp.samsungSdbHost", null)
+        set(value) = prefs.edit().putString("tvApp.samsungSdbHost", value).apply()
+
     var installedTv: InstalledTv?
         get() {
             val brand = prefs.getString("tvApp.brand", null)?.let { runCatching { enumValueOf<TvBrand>(it) }.getOrNull() } ?: return null

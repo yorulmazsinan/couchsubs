@@ -70,6 +70,9 @@ internal sealed class FakeKeeper : IKeeper
     public void Stop() => Running = false;
     public int Reconnects { get; private set; }
     public void Reconnect() => Reconnects++;
+    /// <summary>Kullanıcının istediği açmalar (<see cref="Reconnects"/> da artar).</summary>
+    public int OpenNows { get; private set; }
+    public void OpenNow() { OpenNows++; Reconnect(); }
 }
 
 internal sealed class FakeTranslation : ITranslationModel
@@ -1811,6 +1814,11 @@ public class AppControllerRunTests
         controller.RetryTvOpen();
         Assert.False(controller.HasTvOpenReason);
         Assert.Equal(1, keeper.Reconnects);
+        // Kullanıcının isteği: Samsung'da gerekirse TV izin sorabilir (SamsungRemoteRule, #1862).
+        Assert.Equal(1, keeper.OpenNows);
+        controller.SystemResumed();
+        Assert.Equal(2, keeper.Reconnects);
+        Assert.Equal(1, keeper.OpenNows);
         services.OnOpenResult!(TvOpenProblem.Unreachable);
         controller.Stop();
         Assert.False(controller.ShowTvOpenHint);
@@ -4378,6 +4386,7 @@ public class TvAppInstallTests
         var store = new MemoryStore();
         store.Save(StoreKeys.Tv, new LgTv("Samsung", old, TvBrand.Samsung));
         store.Save(StoreKeys.TvAppSeen, old);
+        store.Save(StoreKeys.TvSamsungSdb, old);
         try
         {
             var controller = Make(new FakeServices(), store);
@@ -4385,11 +4394,16 @@ public class TvAppInstallTests
             controller.TvMoved(new LgTv("Samsung", moved, TvBrand.Samsung));
             Assert.True(SamsungAppKnowledge.IsKnown(moved));
             Assert.Equal(moved, store.Load<string>(StoreKeys.TvAppSeen));
+            // sdb ile açılabildiği bilgisi de taşınır (SamsungRemoteRule, #1862).
+            Assert.True(SamsungAppKnowledge.OpensWithSdb(moved));
+            Assert.Equal(moved, store.Load<string>(StoreKeys.TvSamsungSdb));
         }
         finally
         {
             SamsungAppKnowledge.Forget(old);
             SamsungAppKnowledge.Forget(moved);
+            SamsungAppKnowledge.ForgetSdb(old);
+            SamsungAppKnowledge.ForgetSdb(moved);
         }
     }
 }

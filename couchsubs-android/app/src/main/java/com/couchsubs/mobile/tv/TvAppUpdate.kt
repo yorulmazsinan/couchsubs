@@ -80,7 +80,11 @@ object TvAppUpdate {
         val settings = Services.settings
         settings.installedTv = tv
         // Samsung: uygulama yeni kuruldu/doğrulandı; listesiz açma hakkı yenilenir (Mac/iPhone ve Windows'ta mark ile aynı).
-        if (tv.brand == TvBrand.SAMSUNG) TvSessionLauncher.samsungAppConnected(tv.host)
+        // sdb ile kuruldu: bu TV geliştirici bağlantısıyla açılabiliyor (bkz. SamsungRemoteRule).
+        if (tv.brand == TvBrand.SAMSUNG) {
+            TvSessionLauncher.samsungAppConnected(tv.host)
+            settings.samsungSdbHost = tv.host
+        }
         // Kurulumun 3. adımından TV uygulaması kurulunca altyazı TV'ye gider ve kurulum biter; yoksa uygulama her
         // açılışta yine 3. adımdan (altyazının yeri) başlıyordu, "Devam"a basılmadıysa ana ekrana hiç gelinmiyordu (#113).
         // "İkisi de" seçiliyse korunur; yalnız "Bu telefonda" TV'ye döner.
@@ -311,6 +315,8 @@ object TvAppUpdate {
             if (tv.brand == TvBrand.ANDROID_TV) logSource(context, tv, onTv, bundled, evidence)
             // Okuma sırasında kayıt güncellenmiş olabilir (yeni kablosuz hata ayıklama portu, #1757): port ondan alınır.
             val saved = Services.settings.installedTv?.takeIf { it.brand == tv.brand && it.host == tv.host } ?: tv
+            // Sürüm sdb'den okundu: bu Samsung geliştirici bağlantısıyla açılabiliyor (bkz. SamsungRemoteRule).
+            if (tv.brand == TvBrand.SAMSUNG) Services.settings.samsungSdbHost = tv.host
             Services.settings.installedTv = saved.copy(version = onTv, fromPlay = originOf(tv, onTv, evidence))
             decide(tv, onTv, bundled, evidence)?.let { state.value = it }
         } finally {

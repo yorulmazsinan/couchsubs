@@ -132,11 +132,12 @@ try
         case "samsung-open":
         {
             // Bekçi kurulu TV uygulamasını geliştirici bağlantısıyla (sdb, was_execute) açar; "installed" uygulama çalışıyor
-            // mu, "state" TV'nin yanıtı (launched: yeni açıldı, resumed: zaten çalışıyordu, failed). --restart: önce kapatır.
+            // mu, "state" TV'nin yanıtı (launched: yeni açıldı, resumed: zaten çalışıyordu, failed) ya da unreachable (sdb'ye
+            // bağlanılamadı). --restart: önce kapatır.
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             var installer = new SamsungTvInstaller(Option("--host"), Option("--profiles"), new SamsungCertificates(http, log)) { Log = log };
             var opened = await installer.OpenAsync(args.Contains("--restart"), cancel.Token);
-            Emit("done", ("version", ""), ("installed", opened != SamsungAppLaunch.Failed), ("state", opened.ToString().ToLowerInvariant()));
+            Emit("done", ("version", ""), ("installed", opened is SamsungAppLaunch.Launched or SamsungAppLaunch.Resumed), ("state", opened.ToString().ToLowerInvariant()));
             return 0;
         }
 

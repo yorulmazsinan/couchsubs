@@ -465,7 +465,10 @@ class TranslationService : Service() {
         val report: (com.couchsubs.mobile.tv.TvOpenProblem?) -> Unit = { problem ->
             val tv = settings.installedTv
             val shown = if (tv == null || connected() || !active()) null else com.couchsubs.mobile.tv.TvOpenProblem.shown(problem, tv.brand,
-                hasKey = settings.secrets.get("tv.control.${tv.brand}.${tv.host}") != null)
+                // sdb ile açılan Samsung'da uzaktan kumanda izni gerekmez: yanıt vermeyen TV "izin yok" sayılmaz.
+                hasKey = settings.secrets.get("tv.control.${tv.brand}.${tv.host}") != null ||
+                    (tv.brand == com.couchsubs.mobile.tv.TvBrand.SAMSUNG &&
+                        com.couchsubs.mobile.tv.TvSessionLauncher.samsungSameHost(settings.samsungSdbHost, tv.host)))
             val before = LiveState.status.value.tvOpenProblem
             if (before != shown) LiveState.update { it.copy(tvOpenProblem = shown, hostPcDrift = if (shown == null) null else it.hostPcDrift,
                 lgDevModeExpired = shown != null && it.lgDevModeExpired) }
@@ -474,13 +477,14 @@ class TranslationService : Service() {
             // LG'de açma ilk kez olmayınca TV yanıt verdiği hâlde geliştirici modu kapalı mı (Developer Mode süresi, #1725).
             if (before == null && shown != null && tv?.brand == com.couchsubs.mobile.tv.TvBrand.LG) checkLgDevMode(tv.host, active)
         }
-        // Samsung: önce geliştirici bağlantısı (sdb `was_execute`); sdb portu kapalıysa beklemeden uzaktan kumandaya geçilir.
-        // "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez; bağlanmazsa sdb ile kapatılıp açılır (#1248).
+        // Samsung: önce geliştirici bağlantısı (sdb `was_execute`); sdb portuna ulaşılamazsa uzaktan kumandaya geçilip
+        // geçilmeyeceğine SamsungRemoteRule karar verir. "resumed" (uygulama çalışıyor ama bağlı değil) 8002'ye düşmez;
+        // bağlanmazsa sdb ile kapatılıp açılır (#1248).
         val openWithSdb: (Boolean) -> com.couchsubs.mobile.tv.samsung.SdbOpen = open@{ restart ->
             val tv = settings.installedTv
             if (tv == null || tv.brand != com.couchsubs.mobile.tv.TvBrand.SAMSUNG ||
                 !com.couchsubs.mobile.tv.android.AndroidTvInstaller.isReachable(tv.host, com.couchsubs.mobile.tv.samsung.SdbConnection.PORT)) {
-                return@open com.couchsubs.mobile.tv.samsung.SdbOpen.FAILED
+                return@open com.couchsubs.mobile.tv.samsung.SdbOpen.UNREACHABLE
             }
             com.couchsubs.mobile.tv.samsung.SamsungInstaller(
                     host = tv.host,
@@ -1070,12 +1074,13 @@ class TranslationService : Service() {
         com.couchsubs.mobile.core.SpeakerColors.session.reset()
         // TV alındı göndermeyi bıraktı (uygulama arka planda askıda, bağlantı yarı açık): "yeniden bağlanılıyor" gösterilir ve
         // TV bekçisi beklemeden uygulamayı yeniden açar ("Otomatik açmayı dene" ile aynı yol; LG bekçisi uygulama öne gelince
-        // geri çekilmeyi de bırakır, Android TV bekçisi açma sınırını sıfırlar).
+        // geri çekilmeyi de bırakır, Android TV bekçisi açma sınırını sıfırlar). Kullanıcı isteği sayılmaz: Samsung'da izin
+        // penceresi çıkarmaz (#1862).
         // #1055: TV'nin başka bağlantısı açıksa bekçiye dokunulmaz (sunucu da yalnız TV'den bağlantı kalmayınca çağırır).
         subtitleServer.onTvStale = stale@{
             if (subtitleServer.connectedClients > 0) return@stale
             Backend.breadcrumb("TV alındı göndermedi: bağlantı kopmuş sayıldı, yeniden bağlanılıyor")
-            com.couchsubs.mobile.tv.TvOpenRetry.request()
+            com.couchsubs.mobile.tv.TvOpenRetry.request(byUser = false)
             markTvReconnecting()
             // #1303: uygulama arka plandaysa "CouchSubs'ı açık tutun" (iPhone ile aynı).
             TvAwayAlert.lost(this, "alındı gelmedi")

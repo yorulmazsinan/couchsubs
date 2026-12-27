@@ -141,6 +141,7 @@ object TvRelocation {
         settings.installedTv = saved.copy(host = found.host, port = if (saved.brand == TvBrand.ANDROID_TV) 0 else saved.port,
             uuid = TvIdentity.normalizedUuid(found.uuid) ?: saved.uuid, mac = TvIdentity.normalizedMac(found.mac) ?: saved.mac)
         if (saved.brand == TvBrand.SAMSUNG && settings.samsungAppSeenHost == saved.host) settings.samsungAppSeenHost = found.host
+        if (saved.brand == TvBrand.SAMSUNG && settings.samsungSdbHost == saved.host) settings.samsungSdbHost = found.host
         if (saved.brand == TvBrand.LG && lgKeys != null) lgKeys.load(saved.host)?.let { lgKeys.save(found.host, it) }
         // TV izni (LG client-key, Samsung jetonu) ve sertifika parmak izi adrese göre saklanır: yeni adrese taşınmazsa arka plan
         // bekçisi yeni adreste saklı izin bulamıyor, TV'ye bağlanmıyordu.
@@ -160,6 +161,7 @@ object TvRelocation {
             log(context).write("Eşli TV kaldırıldı: ${saved.brand} ${saved.host}")
             if (saved.brand == TvBrand.LG) lgKeys(context).remove(saved.host)
             if (settings.samsungAppSeenHost == saved.host) settings.samsungAppSeenHost = null
+            if (settings.samsungSdbHost == saved.host) settings.samsungSdbHost = null
         }
         settings.installedTv = null
         settings.tvName = null
