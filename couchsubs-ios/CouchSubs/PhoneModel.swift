@@ -1000,6 +1000,7 @@ final class PhoneModel: ObservableObject {
             + "seçilen motor: \(settings.translationEngine.rawValue), "
             + "yalnızca oyun paketi: \(!demoMode && settings.usesPackOnlySubtitles ? "açık" : "kapalı"), "
             + "görüntü: \(demoMode ? "deneme modu" : xbox != nil ? "Xbox (Beta)" : "PS5"), " + SubtitleLog.settingsSummary(settings))
+        if let line = OwnAreas.summary(settings.activeExtraAreas) { SubtitleLog.write(line) }
         guard let (session, consoleName) = makeSession(xbox: xbox) else { return }
         // "Durdur / Başlat" takılı okumayı da bırakır: eskiden iPhone'da takılan okuma bitmezse yalnız uygulamayı kapatıp
         // açmak düzeltiyordu.
@@ -2418,10 +2419,12 @@ final class PhoneModel: ObservableObject {
             screenTextBusy = true
             // Hazır alanlar (GTA 6 yardım/mesaj köşesi) dışlanmaz: üstlerine taşan yazı (haritanın konum kartı) tek alan
             // olarak bulunur, hazır alan o sırada okunmaz (`RegionWatcher.yieldingPresets`, #1391).
-            let excluded = [settings.region] + watched.filter { !GameAreaPresets.isPreset($0.id) }.map(\.region)
+            // Kullanıcının kendi ek alanı ayrı verilir: içindeki yazı önerilmez, kenarını aşan yazı bütün önerilir (`OwnAreas`).
+            let excluded = [settings.region] + watched.filter { !GameAreaPresets.isPreset($0.id) && !OwnAreas.isOwn($0) }.map(\.region)
+            let owns = watched.filter(OwnAreas.isOwn).map(\.region)
             let blocked = phone.map { [ScreenTextDetector.paddedPhone($0)] } ?? []
             Task.detached(priority: .utility) { [weak self] in
-                autoreleasepool { _ = detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked) }
+                autoreleasepool { _ = detector.sample(frame, now: capturedAt, excluded: excluded, blocked: blocked, owns: owns) }
                 await MainActor.run { self?.screenTextBusy = false }
             }
         }

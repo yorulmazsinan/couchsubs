@@ -728,6 +728,7 @@ public sealed partial class RegionWatcher
         shown = [.. shown.Union(held).Distinct().OrderBy(id => id, StringComparer.Ordinal)];
         screenLock.Release("telefon açıldı");
         lock (observedBlocks) observedBlocks.Clear();
+        ownYield.Clear();
         foreach (var id in shown) server.SendRegion(id, "", null);
     }
 

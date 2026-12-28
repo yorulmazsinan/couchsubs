@@ -184,11 +184,13 @@ public final class ScreenTextDetector: @unchecked Sendable {
         lock.withLock { lastSample.map { now - $0 >= Self.sampleIntervalMs * pacing } ?? true }
     }
 
-    /// Kareyi örnekler ve alanları günceller. `excluded`: altyazı alanı ve kullanıcının etkin ek alanları (merkezi
-    /// bunların içinde kalan karo aday olmaz). `blocked`: menüde de dışlanan yerler (açık oyun telefonu, bkz.
-    /// `outsidePhone`). Alan listesi değiştiyse true.
+    /// Kareyi örnekler ve alanları günceller. `excluded`: altyazı alanı, görev satırı ve kenar bildirimi (merkezi bunların
+    /// içinde kalan karo aday olmaz). `blocked`: menüde de dışlanan yerler (açık oyun telefonu, bkz. `outsidePhone`).
+    /// `owns`: kullanıcının okunan ek alanları; içlerinde kalan yazı önerilmez, kenarlarını aşan yazı bütün önerilir
+    /// (`whole`). Alan listesi değiştiyse true.
     @discardableResult
-    public func sample(_ frame: CGImage, now: Int, excluded: [CropRegion], blocked: [CropRegion] = []) -> Bool {
+    public func sample(_ frame: CGImage, now: Int, excluded: [CropRegion], blocked: [CropRegion] = [],
+                       owns: [CropRegion] = []) -> Bool {
         guard due(now) else { return false }
         // Nokta örnekleri: kare, her karoya 24x24 piksel düşecek boya (768x432) ara değerlemesiz küçültülür.
         guard let pixels = GamePhonePixels(frame, width: Self.columns * Self.samples, height: Self.rows * Self.samples)
@@ -221,11 +223,14 @@ public final class ScreenTextDetector: @unchecked Sendable {
             if let last = lastSample, now - last < Self.sampleIntervalMs * pacing { return false }
             lastSample = now
             let before = current()
-            noteInfoBox(found, now: now, avoid: excluded + blocked)
+            noteInfoBox(found, now: now, avoid: excluded + blocked, owns: owns)
             let boxed = infoBox.map { [Self.padded($0)] } ?? []
             var candidate = [Bool](repeating: false, count: tiles.count)
             var paper = [Bool](repeating: false, count: tiles.count)
             var dimOnly = [Bool](repeating: false, count: tiles.count)
+            // Kendi ek alanların içindeki yazı karoları (menü kanıtı değildir; bkz. `whole`).
+            var inner = [Bool](repeating: false, count: tiles.count)
+            var innerPaper = [Bool](repeating: false, count: tiles.count)
             var surface = [Bool](repeating: false, count: tiles.count)
             var tone = [Double](repeating: 0, count: tiles.count)
             // Basılı sayfanın karoları aday olmaz: ne alan ne menü bileşeni ne de kâğıt kartı (`PrintedPage`, #1385).
@@ -274,9 +279,13 @@ public final class ScreenTextDetector: @unchecked Sendable {
                         // Menü durumunda altyazı alanı dışlanmaz (menü satırları orada da olabilir).
                         && (menu || !Self.excluded(column, row, excluded))
                         && !Self.excluded(column, row, blocked) && !Self.excluded(column, row, boxed)
-                    candidate[index] = textLike && allowed
+                    let owned = Self.excluded(column, row, owns)
+                    let onPaper = !textLike && paperLike && allowed && now - tile.inkSince >= Self.stableMs
+                    candidate[index] = textLike && allowed && (menu || !owned)
                     dimOnly[index] = !lightOnDark && dim
-                    paper[index] = !textLike && paperLike && allowed && now - tile.inkSince >= Self.stableMs
+                    paper[index] = onPaper && (menu || !owned)
+                    inner[index] = owned && textLike && allowed
+                    innerPaper[index] = owned && onPaper
                     surface[index] = Self.paperSurface(m)
                     tone[index] = m.mean
                 }
@@ -295,18 +304,79 @@ public final class ScreenTextDetector: @unchecked Sendable {
             let inMenu = isMenu(Self.components(classic) + cards, candidate: classic, now: now, card: !cards.isEmpty)
             if inMenu, paper.contains(true) {
                 candidate = zip(candidate, paper).map { $0 || $1 }
+                inner = zip(inner, innerPaper).map { $0 || $1 }
+                all = Self.components(candidate)
+            }
+            // Menü durumunda da kendi alanın içindeki yazı ayrıca önerilmez (menü kanıtı yukarıda, eskisi gibi).
+            if inner.contains(true) {
+                candidate = zip(candidate, inner).map { $0 && !$1 }
                 all = Self.components(candidate)
             }
             // Menü dışında tek karoluk bileşen (kısa etiket, simge) alan olmaz.
             // Menü dışında yalnız arayüz kanıtı olan bileşen alan olur: düz panel zemini ve yerinde sabitlik. Oyun dünyasındaki
             // yazı (poster, plaka, tabela) dokulu zeminde ya da kamerayla kayarak durur, çevrilmez (Windows ile aynı).
-            let components = inMenu ? Self.menuColumns(all) : all.filter { $0.tiles.count >= 2 && isInterface($0.cells, $0.tiles, now: now) }
+            // Kendi alanın kenarını aşan yazı menüde sütunlar birleşmeden bütünlenir: sütun ekranın büyük bölümünü kaplıyorsa
+            // yazı kesik kalmasın.
+            let components = inMenu ? Self.menuColumns(whole(all, outer: candidate, inner: inner, limit: .max) { _ in true })
+                : all.filter { $0.tiles.count >= 2 && isInterface($0.cells, $0.tiles, now: now) }
             let ranked = components.enumerated()
                 .sorted { ($0.element.tiles.count, -$0.offset) > ($1.element.tiles.count, -$1.offset) }
                 .map(\.element).prefix(inMenu ? Self.menuMaxAreas : Self.maxAreas)
-            update(Array(ranked), candidate: candidate, now: now, inMenu: inMenu)
+            update(inMenu ? Array(ranked) : whole(Array(ranked), outer: candidate, inner: inner, limit: Self.maxAreas) {
+                       isInterface($0.cells, $0.tiles, now: now)
+                   },
+                   candidate: zip(candidate, inner).map { $0 || $1 }, now: now, inMenu: inMenu)
             return before != current()
         }
+    }
+
+    /// Kendi ek alanın kenarını aşan yazının alanı bütün yazıyı kapsar (`OwnAreas`, CS-HHF85X: "Bildirim" alanı görev kartının
+    /// ortasından geçince otomatik alan kartın yalnız dışarıda kalan yarısını buluyordu). `ranked`: kendi alanların dışında
+    /// (`outer`) bulunan alanlar; içerideki karolarla (`inner`) aynı bileşende olan alan bütün bileşene büyür, ekranın büyük
+    /// bölümünü kaplayacaksa bütün yazı ayrı alan olur. Yazının dışarıda kalan ucu tek başına alan olmayacak kadar küçükse bütünü
+    /// arayüz yazısıysa (`accepts`; menüde hep) önerilir.
+    private func whole(_ ranked: [(cells: Cells, tiles: [Int])], outer: [Bool], inner: [Bool], limit: Int,
+                       accepts: ((cells: Cells, tiles: [Int])) -> Bool) -> [(cells: Cells, tiles: [Int])] {
+        guard inner.contains(true) else { return ranked }
+        // Yalnız bitişik karolar: yakındaki başka yazı (listenin üstündeki sekmeler) aynı yazı sayılmaz.
+        let joined = Self.components(zip(outer, inner).map { $0 || $1 }, whole: true).filter { text in
+            text.tiles.contains { inner[$0] } && text.tiles.contains { outer[$0] }
+        }
+        func item(_ tiles: Set<Int>) -> (cells: Cells, tiles: [Int]) {
+            let columns = tiles.map { $0 % Self.columns }, rows = tiles.map { $0 / Self.columns }
+            return (Cells(left: columns.min()!, top: rows.min()!, right: columns.max()!, bottom: rows.max()!), tiles.sorted())
+        }
+        func fits(_ cells: Cells) -> Bool { Double(cells.area) <= Self.maxShare * Double(tiles.count) }
+        var result: [(cells: Cells, tiles: [Int])] = []
+        var used = Set<Int>()
+        for area in ranked {
+            let parts = joined.indices.filter { index in joined[index].tiles.contains { area.tiles.contains($0) } }
+            let inside = Set(parts.flatMap { joined[$0].tiles })
+            let grown = item(inside.union(area.tiles))
+            if parts.isEmpty {
+                result.append(area)
+            } else if fits(grown.cells) {
+                // İki dış parça aynı yazının uçları (kendi alan ortasından geçiyor): tek alan.
+                if let same = result.firstIndex(where: { $0.tiles.contains { grown.tiles.contains($0) } }),
+                   case let both = item(Set(grown.tiles).union(result[same].tiles)), fits(both.cells) {
+                    result[same] = both
+                } else {
+                    result.append(grown)
+                }
+            } else if parts.allSatisfy({ fits(joined[$0].cells) }) {
+                // Alan yazının ucunu başka yazıyla (sekmeler) birleştirmiş: bütün yazı kendi alanı olur, kalanı eski alan.
+                let rest = Set(area.tiles).subtracting(inside)
+                if !rest.isEmpty { result.append(item(rest)) }
+                result += parts.filter { !used.contains($0) }.map { joined[$0] }
+            } else {
+                result.append(area)
+            }
+            used.formUnion(parts)
+        }
+        for index in joined.indices where !used.contains(index) && result.count < limit && fits(joined[index].cells) && accepts(joined[index]) {
+            result.append(joined[index])
+        }
+        return Array(result.prefix(limit))
     }
 
     /// Alan okundu ama yazı bulunmadı ya da gürültüydü: karoları bu görüntüde reddedilir (görüntü belirgin değişene dek
@@ -358,15 +428,16 @@ public final class ScreenTextDetector: @unchecked Sendable {
     private var infoBox: CropRegion?
     private var infoTrack = InfoBox.Track()
 
-    /// Bilgi kutusu izlenir; en az yarısı altyazı alanının, kullanıcının ek alanının ya da telefonun içindeyse kendi alanı olmaz.
-    private func noteInfoBox(_ found: TextBox?, now: Int, avoid: [CropRegion]) {
+    /// Bilgi kutusu izlenir; en az yarısı altyazı alanının ya da telefonun içindeyse, bütün yazısı kullanıcının ek alanının
+    /// içindeyse (`OwnAreas.holdsBox`) kendi alanı olmaz. Ek alanın kenarını aşan kutuyu kendi alanı bütün okur.
+    private func noteInfoBox(_ found: TextBox?, now: Int, avoid: [CropRegion], owns: [CropRegion]) {
         let region = infoTrack.next(found, now: now).map { CropRegion(top: $0.top, bottom: $0.bottom, left: $0.left, right: $0.right) }
         let free = region.flatMap { box in
             avoid.contains { other in
                 let w = min(box.right, other.right) - max(box.left, other.left)
                 let h = min(box.bottom, other.bottom) - max(box.top, other.top)
                 return w > 0 && h > 0 && w * h >= 0.5 * (box.right - box.left) * (box.bottom - box.top)
-            } ? nil : box
+            } || owns.contains { OwnAreas.holdsBox($0, box) } ? nil : box
         }
         if (free == nil) != (infoBox == nil) {
             notes.append(free.map { InfoBox.foundLine($0) } ?? InfoBox.goneLine)
