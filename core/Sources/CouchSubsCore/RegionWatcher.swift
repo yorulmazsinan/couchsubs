@@ -843,6 +843,11 @@ public final class RegionWatcher {
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Windows ve Android aynı.
         let mapLines = echoed.lines.map(\.text)
+        // Otomatik alanın yazısı soldan kesik okunduysa alanın yeri günlüğe (`AutoAreaTrace`, CS-HHF85X). Windows ve Android aynı.
+        if area.auto, area.id != MissionLine.areaId, area.id != GameAreaPresets.phoneId, !ScreenNotices.isNotice(id: area.id),
+           let line = AutoAreaTrace.cutLine(region, lines: echoed.lines), cutLog.due(area: AutoAreaTrace.place(region), counts: "", now: now()) {
+            onLog?(line)
+        }
         // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz; o yalnız otomatik alandan çizilir (#1717, CS-YE6CTV).
         // Haritayı gösteren satırlar (mapLines) yine sayılır. Windows ve Android aynı.
         var source = echoed
@@ -2856,6 +2861,8 @@ public final class RegionWatcher {
     private var cardTraces: [String: Int] = [:]
     /// "Yazı okunmadı" ret satırının seyreltmesi (`ReadTally`, #1774).
     private let readTallyLog = ReadTally.Log()
+    /// Soldan kesik okunan alan satırının seyreltmesi (`AutoAreaTrace`).
+    private let cutLog = ReadTally.Log()
     private let cardTraceLock = NSLock()
 
     /// Kart tanı satırı (`Candidate.cardTrace`) yazılsın mı: anahtar alan ve kartın başlığı (satırın ilk iki noktasına

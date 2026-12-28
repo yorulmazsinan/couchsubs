@@ -205,6 +205,7 @@ public sealed class ScreenTextDetector
     public Action<string>? OnLog { get; set; }
     private List<string> notes = [];
     private AutoAreaLog areaLog = new();
+    private long? rejectLoggedAt;
     private string? mapPanelSeen;
     /// <summary>Tanınmış harita düzeni; tek karelik ıskada düşmez (<see cref="MapHold"/>).</summary>
     private MapHold mapHold;
@@ -251,7 +252,10 @@ public sealed class ScreenTextDetector
             lock (gate)
             {
                 // Önerilen alan sayısı (AutoAreaLog, #1654 tanısı): değişince, en çok 5 sn'de bir.
-                if (areaLog.Line(Current().Count, menu, mapPanelSeen is not null, now) is { } areaLine) notes.Add(areaLine);
+                var places = Current().Select(area => new AutoAreaTrace.Place(area.Region,
+                    AutoAreaTrace.LeftRejected(area.Region, (column, row) => tiles[row * Columns + column].IsRejected))).ToList();
+                if (areaLog.Line(places.Count, menu, mapPanelSeen is not null, now, places, tiles.Count(tile => tile.IsRejected)) is { } areaLine)
+                    notes.Add(areaLine);
                 pending = notes;
                 notes = [];
             }
@@ -382,6 +386,13 @@ public sealed class ScreenTextDetector
         {
             var area = tracked.FirstOrDefault(item => item.Id == id);
             if (area is null) return;
+            // Okuma sürerken ekrandaki yazı değiştiyse ret yeni yazıya kalır; günlükte görünsün (AutoAreaTrace, CS-HHF85X).
+            if (lastSample is { } now && !(rejectLoggedAt is { } at && now >= at && now - at < AutoAreaTrace.RejectIntervalMs)
+                && AutoAreaTrace.RejectLine(Region(area.Cells), [.. area.Tiles.Select(index => now - tiles[index].StableSince)]) is { } line)
+            {
+                rejectLoggedAt = now;
+                notes.Add(line);
+            }
             foreach (var index in area.Tiles)
             {
                 lastMasks.AsSpan(index * Words, Words).CopyTo(rejectedMasks.AsSpan(index * Words, Words));
@@ -508,6 +519,7 @@ public sealed class ScreenTextDetector
             mapHold = default;
             notes = [];
             areaLog = new();
+            rejectLoggedAt = null;
             tone.Reset();
         }
     }
@@ -1344,19 +1356,23 @@ internal sealed class AutoAreaLog
     private string? last;
     private long? at;
 
-    internal string? Line(int count, bool menu, bool map, long now)
+    /// <summary><paramref name="places"/>, <paramref name="rejected"/>: satıra eklenen yerler ve reddedilmiş karolar
+    /// (<see cref="AutoAreaTrace"/>, CS-HHF85X). Yerin değişmesi yeni satır yazdırmaz; bir alanın solunda reddedilmiş karo
+    /// belirmesi ya da kalkması yazdırır.</summary>
+    internal string? Line(int count, bool menu, bool map, long now, IReadOnlyList<AutoAreaTrace.Place>? places = null, int rejected = 0)
     {
         var line = Text(count, menu, map);
-        if (line == last) return null;
+        var key = line + (places?.Any(place => place.Left > 0) == true ? ", ret" : "");
+        if (key == last) return null;
         if (last is null && count == 0)
         {
-            last = line;
+            last = key;
             return null;
         }
         if (at is { } previous && now >= previous && now - previous < IntervalMs) return null;
-        last = line;
+        last = key;
         at = now;
-        return line;
+        return line + AutoAreaTrace.Places(places ?? [], rejected);
     }
 
     internal static string Text(int count, bool menu, bool map) =>

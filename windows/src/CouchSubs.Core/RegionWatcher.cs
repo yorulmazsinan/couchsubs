@@ -254,6 +254,8 @@ public sealed partial class RegionWatcher
     private readonly DropLog drops;
     /// <summary>"Yazı okunmadı" ret satırının seyreltmesi (<see cref="ReadTally"/>, #1774).</summary>
     private readonly ReadTally.Log readTallyLog = new();
+    /// <summary>Soldan kesik okunan alan satırının seyreltmesi (<see cref="AutoAreaTrace"/>).</summary>
+    private readonly ReadTally.Log cutLog = new();
     /// <summary>Bozuk okunduğu için çeviriye gönderilmeyen parçaların günlüğü, seyreltilmiş (<see cref="ReadPlausibility"/>; GitHub #1293).</summary>
     private readonly ReadPlausibility.Log implausibleLog;
     /// <summary>Telefonun sessiz yolları (<see cref="PhoneTrace"/>): ayrı sınır, öbür düşen satırları bastırmasın.</summary>
@@ -1420,6 +1422,10 @@ public sealed partial class RegionWatcher
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Android aynı.
         var mapLines = reading.Lines.Select(line => line.Text).ToList();
+        // Otomatik alanın yazısı soldan kesik okunduysa alanın yeri günlüğe (AutoAreaTrace, CS-HHF85X). Mac/iPhone ve Android aynı.
+        if (area.Auto && area.Id != MissionLine.AreaId && area.Id != GameAreaPresets.PhoneId && !ScreenNotices.IsNotice(area.Id)
+            && AutoAreaTrace.CutLine(area.Region, reading.Lines) is { } cutLine && cutLog.Due(AutoAreaTrace.At(area.Region), "", now()))
+            Log?.Invoke(cutLine);
         // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz; o yalnız otomatik alandan çizilir (#1717, CS-YE6CTV).
         // Haritayı gösteren satırlar (mapLines) yine sayılır.
         if (ScreenTextKinds.DropsMapBar(area, mapLines))

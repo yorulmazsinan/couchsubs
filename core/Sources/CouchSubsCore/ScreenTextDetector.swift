@@ -130,6 +130,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
     public var onLog: ((String) -> Void)?
     private var notes: [String] = []
     private var areaLog = AutoAreaLog()
+    private var rejectLoggedAt: Int?
     /// Soluk görüntünün açılması (`DimTone`, #1385).
     private var tone = DimTone.full()
     /// Görüntü soluk, ekran yazısı aranırken parlaklık açılıyor (`DimTone`; tanı).
@@ -196,7 +197,11 @@ public final class ScreenTextDetector: @unchecked Sendable {
         defer {
             let pending: [String] = lock.withLock {
                 // Önerilen alan sayısı (`AutoAreaLog`, #1654 tanısı): değişince, en çok 5 sn'de bir.
-                if let line = areaLog.line(count: current().count, menu: menu, map: mapPanelSeen != nil, now: now) {
+                let places = current().map { area in
+                    AutoAreaTrace.Place(region: area.region, left: AutoAreaTrace.leftRejected(area.region) { tiles[$1 * Self.columns + $0].isRejected })
+                }
+                if let line = areaLog.line(count: places.count, menu: menu, map: mapPanelSeen != nil, now: now, places: places,
+                                           rejected: tiles.filter(\.isRejected).count) {
                     notes.append(line)
                 }
                 let list = notes
@@ -314,6 +319,12 @@ public final class ScreenTextDetector: @unchecked Sendable {
     public func reject(_ id: String) {
         lock.withLock {
             guard let index = tracked.firstIndex(where: { $0.id == id }) else { return }
+            // Okuma sürerken ekrandaki yazı değiştiyse ret yeni yazıya kalır; günlükte görünsün (`AutoAreaTrace`, CS-HHF85X).
+            if let now = lastSample, rejectLoggedAt.map({ now < $0 || now - $0 >= AutoAreaTrace.rejectIntervalMs }) ?? true,
+               let line = AutoAreaTrace.rejectLine(Self.region(tracked[index].cells), ages: tracked[index].tiles.map { now - tiles[$0].stableSince }) {
+                rejectLoggedAt = now
+                notes.append(line)
+            }
             for tile in tracked[index].tiles {
                 tiles[tile].rejected = tiles[tile].last
                 tiles[tile].rejectedInk = tiles[tile].lastInk
@@ -422,6 +433,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
             infoTrack = InfoBox.Track()
             notes = []
             areaLog = AutoAreaLog()
+            rejectLoggedAt = nil
             tone.reset()
         }
     }
@@ -1150,17 +1162,20 @@ struct AutoAreaLog {
     private var last: String?
     private var at: Int?
 
-    mutating func line(count: Int, menu: Bool, map: Bool, now: Int) -> String? {
+    /// `places`, `rejected`: satıra eklenen yerler ve reddedilmiş karolar (`AutoAreaTrace`, CS-HHF85X). Yerin değişmesi
+    /// yeni satır yazdırmaz; bir alanın solunda reddedilmiş karo belirmesi ya da kalkması yazdırır.
+    mutating func line(count: Int, menu: Bool, map: Bool, now: Int, places: [AutoAreaTrace.Place] = [], rejected: Int = 0) -> String? {
         let line = Self.text(count: count, menu: menu, map: map)
-        guard line != last else { return nil }
+        let key = line + (places.contains { $0.left > 0 } ? ", ret" : "")
+        guard key != last else { return nil }
         if last == nil, count == 0 {
-            last = line
+            last = key
             return nil
         }
         if let at, now >= at, now - at < Self.intervalMs { return nil }
-        last = line
+        last = key
         at = now
-        return line
+        return line + AutoAreaTrace.places(places, rejected: rejected)
     }
 
     static func text(count: Int, menu: Bool, map: Bool) -> String {

@@ -1923,6 +1923,8 @@ class RegionWatcher(
     private val drops = DropLog(clock)
     /** "Yazı okunmadı" ret satırının seyreltmesi ([ReadTally], #1774). */
     private val readTallyLog = ReadTally.Log()
+    /** Soldan kesik okunan alan satırının seyreltmesi ([AutoAreaTrace]). */
+    private val cutLog = ReadTally.Log()
     /** Bozuk okunduğu için çeviriye gönderilmeyen parçaların günlüğü, seyreltilmiş ([ReadPlausibility]; GitHub #1293). */
     private val implausibleLog = ReadPlausibility.Log(clock)
     /** Kart tanı satırlarının son yazıldığı an, anahtar alan ve kartın başlığı ([cardTraceDue]). */
@@ -2494,6 +2496,12 @@ class RegionWatcher(
         // "Tuş ipuçlarını da çevir" kapalıyken (#1662) hazır alanın ve menü dışı otomatik alanın tuş çubuğu satırları
         // çevrilmez; görev kartı ve açıklaması kalır. Mac/iPhone ve Windows aynı.
         val mapLines = echoed.lines.map { it.text }
+        // Otomatik alanın yazısı soldan kesik okunduysa alanın yeri günlüğe ([AutoAreaTrace], CS-HHF85X). Mac/iPhone ve Windows aynı.
+        if (area.auto && area.id != MissionLine.AREA_ID && area.id != GameAreaPresets.PHONE_ID && !ScreenNotices.isNotice(area.id)) {
+            AutoAreaTrace.cutLine(area.region, echoed.lines)?.let {
+                if (cutLog.due(AutoAreaTrace.at(area.region), "", clock())) onLog?.invoke(it)
+            }
+        }
         // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz; o yalnız otomatik alandan çizilir (#1717, CS-YE6CTV).
         // Haritayı gösteren satırlar (mapLines) yine sayılır. Mac/iPhone ve Windows aynı.
         val source = if (!ScreenTextKind.dropsMapBar(area, mapLines)) echoed else {

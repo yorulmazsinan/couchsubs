@@ -429,6 +429,9 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     @Volatile var onLog: ((String) -> Unit)? = null
     private val notes = mutableListOf<String>()
     private val areaLog = AutoAreaLog()
+    private var rejectLoggedAt: Long? = null
+    /** Son [update] anı ([Tile.stableSince] ile aynı saat). */
+    private var updatedAt: Long? = null
     private var mapPanelSeen: String? = null
     /** Bu örnekte bulunan harita düzeni ([isMenu]); menü onunla sürer ([MENU_LIFE_MS] dolmaz). */
     private var mapPanelNow: MapPanel? = null
@@ -588,7 +591,11 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val result = synchronized(lock) {
             updateLocked(sample, excluded, now, subtitle).also { areas ->
                 // Önerilen alan sayısı ([AutoAreaLog], #1654 tanısı): değişince, en çok 5 sn'de bir.
-                areaLog.line(areas.size, menu, mapPanelSeen != null, now)?.let { notes.add(it) }
+                updatedAt = now
+                val places = areas.map { area ->
+                    AutoAreaTrace.Place(area.region, AutoAreaTrace.leftRejected(area.region) { column, row -> tiles[row * COLUMNS + column].rejected != null })
+                }
+                areaLog.line(places.size, menu, mapPanelSeen != null, now, places, tiles.count { it.rejected != null })?.let { notes.add(it) }
             }
         }
         // Tanı satırları kilidin dışında yazılır.
@@ -832,6 +839,14 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     fun rejected(id: String): Unit = synchronized(lock) {
         val auto = autos.firstOrNull { it.id == id } ?: return
         val region = auto.region
+        // Okuma sürerken ekrandaki yazı değiştiyse ret yeni yazıya kalır; günlükte görünsün ([AutoAreaTrace], CS-HHF85X).
+        val now = updatedAt
+        if (now != null && rejectLoggedAt?.let { now >= it && now - it < AutoAreaTrace.REJECT_INTERVAL_MS } != true) {
+            AutoAreaTrace.rejectLine(region, auto.tiles.map { now - tiles[it].stableSince })?.let {
+                rejectLoggedAt = now
+                notes.add(it)
+            }
+        }
         for (index in 0 until TILES) {
             val x = (index % COLUMNS + 0.5) / COLUMNS
             val y = (index / COLUMNS + 0.5) / ROWS
@@ -952,6 +967,8 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         mapHold = MapHold()
         notes.clear()
         areaLog.reset()
+        rejectLoggedAt = null
+        updatedAt = null
     }
 
     /**
@@ -1403,18 +1420,25 @@ class AutoAreaLog {
     private var last: String? = null
     private var at: Long? = null
 
-    fun line(count: Int, menu: Boolean, map: Boolean, now: Long): String? {
+    /**
+     * [places], [rejected]: satıra eklenen yerler ve reddedilmiş karolar ([AutoAreaTrace], CS-HHF85X). Yerin değişmesi yeni
+     * satır yazdırmaz; bir alanın solunda reddedilmiş karo belirmesi ya da kalkması yazdırır.
+     */
+    fun line(
+        count: Int, menu: Boolean, map: Boolean, now: Long, places: List<AutoAreaTrace.Place> = emptyList(), rejected: Int = 0,
+    ): String? {
         val line = text(count, menu, map)
-        if (line == last) return null
+        val key = line + (if (places.any { it.left > 0 }) ", ret" else "")
+        if (key == last) return null
         if (last == null && count == 0) {
-            last = line
+            last = key
             return null
         }
         val previous = at
         if (previous != null && now >= previous && now - previous < INTERVAL_MS) return null
-        last = line
+        last = key
         at = now
-        return line
+        return line + AutoAreaTrace.places(places, rejected)
     }
 
     /** Oturum sıfırlandı: sonraki açılıştaki "0 alan" yine yazılmaz. */
