@@ -33,13 +33,14 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
     /// (en çok `MissionCard.maxWidth` genişlik, ekranın yarısı yükseklik) "Görev ve hedef yazısı" ya da "Tuş ipuçlarını da
     /// çevir" açıksa okunur: haritada açılan görev kartı, haritanın tuş çubuğu ve sekmeleri menü sayılan ekranda durur;
     /// bunlardan biri değilse çizilmez (bkz. `RegionWatcher.kind`, `menuKind`). Sekmelerin alanı ekran boyunca uzanır; karenin
-    /// en üst şeridinde (`tabsRegion`) genişliğe bakılmaz.
-    public static func reads(_ area: ExtraArea, allows: (ScreenTextKind) -> Bool) -> Bool {
+    /// en üst şeridinde (`tabsRegion`) genişliğe bakılmaz. `map`: harita ekranda (`RegionWatcher.mapRecentlyRead`); kart haritanın
+    /// yazılarıyla tek geniş alanda bulunabildiği için boya bakılmaz.
+    public static func reads(_ area: ExtraArea, map: Bool = false, allows: (ScreenTextKind) -> Bool) -> Bool {
         guard let kind = of(area) else { return true }
         if allows(kind) { return true }
         let region = area.region
         guard kind == .menu, allows(.mission) || allows(.help) else { return false }
-        return region.right - region.left <= MissionCard.maxWidth && region.bottom - region.top <= 0.5
+        return map || region.right - region.left <= MissionCard.maxWidth && region.bottom - region.top <= 0.5
             || allows(.help) && region.bottom <= tabsRegion
     }
 
@@ -145,10 +146,11 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
 
     /// Dedektörün menü durumunda bulduğu alanın türü (CS-M56QGJ, Windows beta.135): menüler kapalıyken harita açıksa tuş
     /// çubuğu ve sekmeler (`isMapBar`) yardımdır, "Tuş ipuçlarını da çevir" açıkken çevrilir. Menü sayılıp atılıyor, menü
-    /// durumu düşünce çevriliyordu: ekranda bir var bir yoktu. Menüler açıksa ve harita dışında menüdür. Windows (MenuKind) ve
-    /// Android (menuKind) aynı.
+    /// durumu düşünce çevriliyordu: ekranda bir var bir yoktu. Tuş çubuğu yanındaki yer adıyla ya da harf okunan tuş simgesiyle
+    /// ("2D VIEW TR") tek alanda okununca da öyledir (`UiCommands.mentionsMapBar`). Menüler açıksa ve harita dışında menüdür.
+    /// Windows (MenuKind) ve Android (menuKind) aynı.
     static func menuKind(_ paragraphs: [String], box: TextBox?, map: Bool, menusOn: Bool) -> ScreenTextKind {
-        map && !menusOn && isMapBar(paragraphs, box: box) ? .help : .menu
+        map && !menusOn && (isMapBar(paragraphs, box: box) || UiCommands.mentionsMapBar(paragraphs)) ? .help : .menu
     }
 
     /// Tuş çubuğu satırı (#1662: Görev ve İpuçları › "Tuş ipuçlarını da çevir" kapalıyken çevrilmez): tuş simgeli ya da

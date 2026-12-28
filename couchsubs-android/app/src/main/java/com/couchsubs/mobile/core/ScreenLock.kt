@@ -244,7 +244,8 @@ class ScreenLock {
                 return unlock(if (scrolled(layout, evidence)) "yazı kaydırıldı" else "yazının bütününü öncelikli yol okudu",
                     clear = false, next = blocks)
             }
-            if (diff.share >= CHANGE_SHARE) {
+            // Okunmayan yuvaların yazısı da ekranda sayılır: geri gelen paragraf yeni değildir.
+            if (diff.share >= CHANGE_SHARE || (routes && appeared(slots.map { Block(it.key, it.box) }, evidence))) {
                 // Ekran değişiyor: bekleyen yazı uygulanmaz; değişiklik sürerse kilit açılır.
                 changing++
                 val settled = changingTo?.let { it.size == blocks.size && compare(it, blocks).share == 0.0 } ?: false
@@ -342,7 +343,9 @@ class ScreenLock {
         val saved = cache[screenKey(blocks)] ?: return null
         if (saved.slots.none { it.item != null }) return null
         val layout = saved.slots.filter { it.observed }.map { Block(it.key, it.box) }
-        return if (compare(layout, blocks).share < CHANGE_SHARE && !scrolled(layout, blocks)) saved else null
+        // Kartı olmayan haritanın düzeni kart açıkken (ve tersi) geri konmaz.
+        return if (compare(layout, blocks).share < CHANGE_SHARE && !scrolled(layout, blocks) &&
+            !(routes && (appeared(layout, blocks) || appeared(blocks, layout)))) saved else null
     }
 
     private fun restore(saved: Saved, key: String, count: Int): List<Send> {
@@ -722,6 +725,22 @@ class ScreenLock {
             slot.observed && blocks.any {
                 it.route < slot.route && it.key.length > slot.key.length && overlap(it.box, slot.box) >= SAME_PLACE &&
                     part(slot.key, it.key) && !similar(slot.key, it.key)
+            }
+        }
+
+        /**
+         * Boş bir yerde uzun bir paragraf (en az [SCROLL_KEY] harf) belirdi: yeri eski bloklardan hiçbirinin yeri değil (yarısından
+         * azı örtülü) ve yazısı onların yazısı ya da parçası değil. CS-37EEVX, CS-M56QGJ: GTA 6 haritasında tuş çubuğu ve sekmeler
+         * kilitliyken açılan görev kartı (2-3 blok) blokların [CHANGE_SHARE]'inden az olduğu için küçük değişiklik sayılıyor,
+         * okunup çevrilse de hiç çizilmiyordu. Mac/iPhone (appeared) ve Windows (Appeared) aynı.
+         */
+        fun appeared(old: List<Block>, fresh: List<Block>): Boolean = fresh.any { block ->
+            val area = (block.box.right - block.box.left) * (block.box.bottom - block.box.top)
+            if (block.key.length < SCROLL_KEY || area <= 0) return@any false
+            old.none { other ->
+                val w = minOf(other.box.right, block.box.right) - maxOf(other.box.left, block.box.left)
+                val h = minOf(other.box.bottom, block.box.bottom) - maxOf(other.box.top, block.box.top)
+                (w > 0 && h > 0 && w * h >= SAME_PLACE * area) || similar(other.key, block.key) || part(other.key, block.key)
             }
         }
 

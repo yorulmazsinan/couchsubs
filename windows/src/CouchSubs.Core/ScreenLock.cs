@@ -270,6 +270,24 @@ internal sealed class ScreenLock
         slots.Any(slot => slot.Observed && blocks.Any(block => block.Route < slot.Route && block.Key.Length > slot.Key.Length
             && Overlap(block.Box, slot.Box) >= SamePlace && Part(slot.Key, block.Key) && !Similar(slot.Key, block.Key)));
 
+    /// <summary>
+    /// Boş bir yerde uzun bir paragraf (en az <see cref="ScrollKey"/> harf) belirdi: yeri eski bloklardan hiçbirinin yeri değil
+    /// (yarısından azı örtülü) ve yazısı onların yazısı ya da parçası değil. CS-37EEVX, CS-M56QGJ: GTA 6 haritasında tuş çubuğu ve
+    /// sekmeler kilitliyken açılan görev kartı (2-3 blok) blokların <see cref="ChangeShare"/>'inden az olduğu için küçük
+    /// değişiklik sayılıyor, okunup çevrilse de hiç çizilmiyordu. Mac/iPhone (appeared) ve Android (appeared) aynı.
+    /// </summary>
+    internal static bool Appeared(IReadOnlyList<Block> old, IReadOnlyList<Block> fresh) => fresh.Any(block =>
+    {
+        var area = (block.Box.Right - block.Box.Left) * (block.Box.Bottom - block.Box.Top);
+        if (block.Key.Length < ScrollKey || area <= 0) return false;
+        return !old.Any(other =>
+        {
+            var w = Math.Min(other.Box.Right, block.Box.Right) - Math.Max(other.Box.Left, block.Box.Left);
+            var h = Math.Min(other.Box.Bottom, block.Box.Bottom) - Math.Max(other.Box.Top, block.Box.Top);
+            return (w > 0 && h > 0 && w * h >= SamePlace * area) || Similar(other.Key, block.Key) || Part(other.Key, block.Key);
+        });
+    });
+
     internal const int ScrollKey = 40;
     internal const double ScrollShift = 0.02;
 
@@ -432,7 +450,8 @@ internal sealed class ScreenLock
                     return Unlock(Scrolled(layout, evidence) ? "yazı kaydırıldı" : "yazının bütününü öncelikli yol okudu",
                                   clear: false, blocks, settled: false);
                 }
-                if (diff.Share >= ChangeShare)
+                // Okunmayan yuvaların yazısı da ekranda sayılır: geri gelen paragraf yeni değildir.
+                if (diff.Share >= ChangeShare || (Routes && Appeared([.. slots.Select(s => new Block(s.Key, s.Box))], evidence)))
                 {
                     // Ekran değişiyor: bekleyen yazı uygulanmaz; değişiklik sürerse kilit açılır.
                     changing++;
@@ -557,7 +576,9 @@ internal sealed class ScreenLock
     {
         if (!cache.TryGetValue(ScreenKey(blocks), out var saved) || !saved.Slots.Any(s => s.Item is not null)) return null;
         var layout = saved.Slots.Where(s => s.Observed).Select(s => new Block(s.Key, s.Box)).ToList();
-        return Compare(layout, blocks).Share < ChangeShare && !Scrolled(layout, blocks) ? saved : null;
+        // Kartı olmayan haritanın düzeni kart açıkken (ve tersi) geri konmaz.
+        return Compare(layout, blocks).Share < ChangeShare && !Scrolled(layout, blocks)
+               && !(Routes && (Appeared(layout, blocks) || Appeared(blocks, layout))) ? saved : null;
     }
 
     private List<Send> Restore(Saved saved, string key, int count)

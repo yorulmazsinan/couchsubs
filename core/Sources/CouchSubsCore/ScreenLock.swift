@@ -269,6 +269,22 @@ final class ScreenLock {
         }
     }
 
+    /// Boş bir yerde uzun bir paragraf (en az `scrollKey` harf) belirdi: yeri eski bloklardan hiçbirinin yeri değil (yarısından
+    /// azı örtülü) ve yazısı onların yazısı ya da parçası değil. CS-37EEVX, CS-M56QGJ: GTA 6 haritasında tuş çubuğu ve sekmeler
+    /// kilitliyken açılan görev kartı (2-3 blok) blokların `changeShare`'inden az olduğu için küçük değişiklik sayılıyor,
+    /// okunup çevrilse de hiç çizilmiyordu. Windows (Appeared) ve Android (appeared) aynı.
+    static func appeared(_ old: [Block], _ new: [Block]) -> Bool {
+        new.contains { block in
+            let area = (block.box.right - block.box.left) * (block.box.bottom - block.box.top)
+            guard block.key.count >= scrollKey, area > 0 else { return false }
+            return !old.contains { other in
+                let w = min(other.box.right, block.box.right) - max(other.box.left, block.box.left)
+                let h = min(other.box.bottom, block.box.bottom) - max(other.box.top, block.box.top)
+                return (w > 0 && h > 0 && w * h >= samePlace * area) || similar(other.key, block.key) || part(other.key, block.key)
+            }
+        }
+    }
+
     static let scrollKey = 40
     static let scrollShift = 0.02
 
@@ -398,7 +414,8 @@ final class ScreenLock {
                 return unlock(reason: Self.scrolled(layout, evidence) ? "yazı kaydırıldı" : "yazının bütününü öncelikli yol okudu",
                               clear: false, next: blocks)
             }
-            if diff.share >= Self.changeShare {
+            // Okunmayan yuvaların yazısı da ekranda sayılır: geri gelen paragraf yeni değildir.
+            if diff.share >= Self.changeShare || (routes && Self.appeared(slots.map { Block(key: $0.key, box: $0.box) }, evidence)) {
                 // Ekran değişiyor: bekleyen yazı uygulanmaz; değişiklik sürerse kilit açılır.
                 changing += 1
                 let settled = changingTo.map { $0.count == blocks.count && Self.diff($0, blocks).share == 0 } ?? false
@@ -523,7 +540,9 @@ final class ScreenLock {
     private func cached(_ blocks: [Block]) -> Saved? {
         guard let saved = cache[Self.screenKey(blocks)], saved.slots.contains(where: { $0.item != nil }) else { return nil }
         let layout = saved.slots.filter(\.observed).map { Block(key: $0.key, box: $0.box) }
-        return Self.diff(layout, blocks).share < Self.changeShare && !Self.scrolled(layout, blocks) ? saved : nil
+        // Kartı olmayan haritanın düzeni kart açıkken (ve tersi) geri konmaz.
+        return Self.diff(layout, blocks).share < Self.changeShare && !Self.scrolled(layout, blocks)
+            && !(routes && (Self.appeared(layout, blocks) || Self.appeared(blocks, layout))) ? saved : nil
     }
 
     /// `settled`: yeni ekran iki turdur aynı okunuyor; çizildikten sonra hemen kilitlenir (tek yeniden kurulum).

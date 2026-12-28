@@ -1638,6 +1638,8 @@ class TranslationService : Service() {
             }
             // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
             onAutoHud = { id -> detector.markHud(id) }
+            // Haritanın yazısı ekranda durdukça bulucu yazıyı menüdeki gibi arar (CS-37EEVX).
+            onMap = { shown -> detector.noteMap(shown) }
             // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576; Windows, Mac ve iPhone aynı).
             onTextRead = { text -> if (!demo) PlayedGame.noteScreenText(text) }
             packLookup = { text ->

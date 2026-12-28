@@ -273,6 +273,11 @@ public sealed class ScreenTextDetector
             var paperAnywhere = new bool[tiles.Length];
             var paper = new bool[tiles.Length];
             var dimOnly = new bool[tiles.Length];
+            // Menü dışındaki kuralla da aday olan karolar (MapTexts; menü dışında menü kanıtı yalnız bunlar).
+            var plainAnywhere = new bool[tiles.Length];
+            var plain = new bool[tiles.Length];
+            // Harita ekranda ama menü sayılmadı (NoteMap): yazı menüdeki gibi aranır, alanlar menü alanı sayılmaz.
+            var wide = menu;
             // Kendi ek alanların içindeki yazı karoları (menü kanıtı değildir; bkz. Whole).
             var inner = new bool[tiles.Length];
             var innerAnywhere = new bool[tiles.Length];
@@ -297,6 +302,8 @@ public sealed class ScreenTextDetector
             // GTA 6 bilgi kutusu (#1897, InfoBox): kendi alanıdır, karoları aday olmaz, o durdukça menü açılmaz.
             NoteInfoBox(InfoBox.Find(frame), now, subtitle is { } avoided ? [.. excluded, avoided] : excluded, owns);
             CropRegion? boxed = infoBox is { } shown ? Padded(shown) : null;
+            var onMap = MapNoted(now) && !menu;
+            wide |= onMap;
             for (var row = 0; row < Rows; row++)
                 for (var column = 0; column < Columns; column++)
                 {
@@ -333,8 +340,8 @@ public sealed class ScreenTextDetector
                     var dim = dimAllowed && DimText(m);
                     var textLike = lightOnDark
                         || dim
-                        || (menu && dark is >= BrightMin and <= BrightMax && bright >= DarkMin)
-                        || (menu && Outlined(bright, dark));
+                        || (wide && dark is >= BrightMin and <= BrightMax && bright >= DarkMin)
+                        || (wide && Outlined(bright, dark));
                     var allowed = now - tile.StableSince >= StableMs && !tile.IsRejected
                                   && !onPage[index] && !Excluded(column, row, excluded)
                                   && !(boxed is { } held && Touches(index, held));
@@ -344,6 +351,8 @@ public sealed class ScreenTextDetector
                     anywhere[index] = textLike && allowed && !owned;
                     candidate[index] = anywhere[index] && outsideSubtitle;
                     dimOnly[index] = !lightOnDark && dim;
+                    plainAnywhere[index] = anywhere[index] && (lightOnDark || dim);
+                    plain[index] = plainAnywhere[index] && outsideSubtitle;
                     paperAnywhere[index] = onPaper && !owned;
                     paper[index] = paperAnywhere[index] && outsideSubtitle;
                     innerAnywhere[index] = owned && ((textLike && allowed) || onPaper);
@@ -357,17 +366,19 @@ public sealed class ScreenTextDetector
             // Soluk yazı karoları (DimText) menü kanıtı sayılmaz: menü kararı eskisi gibi yalnız açık yazı karolarından.
             var cards = dimAllowed ? PaperCards(surface, paper, toneOf) : [];
             PaperCardSeen = cards.Count > 0;
-            var classic = candidate.Select((value, index) => value && !dimOnly[index]).ToArray();
+            var classic = (menu ? candidate : plain).Select((value, index) => value && !dimOnly[index]).ToArray();
             var inMenu = IsMenu([.. Components(classic), .. cards], classic, now, cards.Count > 0);
             // Menüde altyazı alanındaki satırlar da menünün parçasıdır (alttaki seçenekler, tuş çubuğu).
-            if (inMenu) (candidate, inner) = (anywhere.Select((value, index) => value || paperAnywhere[index]).ToArray(), innerAnywhere);
+            if (inMenu) (candidate, inner, plain) = (anywhere.Select((value, index) => value || paperAnywhere[index]).ToArray(), innerAnywhere, plainAnywhere);
+            wide = inMenu || onMap;
             var all = Components(candidate);
+            if (MapNoted(now)) all = MapTexts(all, plain, now);
             // Menü dışında yalnız arayüz kanıtı olan bileşen alan olur: düz panel zemini ve yerinde sabitlik. Oyun dünyasındaki
             // yazı (poster, plaka, tabela) dokulu zeminde ya da kamerayla kayarak durur, çevrilmez.
             List<(Cells Cells, List<int> Tiles)> components;
             // Kendi alanın kenarını aşan yazı menüde sütunlar birleşmeden bütünlenir: sütun ekranın büyük bölümünü kaplıyorsa
             // yazı kesik kalmasın.
-            if (inMenu) components = MenuColumns(Whole(all, candidate, inner, int.MaxValue, _ => true));
+            if (wide) components = MenuColumns(Whole(all, candidate, inner, int.MaxValue, _ => true));
             else
             {
                 // Bölgeleri kesişen bileşenler tek alan (tuş çubuğu iki alana bölünüp kesik okunuyordu); sütunda hizalı en az üç
@@ -378,9 +389,9 @@ public sealed class ScreenTextDetector
                 components = [.. merged.Where((item, index) => IsInterface(item.Cells, item.Tiles, now)
                                                              || ((aligned[index] || RowsAligned(item.Tiles)) && item.Tiles.All(tile => now - tiles[tile].StableSince >= UiStableMs)))];
             }
-            List<(Cells Cells, List<int> Tiles)> ranked = [.. components.OrderByDescending(item => item.Tiles.Count).Take(inMenu ? MenuMaxAreas : MaxAreas)];
-            Update(inMenu ? ranked : Whole(ranked, candidate, inner, MaxAreas, text => IsInterface(text.Cells, text.Tiles, now)),
-                   candidate.Select((value, index) => value || inner[index]).ToArray(), now, inMenu);
+            List<(Cells Cells, List<int> Tiles)> ranked = [.. components.OrderByDescending(item => item.Tiles.Count).Take(wide ? MenuMaxAreas : MaxAreas)];
+            Update(wide ? ranked : Whole(ranked, candidate, inner, MaxAreas, text => IsInterface(text.Cells, text.Tiles, now)),
+                   candidate.Select((value, index) => value || inner[index]).ToArray(), now, inMenu, wide ? MenuMaxAreas : MaxAreas);
             return !before.SequenceEqual(Current());
         }
     }
@@ -550,6 +561,57 @@ public sealed class ScreenTextDetector
         lock (gate) listAt = now;
     }
 
+    /// <summary>Haritanın yazısı son bildirildiğinden bu kadar süre sonra (izleyici durduysa) harita sayılmaz.</summary>
+    public const int MapNoteMs = 5000;
+    private long? mapNotedAt;
+
+    /// <summary>
+    /// Haritanın yazısı (tuş çubuğu) ekranda mı (<see cref="RegionWatcher.OnMap"/>; CS-37EEVX, CS-M56QGJ). Yanında liste
+    /// paneli olmayan haritada harita düzeni (<see cref="MapPanel(Func{int, bool}, long)"/>) bulunmuyor: menü ya hiç
+    /// açılmıyor ya da oyuncu haritaya hareketsiz bakarken <see cref="MenuLifeMs"/> dolunca bitiyor, sonradan açılan görev
+    /// kartı tek başına menüyü açamıyordu. Menü dışında, siyahı yüksek yakalamada yarı saydam kartın karoları aday olmadığı
+    /// için kart hiç önerilmiyor ya da ortasından kesiliyordu. Yazı ekranda durdukça açık menü sürer; menü açılmadıysa yazı
+    /// menüdeki kuralla aranır ama alanlar menü alanı sayılmaz (türü yazısından çıkar). Konuşma satırı
+    /// (<see cref="NoteDialogue"/>) ve bilgi kutusu önceliklidir. Mac/iPhone (noteMap) ve Android aynı.
+    /// </summary>
+    public void NoteMap(bool shown, long now)
+    {
+        lock (gate) mapNotedAt = shown ? now : null;
+    }
+
+    private bool MapNoted(long now) =>
+        mapNotedAt is { } noted && now - noted <= MapNoteMs && infoBox is null && !(dialogueAt is { } spoken && now - spoken <= DialogueMs);
+
+    /// <summary>
+    /// Haritada menü kuralı (kontur yazı) haritanın yollarını ve kıyılarını da aday yapıyor; görev kartı onlarla ekranın büyük
+    /// bölümünü kaplayan tek bileşende kalıp hiç önerilmiyordu (gerçek kare gta6-1717-kart-casa). Böyle kaybolan yazı menü
+    /// dışındaki kuralla (<paramref name="plain"/>: koyu zeminde açık yazı, <see cref="IsInterface"/>) bulunur: kart menü
+    /// dışında bulunuyorsa haritada da bulunur. <paramref name="all"/>: menü kuralının bileşenleri. Mac/iPhone ve Android aynı.
+    /// </summary>
+    private List<(Cells Cells, List<int> Tiles)> MapTexts(List<(Cells Cells, List<int> Tiles)> all, bool[] plain, long now)
+    {
+        List<(Cells Cells, List<int> Tiles)> result = [.. all];
+        foreach (var text in Components(plain))
+        {
+            if (text.Tiles.Count < 2 || !IsInterface(text.Cells, text.Tiles, now)) continue;
+            if (result.Any(part => text.Tiles.All(part.Tiles.Contains))) continue;
+            // Yazının bir parçasını taşıyan bileşen bütün yazıya büyür; sığmıyorsa yazı kendi alanı olur.
+            var grown = text;
+            for (var index = 0; index < result.Count; index++)
+            {
+                var part = result[index];
+                if (!part.Tiles.Any(text.Tiles.Contains)) continue;
+                var union = new Cells(Math.Min(part.Cells.Left, grown.Cells.Left), Math.Min(part.Cells.Top, grown.Cells.Top),
+                                      Math.Max(part.Cells.Right, grown.Cells.Right), Math.Max(part.Cells.Bottom, grown.Cells.Bottom));
+                if (union.Area > MaxShare * tiles.Length) continue;
+                grown = (union, [.. grown.Tiles.Union(part.Tiles).Order()]);
+                result.RemoveAt(index--);
+            }
+            result.Add(grown);
+        }
+        return result;
+    }
+
     /// <summary>Çeviri durdu ya da oturum sıfırlandı: alanlar ve karo durumu silinir.</summary>
     public void Reset()
     {
@@ -569,6 +631,7 @@ public sealed class ScreenTextDetector
             menuFloor = null;
             dialogueAt = null;
             listAt = null;
+            mapNotedAt = null;
             infoBox = null;
             infoTrack.Reset();
             mapPanelSeen = null;
@@ -974,7 +1037,8 @@ public sealed class ScreenTextDetector
         NotePanel(panel, quietShare);
         // Harita düzeni yerinde: menü sürer (MenuLifeMs dolmaz, bileşen ve sakin zemin şartı aranmaz); oyuncu haritaya
         // hareketsiz baksa da, harita kayıp kararsa da liste, görev kartı ve tuş çubuğu menü alanı kalır (#1365).
-        if (panel is not null)
+        // Haritanın tuş çubuğu ekrandaysa (NoteMap) açık menü yan panel olmasa da sürer (CS-37EEVX).
+        if (panel is not null || (menu && MapNoted(now)))
         {
             if (!menu) menuEnteredAt = now;
             if (components.Count > 0) menuAnchors = components.SelectMany(item => item.Tiles).ToHashSet();
@@ -1230,7 +1294,7 @@ public sealed class ScreenTextDetector
         return [.. items.Select(item => (item.Cells, item.Tiles))];
     }
 
-    private void Update(List<(Cells Cells, List<int> Tiles)> components, bool[] candidate, long now, bool inMenu)
+    private void Update(List<(Cells Cells, List<int> Tiles)> components, bool[] candidate, long now, bool inMenu, int limit)
     {
         var closed = menu && !inMenu;
         menu = inMenu;
@@ -1246,7 +1310,7 @@ public sealed class ScreenTextDetector
             var existing = tracked.Where(item => !matched.Contains(item)).FirstOrDefault(item => item.Cells.Overlap(cells) >= KeepOverlap);
             if (existing is null)
             {
-                if (tracked.Count >= (inMenu ? MenuMaxAreas : MaxAreas)) continue;
+                if (tracked.Count >= limit) continue;
                 existing = new Tracked(ScreenTextAreas.Prefix + ++counter, cells, list, now);
                 tracked.Add(existing);
             }
