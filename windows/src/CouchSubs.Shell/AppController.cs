@@ -3468,6 +3468,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 + $"yalnızca oyun paketi: {(!demoMode && settings.UsesPackOnlySubtitles() ? "açık" : "kapalı")}, "
                 + $"görüntü: {(demoMode ? "deneme modu" : readsCapture ? IsXbox ? "seçilen pencere (Xbox, bağlanılmaz)" : "seçilen pencere" : IsXbox ? "Xbox" : readsWindow ? "Remote Play penceresi" : "PS5")}"
                 + $", {SessionSummary.Output(settings)}, {ocrSummary}, {SessionSummary.ScreenText(settings)}, {SessionSummary.ScreenTextKinds(settings)}, {SessionSummary.Packs(settings)}");
+            if (OwnAreas.Summary(settings.WatchedAreas()) is { } ownAreas) SubtitleLog.Write(ownAreas);
             // Dinlenen port her oturumda günlüğe (#1709: 8787 başka uygulamadaydı, günlükte görünmüyordu).
             SubtitleLog.Write(serverStarted ? PortLogLine() : "Altyazı sunucusu açılamadı; TV bağlanamaz");
             // Wi-Fi bandı ve sinyali: kopan ağın nedeni günlükten okunabilsin (CS-FP6D4M; Mac/Android ile aynı).
@@ -5221,13 +5222,15 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 // olarak bulunur, hazır alan o sırada okunmaz (RegionWatcher.YieldingPresets, #1391).
                 // Kenar bildirimi ve bildirim kartı (NoticeCard, #1443) kendi alanında okunur: başlığı ikinci kez ekran yazısı
                 // olmaz (Mac/iPhone ve Android aynı).
-                IReadOnlyList<CropRegion> excluded = [.. savedWatchedAreas.Select(item => item.Region),
+                // Kullanıcının kendi ek alanı ayrı verilir: içindeki yazı önerilmez, kenarını aşan yazı bütün önerilir (OwnAreas).
+                IReadOnlyList<CropRegion> owns = [.. savedWatchedAreas.Where(OwnAreas.IsOwn).Select(item => item.Region)];
+                IReadOnlyList<CropRegion> excluded = [.. savedWatchedAreas.Where(item => !OwnAreas.IsOwn(item)).Select(item => item.Region),
                                                       .. Volatile.Read(ref noticeAreas).Select(item => item.Region),
                                                       .. phoneArea is null or { Parked: true } ? [] : new[] { phoneArea.Region },
                                                       .. phoneSeen && phoneBounds is { } bounds ? new[] { ScreenTextDetector.PaddedPhone(bounds) } : [],
                                                       .. WindowPicture.Outside(picture)];
                 var subtitle = settings.Region;
-                _ = Task.Run(() => SampleScreenText(detector, frame, arrived, excluded, subtitle));
+                _ = Task.Run(() => SampleScreenText(detector, frame, arrived, excluded, subtitle, owns));
             }
         }
         finally { Monitor.Exit(regionGate); }
@@ -5235,12 +5238,13 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
         if (requestWatcher) post(UpdateRegionWatcher);
     }
 
-    private void SampleScreenText(ScreenTextDetector detector, Frame frame, long arrived, IReadOnlyList<CropRegion> excluded, CropRegion subtitle)
+    private void SampleScreenText(ScreenTextDetector detector, Frame frame, long arrived, IReadOnlyList<CropRegion> excluded, CropRegion subtitle,
+                                  IReadOnlyList<CropRegion> owns)
     {
         var requestWatcher = false;
         try
         {
-            detector.Sample(frame, arrived, excluded, subtitle);
+            detector.Sample(frame, arrived, excluded, subtitle, owns);
             var next = detector.Areas;
             lock (regionGate)
             {

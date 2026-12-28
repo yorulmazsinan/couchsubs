@@ -234,15 +234,17 @@ public sealed class ScreenTextDetector
     }
 
     /// <summary>
-    /// Kareyi örnekler ve alanları günceller. <paramref name="excluded"/>: kullanıcının etkin ek alanları ve hazır alanlar
-    /// (merkezi bunların içinde kalan karo aday olmaz). <paramref name="subtitle"/>: altyazı alanı; menü durumunda dışlanmaz
-    /// (menünün alttaki satırları ve tuş çubuğu da okunur). Alan listesi değiştiyse true.
+    /// Kareyi örnekler ve alanları günceller. <paramref name="excluded"/>: kenar bildirimi, telefon (merkezi bunların içinde
+    /// kalan karo aday olmaz). <paramref name="subtitle"/>: altyazı alanı; menü durumunda dışlanmaz (menünün alttaki satırları
+    /// ve tuş çubuğu da okunur). <paramref name="owns"/>: kullanıcının okunan ek alanları; içlerinde kalan yazı önerilmez,
+    /// kenarlarını aşan yazı bütün önerilir (<see cref="Whole"/>). Alan listesi değiştiyse true.
     /// </summary>
-    public bool Sample(Frame frame, long now, IReadOnlyList<CropRegion> excluded, CropRegion? subtitle = null)
+    public bool Sample(Frame frame, long now, IReadOnlyList<CropRegion> excluded, CropRegion? subtitle = null,
+                       IReadOnlyList<CropRegion>? owns = null)
     {
         try
         {
-            return SampleLocked(frame, now, excluded, subtitle);
+            return SampleLocked(frame, now, excluded, subtitle, owns ?? []);
         }
         finally
         {
@@ -259,7 +261,7 @@ public sealed class ScreenTextDetector
         }
     }
 
-    private bool SampleLocked(Frame frame, long now, IReadOnlyList<CropRegion> excluded, CropRegion? subtitle)
+    private bool SampleLocked(Frame frame, long now, IReadOnlyList<CropRegion> excluded, CropRegion? subtitle, IReadOnlyList<CropRegion> owns)
     {
         lock (gate)
         {
@@ -271,6 +273,9 @@ public sealed class ScreenTextDetector
             var paperAnywhere = new bool[tiles.Length];
             var paper = new bool[tiles.Length];
             var dimOnly = new bool[tiles.Length];
+            // Kendi ek alanların içindeki yazı karoları (menü kanıtı değildir; bkz. Whole).
+            var inner = new bool[tiles.Length];
+            var innerAnywhere = new bool[tiles.Length];
             var surface = new bool[tiles.Length];
             var toneOf = new double[tiles.Length];
             // Soluk görüntü (#1385, DimTone): karenin parlaklık dağılımına bakılır; soluksa noktalar açılarak ölçülür.
@@ -290,7 +295,7 @@ public sealed class ScreenTextDetector
             var onPage = pageSeen.Select(seen => seen is { } at && now - at <= PageHoldMs).ToArray();
             pageReach = PrintedPage.Reach(onPage);
             // GTA 6 bilgi kutusu (#1897, InfoBox): kendi alanıdır, karoları aday olmaz, o durdukça menü açılmaz.
-            NoteInfoBox(InfoBox.Find(frame), now, subtitle is { } avoided ? [.. excluded, avoided] : excluded);
+            NoteInfoBox(InfoBox.Find(frame), now, subtitle is { } avoided ? [.. excluded, avoided] : excluded, owns);
             CropRegion? boxed = infoBox is { } shown ? Padded(shown) : null;
             for (var row = 0; row < Rows; row++)
                 for (var column = 0; column < Columns; column++)
@@ -334,11 +339,15 @@ public sealed class ScreenTextDetector
                                   && !onPage[index] && !Excluded(column, row, excluded)
                                   && !(boxed is { } held && Touches(index, held));
                     var outsideSubtitle = subtitle is not { } area || !Excluded(column, row, [area]);
-                    anywhere[index] = textLike && allowed;
+                    var owned = Excluded(column, row, owns);
+                    var onPaper = !textLike && paperLike && allowed && now - tile.InkSince >= StableMs;
+                    anywhere[index] = textLike && allowed && !owned;
                     candidate[index] = anywhere[index] && outsideSubtitle;
                     dimOnly[index] = !lightOnDark && dim;
-                    paperAnywhere[index] = !textLike && paperLike && allowed && now - tile.InkSince >= StableMs;
+                    paperAnywhere[index] = onPaper && !owned;
                     paper[index] = paperAnywhere[index] && outsideSubtitle;
+                    innerAnywhere[index] = owned && ((textLike && allowed) || onPaper);
+                    inner[index] = owned && textLike && allowed && outsideSubtitle;
                     surface[index] = PaperSurface(m);
                     toneOf[index] = m.Mean;
                 }
@@ -351,12 +360,14 @@ public sealed class ScreenTextDetector
             var classic = candidate.Select((value, index) => value && !dimOnly[index]).ToArray();
             var inMenu = IsMenu([.. Components(classic), .. cards], classic, now, cards.Count > 0);
             // Menüde altyazı alanındaki satırlar da menünün parçasıdır (alttaki seçenekler, tuş çubuğu).
-            if (inMenu) candidate = anywhere.Select((value, index) => value || paperAnywhere[index]).ToArray();
+            if (inMenu) (candidate, inner) = (anywhere.Select((value, index) => value || paperAnywhere[index]).ToArray(), innerAnywhere);
             var all = Components(candidate);
             // Menü dışında yalnız arayüz kanıtı olan bileşen alan olur: düz panel zemini ve yerinde sabitlik. Oyun dünyasındaki
             // yazı (poster, plaka, tabela) dokulu zeminde ya da kamerayla kayarak durur, çevrilmez.
             List<(Cells Cells, List<int> Tiles)> components;
-            if (inMenu) components = MenuColumns(all);
+            // Kendi alanın kenarını aşan yazı menüde sütunlar birleşmeden bütünlenir: sütun ekranın büyük bölümünü kaplıyorsa
+            // yazı kesik kalmasın.
+            if (inMenu) components = MenuColumns(Whole(all, candidate, inner, int.MaxValue, _ => true));
             else
             {
                 // Bölgeleri kesişen bileşenler tek alan (tuş çubuğu iki alana bölünüp kesik okunuyordu); sütunda hizalı en az üç
@@ -367,9 +378,62 @@ public sealed class ScreenTextDetector
                 components = [.. merged.Where((item, index) => IsInterface(item.Cells, item.Tiles, now)
                                                              || ((aligned[index] || RowsAligned(item.Tiles)) && item.Tiles.All(tile => now - tiles[tile].StableSince >= UiStableMs)))];
             }
-            Update([.. components.OrderByDescending(item => item.Tiles.Count).Take(inMenu ? MenuMaxAreas : MaxAreas)], candidate, now, inMenu);
+            List<(Cells Cells, List<int> Tiles)> ranked = [.. components.OrderByDescending(item => item.Tiles.Count).Take(inMenu ? MenuMaxAreas : MaxAreas)];
+            Update(inMenu ? ranked : Whole(ranked, candidate, inner, MaxAreas, text => IsInterface(text.Cells, text.Tiles, now)),
+                   candidate.Select((value, index) => value || inner[index]).ToArray(), now, inMenu);
             return !before.SequenceEqual(Current());
         }
+    }
+
+    /// <summary>
+    /// Kendi ek alanın kenarını aşan yazının alanı bütün yazıyı kapsar (<see cref="OwnAreas"/>, CS-HHF85X: "Bildirim" alanı
+    /// görev kartının ortasından geçince otomatik alan kartın yalnız dışarıda kalan yarısını buluyordu).
+    /// <paramref name="ranked"/>: kendi alanların dışında (<paramref name="outer"/>) bulunan alanlar; içerideki karolarla
+    /// (<paramref name="inner"/>) aynı bileşende olan alan bütün bileşene büyür, ekranın büyük bölümünü kaplayacaksa bütün
+    /// yazı ayrı alan olur. Yazının dışarıda kalan ucu tek başına alan olmayacak kadar küçükse bütünü arayüz yazısıysa
+    /// (<paramref name="accepts"/>; menüde hep) önerilir. Mac/iPhone ve Android aynı.
+    /// </summary>
+    private static List<(Cells Cells, List<int> Tiles)> Whole(List<(Cells Cells, List<int> Tiles)> ranked, bool[] outer, bool[] inner,
+                                                              int limit, Func<(Cells Cells, List<int> Tiles), bool> accepts)
+    {
+        var result = new List<(Cells Cells, List<int> Tiles)>();
+        if (!inner.Contains(true)) return ranked;
+        // Yalnız bitişik karolar: yakındaki başka yazı (listenin üstündeki sekmeler) aynı yazı sayılmaz.
+        var joined = Components(outer.Select((value, index) => value || inner[index]).ToArray(), whole: true)
+            .Where(text => text.Tiles.Any(index => inner[index]) && text.Tiles.Any(index => outer[index])).ToList();
+        static (Cells Cells, List<int> Tiles) Item(IEnumerable<int> tiles)
+        {
+            List<int> list = [.. tiles.Distinct().Order()];
+            return (new Cells(list.Min(i => i % Columns), list.Min(i => i / Columns), list.Max(i => i % Columns), list.Max(i => i / Columns)), list);
+        }
+        static bool Fits(Cells cells) => cells.Area <= MaxShare * Columns * Rows;
+        var used = new HashSet<int>();
+        foreach (var area in ranked)
+        {
+            var parts = Enumerable.Range(0, joined.Count).Where(index => joined[index].Tiles.Any(area.Tiles.Contains)).ToList();
+            var inside = parts.SelectMany(index => joined[index].Tiles).ToHashSet();
+            var grown = Item(area.Tiles.Concat(inside));
+            if (parts.Count == 0) result.Add(area);
+            else if (Fits(grown.Cells))
+            {
+                // İki dış parça aynı yazının uçları (kendi alan ortasından geçiyor): tek alan.
+                var same = result.FindIndex(item => item.Tiles.Any(grown.Tiles.Contains));
+                if (same >= 0 && Item(grown.Tiles.Concat(result[same].Tiles)) is var both && Fits(both.Cells)) result[same] = both;
+                else result.Add(grown);
+            }
+            else if (parts.All(index => Fits(joined[index].Cells)))
+            {
+                // Alan yazının ucunu başka yazıyla (sekmeler) birleştirmiş: bütün yazı kendi alanı olur, kalanı eski alan.
+                List<int> rest = [.. area.Tiles.Where(tile => !inside.Contains(tile))];
+                if (rest.Count > 0) result.Add(Item(rest));
+                result.AddRange(parts.Where(index => !used.Contains(index)).Select(index => joined[index]));
+            }
+            else result.Add(area);
+            used.UnionWith(parts);
+        }
+        for (var index = 0; index < joined.Count && result.Count < limit; index++)
+            if (!used.Contains(index) && Fits(joined[index].Cells) && accepts(joined[index])) result.Add(joined[index]);
+        return [.. result.Take(limit)];
     }
 
     /// <summary>
@@ -440,16 +504,19 @@ public sealed class ScreenTextDetector
     private CropRegion? infoBox;
     private readonly InfoBox.Track infoTrack = new();
 
-    /// <summary>Bilgi kutusu izlenir; en az yarısı altyazı alanının, kullanıcının ek alanının ya da telefonun içindeyse kendi alanı olmaz.</summary>
-    private void NoteInfoBox(TextBox? found, long now, IReadOnlyList<CropRegion> avoid)
+    /// <summary>
+    /// Bilgi kutusu izlenir; en az yarısı altyazı alanının ya da telefonun içindeyse, bütün yazısı kullanıcının ek alanının
+    /// içindeyse (<see cref="OwnAreas.HoldsBox"/>) kendi alanı olmaz. Ek alanın kenarını aşan kutuyu kendi alanı bütün okur.
+    /// </summary>
+    private void NoteInfoBox(TextBox? found, long now, IReadOnlyList<CropRegion> avoid, IReadOnlyList<CropRegion> owns)
     {
         CropRegion? free = infoTrack.Next(found, now) is { } box ? new CropRegion(box.Top, box.Bottom, box.Left, box.Right) : null;
-        if (free is { } r && avoid.Any(other =>
+        if (free is { } r && (owns.Any(own => OwnAreas.HoldsBox(own, r)) || avoid.Any(other =>
             {
                 var w = Math.Min(r.Right, other.Right) - Math.Max(r.Left, other.Left);
                 var h = Math.Min(r.Bottom, other.Bottom) - Math.Max(r.Top, other.Top);
                 return w > 0 && h > 0 && w * h >= 0.5 * (r.Right - r.Left) * (r.Bottom - r.Top);
-            })) free = null;
+            }))) free = null;
         if (free is null != infoBox is null) notes.Add(free is { } line ? InfoBox.FoundLine(line) : InfoBox.GoneLine);
         infoBox = free;
         if (free is null) return;

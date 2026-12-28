@@ -861,13 +861,15 @@ class TranslationService : Service() {
         val phone = if (phoneSeen) phoneBounds else null
         // Kenar bildirimi ve bildirim kartı (NoticeCard, #1443) kendi alanında okunur: başlığı ikinci kez ekran yazısı olmaz
         // (Mac/iPhone ve Windows aynı).
-        val excluded = extraAreas.map { it.region } + noticeAreas.map { it.region } +
+        // Kullanıcının kendi ek alanı ayrı verilir: içindeki yazı önerilmez, kenarını aşan yazı bütün önerilir ([OwnAreas]).
+        val owns = extraAreas.filter(com.couchsubs.mobile.core.OwnAreas::isOwn).map { it.region }
+        val excluded = extraAreas.filterNot(com.couchsubs.mobile.core.OwnAreas::isOwn).map { it.region } + noticeAreas.map { it.region } +
             listOfNotNull(phone?.let { com.couchsubs.mobile.core.ScreenTextDetector.paddedPhone(it) })
         val subtitle = region
         try {
             detectorWork.execute {
                 try {
-                    autoAreas = detector.update(sample, excluded, subtitle = subtitle)
+                    autoAreas = detector.update(sample, excluded, subtitle = subtitle, owns = owns)
                 } finally {
                     detector.finished()
                 }
@@ -996,6 +998,11 @@ class TranslationService : Service() {
         // Ayar ve paket özeti kalıcı günlüğe de (CS-23K2TN: oyun dili ve paketlerin durumu ceviri.log'da görünmüyordu).
         com.couchsubs.mobile.translation.TranslationLog.write("oturum başladı: " +
             com.couchsubs.mobile.settings.SessionLogSummary.of(settings))
+        // Kullanıcının kendi ek alanlarının yeri (CS-HHF85X; Mac/iPhone ve Windows ile aynı satır): logcat'e ve ceviri.log'a.
+        com.couchsubs.mobile.core.OwnAreas.summary(settings.extraAreas.watched(settings.areaPreset))?.let {
+            Log.i(TAG, it)
+            com.couchsubs.mobile.translation.TranslationLog.write(it)
+        }
         // Wi-Fi bandı ve sinyali: kopan telefon ağının nedeni günlükten okunabilsin (CS-FP6D4M; Mac/Windows ile aynı).
         logWifi()
         // breadcrumb kalıcı ceviri.log'a da yazar.

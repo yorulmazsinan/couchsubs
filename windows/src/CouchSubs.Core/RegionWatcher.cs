@@ -178,6 +178,8 @@ public sealed partial class RegionWatcher
         public byte[]? ShownTrace;
         /// <summary>Bir önceki turun izi (<see cref="BigChangeShare"/> için; <see cref="Signature"/> yalnız okumada güncellenir).</summary>
         public byte[]? PassSignature;
+        /// <summary>Son okumada kendi ek alanın kenarını aşan yazının satırları (<see cref="OwnAreas.Split"/>, kareye oranla).</summary>
+        public IReadOnlyList<TextBox> Cut = [];
         public int NextPhoneBlock;
         public (string Prefix, double X, double Y)[] PhoneOrderAnchors = [];
         /// <summary>Son taze telefon okumasının balonları (yazı, telefona oranlı üst kenar): kaydırmayı tanımak için.</summary>
@@ -658,6 +660,96 @@ public sealed partial class RegionWatcher
     /// <summary>Son turda öbürüne yol verdiği için okunmayan alanlar (<see cref="YieldingPresets"/>; günlüğe değişince yazılır).</summary>
     private HashSet<string> yieldLogged = [];
 
+    /// <summary>Kendi ek alanların kenarını aşan, otomatik alanın bütün okuduğu yazılar (<see cref="OwnAreas"/>).</summary>
+    private readonly OwnAreaYield ownYield = new();
+    /// <summary>Bu turda okunan kendi ek alanların yeri.</summary>
+    private volatile IReadOnlyList<CropRegion> ownRegions = [];
+
+    /// <summary>
+    /// Bu alan kendi ek alanların kenarını aşan yazıyı bütün okuyabilir: onlardan birine taşan otomatik alan ve bilgi kutusu
+    /// (kenar bildirimi ve görev satırı kendi kurallarıyla).
+    /// </summary>
+    private bool ReadsAcrossOwn(WatchedArea area) =>
+        ((area.Auto && !ScreenNotices.IsNotice(area.Id) && area.Id != MissionLine.AreaId) || InfoBox.IsBox(area.Id))
+        && ownRegions.Any(own => area.Region.Left < own.Right && area.Region.Right > own.Left
+                                 && area.Region.Top < own.Bottom && area.Region.Bottom > own.Top);
+
+    /// <summary>Kendi ek alanlar kenarlarını aşan yazıyı okuyan alanlardan sonra okunur (<see cref="OwnAreas"/>); böyle yazı yoksa sıra değişmez.</summary>
+    private IReadOnlyList<WatchedArea> OwnAreasLast(IReadOnlyList<WatchedArea> areas)
+    {
+        var owns = areas.Where(OwnAreas.IsOwn).ToList();
+        ownRegions = [.. owns.Select(area => area.Region)];
+        ownYield.Expire(now());
+        ownYield.Keep([.. owns.Select(area => area.Id)]);
+        return ownYield.Any || areas.Any(ReadsAcrossOwn) ? [.. areas.Where(area => !OwnAreas.IsOwn(area)), .. owns] : areas;
+    }
+
+    /// <summary>
+    /// Kendi ek alan, kenarını aşan yazıyı bütün okuyan alana yol verir ya da yazı kalkınca yeniden okur (<see cref="OwnAreas"/>):
+    /// yazının kesik kutusu kalkar, alandaki başka yazının kutusu kalır. true: alan bu tur okunmaz (bütün yazı okundu ama
+    /// henüz çizilmedi; kesik kutu o zamana dek yerinde kalır). Mac/iPhone ve Android aynı.
+    /// </summary>
+    private bool YieldOwn(WatchedArea area, Dictionary<string, State> map, int started)
+    {
+        var taken = ownYield.In(area.Region, now());
+        State? state;
+        lock (map) state = map.GetValueOrDefault(area.Id);
+        if (ownYield.Switch(area.Id, taken.Key) is { } before)
+        {
+            if (before.Length == 0) Log?.Invoke(OwnAreas.YieldLine(area.Name));
+            if (taken.IsEmpty) Log?.Invoke(OwnAreas.BackLine(area.Name));
+            // Okuma baştan başlar: bekleyen kesik okuma çizilmesin, bırakılan yazı görüntü değişmese de yeniden okunsun.
+            if (state is not null) Reread(state);
+        }
+        if (taken.IsEmpty || state is not { HoldsBox: true }) return false;
+        IReadOnlyList<TextBox> boxes = state.RenderedBlocks is { } blocks ? [.. blocks.Select(block => block.Item.Box)]
+            : state.RenderedBox is { } single ? [single] : [];
+        if (!boxes.Any(box => OwnAreas.Covers(taken.Drawn, box))) return boxes.Any(box => OwnAreas.Covers(taken.Waiting, box));
+        var kept = (state.RenderedBlocks ?? []).Where(block => !OwnAreas.Covers(taken.Drawn, block.Item.Box)).ToList();
+        if (kept.Count == 0)
+        {
+            if (Volatile.Read(ref session) != started) return false;
+            lock (map) map.Remove(area.Id);
+            Emit(area.Id, "", null);
+            return false;
+        }
+        var text = string.Join("\n", kept.Select(block => block.Item.Translation));
+        SendTracked(area, state, started, text, state.RenderedBox, state.RenderedLineHeight, null, [.. kept.Select(block => block.Item)]);
+        state.Shown = state.ShownText = "";
+        state.ShownIcons = 0;
+        state.RenderedKey = null;
+        state.RenderedText = text;
+        state.RenderedIcons = null;
+        state.RenderedBox = null;
+        state.RenderedLineHeight = null;
+        state.RenderedLayout = null;
+        state.RenderedBlocks = kept;
+        Reread(state);
+        return false;
+
+        static void Reread(State state)
+        {
+            state.Signature = null;
+            state.LastReadCrop = null;
+            state.LastRead = null;
+            state.Candidate = null;
+        }
+    }
+
+    /// <summary>
+    /// Kenarı aşan yazıyı okuyan alanın (<see cref="ReadsAcrossOwn"/>) okuması: çizilecek bloklar kaydedilir. Kapalı türün,
+    /// gürültünün yazısı kaydedilmez; onu kendi alan eskisi gibi okur.
+    /// </summary>
+    private void NoteAcrossOwn(Candidate candidate, WatchedArea area, IReadOnlyList<TextBox> cut)
+    {
+        var readable = candidate.Key.Length > 0
+            && !(area.Auto && Allows is { } allows && Kind(area, candidate, MapShown(area)) is { } kind && !allows(kind))
+            && !(area.Auto && ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), area.Menu || IsUiLabel(candidate)));
+        IEnumerable<TextBox> blocks = candidate.Blocks is { } list ? list.Select(block => block.Box)
+            : candidate.Box is { } box ? [box] : [];
+        ownYield.Read(area.Id, readable ? [.. blocks.Where(block => cut.Any(line => OwnAreas.Covers([block], line)))] : [], now());
+    }
+
     private async Task PassAreasAsync(Frame frame, IReadOnlyList<WatchedArea> all, int started, bool regularDue, bool confirmOnly, bool phoneDue)
     {
         // Ayarlar'da kapalı türün alanı (menü, hazır yardım/mesaj alanı, görev satırı) okunmaz; kutusu kalkar.
@@ -708,7 +800,7 @@ public sealed partial class RegionWatcher
             consoleHeld.RemoveWhere(id => !ids.Contains(id));
         }
         RefreshConsole();
-        foreach (var area in areas)
+        foreach (var area in OwnAreasLast(areas))
         {
             var current = Latest();
             if (area.PanelLifetime.HasValue)
@@ -722,8 +814,17 @@ public sealed partial class RegionWatcher
                     Timing.Add(StagePhone, System.Diagnostics.Stopwatch.GetElapsedTime(phoneBegun));
                 }
             }
-            else if ((regularDue || confirmOnly) && (current is null || current.Value.Areas.Contains(area)))
+            else if ((regularDue || confirmOnly) && (current is null || current.Value.Areas.Contains(area))
+                     && !(OwnAreas.IsOwn(area) && YieldOwn(area, map, started)))
+            {
                 await VisitAsync(area, current?.Frame ?? frame, map, started, confirmOnly).ConfigureAwait(false);
+                if (ReadsAcrossOwn(area))
+                {
+                    State? visited;
+                    lock (map) visited = map.GetValueOrDefault(area.Id);
+                    ownYield.Offered(area.Id, [.. (visited?.RenderedBlocks ?? []).Select(block => block.Item.Box)], now());
+                }
+            }
             server.RegionsAlive();
             if (Volatile.Read(ref session) != started) return;
         }
@@ -795,6 +896,7 @@ public sealed partial class RegionWatcher
         screenLock.Release("oyunun görüntü alanı değişti");
         screenLock.DropCache();
         lock (observedBlocks) observedBlocks.Clear();
+        ownYield.Clear();
         foreach (var id in cleared)
         {
             if (ScreenLock.Covers(id)) server.SendRegion(id, "", null);
@@ -1045,7 +1147,11 @@ public sealed partial class RegionWatcher
                 }
             }
         }
-        if (!(candidate.Key.Length == 0 && candidate.Unsure.Count > 0)) NoteObserved(candidate, area);
+        if (!(candidate.Key.Length == 0 && candidate.Unsure.Count > 0))
+        {
+            NoteObserved(candidate, area);
+            if (ReadsAcrossOwn(area)) NoteAcrossOwn(candidate, area, state.Cut);
+        }
         if (!candidate.Unsure.SequenceEqual(state.UnsureLogged))
         {
             state.UnsureLogged = candidate.Unsure;
@@ -1435,6 +1541,26 @@ public sealed partial class RegionWatcher
             var barred = reading;
             reading = ScreenTextKinds.WithoutButtonBar(reading);
             tally.Dropped("tuş çubuğu", barred.Lines, reading.Lines);
+        }
+        // Kendi ek alanın kenarını aşan yazı bütün okunur ve bir kez çizilir (OwnAreas): otomatik alan kendi alanın tamamen
+        // içindeki yazıyı, kendi alan da otomatik alanın bütün okuduğu yazıyı bırakır. Mac/iPhone ve Android aynı.
+        var across = ReadsAcrossOwn(area);
+        if (across || OwnAreas.IsOwn(area))
+        {
+            var place = new TextBox(area.Region.Left, area.Region.Top, area.Region.Right, area.Region.Bottom);
+            var shared = reading;
+            var boxes = shared.Lines.Select(line => line.Box?.PlacedIn(place)).ToList();
+            if (across)
+            {
+                // Bu alanın da kenarında kesilen yazı bütün değildir: iki yol da eskisi gibi okur.
+                var clipped = Enumerable.Range(0, shared.Lines.Count).Where(index => CutAtAreaEdge(shared.Lines[index], area.Region)).ToHashSet();
+                var (cut, inside) = OwnAreas.Split(boxes, ownRegions, clipped, ownYield.Holds(area.Id));
+                state.Cut = [.. cut.Select(index => boxes[index]!.Value)];
+                if (inside.Count > 0) reading = new Reading([.. shared.Lines.Where((_, index) => !inside.Contains(index))]);
+            }
+            else if (ownYield.In(area.Region, now()) is { IsEmpty: false } taken)
+                reading = new Reading([.. shared.Lines.Where((_, index) => !(boxes[index] is { } box && OwnAreas.Covers(taken.Boxes, box)))]);
+            tally.Dropped("kendi ek alan", shared.Lines, reading.Lines);
         }
         // Kullanıcının kendi ek alanı da (#1324: "Telefon (sağ alt)" alanındaki tuş ipuçları) hazır ve otomatik alan gibi
         // özgün stilinde, grup grup ve çizim kipiyle (yanına yazma, ikiz kutu) çizilir: önceden tek kutu tuş simgelerinin
@@ -2501,6 +2627,7 @@ public sealed partial class RegionWatcher
             state.RenderedText = "";
             state.RenderedBox = null;
             state.RenderedLineHeight = null;
+            ownYield.Reject(area.Id, now());
             if (Volatile.Read(ref session) == started) Rejected?.Invoke(area.Id);
             return;
         }
@@ -3595,6 +3722,7 @@ public sealed partial class RegionWatcher
             consoleHeld.Clear();
             consoleScreen = false;
         }
+        ownYield.Reset();
         if (screenLock.Holds) anyShown = true;
         screenLock.Reset();
         if (anyShown) server.ClearRegions();

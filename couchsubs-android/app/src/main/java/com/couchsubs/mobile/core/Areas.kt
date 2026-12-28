@@ -1995,6 +1995,11 @@ class RegionWatcher(
     private val observedBlocks = HashMap<String, List<ScreenLock.Block>>()
     /** Alanın gürültü/sahne yazısı sayılıp çizilmeyen okuması; aynı okuma kilidin bloklarına girmez. */
     private val rejectedKeys = HashMap<String, String>()
+    /** Kendi ek alanların kenarını aşan, otomatik alanın bütün okuduğu yazılar ([OwnAreas]). */
+    private val ownYield = OwnAreaYield()
+    /** Bu turda okunan kendi ek alanların yeri. */
+    @Volatile private var ownRegions: List<CropRegion> = emptyList()
+
     /**
      * Konsolun Türkçe arayüzü (#1576): kilidin altındaki alanların son okumasındaki konsol arayüzü satırı sayısı
      * ([TurkishText.consoleLines]). Toplam [TurkishText.CONSOLE_SCREEN_LINES] ve üstüyse ekran konsolun Türkçe arayüzüdür
@@ -2072,6 +2077,7 @@ class RegionWatcher(
         cleared.addAll(held)
         screenLock.release("telefon açıldı")
         synchronized(observedBlocks) { observedBlocks.clear() }
+        ownYield.clear()
         for (id in cleared) sender.sendRegion(id, "", null, null)
     }
 
@@ -2262,9 +2268,14 @@ class RegionWatcher(
         // Tur dönüyor: TV'deki alanlar yenilenebilir (#1271). Tur takılırsa (donma) yenileme durur, TV alanları kendisi kaldırır.
         sender.regionsAlive()
         try {
-            for ((area, crop) in crops) {
+            for ((area, crop) in ownAreasLast(crops)) {
                 if (started != session) return
+                if (isOwnArea(area) && yieldOwn(area, started)) continue
                 visit(area, crop, started)
+                if (readsAcrossOwn(area)) {
+                    val blocks = synchronized(lock) { states[area.id]?.renderedBlocks }
+                    ownYield.offered(area.id, blocks.orEmpty().map { it.second.box }, clock())
+                }
                 sender.regionsAlive()
             }
         } finally {
@@ -2305,6 +2316,86 @@ class RegionWatcher(
     private fun retainShown() {
         val orphans = sender.retainRegions(states.filterValues { it.holdsBox }.keys + screenLock.displayedIds)
         if (orphans.isNotEmpty()) onLog?.invoke("ek alan: sahipsiz kalan kutu kaldırıldı (${orphans.joinToString(", ")})")
+    }
+
+    /**
+     * Bu alan kendi ek alanların kenarını aşan yazıyı bütün okuyabilir: onlardan birine taşan otomatik alan ve bilgi kutusu
+     * (kenar bildirimi ve görev satırı kendi kurallarıyla).
+     */
+    private fun readsAcrossOwn(area: ExtraArea): Boolean {
+        val reader = (area.auto && !ScreenNotices.isNotice(area.id) && area.id != MissionLine.AREA_ID) || InfoBox.isBox(area.id)
+        return reader && ownRegions.any { own ->
+            area.region.left < own.right && area.region.right > own.left && area.region.top < own.bottom && area.region.bottom > own.top
+        }
+    }
+
+    /** Kendi ek alanlar kenarlarını aşan yazıyı okuyan alanlardan sonra okunur ([OwnAreas]); böyle yazı yoksa sıra değişmez. */
+    private fun ownAreasLast(crops: List<Pair<ExtraArea, Crop>>): List<Pair<ExtraArea, Crop>> {
+        val (owns, others) = crops.partition { isOwnArea(it.first) }
+        ownRegions = owns.map { it.first.region }
+        ownYield.expire(clock())
+        ownYield.keep(owns.map { it.first.id }.toSet())
+        return if (ownYield.any || others.any { readsAcrossOwn(it.first) }) others + owns else crops
+    }
+
+    /**
+     * Kendi ek alan, kenarını aşan yazıyı bütün okuyan alana yol verir ya da yazı kalkınca yeniden okur ([OwnAreas]): yazının
+     * kesik kutusu kalkar, alandaki başka yazının kutusu kalır. true: alan bu tur okunmaz (bütün yazı okundu ama henüz
+     * çizilmedi; kesik kutu o zamana dek yerinde kalır). Mac/iPhone ve Windows aynı.
+     */
+    private fun yieldOwn(area: ExtraArea, started: Int): Boolean {
+        val taken = ownYield.taken(area.region, clock())
+        val state = synchronized(lock) { states[area.id] }
+        // Okuma baştan başlar: bekleyen kesik okuma çizilmesin, bırakılan yazı görüntü değişmese de yeniden okunsun.
+        fun reread() {
+            state?.signature = null
+            state?.lastRead = null
+            state?.candidate = null
+        }
+        ownYield.switch(area.id, taken.key)?.let { before ->
+            if (before.isEmpty()) onLog?.invoke(OwnAreas.yieldLine(area.name))
+            if (taken.isEmpty) onLog?.invoke(OwnAreas.backLine(area.name))
+            reread()
+        }
+        if (taken.isEmpty || state == null || !state.holdsBox) return false
+        val rendered = state.renderedBlocks
+        val boxes = rendered?.map { it.second.box } ?: listOfNotNull(state.renderedBox)
+        if (boxes.none { OwnAreas.covers(taken.drawn, it) }) return boxes.any { OwnAreas.covers(taken.waiting, it) }
+        val kept = rendered.orEmpty().filterNot { OwnAreas.covers(taken.drawn, it.second.box) }
+        if (kept.isEmpty()) {
+            synchronized(lock) {
+                if (started != session) return false
+                emit(area.id, "", null, null)
+                states.remove(area.id)
+            }
+            return false
+        }
+        val text = kept.joinToString("\n") { it.second.translation }
+        synchronized(lock) {
+            if (started == session) sendBlocks(area, text, state.renderedBox, state.renderedLineHeight, null, kept.map { it.second })
+        }
+        state.shown = ""
+        state.shownText = ""
+        state.shownIcons = 0
+        state.renderedKey = null
+        state.renderedText = text
+        state.renderedIcons = null
+        state.renderedBox = null
+        state.renderedLineHeight = null
+        state.renderedLayout = null
+        state.renderedBlocks = kept
+        state.renderedStyles = null
+        reread()
+        return false
+    }
+
+    /**
+     * Kenarı aşan yazıyı okuyan alanın ([readsAcrossOwn]) kabul edilen okuması: çizilecek bloklar kaydedilir. Reddedilen okuma
+     * (kapalı tür, gürültü) kaydedilmez; onu kendi alan eskisi gibi okur.
+     */
+    private fun noteAcrossOwn(candidate: Candidate, area: ExtraArea, cut: List<TextBox>) {
+        val blocks = if (candidate.key.isEmpty()) emptyList() else candidate.blocks?.map { it.box } ?: listOfNotNull(candidate.box)
+        ownYield.read(area.id, blocks.filter { block -> cut.any { OwnAreas.covers(listOf(block), it) } }, clock())
     }
 
     /** Alanın son okumasındaki konsol arayüzü satırı sayısı ([consoleLines]); ekranın durumu yeniden değerlendirilir. */
@@ -2416,6 +2507,7 @@ class RegionWatcher(
                 // (alan listeden çıkar, kutusu kalkar; Mac/iPhone ve Windows'ta kararlı okumanın reddi).
                 state.rejectPending = false
                 state.lastRead = null
+                ownYield.reject(area.id, clock())
                 onAutoRejected?.invoke(area.id)
                 return
             }
@@ -2502,7 +2594,24 @@ class RegionWatcher(
             }
             Reading(emptyList())
         }
-        val own = if (ScreenTextKind.dropsButtonBar(area, allows)) ScreenTextKind.withoutButtonBar(source) else source
+        val barless = if (ScreenTextKind.dropsButtonBar(area, allows)) ScreenTextKind.withoutButtonBar(source) else source
+        // Kendi ek alanın kenarını aşan yazı bütün okunur ve bir kez çizilir ([OwnAreas]): otomatik alan kendi alanın tamamen
+        // içindeki yazıyı, kendi alan da otomatik alanın bütün okuduğu yazıyı bırakır. Mac/iPhone ve Windows aynı.
+        var own = barless
+        var cut = emptyList<TextBox>()
+        if (readsAcrossOwn(area)) {
+            val boxes = barless.lines.map { it.box?.placedIn(area.region.box) }
+            // Bu alanın da kenarında kesilen yazı bütün değildir: iki yol da eskisi gibi okur.
+            val clipped = barless.lines.indices.filter { cutAtAreaEdge(barless.lines[it], area.region) }.toSet()
+            val parts = OwnAreas.split(boxes, ownRegions, clipped, held = ownYield.holds(area.id))
+            cut = parts.cut.mapNotNull { boxes[it] }
+            if (parts.inside.isNotEmpty()) own = Reading(barless.lines.filterIndexed { index, _ -> index !in parts.inside })
+        } else if (isOwnArea(area)) {
+            val taken = ownYield.taken(area.region, clock()).boxes
+            if (taken.isNotEmpty()) {
+                own = Reading(barless.lines.filterNot { line -> line.box?.let { OwnAreas.covers(taken, it.placedIn(area.region.box)) } ?: false })
+            }
+        }
         // Okumadan önceki süzgeçlerin attığı satırlar da sayılır (#1774 tanısı; "yazı okunmadı" ret satırı).
         val tally = ReadTally(reading.lines.size)
         tally.dropped("telefon", reading.lines, shielded.kept.lines)
@@ -2510,7 +2619,8 @@ class RegionWatcher(
         tally.dropped("bilgi kutusu ya da tabela", offPage.lines, outside.lines)
         tally.dropped("altyazı", outside.lines, echoed.lines)
         tally.dropped("harita tuş çubuğu", echoed.lines, source.lines)
-        tally.dropped("tuş çubuğu", source.lines, own.lines)
+        tally.dropped("tuş çubuğu", source.lines, barless.lines)
+        tally.dropped("kendi ek alan", barless.lines, own.lines)
         // Otomatik alanda aynı satırın yan yana okunan parçaları tek satırdır; menüde alanın kenarında kesik satır çevrilmez
         // ([joinedPieces], [cutAtAreaEdge]; Sinan Bey beta.100 3380-3383).
         val pieced = if (!area.auto) own else {
@@ -2592,6 +2702,7 @@ class RegionWatcher(
                     state.holds = 0
                     state.candidate = null
                     state.rejectPending = true
+                    ownYield.read(area.id, emptyList(), clock())
                     clearIfUnsteady(candidate, area, state, before, crop.signature, started)
                     return
                 }
@@ -2599,6 +2710,7 @@ class RegionWatcher(
                 state.candidate = null
                 state.lastRead = null
                 state.rejectPending = false
+                ownYield.reject(area.id, clock())
                 onAutoRejected?.invoke(area.id)
                 return
             }
@@ -2638,6 +2750,7 @@ class RegionWatcher(
             }
         }
         noteObserved(candidate, area)
+        if (readsAcrossOwn(area)) noteAcrossOwn(candidate, area, cut)
         state.rejectPending = false
         // Çevirisi gösterilen alanda art arda boş okuma (görüntü değişirken) yazının gittiğini tek başına kanıtlamaz: kaldırma
         // kararı [clearIfUnsteady]'de (özgün yazının izi ya da süre).
@@ -3358,6 +3471,8 @@ class RegionWatcher(
             observedBlocks.clear()
             rejectedKeys.clear()
         }
+        ownYield.reset()
+        ownRegions = emptyList()
         consoleLines.clear()
         consoleHeld.clear()
         consoleScreen = false
