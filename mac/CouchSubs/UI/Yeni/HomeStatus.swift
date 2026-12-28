@@ -77,6 +77,11 @@ struct ProblemCard: View {
         }
         .frame(maxHeight: .infinity)
         .transition(.opacity.combined(with: .offset(y: -8)))
+        // Dil paketi Sistem Ayarları'ndan indirilir: uygulamaya dönünce kart kalkar.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard case .translator(.needsDownload) = problem else { return }
+            Task { await model.refreshTranslatorStatus() }
+        }
     }
 
     /// Bağlantı, okuma ve TV sorunlarında "Günlüğü Gönder"; izin, dil paketi ve boş alan kullanıcının kendi düzelteceği iş.
@@ -391,7 +396,7 @@ struct HomeTips: View {
         case .online:
             NoticeCard(text: OnlineIssueText.notice(model.onlineIssue, engine: model.settings.onlineEngine, server: model.settings.localAIServer,
                                                     keychainFailure: String(localized: "The API key could not be saved to the Mac keychain."),
-                                                    freeTranslation: Translator.isAvailable)) { EmptyView() }
+                                                    free: Translator.isAvailable ? model.translatorStatus : .unsupported)) { EmptyView() }
         case .autoScreenText:
             NoticeCard(text: String(localized: "Automatic on-screen text translation was turned off; you can turn it on in Settings › Reading › On-Screen Text.")) { EmptyView() }
         case .gamePhone:

@@ -188,10 +188,6 @@ struct HomeScreen: View {
                 }
                 .buttonStyle(.plain)
             }
-            // Dil paketi yalnız Apple çevirisinin kullanılabildiği sistemde (iOS 26 ve sonrası) istenir.
-            if model.translatorStatus == .needsDownload, #available(iOS 26, *) {
-                LanguagePackTile()
-            }
             TranslationProblemNotes()
             LogSendButton()
             DeveloperSignature()
@@ -545,9 +541,14 @@ private struct TranslationProblemNotes: View {
             if model.isRunning, model.onlineIssue != nil {
                 MobileNote(text: OnlineIssueText.notice(model.onlineIssue, engine: model.settings.onlineEngine, server: model.settings.localAIServer,
                                                         keychainFailure: String(localized: "The API key could not be saved to this iPhone's keychain."),
-                                                        freeTranslation: Translator.isAvailable))
+                                                        free: Translator.isAvailable ? model.translatorStatus : .unsupported))
             } else if model.translatorStatus == .unsupported, !Translator.isAvailable {
                 MobileNote(text: String(localized: "Apple's free translation needs iOS 26 or later. Game packs, DeepL and AI translation work on this device."))
+            }
+            // Dil paketi yalnız Apple çevirisinin kullanılabildiği sistemde (iOS 26 ve sonrası) istenir. Çeviri sürerken de:
+            // paket yokken Gemini'nin sınırı dolunca hiçbir satır çevrilmiyor, ekranda nedeni yazmıyordu (#1977).
+            if model.needsLanguagePack, #available(iOS 26, *) {
+                LanguagePackTile()
             }
         }
     }

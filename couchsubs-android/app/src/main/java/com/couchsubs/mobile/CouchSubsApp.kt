@@ -82,6 +82,15 @@ object Services {
         scope.launch(Dispatchers.IO) { xboxAuth.signOut() }
     }
 
+    /** Çeviri çalışmazken "İndir": ücretsiz çeviri modeli oyunun diliyle iner. */
+    internal fun downloadFreeModel() {
+        scope.launch(Dispatchers.IO) {
+            com.couchsubs.mobile.translation.MlKitTranslator(source = settings.sourceLanguage).use {
+                com.couchsubs.mobile.translation.FreeModel.prepare(it, required = true)
+            }
+        }
+    }
+
     /** Konsol kurulu mu: ana ekranda "Çeviriyi Başlat" bununla açılır, konsol türü değişince çeviri bununla yeniden başlar. */
     fun consoleReady(): Boolean =
         if (settings.xbox) settings.xboxConsole != null && xboxAuth.signedIn else settings.console != null
@@ -134,6 +143,7 @@ object Services {
             }
         }
         settings = AppSettings(app)
+        com.couchsubs.mobile.translation.FreeModel.init(app)
         Backend.init(app)
         // Yakalanmamış Java hatasının yığını files/cokme'ye ("Günlüğü gönder"in çökme bölümü); Crashlytics'e de gider.
         com.couchsubs.mobile.core.CrashSummaries.installJavaCrashLog(crashFolder(app))

@@ -223,6 +223,7 @@ fun MainScreen(
                         NoteTile(stringResource(ConsoleText.unpairedNote(xbox)), Tokens.Color.secondary)
                     }
                     AnimatedNote(status.error) { LogSendButton() }
+                    FreeModelNote()
                     TvAppUpdateCard(onTvUpdate)
                     // Perde: TV önizlemesi kahraman alan; altyazının nerede görüneceğini gösterir, dokununca hedef seçilir.
                     val targetLabel = targetName(settings)
@@ -459,6 +460,9 @@ private fun RunningScreen(status: LiveStatus, topBar: @Composable () -> Unit, on
         if (status.running) status.onlineIssue?.let { issue ->
             NoteTile(onlineIssueText(issue, status.engineLabel))
         }
+        // Yedek gerekip modeli inmemişse çeviri sürerken de indirilebilir (#1977). Deneme modunda ve "Yalnız paket"te altyazı
+        // motora gitmez.
+        if (!status.demo && !Services.settings.usesPackOnlySubtitles) FreeModelNote()
         // Görüntü bir dakikadır geliyor ama hiç altyazı satırı okunmadı (GitHub #503, #566, #572; SubtitleOffTip).
         if (status.subtitleOffTip) {
             NoteTile(stringResource(R.string.subtitle_off_tip), Tokens.Color.secondary)
@@ -844,12 +848,44 @@ private fun screenTranslateAction(status: LiveStatus): HelperAction {
         active = status.screenState != LiveStatus.ScreenState.IDLE) { com.couchsubs.mobile.service.TranslationService.translateScreen() }
 }
 
-/** Çevrimiçi motor hatasının ana ekran metni: "DeepL şu an çevirmiyor. <neden> Bu arada ücretsiz çeviri kullanılıyor." */
+/**
+ * Ücretsiz çeviri gerekiyor ama modeli inmemiş: nedeni ve "İndir" (iPhone LanguagePackTile gibi); model inene dek ana ekranda
+ * ve çeviri ekranında kalır (GitHub #1977, [com.couchsubs.mobile.translation.FreeModel]).
+ */
+@Composable
+internal fun FreeModelNote(model: com.couchsubs.mobile.translation.FreeModelState = com.couchsubs.mobile.translation.FreeModel.state.collectAsState().value) {
+    if (!model.needed) return
+    val missing = stringResource(R.string.free_model_missing)
+    val reason = model.problem?.let { stringResource(freeModelReason(it)) }
+    NoteTile(reason ?: missing, title = missing.takeIf { reason != null }) {
+        SecondaryButton(stringResource(if (model.downloading) R.string.free_model_downloading else R.string.free_model_download),
+            Modifier.weight(1f), enabled = !model.downloading) { com.couchsubs.mobile.service.TranslationService.downloadFreeModel() }
+        if (model.problem == com.couchsubs.mobile.translation.ModelDownloadProblem.UNKNOWN) LogSendButton()
+    }
+}
+
+/** Modelin inmeme nedeni ve ne yapılacağı. */
+internal fun freeModelReason(problem: com.couchsubs.mobile.translation.ModelDownloadProblem): Int = when (problem) {
+    com.couchsubs.mobile.translation.ModelDownloadProblem.NETWORK -> R.string.error_model_network
+    com.couchsubs.mobile.translation.ModelDownloadProblem.STORAGE -> R.string.error_model_storage
+    com.couchsubs.mobile.translation.ModelDownloadProblem.UNAVAILABLE -> R.string.error_model_unavailable
+    com.couchsubs.mobile.translation.ModelDownloadProblem.TIMEOUT -> R.string.error_model_timeout
+    com.couchsubs.mobile.translation.ModelDownloadProblem.UNKNOWN -> R.string.error_model
+}
+
+/**
+ * Çevrimiçi motor hatasının ana ekran metni: "DeepL şu an çevirmiyor. <neden> Bu arada ücretsiz çeviri kullanılıyor."
+ * Ücretsiz çevirinin modeli inmemişse "kullanılıyor" denmez (Mac/iPhone OnlineIssueText.notice ile aynı).
+ */
 @Composable
 internal fun onlineIssueText(issue: com.couchsubs.mobile.translation.OnlineKeyState, engine: String): String =
     stringResource(R.string.online_issue_title, engine) + ". " +
         (onlineIssueReason(issue, engine)?.let { stringResource(it, engine, geminiRenewalClock()) + " " } ?: "") +
-        stringResource(R.string.online_issue_meanwhile)
+        stringResource(onlineIssueMeanwhile(com.couchsubs.mobile.translation.FreeModel.state.collectAsState().value))
+
+/** Çevrimiçi motor çevirmezken ne oluyor: ücretsiz çeviri çeviriyor ya da daha indirilmedi. */
+internal fun onlineIssueMeanwhile(free: com.couchsubs.mobile.translation.FreeModelState): Int =
+    if (free.needed) R.string.free_model_missing else R.string.online_issue_meanwhile
 
 /** Gemini'nin ücretsiz günlük sınırının yenilendiği saat (Pasifik gece yarısı), telefonun saat diliminde. */
 internal fun geminiRenewalClock(nowMs: Long = System.currentTimeMillis()): String =

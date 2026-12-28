@@ -196,6 +196,20 @@ final class PhoneModel: ObservableObject {
     private var historyFile: URL?
     private let historyQueue = DispatchQueue(label: "history.json", qos: .utility)
     @Published private(set) var translatorStatus: TranslatorStatus = .ready
+    /// Çevrimiçi motorun yedeği gerekti ama dil paketi inmemiş (#1977); paket inene dek saklanır.
+    private var fallbackDownload = FallbackDownload() {
+        didSet {
+            guard fallbackDownload != oldValue else { return }
+            defaults.set(fallbackDownload.needed, forKey: StoreKey.fallbackDownload)
+            SubtitleLog.write(fallbackDownload.needed ? "ücretsiz yedek gerekti ama dil paketi indirilmemiş: İndir kartı gösteriliyor"
+                              : "ücretsiz yedeğin dil paketi artık eksik değil")
+        }
+    }
+    /// "Dil paketi henüz indirilmedi" kartı ana ekranda ve çeviri ekranında görünsün mü. Çeviri sürerken deneme modunda (hazır
+    /// çeviriler) ve "Yalnızca Oyun Paketi"nde altyazı motora gitmez, kart çıkmaz.
+    var needsLanguagePack: Bool {
+        translatorStatus == .needsDownload && !(isRunning && (demoMode || settings.usesPackOnlySubtitles))
+    }
     /// Yazı tanıma (Vision) takıldı (#679); takılan okuma bitince kendiliğinden düzelir. iPhone'da ayrı süreçte yedek
     /// okuyucu açılamaz; takılıyken yeni okuma verilmez, ana ekranda not görünür (asıl okuyucu kilitlenip okumalar aynı
     /// süreçteki yedekte isabetli sürerken görünmez, #1503). Takılma
@@ -462,6 +476,7 @@ final class PhoneModel: ObservableObject {
                                platformChosen: platformChosen,
                                skipped: defaults.bool(forKey: Self.setupSkippedKey))
         disabledPacks = Set(defaults.stringArray(forKey: Self.disabledPacksKey) ?? [])
+        fallbackDownload = FallbackDownload(needed: defaults.bool(forKey: StoreKey.fallbackDownload))
         let testing = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !testing {
             RemotePlayLog.enable()
@@ -1293,6 +1308,8 @@ final class PhoneModel: ObservableObject {
         if afterBackground, isRunning || serverStarted { Task { await reviveServerIfSilent() } }
         // Uygulama öndeyken gösterilemeyen (ya da arka plandayken gelen) eşleştirme isteği yeniden gösterilir.
         syncTVPairing()
+        // Dil paketi iPhone'un kendi Ayarlar'ından da indirilebilir: dönünce kart kalkar.
+        if translatorStatus == .needsDownload { Task { await refreshTranslatorStatus() } }
         guard isRunning else { return }
         if afterBackground { markBackground(false) }
         // Arka planda geçen süre (Resim içinde resim açıksa çeviri bu sürede de sürdü) ve şimdiki ısı günlüğe.
@@ -2243,10 +2260,7 @@ final class PhoneModel: ObservableObject {
         }
         // Çevrimiçi motor açıkken yerel yedeğin bu iPhone'da olmaması (iOS 26 öncesi) gösterilmez; motorun gerçek hatası
         // (anahtar, kota, ağ) `onlineIssue` ile ana ekranda söylenir (GitHub #1322, Mac ile aynı).
-        pipeline.onTranslationResult = { [weak self] error in
-            guard let self else { return }
-            self.translatorStatus = TranslatorStatus.after(error, onlineActive: self.onlineTranslationActive)
-        }
+        pipeline.onTranslationResult = { [weak self] error in self?.noteTranslation(error) }
         // Ek alan okuyucusu yeni dil ve motorla, ilk ek alan karesinde yeniden kurulur.
         regionWatcher?.reset()
         regionWatcher = nil
@@ -2657,12 +2671,25 @@ final class PhoneModel: ObservableObject {
     /// Havuz kuyruğu: uygulama arka plana geçerken gönderilir (iOS sonra uygulamayı askıya alabilir).
     func flushPool() async { await pool.flush() }
 
+    /// Çeviri sonucunun durumu. Çevrimiçi motorun yedeği gerekip dil paketi inmemişse uyarı paket inene dek kalır: motor arada
+    /// bir satırı çevirince kart kalksaydı "İndir"e basılan sistem penceresi de kapanırdı (#1977).
+    private func noteTranslation(_ error: TranslatorError?) {
+        let online = onlineTranslationActive
+        fallbackDownload.lineResult(error, onlineActive: online)
+        translatorStatus = online && fallbackDownload.needed ? .needsDownload : TranslatorStatus.after(error, onlineActive: online)
+    }
+
     func refreshTranslatorStatus() async {
-        if onlineTranslationActive || Showcase.on {
+        let online = onlineTranslationActive
+        // Çevrimiçi motorda dil paketi yalnız yedek gerektiyse sorulur (`FallbackDownload`).
+        if Showcase.on || online && !fallbackDownload.needed {
             translatorStatus = .ready
             return
         }
-        translatorStatus = await Translator.status(source: settings.sourceLanguage, target: settings.targetLanguage)
+        let local = await Translator.status(source: settings.sourceLanguage, target: settings.targetLanguage)
+        // Beklerken motor ya da dil değiştiyse o değişiklik durumu kendisi yeniler.
+        guard online == onlineTranslationActive else { return }
+        translatorStatus = fallbackDownload.status(local: local, onlineActive: online)
     }
 
     /// Deneme modunda seçili motor çeviremezse (dil paketi yok, ağ ya da anahtar yok) örnek satırların hazır çevirisi.
@@ -3152,6 +3179,7 @@ final class PhoneModel: ObservableObject {
     /// Ekran çevrilemedi: nedeni telefonda ve TV'de birkaç saniye görünür.
     private func showScreenFailure(_ error: Error, translator: TextTranslator) {
         guard !Task.isCancelled else { return }
+        if error as? TranslatorError == .needsDownload { noteTranslation(.needsDownload) }
         screenState = .idle
         server.clear()
         let reason: String

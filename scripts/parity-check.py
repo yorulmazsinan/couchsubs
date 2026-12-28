@@ -49,6 +49,16 @@ _DROID_TESTS = "couchsubs-android/app/src/test/java/com/couchsubs/mobile/core/"
 # ve ortak deneme dosyasını okuyan testi olmalı. (platform, dosya, düzenli ifade) üçlüleri; biri eksikse denetim kırmızı.
 # Android'de "RECENTER 13" gibi yanlış okunmuş tuş simgesi kutuda kalıyordu: markFree yalnız Mac ve Windows'taydı (#860).
 CAPABILITIES = {
+    "Çevrimiçi motorun ücretsiz yedeği gerekip indirilmemişse uyarı ve indirme düğmesi inene dek kalır, metin \"ücretsiz çeviri kullanılıyor\" demez (#1977; Windows'ta model kartı motora bakmadan zaten hep görünür)": [
+        ("mac", _CORE + "Pipeline/FallbackDownload.swift", r"public mutating func status\(local: TranslatorStatus, onlineActive: Bool\) -> TranslatorStatus"),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"fallbackDownload\.status\(local: local, onlineActive: online\)"),
+        ("mac", "mac/CouchSubs/UI/OnlineIssueText.swift", r"case \.needsDownload: String\(localized: \"The free translation isn't downloaded yet\.\"\)"),
+        ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"fallbackDownload\.status\(local: local, onlineActive: online\)"),
+        ("iphone", "couchsubs-ios/CouchSubs/UI/Home.swift", r"if model\.needsLanguagePack, #available\(iOS 26, \*\)"),
+        ("windows", "windows/src/CouchSubs.App/Views/MainView.xaml.cs", r"ModelCard\.Visibility = !controller\.ModelInstalled && !controller\.Settings\.UsesPackOnlySubtitles\(\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/translation/FreeModel.kt", r"fun lineFailed\(\): FreeModelState"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/MainScreens.kt", r"fun onlineIssueMeanwhile\("),
+    ],
     "Kopma bu cihazın kendi ağındansa Xbox'ın yeniden bağlanma hakkı harcanmaz, deneme ağ dönünce yapılır, metin cihazın ağını söyler (DeviceNetwork, CS-FP6D4M; device-network.json)": [
         ("mac", _CORE + "DeviceNetwork.swift", r"public mutating func cause\(lastFrameMs: Int\?, attemptMs: Int\) -> Outage\?"),
         ("windows", _WIN + "DeviceNetwork.cs", r"public Interruption\? Cause\(long\? lastFrameMs, long attemptMs\)"),

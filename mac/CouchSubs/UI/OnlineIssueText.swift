@@ -26,13 +26,16 @@ enum OnlineIssueText {
     }
 
     /// Ana ekran uyarısı: motor şu an çevirmiyor, nedeni ve bu arada ne çevirdiği. Ücretsiz çeviri bu sistemde yoksa
-    /// (macOS/iOS 26 öncesi) "ücretsiz çeviri kullanılıyor" denmez; yalnız oyun paketleri çevirir (GitHub #1322).
+    /// (macOS/iOS 26 öncesi) "ücretsiz çeviri kullanılıyor" denmez; yalnız oyun paketleri çevirir (GitHub #1322). Dil paketi
+    /// inmemişse de denmez: satırlar çevrilmiyor (#1977). `free`: ücretsiz çevirinin durumu.
     static func notice(_ state: OnlineKeyState?, engine: TranslationEngine, server: LocalAIServer?, keychainFailure: String,
-                       freeTranslation: Bool) -> String {
+                       free: TranslatorStatus) -> String {
         let reason = state.map { describe($0, engine: engine, server: server, keychainFailure: keychainFailure) } ?? ""
-        let meanwhile = freeTranslation
-            ? String(localized: "Meanwhile the free translation is used.")
-            : String(localized: "The free translation doesn't work on this system, so meanwhile only game packs translate.")
+        let meanwhile = switch free {
+        case .ready: String(localized: "Meanwhile the free translation is used.")
+        case .needsDownload: String(localized: "The free translation isn't downloaded yet.")
+        case .unsupported: String(localized: "The free translation doesn't work on this system, so meanwhile only game packs translate.")
+        }
         return [String(format: String(localized: "%@ is not translating right now"), engine.displayName) + ".", reason, meanwhile]
             .filter { !$0.isEmpty }.joined(separator: " ")
     }

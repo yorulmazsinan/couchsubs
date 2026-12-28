@@ -65,8 +65,6 @@ import com.couchsubs.mobile.translation.AiTranslator
 import com.couchsubs.mobile.translation.DeepLTranslator
 import com.couchsubs.mobile.translation.Glossary
 import com.couchsubs.mobile.translation.MlKitTranslator
-import com.couchsubs.mobile.translation.ModelDownloadProblem
-import com.couchsubs.mobile.translation.ModelDownloadRecovery
 import com.couchsubs.mobile.translation.TranslationCache
 import com.couchsubs.mobile.ui.ConsoleText
 import com.couchsubs.mobile.ui.MainActivity
@@ -266,6 +264,18 @@ class TranslationService : Service() {
             server.setApart = on
             server.sendStyle(Services.settings.style)
         }
+
+        /** Ücretsiz modeli yeniden indirir ("İndir"): çeviri sürerken okuma hattının kendi çevirmeniyle, yoksa ayrı biriyle. */
+        internal fun downloadFreeModel() {
+            if (com.couchsubs.mobile.translation.FreeModel.state.value.downloading) return
+            val service = current
+            val free = service?.freeTranslator
+            try {
+                if (service != null && free != null) return service.prepareModel(free)
+            } catch (_: java.util.concurrent.RejectedExecutionException) { } // Çeviri o anda durdu.
+            Services.downloadFreeModel()
+        }
+
         fun translateScreen(): Boolean {
             val service = current ?: return false
             service.toggleScreen()
@@ -1586,7 +1596,10 @@ class TranslationService : Service() {
                 pair.packId?.let { id -> if (packsUsed.add(id)) Telemetry.event(Telemetry.PACK_HIT, "pack" to id) }
             }
             onTranslationResult = { error ->
-                LiveState.update { it.copy(error = error?.let { getString(R.string.error_translation) }) }
+                val free = com.couchsubs.mobile.translation.FreeModel
+                if (error != null && !demo) free.lineFailed()
+                // Model inmemişse nedeni ve "İndir" ayrı kartta (#1977); genel "yeniden deneniyor" onu örtmez.
+                LiveState.update { it.copy(error = error?.takeIf { !free.state.value.needed }?.let { getString(R.string.error_translation) }) }
             }
         }
         // Ek alanlar aynı paketlerle ve aynı motorla (ayrı bir örnekle; altyazının bağlamına karışmasın) çevrilir; satırları
@@ -1780,26 +1793,13 @@ class TranslationService : Service() {
         return PackLookup.match(library, text) != null
     }
 
-    /** Ücretsiz modelin ilk indirilmesi (yaklaşık 30 MB); oyun paketleri beklemeden çalışır. */
+    /**
+     * Ücretsiz modelin ilk indirilmesi (yaklaşık 30 MB); oyun paketleri beklemeden çalışır. İnmezse nedeni ve "İndir" ana
+     * ekrandaki ve çeviri ekranındaki kartta: ücretsiz çeviride hemen, çevrimiçi motorda yalnız yedek gerekince. Deneme modu
+     * model olmadan da hazır çeviriyle sürer; uyarı gösterilmez.
+     */
     private fun prepareModel(free: MlKitTranslator) {
-        background.execute {
-            try {
-                free.prepare()
-            } catch (error: Exception) {
-                Log.w(TAG, "ML Kit model", error)
-                // Deneme modu model olmadan da hazır çeviriyle sürer; uyarı gösterilmez.
-                if (!demo) {
-                    val message = when (ModelDownloadRecovery.classify(error)) {
-                        ModelDownloadProblem.NETWORK -> R.string.error_model_network
-                        ModelDownloadProblem.STORAGE -> R.string.error_model_storage
-                        ModelDownloadProblem.UNAVAILABLE -> R.string.error_model_unavailable
-                        ModelDownloadProblem.TIMEOUT -> R.string.error_model_timeout
-                        ModelDownloadProblem.UNKNOWN -> R.string.error_model
-                    }
-                    LiveState.update { it.copy(error = getString(message)) }
-                }
-            }
-        }
+        background.execute { com.couchsubs.mobile.translation.FreeModel.prepare(free, required = !demo && !onlineActive) }
     }
 
     /**
@@ -2223,6 +2223,7 @@ class TranslationService : Service() {
                 if (!refresh) logScreen {
                     com.couchsubs.mobile.core.ScreenTranslateLog.failed("${error.javaClass.simpleName}: ${error.message.orEmpty()}", it)
                 }
+                if (!refresh && !demo) com.couchsubs.mobile.translation.FreeModel.lineFailed()
                 // İzlemenin yenilemesi başarısızsa eski kart kalır; aynı görüntü yeniden denenmez.
                 if (refresh) followPhone(pixels, generation)
                 else failScreen(generation, getString(R.string.screen_failed, getString(R.string.error_translation)))
@@ -2284,7 +2285,10 @@ class TranslationService : Service() {
 
     /** Seçili motor; deneme modunda motor çeviremezse örnek satırların hazır çevirisi ([DemoTranslator]). */
     private fun engineTranslator(free: TextTranslator): TextTranslator =
-        (onlineTranslator(free) ?: free).let { if (demo) DemoTranslator(it) else it }
+        (onlineTranslator(free).also { onlineActive = it != null } ?: free).let { if (demo) DemoTranslator(it) else it }
+
+    /** Çevrimiçi motor kullanılıyor; ücretsiz çeviri yalnız yedek ([engineTranslator]). */
+    @Volatile private var onlineActive = false
 
     /** Çevrimiçi motor seçilip anahtarı girildiyse o, hatada yerel motor; yoksa null. */
     private fun onlineTranslator(free: TextTranslator): TextTranslator? =

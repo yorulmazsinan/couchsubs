@@ -4,6 +4,8 @@ package com.couchsubs.mobile.ui
 import com.couchsubs.mobile.R
 import com.couchsubs.mobile.service.LiveStatus
 import com.couchsubs.mobile.settings.EngineChoice
+import com.couchsubs.mobile.translation.FreeModelState
+import com.couchsubs.mobile.translation.ModelDownloadProblem
 import com.couchsubs.mobile.translation.OnlineKeyState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,6 +49,17 @@ class OnlineIssueTextTest {
         assertNull(keySavedNote(OnlineKeyState.VALID, EngineChoice.GEMINI))
         assertNull(keySavedNote(OnlineKeyState.QUOTA_EXCEEDED, EngineChoice.DEEPL))
         assertNull(keySavedNote(OnlineKeyState.QUOTA_EXCEEDED, EngineChoice.LOCAL))
+    }
+
+    /** Yedeğin modeli inmemişse "ücretsiz çeviri kullanılıyor" denmez: satırlar çevrilmiyor (#1977). */
+    @Test fun missingFreeModelIsNotCalledInUse() {
+        assertEquals(R.string.online_issue_meanwhile, onlineIssueMeanwhile(FreeModelState()))
+        assertEquals(R.string.free_model_missing, onlineIssueMeanwhile(FreeModelState(needed = true)))
+    }
+
+    /** Her indirme hatasının kendi nedeni yazılır. */
+    @Test fun eachDownloadProblemHasItsOwnReason() {
+        assertEquals(ModelDownloadProblem.entries.size, ModelDownloadProblem.entries.map { freeModelReason(it) }.toSet().size)
     }
 
     @Test fun newSessionStartsWithoutAnIssue() {

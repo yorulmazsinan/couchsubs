@@ -41,6 +41,8 @@ public enum StoreKey {
     public static let viewerSeen = "viewerSeen"
     /// Kullanıcının tek tek kapattığı oyun paketlerinin kimlikleri (UserDefaults; iPhone'daki PhoneModel ile aynı ad).
     public static let disabledPacks = "disabledPacks"
+    /// Çevrimiçi motorun yedeği gerekti ama dil paketi inmemiş (UserDefaults; bkz. `FallbackDownload`).
+    public static let fallbackDownload = "fallbackDownload"
     /// Mac: "Yeniden Başlat"ta kapanan kopyanın bıraktığı kayıt (UserDefaults; bkz. `RelaunchHandoff`).
     public static let relaunch = "relaunch"
 }

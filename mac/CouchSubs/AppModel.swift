@@ -985,6 +985,15 @@ final class AppModel: ObservableObject {
     private var historyFile: URL?
     private let historyQueue = DispatchQueue(label: "history.json", qos: .utility)
     @Published var translatorStatus: TranslatorStatus = .ready
+    /// Çevrimiçi motorun yedeği gerekti ama dil paketi inmemiş (#1977); paket inene dek saklanır (iPhone ile aynı).
+    private var fallbackDownload = FallbackDownload() {
+        didSet {
+            guard fallbackDownload != oldValue else { return }
+            defaults.set(fallbackDownload.needed, forKey: StoreKey.fallbackDownload)
+            SubtitleLog.write(fallbackDownload.needed ? "ücretsiz yedek gerekti ama dil paketi indirilmemiş: indirme kartı gösteriliyor"
+                              : "ücretsiz yedeğin dil paketi artık eksik değil")
+        }
+    }
     /// Motorun art arda çeviremediği satırlar; "çeviri yok" uyarısı buna göre gösterilir.
     @Published private(set) var translatorGap = TranslatorGap()
 
@@ -1336,6 +1345,9 @@ final class AppModel: ObservableObject {
         gameChoice.packs = packs
 
         disabledPacks = Set(defaults.stringArray(forKey: StoreKey.disabledPacks) ?? [])
+        // Önceki çalışmada yedek gerekmiş, dil paketi yokmuş: hâlâ yoksa uyarı ana ekranda.
+        fallbackDownload = FallbackDownload(needed: defaults.bool(forKey: StoreKey.fallbackDownload))
+        if fallbackDownload.needed { Task { await refreshTranslatorStatus() } }
         // Paketler ilk altyazıyı bekletmesin diye açılışta arka planda yüklenir.
         let packs = self.packs
         Task.detached(priority: .utility) { [weak self] in
@@ -3011,6 +3023,8 @@ final class AppModel: ObservableObject {
 
         // Çevrimiçi motor açıkken ücretsiz motorun durumu sorulmaz: yanlış "çeviri yok" uyarısı çıkıyordu.
         translatorGap.reset()
+        // Dil paketi uyarısı önceki oturumdan sürmez: motor çeviriyorsa canlı akışın yerini almasın.
+        if onlineTranslationActive { translatorStatus = .ready }
         await refreshTranslatorStatus()
         try? await startServer()
         server.sendStyle(settings.style)
@@ -3511,7 +3525,7 @@ final class AppModel: ObservableObject {
         do {
             result = try await RegionTranslation.translateOnce(frame, region: region, reader: reader, translator: makeTranslator())
         } catch let error as TranslatorError {
-            translatorStatus = TranslatorStatus.after(error, onlineActive: onlineTranslationActive)
+            noteTranslation(error)
             return (.translatorUnavailable, nil)
         } catch {
             return (.failed, nil)
@@ -3666,7 +3680,7 @@ final class AppModel: ObservableObject {
                     SubtitleLog.write(ScreenTranslateLog.failed("\(type(of: error)): \(error.localizedDescription)",
                                                                 milliseconds: ScreenTranslateLog.elapsedMs(since: started)))
                 }
-                if let self { self.translatorStatus = TranslatorStatus.after(error, onlineActive: self.onlineTranslationActive) }
+                self?.noteTranslation(error)
                 // İzlemenin yenilemesi başarısızsa eski kart kalır; aynı görüntü yeniden denenmez.
                 if refresh { self?.followPhone(in: frame) } else { self?.showScreenFailure(error, translator: translator) }
             } catch {
@@ -4115,7 +4129,7 @@ final class AppModel: ObservableObject {
         // Çevrimiçi motor açıkken yerel yedeğin bu Mac'te olmaması gösterilmez: motorun hatası ayrı uyarıda (#1322).
         pipeline.onTranslationResult = { [weak self] error in
             guard let self else { return }
-            self.translatorStatus = TranslatorStatus.after(error, onlineActive: self.onlineTranslationActive)
+            self.noteTranslation(error)
             if error != nil { self.translatorGap.lineFailed() }
         }
         pipeline.onReadResult = { [weak self] error in self?.noteRead(error) }
@@ -4248,12 +4262,29 @@ final class AppModel: ObservableObject {
         return watcher
     }
 
-    private func refreshTranslatorStatus() async {
-        if onlineTranslationActive {
+    /// Çeviri sonucunun durumu (çeviri sürerken son satırın durumu; dururken bkz. `refreshTranslatorStatus`).
+    private func noteTranslation(_ error: TranslatorError?) {
+        let online = onlineTranslationActive
+        fallbackDownload.lineResult(error, onlineActive: online)
+        translatorStatus = TranslatorStatus.after(error, onlineActive: online)
+    }
+
+    /// Eksik dil paketi çevrimiçi motorda da söylensin mi: yedek gerektiyse (`FallbackDownload`). Çeviri sürerken sorun kartı
+    /// canlı akışın yerine geçtiği için yalnız satır şu an çevrilemiyorsa.
+    private var showsFallbackDownload: Bool {
+        fallbackDownload.needed && (!(isRunning || isStarting) || translatorStatus == .needsDownload)
+    }
+
+    func refreshTranslatorStatus() async {
+        let online = onlineTranslationActive
+        if online, !showsFallbackDownload {
             translatorStatus = .ready
             return
         }
-        translatorStatus = await Translator.status(source: settings.sourceLanguage, target: settings.targetLanguage)
+        let local = await Translator.status(source: settings.sourceLanguage, target: settings.targetLanguage)
+        // Beklerken motor ya da dil değiştiyse o değişiklik durumu kendisi yeniler; çeviri başladıysa satırın sonucu geçerlidir.
+        guard online == onlineTranslationActive, !online || showsFallbackDownload else { return }
+        translatorStatus = fallbackDownload.status(local: local, onlineActive: online)
     }
 
     // MARK: - Çevrimiçi çeviri (DeepL ve yapay zekâ)
@@ -4528,6 +4559,8 @@ final class AppModel: ObservableObject {
         tvPairingRequest = nil
         isRunning = false
         onlineIssue = nil
+        // Yedek bu oturumda gerekti ama dil paketi yoktu: ana ekranda uyarı paket inene dek kalır (#1977).
+        if fallbackDownload.needed { Task { await refreshTranslatorStatus() } }
         sessionState = .disconnected(.stopped)
         reconnectOffer.reset()
         sessionIsConsole = false

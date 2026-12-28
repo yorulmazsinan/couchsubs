@@ -51,6 +51,9 @@
     <string name="error_port">Altyazı sunucusu açılamadı (8787 kullanımda). Telefonda altyazı ya da ekran paylaşan başka bir uygulama açıksa kapatın, sonra çeviriyi durdurup yeniden başlatın. Sürerse telefonu yeniden başlatın.</string>
     <string name="server_port_busy">8787 bağlantı noktası başka bir uygulama tarafından kullanılıyor (TV sizi bulamayabilir); o uygulamayı kapatıp CouchSubs\'ı yeniden açın.</string>
     <string name="error_translation">Çeviri şu an yapılamıyor; yeniden deneniyor.</string>
+    <string name="free_model_missing">Ücretsiz çeviri henüz indirilmedi.</string>
+    <string name="free_model_download">İndir</string>
+    <string name="free_model_downloading">İndiriliyor…</string>
     <string name="error_model">Ücretsiz çeviri modeli indirilemedi. Yeniden dene; sorun sürerse hata kaydını paylaş.</string>
     <string name="error_model_network">Çeviri modeli ağ hatası nedeniyle indirilemedi. Bağlantını ve DNS/VPN ayarlarını kontrol edip yeniden dene.</string>
     <string name="error_model_storage">Çeviri modeli için telefonda yeterli boş alan yok. Yer açıp yeniden dene.</string>
