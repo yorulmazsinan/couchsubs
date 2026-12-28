@@ -393,8 +393,11 @@ public final class ScreenTextDetector: @unchecked Sendable {
     }
 
     /// Alan okundu ama yazı bulunmadı ya da gürültüydü: karoları bu görüntüde reddedilir (görüntü belirgin değişene dek
-    /// yeniden önerilmez) ve alan çıkar.
-    public func reject(_ id: String) {
+    /// yeniden önerilmez) ve alan çıkar. `readAt`: okunan karenin zamanı (`sample`in `now`'ı ile aynı saat; bilinmiyorsa nil).
+    /// O kareden sonra değişen karo okunmadı, reddedilmez: yavaş okuma sürerken aynı yerde açılan yazı (haritadaki görev
+    /// kartı, CS-HHF85X) hiç önerilmiyordu. Ret okumayla aynı anda gelseydi karo değişince zaten yeniden aday olurdu.
+    /// Windows (Reject) ve Android (rejected) aynı.
+    public func reject(_ id: String, readAt: Int? = nil) {
         lock.withLock {
             guard let index = tracked.firstIndex(where: { $0.id == id }) else { return }
             // Okuma sürerken ekrandaki yazı değiştiyse ret yeni yazıya kalır; günlükte görünsün (`AutoAreaTrace`, CS-HHF85X).
@@ -403,7 +406,7 @@ public final class ScreenTextDetector: @unchecked Sendable {
                 rejectLoggedAt = now
                 notes.append(line)
             }
-            for tile in tracked[index].tiles {
+            for tile in tracked[index].tiles where readAt.map({ tiles[tile].stableSince <= $0 }) ?? true {
                 tiles[tile].rejected = tiles[tile].last
                 tiles[tile].rejectedInk = tiles[tile].lastInk
                 tiles[tile].isRejected = true

@@ -2394,7 +2394,7 @@ final class PhoneModel: ObservableObject {
         watcher.onLog = { SubtitleLog.write($0) }
         watcher.onTiming = { SubtitleLog.write($0) }
         // Okunup yazısız ya da gürültülü çıkan otomatik alan dedektöre bildirilir (o görüntüde yeniden önerilmez).
-        watcher.onAutoRejected = { [weak self] id in self?.screenTextDetector?.reject(id) }
+        watcher.onAutoRejected = { [weak self] id, readAt in self?.screenTextDetector?.reject(id, readAt: readAt) }
         // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
         watcher.onAutoHud = { [weak self] id in self?.screenTextDetector?.markHud(id) }
         // Haritanın yazısı ekranda durdukça dedektör yazıyı menüdeki gibi arar (CS-37EEVX).
@@ -2535,7 +2535,7 @@ final class PhoneModel: ObservableObject {
         // Telefon indirildi (yerindeki sahne değişti): TV'deki telefon kutusu beklemeden kalkar; başka kapanışta kutu kısa süre
         // tutulur, telefon aynı yerde yeniden açılınca yeniden gönderilmez (`PhoneRegionSession.closeHoldMs`; Windows ve Android aynı).
         if tracked?.sampled == true, gamePhoneTracker?.gone == true { regionWatcher?.closePhone() }
-        regionWatcher?.offer(frame, areas: areas, phone: pose)
+        regionWatcher?.offer(frame, areas: areas, phone: pose, capturedAt: capturedAt)
         // Ekranda menü açık (otomatik ekran yazısı menü durumunda): altyazı okunur ama gönderilmez, bekletilir; menü
         // kapanınca bekletilen konuşma satırı gönderilir (MenuHeldSender, #1240). Eskiden menüde altyazı hiç okunmuyordu;
         // menü sanılan anlarda konuşma satırları kayboluyordu.

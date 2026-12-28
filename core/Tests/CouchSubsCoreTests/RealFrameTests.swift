@@ -101,7 +101,7 @@ final class RealFrameTests: XCTestCase {
         let watcher = RegionWatcher(reader: VisionReader(language: "en"), translator: translator, server: recorder)
         watcher.translatesUiCommands = true
         var log: [String] = []
-        watcher.onAutoRejected = { log.append("ret \($0)"); detector.reject($0) }
+        watcher.onAutoRejected = { log.append("ret \($0)"); detector.reject($0, readAt: $1) }
         watcher.onLog = { log.append($0) }
         var time = 0
         var last: [ExtraArea] = []

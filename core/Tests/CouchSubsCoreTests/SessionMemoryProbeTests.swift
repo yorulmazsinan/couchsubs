@@ -104,7 +104,7 @@ final class SessionMemoryProbeTests: XCTestCase {
         watchReader.vary = vary
         let watcher = RegionWatcher(reader: watchReader, translator: translator, server: server, clock: { now })
         let detector = ScreenTextDetector()
-        watcher.onAutoRejected = { detector.reject($0) }
+        watcher.onAutoRejected = { detector.reject($0, readAt: $1) }
         watcher.onAutoHud = { detector.markHud($0) }
         let tracker = GamePhoneTracker()
         let region = ProcessInfo.processInfo.environment["COUCHSUBS_MEMORY_FULL"] != nil

@@ -453,9 +453,12 @@ public sealed class ScreenTextDetector
 
     /// <summary>
     /// Alan okundu ama yazı bulunmadı ya da gürültüydü: karoları bu görüntüde reddedilir (görüntü belirgin değişene dek
-    /// yeniden önerilmez) ve alan çıkar.
+    /// yeniden önerilmez) ve alan çıkar. <paramref name="readAt"/>: okunan karenin zamanı (Sample'ın now'ı ile aynı saat;
+    /// bilinmiyorsa null). O kareden sonra değişen karo okunmadı, reddedilmez: yavaş okuma sürerken aynı yerde açılan yazı
+    /// (haritadaki görev kartı, CS-HHF85X) hiç önerilmiyordu. Ret okumayla aynı anda gelseydi karo değişince zaten yeniden aday
+    /// olurdu. Mac/iPhone (reject) ve Android (rejected) aynı.
     /// </summary>
-    public void Reject(string id)
+    public void Reject(string id, long? readAt = null)
     {
         lock (gate)
         {
@@ -470,6 +473,7 @@ public sealed class ScreenTextDetector
             }
             foreach (var index in area.Tiles)
             {
+                if (tiles[index].StableSince > readAt) continue;
                 lastMasks.AsSpan(index * Words, Words).CopyTo(rejectedMasks.AsSpan(index * Words, Words));
                 lastInkMasks.AsSpan(index * Words, Words).CopyTo(rejectedInkMasks.AsSpan(index * Words, Words));
                 tiles[index].IsRejected = true;

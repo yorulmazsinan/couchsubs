@@ -55,7 +55,7 @@ final class ScreenTextWatcherTests: XCTestCase {
         reader.lines = [line("Lamar has sent you a message.")]
         var rejected: [String] = []
         let watcher = RegionWatcher(reader: reader, translator: translator, server: server)
-        watcher.onAutoRejected = { rejected.append($0) }
+        watcher.onAutoRejected = { id, _ in rejected.append(id) }
         await watcher.pass(frame(10), areas: [auto])
         await watcher.pass(frame(10), areas: [auto])
         XCTAssertEqual(server.sent.map { $0.id + "|" + $0.text }, ["auto-1|Lamar sana mesaj gönderdi."])
@@ -73,7 +73,7 @@ final class ScreenTextWatcherTests: XCTestCase {
             reader.lines = [line(text)]
             var rejected: [String] = []
             let watcher = RegionWatcher(reader: reader, translator: translator, server: server)
-            watcher.onAutoRejected = { rejected.append($0) }
+            watcher.onAutoRejected = { id, _ in rejected.append(id) }
             await watcher.pass(frame(10), areas: [auto])
             await watcher.pass(frame(10), areas: [auto])
             XCTAssertTrue(translator.calls.isEmpty, text)
@@ -86,11 +86,28 @@ final class ScreenTextWatcherTests: XCTestCase {
         let server = Server()
         var rejected: [String] = []
         let watcher = RegionWatcher(reader: Reader(), translator: Translator(), server: server)
-        watcher.onAutoRejected = { rejected.append($0) }
+        watcher.onAutoRejected = { id, _ in rejected.append(id) }
         await watcher.pass(frame(10), areas: [auto])
         await watcher.pass(frame(10), areas: [auto])
         XCTAssertEqual(rejected, ["auto-1"])
         XCTAssertTrue(server.sent.isEmpty)
+    }
+
+    /// Ret, yazının okunduğu karenin zamanını taşır (`ScreenTextDetector.reject`): görüntü değişmeden sonraki turda karar
+    /// verilse de okunmayan yeni karenin zamanı yazılmaz.
+    func testRejectCarriesTheTimeOfTheReadFrame() async throws {
+        var clock = 0
+        let reader = Reader()
+        reader.lines = [line("LIQUOR STORE")]
+        var rejected: [Int?] = []
+        let watcher = RegionWatcher(reader: reader, translator: Translator(), server: Server(), clock: { clock })
+        watcher.onAutoRejected = { rejected.append($1) }
+        for at in [1_000, 1_500] {
+            clock = at + 40
+            watcher.offer(frame(10), areas: [auto], capturedAt: at)
+            try await waitIdle(watcher)
+        }
+        XCTAssertEqual(rejected, [1_000])
     }
 
     /// Gürültü elemesi yalnız otomatik alanlarda: kullanıcının alanı eskisi gibi çevrilir.
@@ -99,7 +116,7 @@ final class ScreenTextWatcherTests: XCTestCase {
         reader.lines = [line("LIQUOR STORE")]
         var rejected: [String] = []
         let watcher = RegionWatcher(reader: reader, translator: Translator(), server: server)
-        watcher.onAutoRejected = { rejected.append($0) }
+        watcher.onAutoRejected = { id, _ in rejected.append(id) }
         await watcher.pass(frame(10), areas: [quest])
         await watcher.pass(frame(10), areas: [quest])
         XCTAssertTrue(rejected.isEmpty)

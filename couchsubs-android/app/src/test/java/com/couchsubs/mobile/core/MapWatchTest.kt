@@ -217,7 +217,7 @@ class MapWatchTest {
         val watcher = RegionWatcher({ read(shown, it.pixels as CropRegion) }, translator, server, clock = { time }).also { watcher ->
             watcher.translatesUiCommands = true
             watcher.allows = { menus || (it != ScreenTextKind.MENU && it != ScreenTextKind.OTHER) }
-            watcher.onAutoRejected = { detector.rejected(it) }
+            watcher.onAutoRejected = { id, readAt -> detector.rejected(id, readAt) }
             watcher.onMap = { detector.noteMap(it, time) }
             watcher.onLog = { if (it == MapWatch.CLOSED_LINE) closed++ }
         }
@@ -239,7 +239,7 @@ class MapWatchTest {
                 val found = detector.update(sample, emptyList(), time, subtitle, listOfNotNull(own))
                 if (time % 500 == 0L) {
                     val areas = fixed + found
-                    watcher.pass(areas.map { it.id }.toSet(), areas.map { it to crops.getOrPut(it.region) { crop(frame, it.region) } })
+                    watcher.pass(areas.map { it.id }.toSet(), areas.map { it to crops.getOrPut(it.region) { crop(frame, it.region) } }, capturedAt = time)
                 }
                 val holds = detector.menu || watcher.mapRecentlyRead
                 if (detector.menu != (menu.lastOrNull()?.second ?: false)) menu.add(time - 1000 to detector.menu)
@@ -280,6 +280,55 @@ class MapWatchTest {
                 play(1000, noted = false)
                 assertEquals(false, detector.menu)
             }
+        }
+    }
+
+    /**
+     * Yavaş okuma sürerken kart açıldı, sonra eski yazının reddi geldi: alan yine kalkar ama okunan kareden sonra değişen
+     * karolar reddedilmez, kart bütün önerilir. Okunan kare kartlıysa (ya da zamanı bilinmiyorsa) ret eskisi gibidir; örnek
+     * kareden 40 ms sonra işlenir.
+     */
+    @Test
+    fun lateReject() {
+        for (scene in fixture.getJSONArray("lateRejects").objects()) {
+            val name = scene.getString("name")
+            val image = load(scene.getString("frame"))
+            val black = scene.getInt("black")
+            val map = picture(image, black, scene.getJSONObject("patch"))
+            val card = picture(image, black)
+            val noted = scene.getBoolean("noted")
+            val lines = scene.getJSONArray("card").let { list -> (0 until list.length()).map { list.getJSONArray(it).numbers() } }
+            // Alan kartın satırlarının ne kadarını kaplıyor (0-1).
+            fun share(r: CropRegion) = lines.map { b ->
+                maxOf(0.0, minOf(b[2], r.right) - maxOf(b[0], r.left)) * maxOf(0.0, minOf(b[3], r.bottom) - maxOf(b[1], r.top)) /
+                    ((b[2] - b[0]) * (b[3] - b[1]))
+            }.average()
+            fun covered(readAt: (Long) -> Long?): Boolean {
+                val detector = ScreenTextDetector()
+                var time = 0L
+                fun play(frame: Picture, ms: Int) {
+                    val sample = detector.sample(frame.width, frame.height, if (black > 0) frame.gray::at else frame.limited)
+                    repeat(ms / 100) {
+                        if (noted && time % 500 == 0L) detector.noteMap(true, time)
+                        detector.update(sample, emptyList(), time + 40, CropRegion(top = 0.72, bottom = 0.97, left = 0.14, right = 0.70), frameAt = time)
+                        time += 100
+                    }
+                }
+                play(map, scene.getInt("mapMs"))
+                val read = time - 100
+                val ids = detector.areas.map { it.id }.toSet()
+                play(card, scene.getInt("rejectMs"))
+                // Harita okunurken önerilmişti, okuma sürerken kart onun yerinde açıldı.
+                val old = detector.areas.filter { it.id in ids }.maxBy { share(it.region) }
+                assertTrue(name, share(old.region) > 0.5)
+                detector.rejected(old.id, readAt(read))
+                assertTrue(name, detector.areas.none { it.id == old.id })
+                play(card, 3000)
+                return detector.areas.any { share(it.region) > 0.95 }
+            }
+            assertTrue(name, covered { it })
+            assertTrue(name, !covered { it + 100 })
+            assertTrue(name, !covered { null })
         }
     }
 

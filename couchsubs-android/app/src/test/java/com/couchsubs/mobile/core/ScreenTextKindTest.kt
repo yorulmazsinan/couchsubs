@@ -94,7 +94,7 @@ class ScreenTextKindTest {
         val recorder = Recorder()
         val watcher = RegionWatcher({ Reading(lines) }, { "çeviri ${it.length}" }, recorder)
         watcher.allows = { kinds.allows(true, it) }
-        rejected?.let { list -> watcher.onAutoRejected = { list.add(it) } }
+        rejected?.let { list -> watcher.onAutoRejected = { id, _ -> list.add(id) } }
         repeat(2) { watcher.pass(setOf(area.id), listOf(area to RegionWatcher.Crop(Unit, signature(), crop))) }
         return recorder
     }

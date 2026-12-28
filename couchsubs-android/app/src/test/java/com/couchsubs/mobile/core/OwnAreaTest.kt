@@ -191,7 +191,7 @@ class OwnAreaTest {
             RegionWatcher({ read(lines, it.pixels as CropRegion) }, translator, server, clock = { time }).also { watcher ->
                 watcher.translatesUiCommands = true
                 if (allows != null) watcher.allows = allows
-                watcher.onAutoRejected = { detector.rejected(it) }
+                watcher.onAutoRejected = { id, readAt -> detector.rejected(id, readAt) }
                 watcher.onLog = { log.add(it) }
             }
         }

@@ -82,6 +82,8 @@ public final class RegionWatcher {
 
     private struct State {
         var signature: [UInt8]?
+        /// Alanın son okunduğu karenin zamanı (`onAutoRejected`).
+        var readAt: Int?
         /// Günlüğe son yazılan, güveni düşük olduğu için çevrilmeyen satırlar (aynı satırlar her turda yeniden yazılmaz).
         var unsureLogged: [String] = []
         /// Son okumanın sadeleştirilmiş yazısı; bir sonraki okuma aynıysa yazı kararlıdır.
@@ -402,8 +404,9 @@ public final class RegionWatcher {
     public var subtitleEcho: SubtitleEcho?
     /// Karedeki kutu basılı sayfanın (kitap) üstünde mi; uygulama `ScreenTextDetector.onPage` verir (`PrintedPage`, #1385).
     public var onPage: ((TextBox) -> Bool)?
-    /// Otomatik alan okundu ama yazı yok ya da gürültü (`ScreenTextNoise`): alanın kimliği (`ScreenTextDetector.reject`).
-    public var onAutoRejected: ((String) -> Void)?
+    /// Otomatik alan okundu ama yazı yok ya da gürültü (`ScreenTextNoise`): alanın kimliği ve okunan karenin zamanı
+    /// (`ScreenTextDetector.reject`).
+    public var onAutoRejected: ((_ id: String, _ readAt: Int?) -> Void)?
     /// Harita ekranda mı (`MapWatch`): harita açıkken her tur sonunda true, kapandığı turda bir kez false. Uygulama dedektöre
     /// iletir (`ScreenTextDetector.noteMap`): menü durumu harita durdukça sürer.
     public var onMap: ((Bool) -> Void)?
@@ -482,6 +485,7 @@ public final class RegionWatcher {
     }
 
     /// Her karede çağrılır; tur zamanı geldiyse ve önceki tur bittiyse turu arka planda başlatır, hemen döner.
+    /// `capturedAt`: karenin zamanı, dedektöre verilenle aynı (`ScreenTextDetector.sample`).
     public func offer(_ frame: CGImage, areas: [ExtraArea], phone pose: GamePhoneGeometry.Pose? = nil, capturedAt: Int? = nil) {
         if (pose == nil) != (phoneShield == nil) { shieldLogged.removeAll() }
         phoneShield = pose?.bounds
@@ -535,7 +539,7 @@ public final class RegionWatcher {
             guard let self, self.session == session else { return }
             if manualDue {
                 let begun = self.now()
-                await self.pass(frame, areas: areas)
+                await self.pass(frame, areas: areas, capturedAt: capturedAt)
                 self.timing.add(Self.stagePass, milliseconds: self.now() - begun)
             }
             if phoneDue, let phone, self.phoneSession === phone, self.session == session {
@@ -552,7 +556,7 @@ public final class RegionWatcher {
 
     /// Bir tur: kaldırılan alanların kutusu kalkar, her açık alan gerekirse okunur ve kararlı yazısı çevrilir.
     /// Testler doğrudan çağırır.
-    public func pass(_ frame: CGImage, areas all: [ExtraArea]) async {
+    public func pass(_ frame: CGImage, areas all: [ExtraArea], capturedAt: Int? = nil) async {
         let started = session
         passes += 1
         // Tur dönüyor: TV'deki alanlar yenilenebilir (#1271). Tur takılırsa (donma) yenileme durur, TV alanları kendisi kaldırır.
@@ -604,7 +608,7 @@ public final class RegionWatcher {
                 mapLock.withLock { mapWatch.release(area.id) }
                 continue
             }
-            await visit(area, frame: frame, screen: screen, session: started)
+            await visit(area, frame: frame, capturedAt: capturedAt, screen: screen, session: started)
             if readsAcrossOwn(area) {
                 let state = states[area.id]
                 ownYield.offered(area.id, rendered: state?.renderedBlocks?.map(\.item.box) ?? [], now: now())
@@ -821,7 +825,7 @@ public final class RegionWatcher {
             .filter { !$0.key.isEmpty }
     }
 
-    private func visit(_ area: ExtraArea, frame: CGImage, screen: ScreenFrame, session: Int) async {
+    private func visit(_ area: ExtraArea, frame: CGImage, capturedAt: Int?, screen: ScreenFrame, session: Int) async {
         let region = area.region
         let (crop, signature) = await Task.detached(priority: .utility) {
             let crop = RegionCropper.crop(frame, to: region)
@@ -1011,6 +1015,7 @@ public final class RegionWatcher {
             noteConsole(area.id, lines: skipsTurkish ? TurkishText.consoleLines(candidate.paragraphs) : 0)
             state = states[area.id] ?? State()
         }
+        state.readAt = capturedAt
         if candidate.unsure != state.unsureLogged {
             state.unsureLogged = candidate.unsure
             if !candidate.unsure.isEmpty {
@@ -2285,7 +2290,7 @@ public final class RegionWatcher {
             ownYield.reject(area.id, now: now())
             // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
             mapLock.withLock { mapWatch.release(area.id) }
-            onAutoRejected?(area.id)
+            onAutoRejected?(area.id, state.readAt)
             return
         }
         // Eksik parçalı kart: süresi gelince (`engineRetryAt`) motora yeniden sorulur; o zamana dek aday korunur, görüntü

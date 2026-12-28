@@ -228,7 +228,7 @@ public class MapWatchTests
                 {
                     IReadOnlyList<WatchedArea> areas = [.. set, .. detector.Areas];
                     reader.Expect(shown, areas);
-                    await watcher.PassAsync(shown, areas);
+                    await watcher.PassAsync(shown, areas, time);
                 }
                 bool inMenu = detector.InMenu, holds = inMenu || watcher.MapRecentlyRead;
                 if (inMenu != (menu.Count > 0 && menu[^1].On)) menu.Add((time - 1000, inMenu));
@@ -275,6 +275,54 @@ public class MapWatchTests
         Assert.True(detector.InMenu);
         Play(1000, noted: false);
         Assert.False(detector.InMenu);
+    }
+
+    /// <summary>
+    /// Yavaş okuma sürerken kart açıldı, sonra eski yazının reddi geldi: alan yine kalkar ama okunan kareden sonra değişen
+    /// karolar reddedilmez, kart bütün önerilir. Okunan kare kartlıysa (ya da zamanı bilinmiyorsa) ret eskisi gibidir.
+    /// </summary>
+    [Fact]
+    public void LateReject()
+    {
+        foreach (var scene in Fixture().GetProperty("lateRejects").EnumerateArray())
+        {
+            var name = scene.GetProperty("name").GetString()!;
+            var image = Jpeg.Load(Path.Combine(FramesDirectory(), scene.GetProperty("frame").GetString() + ".jpg"));
+            var black = scene.GetProperty("black").GetInt32();
+            Frame map = Picture(image, black, scene.GetProperty("patch")), card = Picture(image, black);
+            var noted = scene.GetProperty("noted").GetBoolean();
+            List<double[]> lines = [.. scene.GetProperty("card").EnumerateArray().Select(Numbers)];
+            // Alan kartın satırlarının ne kadarını kaplıyor (0-1).
+            double Share(CropRegion r) => lines.Average(b => Math.Max(0, Math.Min(b[2], r.Right) - Math.Max(b[0], r.Left))
+                * Math.Max(0, Math.Min(b[3], r.Bottom) - Math.Max(b[1], r.Top)) / ((b[2] - b[0]) * (b[3] - b[1])));
+            bool Covered(Func<long, long?> readAt)
+            {
+                var detector = new ScreenTextDetector();
+                long time = 0;
+                void Play(Frame frame, int ms)
+                {
+                    for (var step = 0; step < ms / 100; step++, time += 100)
+                    {
+                        if (noted && time % 500 == 0) detector.NoteMap(true, time);
+                        detector.Sample(frame, time, [], new CropRegion(0.72, 0.97, 0.14, 0.70));
+                    }
+                }
+                Play(map, scene.GetProperty("mapMs").GetInt32());
+                var read = time - 100;
+                var ids = detector.Areas.Select(area => area.Id).ToHashSet();
+                Play(card, scene.GetProperty("rejectMs").GetInt32());
+                // Harita okunurken önerilmişti, okuma sürerken kart onun yerinde açıldı.
+                var old = detector.Areas.Where(area => ids.Contains(area.Id)).MaxBy(area => Share(area.Region))!;
+                Assert.True(Share(old.Region) > 0.5, name);
+                detector.Reject(old.Id, readAt(read));
+                Assert.DoesNotContain(detector.Areas, area => area.Id == old.Id);
+                Play(card, 3000);
+                return detector.Areas.Any(area => Share(area.Region) > 0.95);
+            }
+            Assert.True(Covered(read => read), name);
+            Assert.False(Covered(read => read + 100), name);
+            Assert.False(Covered(_ => null), name);
+        }
     }
 
     /// <summary>

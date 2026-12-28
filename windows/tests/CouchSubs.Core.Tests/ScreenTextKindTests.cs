@@ -99,7 +99,7 @@ public class ScreenTextKindTests
         var area = new WatchedArea("auto-1", ScreenTextDetector.AreaName, new CropRegion(0.2, 0.4, 0.1, 0.5)) { Auto = true };
         var (other, otherServer) = Watcher(Defaults, Line("Welcome to Ocean Drive Beach"));
         var rejected = new List<string>();
-        other.Rejected = rejected.Add;
+        other.Rejected = (id, _) => rejected.Add(id);
         await Twice(other, area);
         Assert.Equal(0, otherServer.Drawn);
         Assert.Equal(["auto-1"], rejected); // kapalı tür dedektöre bildirilir

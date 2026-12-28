@@ -339,6 +339,8 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val last = LongArray(WORDS)
         var hasLast = false
         var stableSince = 0L
+        /** Son değişimin görüldüğü karenin zamanı ([update]'in frameAt'i); [stableSince] karenin işlendiği andır. */
+        var changedAt = 0L
         var rejected: LongArray? = null
         /** Karo okununca tuş ipucu ya da görev/HUD yazısı çıktı ([markHud]): menü için sayılmaz. */
         var hud = false
@@ -592,12 +594,14 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     /**
      * Örnek işlenir; önerilen otomatik alanlar döner. [excluded]: kenar bildirimi ve telefon (oradaki karolar aday olmaz).
      * [owns]: kullanıcının okunan ek alanları; içlerinde kalan yazı önerilmez, kenarlarını aşan yazı bütün önerilir ([whole]).
+     * [frameAt]: örneğin alındığı karenin zamanı, izleyiciye verilenle aynı ([RegionWatcher.offer]; bkz. [rejected]).
      */
     fun update(
         sample: Sample, excluded: List<CropRegion>, now: Long = clock(), subtitle: CropRegion? = null, owns: List<CropRegion> = emptyList(),
+        frameAt: Long = now,
     ): List<ExtraArea> {
         val result = synchronized(lock) {
-            updateLocked(sample, excluded, now, subtitle, owns).also { areas ->
+            updateLocked(sample, excluded, now, subtitle, owns, frameAt).also { areas ->
                 // Önerilen alan sayısı ([AutoAreaLog], #1654 tanısı): değişince, en çok 5 sn'de bir.
                 updatedAt = now
                 val places = areas.map { area ->
@@ -612,7 +616,9 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         return result
     }
 
-    private fun updateLocked(sample: Sample, excluded: List<CropRegion>, now: Long, subtitle: CropRegion?, owns: List<CropRegion>): List<ExtraArea> {
+    private fun updateLocked(
+        sample: Sample, excluded: List<CropRegion>, now: Long, subtitle: CropRegion?, owns: List<CropRegion>, frameAt: Long,
+    ): List<ExtraArea> {
         val candidate = BooleanArray(TILES)
         val inSubtitle = BooleanArray(TILES)
         val inverse = BooleanArray(TILES)
@@ -645,6 +651,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             val at = index * WORDS
             if (!tile.hasLast || distance(sample.masks, at, tile.last, 0) > HAMMING) {
                 tile.stableSince = now
+                tile.changedAt = frameAt
                 tile.hud = false
             }
             val paperLike = measured && paperText(sample.paper[index], sample.paperDeviation[index], sample.ink[index])
@@ -919,9 +926,12 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
 
     /**
      * [RegionWatcher] alanı okudu ama yazı bulamadı ya da yazı gürültüydü: karoları bu görüntüyle reddedilir (görüntü
-     * değişmedikçe aday olmaz), alan çıkar.
+     * değişmedikçe aday olmaz), alan çıkar. [readAt]: okunan karenin zamanı ([update]'in frameAt'i ile aynı saat; bilinmiyorsa
+     * null). O kareden sonra değişen karo okunmadı, reddedilmez: yavaş okuma sürerken aynı yerde açılan yazı (haritadaki görev
+     * kartı, CS-HHF85X) hiç önerilmiyordu. Ret okumayla aynı anda gelseydi karo değişince zaten yeniden aday olurdu. Mac/iPhone
+     * (reject) ve Windows (Reject) aynı.
      */
-    fun rejected(id: String): Unit = synchronized(lock) {
+    fun rejected(id: String, readAt: Long? = null): Unit = synchronized(lock) {
         val auto = autos.firstOrNull { it.id == id } ?: return
         val region = auto.region
         // Okuma sürerken ekrandaki yazı değiştiyse ret yeni yazıya kalır; günlükte görünsün ([AutoAreaTrace], CS-HHF85X).
@@ -933,6 +943,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             }
         }
         for (index in 0 until TILES) {
+            if (readAt != null && tiles[index].changedAt > readAt) continue
             val x = (index % COLUMNS + 0.5) / COLUMNS
             val y = (index / COLUMNS + 0.5) / ROWS
             // Kendi ek alanın içine büyümüş alanın ([whole]) yeri başka yazıların (listenin üstündeki sekmeler) karolarını da kapsar.

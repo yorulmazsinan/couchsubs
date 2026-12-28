@@ -135,6 +135,8 @@ public sealed partial class RegionWatcher
         public PhoneGlow.Glow? PhoneGlow;
         public CancellationToken? PhonePrintLifetime;
         public Frame? LastReadCrop;
+        /// <summary>Alanın son okunduğu karenin zamanı (<see cref="Rejected"/>).</summary>
+        public long? ReadAt;
         public TextBox[] Lines = [];
         public long LastFullCheck;
         public string? LastRead;
@@ -284,7 +286,7 @@ public sealed partial class RegionWatcher
     private long? lastPhonePass;
     private long? confirmAt;
     private readonly object captureGate = new();
-    private (Frame Frame, IReadOnlyList<WatchedArea> Areas)? latest;
+    private (Frame Frame, IReadOnlyList<WatchedArea> Areas, long? CapturedAt)? latest;
     private int busy;
     private int session;
     private int passes;
@@ -404,8 +406,11 @@ public sealed partial class RegionWatcher
     /// Bu tür ekran yazısı çevrilir mi (Ayarlar'daki türler, <see cref="ScreenTextKind"/>); verilmezse hepsi.
     /// </summary>
     public Func<ScreenTextKind, bool>? Allows { get; set; }
-    /// <summary>Otomatik alan okundu ama yazı yok ya da gürültü (<see cref="ScreenTextNoise"/>): alanın kimliği.</summary>
-    public Action<string>? Rejected { get; set; }
+    /// <summary>
+    /// Otomatik alan okundu ama yazı yok ya da gürültü (<see cref="ScreenTextNoise"/>): alanın kimliği ve okunan karenin zamanı
+    /// (<see cref="ScreenTextDetector.Reject"/>).
+    /// </summary>
+    public Action<string, long?>? Rejected { get; set; }
     /// <summary>Harita ekranda mı (<see cref="MapWatch"/>): harita açıkken her tur sonunda true, kapandığı turda bir kez false.
     /// Uygulama dedektöre iletir (<see cref="ScreenTextDetector.NoteMap"/>).</summary>
     public Action<bool>? OnMap { get; set; }
@@ -456,8 +461,11 @@ public sealed partial class RegionWatcher
     /// <summary>Tur aralığının çarpanı (<see cref="ReadPressure.Slowdown"/>); verilmezse 1.</summary>
     public Func<int>? Slowdown { get; set; }
 
-    /// <summary>Her karede çağrılır; tur zamanı geldiyse ve önceki tur bittiyse turu arka planda başlatır, hemen döner.</summary>
-    public void Offer(Frame frame, IReadOnlyList<WatchedArea> areas)
+    /// <summary>
+    /// Her karede çağrılır; tur zamanı geldiyse ve önceki tur bittiyse turu arka planda başlatır, hemen döner.
+    /// <paramref name="capturedAt"/>: karenin zamanı, dedektöre verilenle aynı (<see cref="ScreenTextDetector.Sample"/>).
+    /// </summary>
+    public void Offer(Frame frame, IReadOnlyList<WatchedArea> areas, long? capturedAt = null)
     {
         // Telefon paneli yeni açıldı: telefonun ekranına çizilmiş otomatik ekran yazısı kutuları beklemeden kalkar.
         var phoneOpen = areas.Any(area => area.PanelLifetime.HasValue && !area.Parked);
@@ -472,7 +480,7 @@ public sealed partial class RegionWatcher
         {
             if (IsBusy)
             {
-                latest = (frame, areas);
+                latest = (frame, areas, capturedAt);
                 return;
             }
             // Haritanın yazısını okuyan alan kalktıysa boş tur da atılır: harita kapanmış sayılır (MapWatch).
@@ -506,7 +514,7 @@ public sealed partial class RegionWatcher
         }
         _ = Task.Run(async () =>
         {
-            try { await PassAsync(frame, areas, started, regularDue, confirmOnly, phoneDue).ConfigureAwait(false); }
+            try { await PassAsync(frame, areas, capturedAt, started, regularDue, confirmOnly, phoneDue).ConfigureAwait(false); }
             catch (Exception error) { Log?.Invoke($"ek alan turu hata verdi: {error.Message}"); }
             finally
             {
@@ -519,7 +527,7 @@ public sealed partial class RegionWatcher
         });
     }
 
-    private (Frame Frame, IReadOnlyList<WatchedArea> Areas)? Latest()
+    private (Frame Frame, IReadOnlyList<WatchedArea> Areas, long? CapturedAt)? Latest()
     {
         lock (captureGate) return latest;
     }
@@ -531,10 +539,10 @@ public sealed partial class RegionWatcher
     }
 
     /// <summary>Bir tur: kaldırılan alanların kutusu kalkar, her alan gerekirse okunur ve kararlı yazısı çevrilir. Testler doğrudan çağırır.</summary>
-    public Task PassAsync(Frame frame, IReadOnlyList<WatchedArea> areas) =>
-        PassAsync(frame, areas, Volatile.Read(ref session), regularDue: true, confirmOnly: false, phoneDue: true);
+    public Task PassAsync(Frame frame, IReadOnlyList<WatchedArea> areas, long? capturedAt = null) =>
+        PassAsync(frame, areas, capturedAt, Volatile.Read(ref session), regularDue: true, confirmOnly: false, phoneDue: true);
 
-    private async Task PassAsync(Frame frame, IReadOnlyList<WatchedArea> all, int started, bool regularDue, bool confirmOnly, bool phoneDue)
+    private async Task PassAsync(Frame frame, IReadOnlyList<WatchedArea> all, long? capturedAt, int started, bool regularDue, bool confirmOnly, bool phoneDue)
     {
         if (Volatile.Read(ref session) != started) return;
         // Tur dönüyor: TV'deki alanlar yenilenebilir (#1271). Tur takılırsa (donma) yenileme durur, TV alanları kendisi kaldırır.
@@ -542,7 +550,7 @@ public sealed partial class RegionWatcher
         var begun = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
-            await PassAreasAsync(frame, all, started, regularDue, confirmOnly, phoneDue).ConfigureAwait(false);
+            await PassAreasAsync(frame, all, capturedAt, started, regularDue, confirmOnly, phoneDue).ConfigureAwait(false);
         }
         finally
         {
@@ -757,7 +765,7 @@ public sealed partial class RegionWatcher
         ownYield.Read(area.Id, readable ? [.. blocks.Where(block => cut.Any(line => OwnAreas.Covers([block], line)))] : [], now());
     }
 
-    private async Task PassAreasAsync(Frame frame, IReadOnlyList<WatchedArea> all, int started, bool regularDue, bool confirmOnly, bool phoneDue)
+    private async Task PassAreasAsync(Frame frame, IReadOnlyList<WatchedArea> all, long? capturedAt, int started, bool regularDue, bool confirmOnly, bool phoneDue)
     {
         // Ayarlar'da kapalı türün alanı (menü, hazır yardım/mesaj alanı, görev satırı) okunmaz; kutusu kalkar.
         IReadOnlyList<WatchedArea> offered = Allows is { } allows ? [.. all.Where(area => ScreenTextKinds.Reads(area, allows, MapRecentlyRead))] : all;
@@ -827,7 +835,7 @@ public sealed partial class RegionWatcher
             }
             else if ((regularDue || confirmOnly) && (current is null || current.Value.Areas.Contains(area)))
             {
-                await VisitAsync(area, current?.Frame ?? frame, map, started, confirmOnly).ConfigureAwait(false);
+                await VisitAsync(area, current?.Frame ?? frame, current is { } newer ? newer.CapturedAt : capturedAt, map, started, confirmOnly).ConfigureAwait(false);
                 if (ReadsAcrossOwn(area))
                 {
                     State? visited;
@@ -1060,7 +1068,7 @@ public sealed partial class RegionWatcher
     /// <summary>Çeviri motoru bu süreyi aşarsa tur biter (aday sonraki turda yeniden denenir): asılı istek turu kilitliyordu.</summary>
     public int TranslationTimeoutMs { get; set; } = 8000;
 
-    private async Task VisitAsync(WatchedArea area, Frame frame, Dictionary<string, State> map, int started, bool confirmOnly)
+    private async Task VisitAsync(WatchedArea area, Frame frame, long? capturedAt, Dictionary<string, State> map, int started, bool confirmOnly)
     {
         State state;
         lock (map)
@@ -1159,6 +1167,7 @@ public sealed partial class RegionWatcher
                 }
             }
         }
+        state.ReadAt = capturedAt;
         if (!(candidate.Key.Length == 0 && candidate.Unsure.Count > 0))
         {
             NoteObserved(candidate, area);
@@ -2657,7 +2666,7 @@ public sealed partial class RegionWatcher
             ownYield.Reject(area.Id, now());
             // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
             lock (rowPaints) mapWatch.Release(area.Id);
-            if (Volatile.Read(ref session) == started) Rejected?.Invoke(area.Id);
+            if (Volatile.Read(ref session) == started) Rejected?.Invoke(area.Id, state.ReadAt);
             return;
         }
         // Eksik parçalı kart: süresi gelince (EngineRetryAt) motora yeniden sorulur; o zamana dek aday korunur, görüntü

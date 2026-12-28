@@ -5210,7 +5210,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
                 watching.WritesBeside = settings.ScreenTextBeside;
                 watching.Picture = picture;
             }
-            regionWatcher?.Offer(frame, watchedAreas);
+            regionWatcher?.Offer(frame, watchedAreas, arrived);
             // Çözücü kareleri reddederken bulucu seyrekleşir (#1803): kare işi çözücüyle aynı işlemciyi yoruyor.
             if (screenText is { } paced)
             {

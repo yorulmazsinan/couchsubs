@@ -44,7 +44,7 @@ class AutoAreaWatcherTest {
         val rejected = mutableListOf<String>()
         val calls = mutableListOf<String>()
         val watcher = RegionWatcher({ Reading(listOf(TextLine("$1,250", TextBox(0.1, 0.2, 0.5, 0.4)))) }, { calls.add(it); it }, recorder)
-        watcher.onAutoRejected = { rejected.add(it) }
+        watcher.onAutoRejected = { id, _ -> rejected.add(id) }
         watcher.pass(setOf(auto.id), listOf(auto to RegionWatcher.Crop(Unit, signature(1), crop)))
         assertEquals(listOf("auto-1"), rejected)
         assertTrue(calls.isEmpty())
@@ -55,9 +55,37 @@ class AutoAreaWatcherTest {
     fun emptyReadingIsRejected() {
         val rejected = mutableListOf<String>()
         val watcher = RegionWatcher({ Reading.Empty }, { it }, Recorder())
-        watcher.onAutoRejected = { rejected.add(it) }
+        watcher.onAutoRejected = { id, _ -> rejected.add(id) }
         watcher.pass(setOf(auto.id), listOf(auto to RegionWatcher.Crop(Unit, signature(1), crop)))
         assertEquals(listOf("auto-1"), rejected)
+    }
+
+    /**
+     * Ret, yazının okunduğu karenin zamanını taşır ([ScreenTextDetector.rejected]): görüntü değişmeden sonraki turda karar
+     * verilse de okunmayan yeni karenin zamanı yazılmaz.
+     */
+    @Test
+    fun rejectCarriesTheTimeOfTheReadFrame() {
+        var time = 0L
+        val rejected = mutableListOf<Long?>()
+        var lines = listOf(TextLine("Lamar has sent you a message.", TextBox(0.08, 0.18, 0.9, 0.57)))
+        val watcher = RegionWatcher({ Reading(lines) }, { "Lamar sana bir mesaj gönderdi." }, Recorder(), clock = { time })
+        watcher.onAutoRejected = { _, readAt -> rejected.add(readAt) }
+        watcher.onLog = {}
+        fun lettered(background: Int) = ByteArray(RegionSignature.WIDTH * RegionSignature.HEIGHT) { index ->
+            (if (index / RegionSignature.WIDTH in 4..7 && index % 2 == 0) 255 else background).toByte()
+        }
+        fun turn(at: Long, background: Int) {
+            time = at + 40
+            assertTrue(watcher.offer(listOf(auto), { RegionWatcher.Crop(Unit, lettered(background), crop) }, null, at) { it.run() })
+        }
+        turn(1000, 25)
+        turn(1500, 25)
+        lines = emptyList()
+        turn(2000, 200)
+        assertTrue(rejected.isEmpty())
+        turn(2500, 200)
+        assertEquals(listOf<Long?>(2000), rejected)
     }
 
     /**
@@ -71,7 +99,7 @@ class AutoAreaWatcherTest {
         val rejected = mutableListOf<String>()
         var lines = listOf(TextLine("Lamar has sent you a message.", TextBox(0.08, 0.18, 0.9, 0.57)))
         val watcher = RegionWatcher({ Reading(lines) }, { "Lamar sana bir mesaj gönderdi." }, recorder)
-        watcher.onAutoRejected = { rejected.add(it) }
+        watcher.onAutoRejected = { id, _ -> rejected.add(id) }
         watcher.onLog = {}
         // Yazının izi: ortadaki satırlarda parlak örnekler; arkaplan değişse de iz aynı kalır.
         fun lettered(background: Int) = ByteArray(RegionSignature.WIDTH * RegionSignature.HEIGHT) { index ->
@@ -93,7 +121,7 @@ class AutoAreaWatcherTest {
         val rejected = mutableListOf<String>()
         val lines = listOf(TextLine("Lamar has sent you a message.", TextBox(0.08, 0.18, 0.9, 0.57)))
         val watcher = RegionWatcher({ Reading(lines) }, { "Lamar sana bir mesaj gönderdi." }, recorder)
-        watcher.onAutoRejected = { rejected.add(it) }
+        watcher.onAutoRejected = { id, _ -> rejected.add(id) }
         repeat(2) { watcher.pass(setOf(auto.id), listOf(auto to RegionWatcher.Crop(Unit, signature(1), crop))) }
         assertTrue(rejected.isEmpty())
         assertEquals(listOf("auto-1" to "Lamar sana bir mesaj gönderdi."), recorder.sent)

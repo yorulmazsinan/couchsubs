@@ -110,7 +110,7 @@ public class WorldTextTests
         var reader = new Reader();
         var translator = new Translator();
         var rejected = new List<string>();
-        var watcher = new RegionWatcher(reader, translator, new Server()) { Rejected = rejected.Add };
+        var watcher = new RegionWatcher(reader, translator, new Server()) { Rejected = (id, _) => rejected.Add(id) };
         var first = new WatchedArea("auto-1", ScreenTextDetector.AreaName, new CropRegion(0.1, 0.3, 0.1, 0.5)) { Auto = true };
         await watcher.PassAsync(Shade(10), [first]);
         await watcher.PassAsync(Shade(10), [first]);

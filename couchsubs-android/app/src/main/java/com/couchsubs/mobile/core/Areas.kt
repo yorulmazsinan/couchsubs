@@ -1801,6 +1801,8 @@ class RegionWatcher(
 
     private class State {
         var signature: ByteArray? = null
+        /** Alanın son okunduğu karenin zamanı ([onAutoRejected]). */
+        var readAt: Long? = null
         /** Günlüğe son yazılan, güveni düşük olduğu için çevrilmeyen satırlar (aynı satırlar her turda yeniden yazılmaz). */
         var unsureLogged: List<String> = emptyList()
         /** Bir önceki turun izi ([BIG_CHANGE_SHARE] için; [signature] okuma hatasında silinir). */
@@ -2160,8 +2162,11 @@ class RegionWatcher(
     private fun wanted(area: ExtraArea): Boolean = ScreenTextKind.reads(area, mapRecentlyRead, allows)
 
 
-    /** Otomatik alan okundu ama yazı yok ya da gürültü ([ScreenTextNoise]): bulucu o karoları reddeder. */
-    @Volatile var onAutoRejected: ((String) -> Unit)? = null
+    /**
+     * Otomatik alan okundu ama yazı yok ya da gürültü ([ScreenTextNoise]): bulucu o karoları reddeder. Alanın kimliği ve okunan
+     * karenin zamanı ([ScreenTextDetector.rejected]).
+     */
+    @Volatile var onAutoRejected: ((id: String, readAt: Long?) -> Unit)? = null
     /**
      * Menü durumundaki otomatik alanın yazısı tuş ipucu ya da görev/HUD yazısı ([ScreenTextKind.isHud]): alanın kimliği.
      * Bulucu bu alanı menü bileşeni saymaz ([ScreenTextDetector.markHud], #1240).
@@ -2185,12 +2190,15 @@ class RegionWatcher(
      */
     /**
      * [screen]: bütün kare ve rengi ([Crop.screen]); yalnız turda okunacak (izi değişen) bir alan varsa, turda bir kez
-     * istenir. Önceden her turda kopyalanıyordu (1080p'de ~4 MB; #1339 sonrası beta.103, Android).
+     * istenir. Önceden her turda kopyalanıyordu (1080p'de ~4 MB; #1339 sonrası beta.103, Android). [capturedAt]: karenin zamanı,
+     * bulucuya verilenle aynı ([ScreenTextDetector.update]).
      */
     fun offer(offered: List<ExtraArea>, crop: (CropRegion) -> Crop?, run: (Runnable) -> Unit): Boolean =
-        offer(offered, crop, null, run)
+        offer(offered, crop, null, run = run)
 
-    fun offer(offered: List<ExtraArea>, crop: (CropRegion) -> Crop?, screen: (() -> Screen?)?, run: (Runnable) -> Unit): Boolean {
+    fun offer(
+        offered: List<ExtraArea>, crop: (CropRegion) -> Crop?, screen: (() -> Screen?)?, capturedAt: Long? = null, run: (Runnable) -> Unit,
+    ): Boolean {
         val areas = offered.filter(::wanted)
         var manualDue = false
         var phone: PhoneRegionSession? = null
@@ -2220,7 +2228,7 @@ class RegionWatcher(
             val due = phone
             run(Runnable {
                 try {
-                    if (manualDue) timing.measure(STAGE_PASS) { pass(areas.map { it.id }.toSet(), crops, started) }
+                    if (manualDue) timing.measure(STAGE_PASS) { pass(areas.map { it.id }.toSet(), crops, started, capturedAt) }
                     if (due != null && started == session && synchronized(lock) { phoneSession === due }) {
                         timing.measure(STAGE_PHONE) { due.visit(packLookup, skipsTurkish, englishPhoneMessages) }
                     }
@@ -2253,7 +2261,7 @@ class RegionWatcher(
     @Volatile var onTiming: ((String) -> Unit)? = null
 
     /** Bir tur: kaldırılan alanların kutusu kalkar, her açık alan gerekirse okunur ve kararlı yazısı çevrilir. */
-    fun pass(offeredIds: Set<String>, offered: List<Pair<ExtraArea, Crop>>, started: Int = session) {
+    fun pass(offeredIds: Set<String>, offered: List<Pair<ExtraArea, Crop>>, started: Int = session, capturedAt: Long? = null) {
         val wantedAreas = offered.map { it.first }.filter { wanted(it) }
         val kept = yieldingPresets(wantedAreas, mapRecentlyRead).map { it.id }.toSet()
         infoBox = offered.firstOrNull { InfoBox.isBox(it.first.id) }?.first?.region
@@ -2297,7 +2305,7 @@ class RegionWatcher(
                     synchronized(mapWatch) { mapWatch.release(area.id) }
                     continue
                 }
-                visit(area, crop, started)
+                visit(area, crop, capturedAt, started)
                 if (readsAcrossOwn(area)) {
                     val blocks = synchronized(lock) { states[area.id]?.renderedBlocks }
                     ownYield.offered(area.id, blocks.orEmpty().map { it.second.box }, clock())
@@ -2516,7 +2524,7 @@ class RegionWatcher(
         }
     }
 
-    private fun visit(area: ExtraArea, crop: Crop, started: Int) {
+    private fun visit(area: ExtraArea, crop: Crop, capturedAt: Long?, started: Int) {
         var state = synchronized(lock) {
             if (started != session) return
             states.getOrPut(area.id) { State() }
@@ -2537,7 +2545,7 @@ class RegionWatcher(
                 ownYield.reject(area.id, clock())
                 // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
                 synchronized(mapWatch) { mapWatch.release(area.id) }
-                onAutoRejected?.invoke(area.id)
+                onAutoRejected?.invoke(area.id, state.readAt)
                 return
             }
             state.candidate?.let {
@@ -2595,6 +2603,7 @@ class RegionWatcher(
         }
         if (started != session) return
         reads++
+        state.readAt = capturedAt
         if (reading.lines.isNotEmpty()) onTextRead?.invoke(reading.lines.joinToString("\n") { it.text })
         // Altyazı alanındaki ya da altyazı hattının okuduğu satırlar ekran yazısı değildir; altyazı iki yerde çizilmesin
         // (bkz. [SubtitleEcho]). Menüde ve görev satırının kendi alanında yalnız metin eşleşmesi uygulanır.
@@ -2756,7 +2765,7 @@ class RegionWatcher(
                 ownYield.reject(area.id, clock())
                 // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
                 synchronized(mapWatch) { mapWatch.release(area.id) }
-                onAutoRejected?.invoke(area.id)
+                onAutoRejected?.invoke(area.id, state.readAt)
                 return
             }
             val plain = candidate

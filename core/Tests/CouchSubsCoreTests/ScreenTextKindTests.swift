@@ -156,7 +156,7 @@ final class ScreenTextKindTests: XCTestCase {
         let area = ExtraArea(id: "auto-1", name: ScreenTextDetector.areaName, region: CropRegion(top: 0.2, bottom: 0.4, left: 0.1, right: 0.5), auto: true)
         var (watcher, server) = watcher(settings, lines: [line("Welcome to Ocean Drive Beach")])
         var rejected: [String] = []
-        watcher.onAutoRejected = { rejected.append($0) }
+        watcher.onAutoRejected = { id, _ in rejected.append(id) }
         await watcher.pass(frame(), areas: [area])
         await watcher.pass(frame(), areas: [area])
         XCTAssertTrue(server.sent.filter { !$0.text.isEmpty }.isEmpty)

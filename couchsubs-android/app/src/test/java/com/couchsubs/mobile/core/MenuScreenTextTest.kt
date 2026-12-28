@@ -255,7 +255,7 @@ class MenuScreenTextTest {
         val frame = GrayFrame(ByteArray(100 * 100) { 25 }, 100, 100)
         var text = "OFF"
         val watcher = RegionWatcher({ Reading(listOf(TextLine(text, TextBox(0.1, 0.1, 0.4, 0.3)))) }, engine, recorder)
-        watcher.onAutoRejected = { rejected.add(it) }
+        watcher.onAutoRejected = { id, _ -> rejected.add(id) }
         repeat(2) { watcher.pass(setOf(off.id), listOf(off to RegionWatcher.Crop(Unit, signature(1), frame))) }
         assertEquals(listOf("KAPALI"), recorder.sent)
         assertEquals(0, engine.requests)

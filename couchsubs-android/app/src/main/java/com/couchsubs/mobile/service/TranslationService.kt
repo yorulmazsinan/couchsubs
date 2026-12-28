@@ -839,7 +839,7 @@ class TranslationService : Service() {
      * "Ekran yazılarını otomatik çevir": en çok 10 Hz karo örneği alınır (kare iş parçacığında yalnız 32×18×144 nokta
      * okunur), arkada işlenir. Ayar kapalıyken ya da altyazı alanı Tam ekranken bulunan alanlar bırakılır.
      */
-    private fun offerScreenText(frame: com.couchsubs.mobile.remoteplay.VideoFrame) {
+    private fun offerScreenText(frame: com.couchsubs.mobile.remoteplay.VideoFrame, frameAt: Long) {
         if (regionWatcher == null) return
         // Oyun telefonu açıkken ekranı telefon oturumu okur; otomatik ekran yazısı aynı yazıyı ikinci kez çevirmesin. Telefon
         // çevirisi kapalıyken de görünen telefonun ekranına kutu çizilmez ([phoneSeen]): telefonun yeri dışlanır, dışındaki
@@ -879,7 +879,7 @@ class TranslationService : Service() {
         try {
             detectorWork.execute {
                 try {
-                    autoAreas = detector.update(sample, excluded, subtitle = subtitle, owns = owns)
+                    autoAreas = detector.update(sample, excluded, subtitle = subtitle, owns = owns, frameAt = frameAt)
                 } finally {
                     detector.finished()
                 }
@@ -1320,7 +1320,9 @@ class TranslationService : Service() {
                     ocr.execute { read(pixels, area, capturedAt, phone, unconfirmed, cards) }
                 }
             }
-            offerScreenText(frame)
+            // Bulucuya ve izleyiciye verilen kare zamanı aynıdır: geç gelen ret sonradan değişen yazıyı düşürmez.
+            val frameAt = com.couchsubs.mobile.core.monotonicClock()
+            offerScreenText(frame, frameAt)
             // Ek alanlar saniyede bir, kendi iş parçacığında okunur; altyazı okumasını beklemez, onu bekletmez.
             // Oyun telefonu açıkken telefonun yazıları telefon okuyucusundadır; kenar bildirimi sayılmaz (telefon çevirisi
             // kapalıyken de: görünen telefon, [phoneSeen]). Toptan kesme yok: telefon elde dururken gelen bildirim de
@@ -1343,7 +1345,7 @@ class TranslationService : Service() {
                     screenTaken = it
                     com.couchsubs.mobile.core.RegionWatcher.Screen(it.gray, it.color)
                 }
-            }, run = { task ->
+            }, capturedAt = frameAt, run = { task ->
                 val used = screenTaken
                 regionWork.execute {
                     try {
@@ -1645,8 +1647,8 @@ class TranslationService : Service() {
                     if (since == 0L) 0L else com.couchsubs.mobile.core.monotonicClock() - since)
             }
             // Okunup yazı bulunamayan ya da gürültü çıkan otomatik alan: bulucu o görüntüyü bir daha önermez.
-            onAutoRejected = { id ->
-                detector.rejected(id)
+            onAutoRejected = { id, readAt ->
+                detector.rejected(id, readAt)
                 autoAreas = detector.areas
             }
             // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).

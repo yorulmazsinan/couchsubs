@@ -25,9 +25,14 @@ final class MapWatchTests: XCTestCase {
         }
         struct Block: Decodable { let key: String; let box: [Double] }
         struct Appearing: Decodable { let name: String; let old: [Block]; let new: [Block]; let expected: Bool }
+        struct LateReject: Decodable {
+            let name: String; let frame: String; let black: Int; let patch: Patch; let noted: Bool
+            let mapMs: Int; let rejectMs: Int; let card: [[Double]]
+        }
         let lives: [Life]
         let appeared: [Appearing]
         let scenes: [Scene]
+        let lateRejects: [LateReject]
     }
 
     private struct Recorded: Decodable {
@@ -180,7 +185,7 @@ final class MapWatchTests: XCTestCase {
         let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { time })
         watcher.translatesUiCommands = true
         watcher.allows = { menus || ![.menu, .other].contains($0) }
-        watcher.onAutoRejected = { detector.reject($0) }
+        watcher.onAutoRejected = { detector.reject($0, readAt: $1) }
         watcher.onMap = { detector.noteMap($0, now: time) }
         watcher.onLog = { if $0 == MapWatch.closedLine { outcome.closed += 1 } }
         let subtitle = CropRegion(top: 0.72, bottom: 0.97, left: 0.14, right: 0.70)
@@ -193,7 +198,7 @@ final class MapWatchTests: XCTestCase {
                 if time % 500 == 0 {
                     let areas = fixed + detector.areas
                     for area in areas { reader.regions[Reader.size(RegionCropper.crop(stage.image, to: area.region))] = area.region }
-                    await watcher.pass(stage.image, areas: areas)
+                    await watcher.pass(stage.image, areas: areas, capturedAt: time)
                 }
                 let menu = detector.inMenu, held = menu || watcher.mapRecentlyRead
                 if menu != outcome.menu.last?.on ?? false { outcome.menu.append((time - 1000, menu)) }
@@ -233,6 +238,44 @@ final class MapWatchTests: XCTestCase {
                 play(1000, noted: false)
                 XCTAssertFalse(detector.inMenu)
             }
+        }
+    }
+
+    /// Yavaş okuma sürerken kart açıldı, sonra eski yazının reddi geldi: alan yine kalkar ama okunan kareden sonra değişen
+    /// karolar reddedilmez, kart bütün önerilir. Okunan kare kartlıysa (ya da zamanı bilinmiyorsa) ret eskisi gibidir.
+    func testLateReject() throws {
+        for scene in try vectors().lateRejects {
+            let image = try XCTUnwrap(RealFrameTests.load(FrameReplayTests.directory.appendingPathComponent(scene.frame + ".jpg")))
+            let map = Self.picture(image, black: scene.black, patch: scene.patch), card = Self.picture(image, black: scene.black, patch: nil)
+            func covered(readAt: (_ map: Int) -> Int?) throws -> Bool {
+                let detector = ScreenTextDetector()
+                var time = 0
+                func play(_ frame: CGImage, _ ms: Int) {
+                    for _ in 0..<(ms / 100) {
+                        if scene.noted, time % 500 == 0 { detector.noteMap(true, now: time) }
+                        detector.sample(frame, now: time, excluded: [CropRegion(top: 0.72, bottom: 0.97, left: 0.14, right: 0.70)])
+                        time += 100
+                    }
+                }
+                /// Alan kartın satırlarının ne kadarını kaplıyor (0-1).
+                func share(_ r: CropRegion) -> Double {
+                    scene.card.map { max(0, min($0[2], r.right) - max($0[0], r.left)) * max(0, min($0[3], r.bottom) - max($0[1], r.top)) / (($0[2] - $0[0]) * ($0[3] - $0[1])) }
+                        .reduce(0, +) / Double(scene.card.count)
+                }
+                play(map, scene.mapMs)
+                let read = time - 100, ids = Set(detector.areas.map(\.id))
+                play(card, scene.rejectMs)
+                // Harita okunurken önerilmişti, okuma sürerken kart onun yerinde açıldı.
+                let old = try XCTUnwrap(detector.areas.filter { ids.contains($0.id) }.max { share($0.region) < share($1.region) }, scene.name)
+                XCTAssertGreaterThan(share(old.region), 0.5, scene.name)
+                detector.reject(old.id, readAt: readAt(read))
+                XCTAssertFalse(detector.areas.contains { $0.id == old.id }, scene.name)
+                play(card, 3000)
+                return detector.areas.contains { share($0.region) > 0.95 }
+            }
+            XCTAssertTrue(try covered { $0 }, scene.name)
+            XCTAssertFalse(try covered { $0 + 100 }, scene.name)
+            XCTAssertFalse(try covered { _ in nil }, scene.name)
         }
     }
 

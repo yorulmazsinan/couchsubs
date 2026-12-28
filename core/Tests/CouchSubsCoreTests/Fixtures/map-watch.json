@@ -1,5 +1,5 @@
 {
-  "note": "Haritanin acik kalma durumu (MapWatch) ve gercek harita karelerinde gorev karti (CS-37EEVX, CS-M56QGJ). lives: tur tur adimlar; read: haritanin yazisini okuyan alanlar, lose: baska yazi ya da bos okuyan alanlar, release: yol veren alanlar, ids/offered: turda okunan ve onerilen alanlar; settle: tur sonu (true suruyor, false kapandi, null henuz belli degil), shown: tur sonunda harita ekranda mi. scenes: kare once kartsiz (patch.from karosundan baslayan parca patch.to karolarina kopyalanir) mapMs, sonra kartiyla cardMs durur; black: siyah seviyesi bu kadar yukseltilir (yakalama programi); own: tus cubugunu okuyan kendi ek alan [sol, ust, sag, alt], null ise oyunun hazir alanlari; card: kart acikken bir kez cizilmesi gereken yazilar.",
+  "note": "Haritanin acik kalma durumu (MapWatch) ve gercek harita karelerinde gorev karti (CS-37EEVX, CS-M56QGJ). lives: tur tur adimlar; read: haritanin yazisini okuyan alanlar, lose: baska yazi ya da bos okuyan alanlar, release: yol veren alanlar, ids/offered: turda okunan ve onerilen alanlar; settle: tur sonu (true suruyor, false kapandi, null henuz belli degil), shown: tur sonunda harita ekranda mi. scenes: kare once kartsiz (patch.from karosundan baslayan parca patch.to karolarina kopyalanir) mapMs, sonra kartiyla cardMs durur; black: siyah seviyesi bu kadar yukseltilir (yakalama programi); own: tus cubugunu okuyan kendi ek alan [sol, ust, sag, alt], null ise oyunun hazir alanlari; card: kart acikken bir kez cizilmesi gereken yazilar. lateRejects: harita kartsiz mapMs durur (noted: harita dedektore bildirilir), kart acilir, haritadan okunan alanin reddi yavas okuma yuzunden rejectMs sonra gelir; o sirada alan kartin yerine gecmistir. card: kartin aciklama satirlari [sol, ust, sag, alt]. Okunan karenin zamani verilince kart reddedilmez, 3 sn sonra butun onerilir; okunan kare kartliysa ya da zamani bilinmiyorsa eskisi gibi reddedilir.",
   "lives": [
     {
       "name": "degismeyen cubuk yeniden okunmasa da harita surer, alan bos okununca ayni turda kapanir",
@@ -1238,6 +1238,122 @@
         }
       ],
       "expected": false
+    }
+  ],
+  "lateRejects": [
+    {
+      "name": "okuma 500 ms",
+      "frame": "gta6-harita-kart",
+      "black": 0,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "noted": true,
+      "mapMs": 8000,
+      "rejectMs": 500,
+      "card": [
+        [
+          0.5465,
+          0.447,
+          0.7616,
+          0.4754
+        ],
+        [
+          0.5451,
+          0.4907,
+          0.7892,
+          0.5222
+        ],
+        [
+          0.5465,
+          0.5349,
+          0.6672,
+          0.5611
+        ]
+      ]
+    },
+    {
+      "name": "okuma 800 ms",
+      "frame": "gta6-1717-kart-dimez",
+      "black": 0,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "noted": true,
+      "mapMs": 8000,
+      "rejectMs": 800,
+      "card": [
+        [
+          0.5451,
+          0.4729,
+          0.7645,
+          0.4991
+        ],
+        [
+          0.545,
+          0.5066,
+          0.7893,
+          0.5382
+        ],
+        [
+          0.5451,
+          0.5452,
+          0.6453,
+          0.5713
+        ]
+      ]
+    },
+    {
+      "name": "siyahi yuksek yakalama, okuma 1,5 sn",
+      "frame": "gta6-1717-kart-casa",
+      "black": 20,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "noted": true,
+      "mapMs": 8000,
+      "rejectMs": 1500,
+      "card": [
+        [
+          0.5464,
+          0.5364,
+          0.7806,
+          0.5655
+        ],
+        [
+          0.5463,
+          0.5717,
+          0.7255,
+          0.6023
+        ]
+      ]
     }
   ]
 }

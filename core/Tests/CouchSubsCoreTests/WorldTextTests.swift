@@ -83,7 +83,7 @@ final class WorldTextTests: XCTestCase {
         let translator = Translator()
         var rejected: [String] = []
         let watcher = RegionWatcher(reader: Reader(), translator: translator, server: Server())
-        watcher.onAutoRejected = { rejected.append($0) }
+        watcher.onAutoRejected = { id, _ in rejected.append(id) }
         let first = ExtraArea(id: "auto-1", name: ScreenTextDetector.areaName,
                               region: CropRegion(top: 0.1, bottom: 0.3, left: 0.1, right: 0.5), auto: true)
         let frame = { (shade: UInt8) in ScreenTextDetectorTests.image([UInt8](repeating: shade, count: 320 * 180 * 4), width: 320, height: 180) }

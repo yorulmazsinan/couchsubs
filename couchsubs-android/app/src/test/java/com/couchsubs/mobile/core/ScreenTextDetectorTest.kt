@@ -267,7 +267,7 @@ class ScreenTextDetectorTest {
         var box = TextBox(0.1, 0.1, 0.6, 0.2)
         val rejected = mutableListOf<String>()
         val watcher = RegionWatcher({ Reading(listOf(TextLine("Grand opening of the Saloon", box))) }, { "Salonun açılışı" }, sender)
-        watcher.onAutoRejected = { rejected.add(it) }
+        watcher.onAutoRejected = { id, _ -> rejected.add(id) }
         val area = ExtraArea("auto-1", ScreenTextDetector.NAME, CropRegion(0.0, 1.0, 0.0, 1.0), auto = true)
         fun pass(value: Int) = watcher.pass(setOf(area.id), listOf(area to RegionWatcher.Crop(Unit, ByteArray(RegionSignature.WIDTH * RegionSignature.HEIGHT) { value.toByte() })))
         pass(1)

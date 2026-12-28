@@ -4248,7 +4248,7 @@ final class AppModel: ObservableObject {
         watcher.onLog = { SubtitleLog.write($0) }
         watcher.onTiming = { SubtitleLog.write($0) }
         // Okunup yazısız ya da gürültülü çıkan otomatik alan dedektöre bildirilir (o görüntüde yeniden önerilmez).
-        watcher.onAutoRejected = { [weak self] id in self?.screenTextDetector?.reject(id) }
+        watcher.onAutoRejected = { [weak self] id, readAt in self?.screenTextDetector?.reject(id, readAt: readAt) }
         // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
         watcher.onAutoHud = { [weak self] id in self?.screenTextDetector?.markHud(id) }
         // Haritanın yazısı ekranda durdukça dedektör yazıyı menüdeki gibi arar (CS-37EEVX).

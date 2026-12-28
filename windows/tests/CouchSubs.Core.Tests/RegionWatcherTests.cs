@@ -1997,7 +1997,7 @@ public partial class RegionWatcherTests
         var server = new Server();
         var rejected = new List<string>();
         var translator = new Translator { Map = _ => "Lamar sana mesaj gönderdi." };
-        var watcher = new RegionWatcher(reader, translator, server) { Rejected = rejected.Add };
+        var watcher = new RegionWatcher(reader, translator, server) { Rejected = (id, _) => rejected.Add(id) };
         await watcher.PassAsync(Shade(10), [AutoArea]);
         await watcher.PassAsync(Shade(10), [AutoArea]);
         Assert.Equal(["auto-1|Lamar sana mesaj gönderdi."], server.Sent.Select(item => item.Id + "|" + item.Text));
@@ -2014,7 +2014,7 @@ public partial class RegionWatcherTests
         var translator = new Translator();
         var server = new Server();
         var rejected = new List<string>();
-        var watcher = new RegionWatcher(reader, translator, server) { Rejected = rejected.Add };
+        var watcher = new RegionWatcher(reader, translator, server) { Rejected = (id, _) => rejected.Add(id) };
         await watcher.PassAsync(Shade(10), [AutoArea]);
         await watcher.PassAsync(Shade(10), [AutoArea]);
         Assert.Empty(translator.Calls);
@@ -2022,12 +2022,35 @@ public partial class RegionWatcherTests
         Assert.Equal(["auto-1"], rejected);
     }
 
+    /// <summary>
+    /// Ret, yazının okunduğu karenin zamanını taşır (<see cref="ScreenTextDetector.Reject"/>): görüntü değişmeden sonraki turda
+    /// karar verilse de okunmayan yeni karenin zamanı yazılmaz; tur sürerken gelen kareden okunan alan o karenin zamanını taşır.
+    /// </summary>
+    [Fact]
+    public async Task RejectCarriesTheTimeOfTheReadFrame()
+    {
+        WatchedArea[] areas = [AutoArea, AutoArea with { Id = "auto-2", Region = new CropRegion(0.5, 0.7, 0.02, 0.4) }];
+        var reader = new Reader { Lines = [Line("LIQUOR STORE")] };
+        var rejected = new List<(string, long?)>();
+        var watcher = new RegionWatcher(reader, new Translator(), new Server(), intervalMs: 0) { Rejected = (id, readAt) => rejected.Add((id, readAt)) };
+        reader.OnRead = () =>
+        {
+            reader.OnRead = null;
+            watcher.Offer(Shade(10), areas, 1_400);
+        };
+        watcher.Offer(Shade(10), areas, 1_000);
+        await WaitForPass(watcher);
+        watcher.Offer(Shade(10), areas, 2_000);
+        await WaitForPass(watcher);
+        Assert.Equal([("auto-1", 1_000L), ("auto-2", 1_400L)], rejected);
+    }
+
     [Fact]
     public async Task AutoAreaWithoutTextIsRejected()
     {
         var server = new Server();
         var rejected = new List<string>();
-        var watcher = new RegionWatcher(new Reader(), new Translator(), server) { Rejected = rejected.Add };
+        var watcher = new RegionWatcher(new Reader(), new Translator(), server) { Rejected = (id, _) => rejected.Add(id) };
         await watcher.PassAsync(Shade(10), [AutoArea]);
         await watcher.PassAsync(Shade(10), [AutoArea]);
         Assert.Equal(["auto-1"], rejected);
@@ -2041,7 +2064,7 @@ public partial class RegionWatcherTests
         var reader = new Reader { Lines = [Line("LIQUOR STORE")] };
         var server = new Server();
         var rejected = new List<string>();
-        var watcher = new RegionWatcher(reader, new Translator(), server) { Rejected = rejected.Add };
+        var watcher = new RegionWatcher(reader, new Translator(), server) { Rejected = (id, _) => rejected.Add(id) };
         await watcher.PassAsync(Shade(10), [Quest]);
         await watcher.PassAsync(Shade(10), [Quest]);
         Assert.Empty(rejected);
@@ -2117,7 +2140,7 @@ public partial class RegionWatcherTests
         var reader = new Reader { Lines = [Line("40")] };
         var server = new Server();
         var rejected = new List<string>();
-        var watcher = new RegionWatcher(reader, new Translator(), server) { TranslatesUiCommands = true, Rejected = rejected.Add };
+        var watcher = new RegionWatcher(reader, new Translator(), server) { TranslatesUiCommands = true, Rejected = (id, _) => rejected.Add(id) };
         await watcher.PassAsync(Shade(10), [MenuLabel]);
         await watcher.PassAsync(Shade(10), [MenuLabel]);
         Assert.Empty(server.Sent.Where(item => item.Text.Length > 0));

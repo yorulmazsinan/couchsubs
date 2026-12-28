@@ -164,7 +164,7 @@ final class OwnAreaTests: XCTestCase {
             let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { time })
             watcher.translatesUiCommands = true
             watcher.allows = allows
-            watcher.onAutoRejected = { detector.reject($0) }
+            watcher.onAutoRejected = { detector.reject($0, readAt: $1) }
             watcher.onLog = { log.append("\(time) \($0)") }
             return watcher
         }
