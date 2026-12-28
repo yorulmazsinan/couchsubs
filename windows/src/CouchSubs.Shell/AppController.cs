@@ -1361,9 +1361,14 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     /// </summary>
     public bool TranslatorNeedsWarning =>
         translatorGap.NeedsWarning(TranslatorStatus, settings.UsesPackOnlySubtitles(), PacksActive && installedPacks.Count > 0);
-    /// <summary>Ücretsiz çeviri bu bilgisayarda çalışabilir durumda mı (model kurulu, motor açılabildi). Çevrimiçi motor açıkken
-    /// <see cref="TranslatorStatus"/> ücretsiz motoru söylemez; "bu arada ücretsiz çeviri kullanılıyor" metni buna bakar.</summary>
-    public bool FreeTranslationWorks => ModelInstalled && !services.Translation.EngineFailed;
+    /// <summary>
+    /// Çevrimiçi motor çevirmezken ne olduğu (metnin anahtarı): ücretsiz çeviri çeviriyor, modeli henüz indirilmemiş ya da motoru bu
+    /// bilgisayarda açılamıyor. Çevrimiçi motor açıkken <see cref="TranslatorStatus"/> ücretsiz motoru söylemez. Mac ve iPhone:
+    /// OnlineIssueText.notice (#1322, #1977).
+    /// </summary>
+    public string OnlineMeanwhile => !ModelInstalled ? "The free translation isn't downloaded yet."
+        : services.Translation.EngineFailed ? "The free translation doesn't work on this system, so meanwhile only game packs translate."
+        : "Meanwhile the free translation is used.";
     private bool gpuFallbackWarning;
     /// <summary>CUDA kullanılamadığı için ücretsiz çeviri CPU'da çalışıyor.</summary>
     public bool GpuFallbackWarning { get => gpuFallbackWarning; private set => Set(ref gpuFallbackWarning, value); }

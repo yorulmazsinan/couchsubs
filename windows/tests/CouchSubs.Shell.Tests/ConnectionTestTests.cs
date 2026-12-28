@@ -291,10 +291,24 @@ public sealed class TranslatorGapTests
             Assert.False(controller.TranslatorNeedsWarning);
             controller.Settings = controller.Settings with { GamePacks = false };
             Assert.True(controller.TranslatorNeedsWarning);
-            Assert.False(controller.FreeTranslationWorks);
             controller.Dispose();
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    /// Çevrimiçi motor uyarısı: model indirilmemişse "bu sistemde çalışmıyor" denmez (#1977).
+    [Fact]
+    public void OnlineNoticeTellsWhatTheFreeTranslationDoesMeanwhile()
+    {
+        var services = new FakeServices();
+        var controller = AppControllerTests.Make(services);
+        Assert.Equal("Meanwhile the free translation is used.", controller.OnlineMeanwhile);
+        services.Translation.Installed = false;
+        Assert.Equal("The free translation isn't downloaded yet.", controller.OnlineMeanwhile);
+        services.Translation.Installed = true;
+        services.Translation.Fail();
+        Assert.Equal("The free translation doesn't work on this system, so meanwhile only game packs translate.", controller.OnlineMeanwhile);
+        controller.Dispose();
     }
 }
 

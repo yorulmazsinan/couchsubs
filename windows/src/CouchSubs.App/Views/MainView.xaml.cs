@@ -321,10 +321,9 @@ public partial class MainView : UserControl
         {
             var engine = controller.Settings.OnlineEngine;
             OnlineTitle.Text = text.Format("%@ is not translating right now", engine.DisplayName());
-            // Cihaz üstü model kurulu değilse ya da açılamadıysa "ücretsiz çeviri kullanılıyor" denmez: bu arada yalnız
-            // oyun paketleri çevirir (GitHub #1322; Mac ve iPhone ile aynı metin).
-            OnlineReason.Text = state.Describe(engine, text, controller.Settings.LocalAiServer) + " "
-                + text[controller.FreeTranslationWorks ? "Meanwhile the free translation is used." : "The free translation doesn't work on this system, so meanwhile only game packs translate."];
+            // Cihaz üstü model indirilmemişse ya da açılamadıysa "ücretsiz çeviri kullanılıyor" denmez (GitHub #1322, #1977; Mac
+            // ve iPhone ile aynı metinler).
+            OnlineReason.Text = state.Describe(engine, text, controller.Settings.LocalAiServer) + " " + text[controller.OnlineMeanwhile];
         }
         Preview.SetLive(running);
         ShowNotices();

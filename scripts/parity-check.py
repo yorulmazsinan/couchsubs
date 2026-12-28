@@ -56,6 +56,7 @@ CAPABILITIES = {
         ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"fallbackDownload\.status\(local: local, onlineActive: online\)"),
         ("iphone", "couchsubs-ios/CouchSubs/UI/Home.swift", r"if model\.needsLanguagePack, #available\(iOS 26, \*\)"),
         ("windows", "windows/src/CouchSubs.App/Views/MainView.xaml.cs", r"ModelCard\.Visibility = !controller\.ModelInstalled && !controller\.Settings\.UsesPackOnlySubtitles\(\)"),
+        ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"public string OnlineMeanwhile => !ModelInstalled \? \"The free translation isn't downloaded yet\.\""),
         ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/translation/FreeModel.kt", r"fun lineFailed\(\): FreeModelState"),
         ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/ui/MainScreens.kt", r"fun onlineIssueMeanwhile\("),
     ],
