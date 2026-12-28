@@ -519,6 +519,10 @@ class RegionWatcher(
             return candidate.paragraphs.all { UiCommands.translateLabelLoosely(IconText.plain(it)) != null }
         }
 
+        /** Görev kutusunda fiili ve adı okunan görev: kısa olsa da ("Find Mia") gürültü değildir (#1978). */
+        internal fun isObjective(area: ExtraArea, candidate: Candidate): Boolean =
+            area.id == MissionLine.AREA_ID && MissionLine.isNamed(candidate.paragraphs.joinToString(" "))
+
         /** [map]: harita açık ([mapShown]); kartın başlıksız okunan açıklaması görevdir ([ScreenTextKind.isMapCardText]). */
         fun kind(area: ExtraArea, candidate: Candidate, map: Boolean = false): ScreenTextKind? {
             if (area.auto && candidate.missionCard) return ScreenTextKind.MISSION
@@ -2665,13 +2669,13 @@ class RegionWatcher(
             // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa
             // olsa da menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre
             // kaçınca onları atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı; Mac ve Windows aynı).
-            val labelLike = area.menu || isUiLabel(candidate)
+            val labelLike = area.menu || isObjective(area, candidate) || isUiLabel(candidate)
             // Reddin nedeni günlüğe (#1576 tanısı: Mortal Shell II menüleri ve eğitim kartları okunduğu hâlde hiçbir satır
             // yazılmadan çevrilmiyordu; hangi süzgecin attığı görünmüyordu). DropLog sınırlı yazar. Mac/iPhone ve Windows aynı.
             val rejected = when {
                 candidate.key.isEmpty() -> "yazı okunmadı"
                 ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, labelLike) -> "gürültü ya da kısa yazı"
-                !area.menu && isWorldText(candidate) -> "dünya yazısı (yeri ya da boyu değişti)"
+                !area.menu && area.id != MissionLine.AREA_ID && isWorldText(candidate) -> "dünya yazısı (yeri ya da boyu değişti)"
                 unwanted -> "kapalı tür (${kind(area, candidate, map)})"
                 else -> null
             }
@@ -3003,7 +3007,11 @@ class RegionWatcher(
         // Görev kutusu boş ya da gürültü okumayla kalkmaz ([clearIfUnsteady]): görev satırı ekrandan kalkınca alan listeden
         // çıkar ([MissionLine.HOLD_MS]). Mac/iPhone ve Windows aynı.
         if (area.id == MissionLine.AREA_ID && state.shown.isNotEmpty() && (candidate.key.isEmpty() ||
-                ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, false))) return
+                ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, isObjective(area, candidate)))) return
+        // Görevin yarım ya da başka harflerle okunuşu kutuyu değiştirmez, yalnız fiili okunan görev gösterilmez (#1978).
+        if (area.id == MissionLine.AREA_ID && candidate.key.isNotEmpty() && state.shown != candidate.key &&
+            !MissionLine.updates(if (state.renderedText.isNullOrEmpty()) "" else state.shownText,
+                candidate.paragraphs.joinToString(" "))) return
         // Eksik parçalı kart: süresi gelince ([State.engineRetryAt]) motora yeniden sorulur; o zamana dek aday korunur, görüntü
         // değişmese de sonraki tur yeniden bakar.
         val incomplete = state.shown == candidate.key && state.partial?.first == candidate.paragraphs

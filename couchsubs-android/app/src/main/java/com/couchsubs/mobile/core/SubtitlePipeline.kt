@@ -759,6 +759,7 @@ class SubtitlePipeline(
                 }
                 logStale(staleTexts)
                 subtitleBand.record(it, area, english)
+                mission.hear(it, area)
                 if (notices.observe(edge, now(), cards.map { it.second })) {
                     noticesChanged = true
                     noticeAreas = notices.areas

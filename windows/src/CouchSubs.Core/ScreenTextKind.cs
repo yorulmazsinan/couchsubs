@@ -92,7 +92,7 @@ public static class ScreenTextKinds
     ];
 
     /// <summary>GPS yön sözcükleri: "Head Left", "Go Straight" görev değildir ("Turn", "Keep" listede yok).</summary>
-    private static readonly HashSet<string> DirectionWords = ["left", "right", "ahead", "around", "straight", "back", "u-turn"];
+    internal static readonly HashSet<string> DirectionWords = ["left", "right", "ahead", "around", "straight", "back", "u-turn"];
 
     /// <summary>
     /// Noktalamasız görev hedefi (CS-J2BUG2, Android beta.126, GTA 6 Bölüm 3): büyük harfle başlayan, küçük harf taşıyan,

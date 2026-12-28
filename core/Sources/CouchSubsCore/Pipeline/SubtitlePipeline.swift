@@ -714,6 +714,7 @@ public final class SubtitlePipeline {
             onNoticesChanged?(notices.areas)
         }
         subtitleBand.record(reading, in: place, english: english)
+        mission.hear(reading, area: place)
         if let onDialogue, reading.lines.contains(where: { SpeakerPrefix.split($0.text) != nil }) { onDialogue() }
         // Ekran yazısı okuyucuları altyazıyı ikinci kez çizmesin (bkz. `SubtitleEcho`).
         if echoPaused?() != true { echo?.record(reading, region: region) }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.couchsubs.mobile.core
 
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -79,13 +80,200 @@ class MissionLine(
         private fun within(a: CropRegion, b: CropRegion, tolerance: Double) =
             abs(a.top - b.top) <= tolerance && abs(a.bottom - b.bottom) <= tolerance &&
                 abs(a.left - b.left) <= tolerance * 2 && abs(a.right - b.right) <= tolerance * 2
+
+        // Görevin yeri (#1978)
+
+        /** Konuşmanın yeri en az bu kadar ayrı satırdan öğrenilir; öğrenilene dek satır yeriyle görev sayılmaz. */
+        const val FLOOR_MINIMUM = 3
+        /** Son bu kadar konuşma satırına bakılır. */
+        const val FLOOR_COUNT = 12
+
+        /** Satırın hemen üstünde (yarım satırdan az boşlukla) başka satır var: konuşmanın sarılan alt satırı olabilir. */
+        internal fun isWrapped(line: TextLine, reading: Reading): Boolean {
+            val box = line.box ?: return false
+            return reading.lines.any { other ->
+                val above = other.box
+                above != null && above.top < box.top &&
+                    box.top - above.bottom < 0.5 * minOf(box.bottom - box.top, above.bottom - above.top) &&
+                    minOf(box.right, above.right) > maxOf(box.left, above.left)
+            }
+        }
+
+        /**
+         * Görev satırı ortalıdır; renkli sözcüğü okunmayan yarım okunuşun kutusu yana kaçar ("Wait for", ardından renkli ad).
+         * Kutu ekranın ortasına göre iki yana eşitlenir: bölge satırın tamamını okur.
+         */
+        internal fun widened(box: TextBox): TextBox {
+            val left = maxOf(0.0, minOf(box.left, 1 - box.right))
+            return TextBox(left, box.top, 1 - left, box.bottom)
+        }
+
+        /**
+         * Yeriyle görev sayılan satırda ayrıca geçen görev fiilleri (GTA 6 günlüklerinden: "Land near the…", "Rob the bank").
+         * Yer bilinmeden kullanılmaz; genel liste [ScreenTextKind.OBJECTIVE_VERBS].
+         */
+        private val ROW_VERBS = setOf(
+            "accompany", "buy", "change", "choose", "clear", "confront", "dance", "deal", "drop", "escort", "explore", "fly",
+            "hold", "insert", "intimidate", "join", "keep", "knock", "land", "loot", "order", "place", "plant", "play", "put",
+            "race", "ram", "recover", "regroup", "rob", "secure", "skim", "stash", "use", "walk",
+        )
+
+        /**
+         * Satır görev gibi başlıyor: büyük harfle, görev fiiliyle; iki-on sözcük, küçük harf taşıyor; konuşan adı, cümle sonu
+         * ya da yarım cümle imi (, ; - :) yok. Yarım okunuş da ("Wait for", "Get in the") böyledir. Yalnız yeriyle birlikte
+         * ([isObjectiveRow]) görev demektir.
+         */
+        internal fun opensObjective(raw: String): Boolean {
+            val text = IconText.plain(raw).trim { it in " •·-–—\"“”‘’" }
+            val words = text.split(WHITESPACE).filter { it.isNotEmpty() }.map { it.lowercase(Locale.ROOT) }
+            if (words.size !in 2..10 || !text.first().isUpperCase() || text.none { it.isLowerCase() } || ':' in text ||
+                SubtitleStabilizer.endsSentence(raw) || raw.trim().last() in ",;-–—:'\"") return false
+            return isVerb(words[0]) && !words.drop(1).all { it in ScreenTextKind.DIRECTION_WORDS }
+        }
+
+        private val WHITESPACE = Regex("\\s+")
+
+        private fun isVerb(word: String) = word in ScreenTextKind.OBJECTIVE_VERBS || word in ROW_VERBS
+
+        /** Arkasından ad/yer bekleyen sözcükler: satır bunlarla bitiyorsa yarımdır ("Go to the"). */
+        private val OPEN_WORDS = setOf(
+            "a", "an", "and", "at", "for", "from", "her", "his", "into", "near", "of", "the", "their", "to", "with", "your",
+        )
+
+        /** Okunuşun harflerinin bu kadarı öbür metinde karşılık buluyorsa aynı görevdir. */
+        internal const val RELATION_SHARE = 0.65
+
+        private fun folded(word: String) =
+            word.map { if (it == 'i' || it == '1' || it == '|') 'l' else if (it == '0') 'o' else it }.joinToString("")
+
+        private val FOLDED_VERBS = (ScreenTextKind.OBJECTIVE_VERBS + ROW_VERBS).map(::folded).toSet()
+
+        /**
+         * Metnin karşılaştırılan sözcükleri: OCR'ın karıştırdığı harfler eşitlenir (l/i/1, o/0); baştaki görev fiili,
+         * [OPEN_WORDS] ve üç harften kısa sözcükler sayılmaz.
+         */
+        private fun content(words: List<String>) =
+            words.filterIndexed { index, word -> index > 0 || folded(word) !in FOLDED_VERBS }
+                .filter { it.length >= 3 && it !in OPEN_WORDS }.map(::folded)
+
+        private fun words(text: String) =
+            TextMatch.normalize(IconText.plain(text).replace("'", "").replace("’", "")).split(' ').filter { it.isNotEmpty() }
+
+        /** [part]'ın sözcüklerinin (harf ağırlıklı) [whole]'da karşılığı olan payı. */
+        private fun share(part: List<String>, whole: List<String>): Double {
+            val total = part.sumOf { it.length }
+            if (total == 0) return 0.0
+            val found = part.filter { word ->
+                whole.any { it.startsWith(word) || word.startsWith(it) || TextMatch.isSimilar(word, it, 0.6) }
+            }
+            return found.sumOf { it.length }.toDouble() / total
+        }
+
+        internal fun relation(read: String, known: String): Relation {
+            val a = words(read)
+            val b = words(known)
+            if (a.isEmpty() || b.isEmpty()) return Relation.OTHER
+            // Sayı değişti ("Collect 2 packages" → "Collect 1 package") ya da fiil değişti: başka görev.
+            val digits = a.filter { word -> word.all { it.isDigit() } }
+            val before = b.filter { word -> word.all { it.isDigit() } }
+            if (digits.isNotEmpty() && before.isNotEmpty() && digits != before) return Relation.OTHER
+            if (isVerb(a[0]) && isVerb(b[0]) && !TextMatch.isSimilar(a[0], b[0], 0.6)) return Relation.OTHER
+            val x = content(a)
+            val y = content(b)
+            val longer = a.sumOf { it.length } >= b.sumOf { it.length } + 3
+            if (x.isEmpty()) return if (y.isEmpty() && longer) Relation.FULLER else Relation.KNOWN
+            if (y.isEmpty()) return if (folded(a[0]) == folded(b[0])) Relation.FULLER else Relation.OTHER
+            if (longer) return if (share(y, x) >= RELATION_SHARE) Relation.FULLER else Relation.OTHER
+            return if (share(x, y) >= RELATION_SHARE) Relation.KNOWN else Relation.OTHER
+        }
+
+        /** Yalnız fiilden ibaret yarım okunuş ("Wait for", "Wait for I", "Go to the"). */
+        internal fun isBare(text: String): Boolean {
+            val all = words(text).filter { word -> word.length >= 2 && folded(word).any { it != 'l' } }
+            return all.size >= 2 && isVerb(all[0]) && all.last() in OPEN_WORDS && content(all).isEmpty()
+        }
+
+        /**
+         * Görev biçimli ve fiilden sonra adı/yeri okunmuş satır. Görev kutusunda kısa olsa da ("Find Mia", "Go to Cal": sekiz
+         * harften az) gürültü sayılmaz: altyazıdan ayrıldığı için başka yerde de görünmezdi. Mac/iPhone ve Windows aynı.
+         */
+        internal fun isNamed(text: String): Boolean = opensObjective(text) && content(words(text)).isNotEmpty()
+
+        /**
+         * Görev kutusu yeni okunuşla güncellensin mi. [shown]: kutuda çevirisi duran okunuş (sadeleştirilmiş olabilir; kutu
+         * boşsa boş metin), [read]: yeni okunuş (okunduğu gibi). Yalnız fiilden ibaret yarım okunuş gösterilmez; görev
+         * gösterilirken onun yarım ya da başka harflerle okunuşu kutuyu değiştirmez (yeniden çeviri istenmez), daha tam okunuşu
+         * bir kez günceller. Yerine gelen başka görev gösterilir; görevin yerinde okunan başka kırıntı gösterilmez. Mac/iPhone
+         * (updates) ve Windows (Updates) aynı.
+         */
+        fun updates(shown: String, read: String): Boolean {
+            if (isBare(read)) return false
+            val before = words(shown)
+            if (before.size < 2 || !isVerb(before[0])) return true
+            val relation = relation(read, shown)
+            if (relation != Relation.OTHER) return relation == Relation.FULLER
+            val words = words(read)
+            return IconText.plain(read).firstOrNull { it.isLetter() }?.isUpperCase() == true && words.size >= 2 &&
+                content(words).isNotEmpty()
+        }
     }
 
-    /** [settled]: görev sayıldı ([SETTLE_MS] doldu); [HOLD_MS] histerezisi ve [claim] uygulanır. */
-    private class Track(val text: String, val source: String, val since: Long, var lastSeen: Long, var box: TextBox,
-                        var settled: Boolean = false)
+    /** Yeni okunuşun bilinen görev metnine göre durumu: aynısı ya da yarısı/bozuğu, daha tamı, başka görev. */
+    internal enum class Relation { KNOWN, FULLER, OTHER }
+
+    /**
+     * [settled]: görev sayıldı ([SETTLE_MS] doldu); [HOLD_MS] histerezisi ve [claim] uygulanır. [early]: yeriyle görev sayıldı
+     * ([isObjectiveRow]), konuşmanın altındaki satırda duruyor; satırın öbür okunuşları onundur.
+     */
+    private class Track(var text: String, var source: String, val since: Long, var lastSeen: Long, var box: TextBox,
+                        var settled: Boolean = false, var early: Boolean = false)
 
     private val tracks = mutableListOf<Track>()
+
+    /** Konuşmanın alt kenarı (karede; en yenisi sonda) ve satırı: [hear] öğretir, [speechFloor] kullanır. */
+    private val heard = mutableListOf<Pair<String, Double>>()
+
+    /**
+     * Seçilen altyazı bloğu (yeri [area]'ya oranla) konuşmanın yerini öğretir: en alttaki satır konuşan adı ya da cümle sonu
+     * imi taşıyorsa alt kenarı. Görev biçimli satır ([opensObjective]) öğretmez.
+     *
+     * GitHub #1978 (Windows beta.135, GTA 6): görev yazısı sabit satır süzgecine ([StickyRows]) girene dek altyazı gibi
+     * çevriliyor, içindeki renkli ad her karede başka okunduğu için her okunuşu yeni altyazı oluyordu ("Wait for" / "Wait for
+     * I" / "Wait for Dr. Merle"; "Go to" / "Go to Catalan Key" / "Cataian Ke."). Üstelik altyazı hattının okuduğu görev 6 sn
+     * boyunca altyazının yankısı sayılıyor ([SubtitleEcho]), görev kutusu da boş kalıyordu. GTA 6 konuşmasının son satırı hep
+     * aynı yükseklikte biter, görev yazısı onun altındaki satırdadır; biçim tek başına yetmez ("Go to hell", "Follow me" de
+     * fiille başlar ve OCR noktayı kaçırabilir). Bu yüzden satır ancak öğrenilen konuşma yerinin altındaysa ilk okunuşundan
+     * görev sayılır; yer öğrenilene dek satır altyazıda kalır. Mac/iPhone (hear) ve Windows (Hear) aynı.
+     */
+    fun hear(reading: Reading, area: TextBox) {
+        val line = reading.lines.filter { it.box != null }.maxByOrNull { it.box!!.bottom } ?: return
+        val box = line.box!!.placedIn(area)
+        if (!SceneText.isCentered(box) || opensObjective(line.text)) return
+        if (SpeakerPrefix.split(line.text) == null && !SubtitleStabilizer.endsSentence(line.text)) return
+        val text = TextMatch.normalize(line.text)
+        if (' ' !in text) return
+        heard.removeAll { it.first == text }
+        heard.add(text to box.bottom)
+        while (heard.size > FLOOR_COUNT) heard.removeAt(0)
+    }
+
+    /**
+     * Konuşmanın alt sınırı (karede); öğrenilmediyse null. En alttaki okumalar alınır; örnek çoğaldıkça bir-iki aykırı okuma
+     * (sonu nokta okunan görev kırıntısı) sayılmaz.
+     */
+    internal val speechFloor: Double?
+        get() = if (heard.size < FLOOR_MINIMUM) null
+            else heard.map { it.second }.sortedDescending()[if (heard.size >= FLOOR_COUNT) 2 else if (heard.size >= 6) 1 else 0]
+
+    /** Kutu (karede) konuşmanın bittiği yerin altında ve ortada: görev satırının yeri. */
+    internal fun isObjectiveRow(box: TextBox): Boolean {
+        val floor = speechFloor ?: return false
+        return SceneText.isCentered(box) && box.top >= floor - 0.25 * (box.bottom - box.top)
+    }
+
+    /** Kutunun yerinde duran, yeriyle görev sayılmış satır ([Track.early]). */
+    private fun liveRow(box: TextBox): Track? =
+        if (isObjectiveRow(box)) tracks.firstOrNull { it.early && samePlace(box, it.box) } else null
 
     /**
      * Görev sayılmış satırlar ekrandan kalktıktan sonra da hatırlanır (en çok [KNOWN_COUNT], son görülmeden [KNOWN_MS]).
@@ -127,6 +315,34 @@ class MissionLine(
             val text = TextMatch.normalize(line.text)
             if (text.length < 3) continue
             val placed = box.placedIn(area)
+            val early = isObjectiveRow(placed) && opensObjective(line.text)
+            // Aynı satırdaki görevin başka okunuşu (yarım, bozuk) ya da yerine gelen yeni görev (#1978).
+            val row = liveRow(placed) ?: if (early) {
+                tracks.firstOrNull { samePlace(placed, it.box) && relation(line.text, it.source) != Relation.OTHER }
+            } else null
+            // Konuşmanın altında, görev fiiliyle başlayan imsiz satır: beklemeden görev.
+            val fresh = { Track(text, line.text, time, time, widened(placed), settled = true, early = true) }
+            if (row != null) {
+                val relation = relation(line.text, row.source)
+                if (relation == Relation.OTHER && early) {
+                    tracks[tracks.indexOf(row)] = fresh()
+                    continue
+                }
+                row.lastSeen = time
+                row.settled = true
+                row.early = true
+                if (relation == Relation.OTHER) continue
+                row.box = row.box.union(widened(placed))
+                if (relation == Relation.FULLER) {
+                    row.text = text
+                    row.source = line.text
+                }
+                continue
+            }
+            if (early) {
+                tracks.add(fresh())
+                continue
+            }
             if (!isCandidate(line.text, placed, english)) continue
             val track = tracks.firstOrNull { sameObjective(it.text, text) }
             if (track != null) {
@@ -143,10 +359,13 @@ class MissionLine(
         tracks.removeAll { time - it.lastSeen > (if (it.settled) HOLD_MS else FORGET_MS) }
         for (track in tracks) if (time - track.since >= SETTLE_MS) track.settled = true
         remember(time)
-        val shown = tracks.firstOrNull()?.let { first -> tracks.drop(1).fold(first.box) { total, track -> total.union(track.box) } }
+        // Yeriyle bilinen görev varken bölge yalnız onundur: sabit satır sanılan konuşma satırı ("importing it was the only
+        // way…") bölgeye katılınca görev kutusunda konuşmanın kırıntısı ("on.") çevriliyordu (#1978).
+        val rows = if (tracks.any { it.early }) tracks.filter { it.early } else tracks
+        val shown = rows.firstOrNull()?.let { first -> rows.drop(1).fold(first.box) { total, track -> total.union(track.box) } }
         val current = clearance
         if (shown == null || current == null || !near(shown, current)) clearance = shown
-        val settled = tracks.filter { it.settled }
+        val settled = rows.filter { it.settled }
         var next: CropRegion? = null
         if (settled.isNotEmpty()) {
             val union = settled.drop(1).fold(settled[0].box) { total, track -> total.union(track.box) }
@@ -168,11 +387,13 @@ class MissionLine(
      * Görev sayılmış satırın okumadaki yeni okunuşları okumadan çıkarılır (first) ve görev satırı olarak [observe]a verilir
      * (second): görev tek başına kaldığında ya da ıskadan sonra döndüğünde altyazı kutusunda çevrilmez, sabit satır süzgeci de
      * konuşmayı görev saymaz. Aynı yazı ([TextMatch.isSimilar]), görevin yerinde (dikeyde örtüşür); konuşan adlı satır
-     * alınmaz (Mac/iPhone: MissionLine.claim, Windows aynı).
+     * alınmaz (Mac/iPhone: MissionLine.claim, Windows aynı). Yeriyle görev sayılan satır ([isObjectiveRow] ve
+     * [opensObjective]; GitHub #1978) ilk okunuşundan, onun yerinde duran adsız okunuşlar da ([liveRow]) görev ekranda oldukça
+     * alınır.
      */
     fun claim(reading: Reading, area: TextBox): Pair<Reading, List<TextLine>> {
         val shown = tracks.filter { it.settled }.map { it.text to it.box } + known.map { it.text to it.box }
-        if (shown.isEmpty()) return reading to emptyList()
+        if (shown.isEmpty() && speechFloor == null) return reading to emptyList()
         val kept = mutableListOf<TextLine>()
         val claimed = mutableListOf<TextLine>()
         for (line in reading.lines) {
@@ -182,7 +403,7 @@ class MissionLine(
             val text = TextMatch.normalize(line.text)
             val ours = text.length >= 3 && shown.any { (objective, place) ->
                 samePlace(placed, place) && sameObjective(objective, text)
-            }
+            } || isObjectiveRow(placed) && !isWrapped(line, reading) && (liveRow(placed) != null || opensObjective(line.text))
             if (ours) claimed.add(line) else kept.add(line)
         }
         return if (claimed.isEmpty()) reading to emptyList() else Reading(kept) to claimed
@@ -191,7 +412,7 @@ class MissionLine(
     /** Görev sayılan (cümle sonu imsiz) satırları hatırlar; uzun süre görülmeyenleri unutur. */
     private fun remember(time: Long) {
         for (track in tracks) {
-            if (!track.settled || SubtitleStabilizer.endsSentence(track.source)) continue
+            if (!track.settled || SubtitleStabilizer.endsSentence(track.source) || isBare(track.source)) continue
             val hit = known.firstOrNull { sameObjective(it.text, track.text) || sameObjective(track.text, it.text) }
             if (hit == null) {
                 known.add(Known(track.text, track.box, time))
@@ -206,6 +427,7 @@ class MissionLine(
     }
 
     fun reset() {
+        heard.clear()
         tracks.clear()
         known.clear()
         dropped = emptyList()
