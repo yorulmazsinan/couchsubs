@@ -258,24 +258,34 @@ class OwnAreaTest {
 
     // İzleyici tek başına
 
+    /** Bir kare, kendi alan ve yazıyı bütün okuyan otomatik alan. */
+    private class Scene(
+        val frame: String = "gta6-1717-kart-casa",
+        val own: CropRegion = CropRegion(top = 0.44, bottom = 0.70, left = 0.65, right = 0.90),
+        val auto: CropRegion = CropRegion(top = 0.306, bottom = 0.639, left = 0.5, right = 0.8125),
+        val menu: Boolean = false,
+        val allows: (ScreenTextKind) -> Boolean = { true },
+    )
+
     /**
-     * Casa kartı, kartın sağ yarısında kendi alan; [offered]: otomatik alan bu turda önerildi mi (500 ms'de bir tur). Her
-     * turun sonunda kendi alanın çizili yazıları döner.
+     * Casa kartı ([scene] verilmezse), kartın sağ yarısında kendi alan; [offered]: otomatik alan bu turda önerildi mi (500
+     * ms'de bir tur). Her turun sonunda kendi alanın çizili yazıları döner.
      */
     private fun passes(
-        count: Int, fails: String? = null, whole: String = "auto-1", offered: (Int) -> Boolean,
+        count: Int, fails: String? = null, whole: String = "auto-1", scene: Scene = Scene(), offered: (Int) -> Boolean,
     ): Triple<Server, List<String>, List<List<String>>> {
-        val name = "gta6-1717-kart-casa"
-        val image = load(name)
-        val lines = lines(name)
+        val image = load(scene.frame)
+        val lines = lines(scene.frame)
         val translator = Translator(fails)
         val server = Server()
-        val own = ExtraArea("own", "Bildirim", CropRegion(top = 0.44, bottom = 0.70, left = 0.65, right = 0.90))
-        val auto = ExtraArea(whole, "Screen text", CropRegion(top = 0.306, bottom = 0.639, left = 0.5, right = 0.8125), auto = true)
+        val own = ExtraArea("own", "Bildirim", scene.own)
+        val auto = ExtraArea(whole, "Screen text", scene.auto, auto = true, menu = scene.menu)
         val crops = listOf(own, auto).associateWith { crop(image, it.region) }
         var time = 0L
         val log = mutableListOf<String>()
         val watcher = RegionWatcher({ read(lines, it.pixels as CropRegion) }, translator, server, clock = { time })
+        watcher.translatesUiCommands = scene.menu
+        watcher.allows = scene.allows
         watcher.onLog = { log.add(it) }
         val shown = (0 until count).map { turn ->
             time = turn * 500L
@@ -305,6 +315,30 @@ class OwnAreaTest {
         assertTrue(alone[7].isNotEmpty())
         assertEquals(alone, own)
         assertFalse("$log", OwnAreas.yieldLine("Bildirim") in log)
+    }
+
+    /**
+     * Haritanın tuş çubuğunu ortadan kesen kendi alan, bulucu menü durumunda (CS-M56QGJ): otomatik alan çubuğu bütün çizdiği
+     * sürece kendi alan yol verir. Türü seçen ayar iki yolda aynı olmalı: menüler kapalıyken çubuk yardım, açıkken menüdür.
+     * İkisi de kapalıysa otomatik alan çizmez, kendi alan okumayı sürdürür.
+     */
+    @Test
+    fun ownAreaYieldsToTheMapButtonBarInMenuState() {
+        for ((menus, help) in listOf(false to true, true to false, false to false)) {
+            val scene = Scene("gta6-harita-kart", CropRegion(top = 0.70, bottom = 0.97, left = 0.80, right = 0.90),
+                CropRegion(top = 0.68, bottom = 0.98, left = 0.82, right = 0.99), menu = true) { kind ->
+                when (kind) {
+                    ScreenTextKind.MENU -> menus
+                    ScreenTextKind.HELP -> help
+                    else -> kind != ScreenTextKind.OTHER
+                }
+            }
+            val (server, log, own) = passes(8, scene = scene) { true }
+            val drawn = menus || help
+            assertEquals("menüler $menus $log", drawn, "auto-1" in server.shown)
+            assertEquals("menüler $menus: $own", drawn, own[7].isEmpty())
+            assertEquals("menüler $menus $log", if (drawn) 1 else 0, log.count { it == OwnAreas.yieldLine("Bildirim") })
+        }
     }
 
     /** Bütün yazı sonradan bulunuyor: kesik kutu bütün yazı çizilene dek yerinde kalır, çizilince aynı turda kalkar. */

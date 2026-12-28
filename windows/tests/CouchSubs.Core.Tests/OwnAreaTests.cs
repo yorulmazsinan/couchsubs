@@ -257,25 +257,30 @@ public class OwnAreaTests
 
     // İzleyici tek başına
 
+    /// <summary>Bir kare, kendi alan ve yazıyı bütün okuyan otomatik alan.</summary>
+    private sealed record Scene(string Frame, CropRegion Own, CropRegion Auto, bool Menu = false, Func<ScreenTextKind, bool>? Allows = null);
+
+    private static readonly Scene Casa = new("gta6-1717-kart-casa", new CropRegion(0.44, 0.70, 0.65, 0.90), new CropRegion(0.306, 0.639, 0.5, 0.8125));
+
     /// <summary>
-    /// Casa kartı, kartın sağ yarısında kendi alan; <paramref name="offered"/>: otomatik alan bu turda önerildi mi (500 ms'de
-    /// bir tur). Her turun sonunda kendi alanın çizili yazıları döner.
+    /// Casa kartı (<paramref name="scene"/> verilmezse), kartın sağ yarısında kendi alan; <paramref name="offered"/>: otomatik
+    /// alan bu turda önerildi mi (500 ms'de bir tur). Her turun sonunda kendi alanın çizili yazıları döner.
     /// </summary>
     private static async Task<(Server Server, List<string> Log, List<List<string>> Own)> PassesAsync(int count, Func<int, bool> offered, string? fails = null,
-        string whole = "auto-1")
+        string whole = "auto-1", Scene? scene = null)
     {
-        const string name = "gta6-1717-kart-casa";
-        var image = Jpeg.Load(Path.Combine(FramesDirectory(), name + ".jpg"));
-        var reader = new Reader(name);
+        scene ??= Casa;
+        var image = Jpeg.Load(Path.Combine(FramesDirectory(), scene.Frame + ".jpg"));
+        var reader = new Reader(scene.Frame);
         var translator = new Translator { Fails = fails };
         var server = new Server();
-        var own = new WatchedArea("own", "Bildirim", new CropRegion(0.44, 0.70, 0.65, 0.90));
-        var auto = new WatchedArea(whole, ScreenTextDetector.AreaName, new CropRegion(0.306, 0.639, 0.5, 0.8125)) { Auto = true };
+        var own = new WatchedArea("own", "Bildirim", scene.Own);
+        var auto = new WatchedArea(whole, ScreenTextDetector.AreaName, scene.Auto) { Auto = true, Menu = scene.Menu };
         reader.Expect(image, [own, auto]);
         long time = 0;
         var log = new List<string>();
         var shown = new List<List<string>>();
-        var watcher = new RegionWatcher(reader, translator, server, clock: () => time);
+        var watcher = new RegionWatcher(reader, translator, server, clock: () => time) { TranslatesUiCommands = scene.Menu, Allows = scene.Allows };
         watcher.Log += log.Add;
         for (var turn = 0; turn < count; turn++)
         {
@@ -307,6 +312,34 @@ public class OwnAreaTests
         Assert.NotEmpty(alone[7]);
         Assert.Equal(alone.Select(texts => string.Join(" | ", texts)), own.Select(texts => string.Join(" | ", texts)));
         Assert.DoesNotContain(OwnAreas.YieldLine("Bildirim"), log);
+    }
+
+    /// <summary>
+    /// Haritanın tuş çubuğunu ortadan kesen kendi alan, dedektör menü durumunda (CS-M56QGJ): otomatik alan çubuğu bütün çizdiği
+    /// sürece kendi alan yol verir. Türü seçen ayar iki yolda aynı olmalı: menüler kapalıyken çubuk yardım, açıkken menüdür.
+    /// İkisi de kapalıysa otomatik alan çizmez, kendi alan okumayı sürdürür.
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task OwnAreaYieldsToTheMapButtonBarInMenuState(bool menus, bool help)
+    {
+        var scene = new Scene("gta6-harita-kart", new CropRegion(0.70, 0.97, 0.80, 0.90), new CropRegion(0.68, 0.98, 0.82, 0.99), Menu: true,
+            Allows: kind => kind switch { ScreenTextKind.Menu => menus, ScreenTextKind.Help => help, _ => kind != ScreenTextKind.Other });
+        var (server, log, own) = await PassesAsync(8, _ => true, scene: scene);
+        if (menus || help)
+        {
+            Assert.Contains("auto-1", server.Shown.Keys);
+            Assert.Empty(own[7]);
+            Assert.Single(log, OwnAreas.YieldLine("Bildirim"));
+        }
+        else
+        {
+            Assert.DoesNotContain("auto-1", server.Shown.Keys);
+            Assert.NotEmpty(own[7]);
+            Assert.DoesNotContain(OwnAreas.YieldLine("Bildirim"), log);
+        }
     }
 
     /// <summary>Bütün yazı sonradan bulunuyor: kesik kutu bütün yazı çizilene dek yerinde kalır, çizilince aynı turda kalkar.</summary>

@@ -692,7 +692,7 @@ public final class RegionWatcher {
     /// Kenarı aşan yazıyı okuyan alanın (`readsAcrossOwn`) okuması: çizilecek bloklar kaydedilir. Kapalı türün, gürültünün
     /// yazısı kaydedilmez; onu kendi alan eskisi gibi okur.
     private func noteAcrossOwn(_ candidate: Candidate, area: ExtraArea, cut: [TextBox]) {
-        let kind = area.auto ? Self.kind(area, candidate, map: mapShown(area)) : nil
+        let kind = area.auto ? Self.kind(area, candidate, map: mapShown(area), menusOn: allows(.menu)) : nil
         let readable = !candidate.key.isEmpty && kind.map(allows) ?? true
             && !(area.auto && ScreenTextNoise.isNoise(candidate.paragraphs.joined(separator: " "),
                                                       menu: area.menu || isUiLabel(candidate)))

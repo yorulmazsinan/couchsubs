@@ -229,8 +229,19 @@ final class OwnAreaTests: XCTestCase {
 
     private struct Failure: Error {}
 
-    /// Casa kartı, kartın sağ yarısında kendi alan; `offered`: otomatik alan bu turda önerildi mi (500 ms'de bir tur).
-    private func passes(_ count: Int, failsWhole: Bool = false, whole: String = "auto-1", offered: (Int) -> Bool) async throws -> (server: Server, log: [String], own: [[String]]) {
+    /// Bir kare, kendi alan ve yazıyı bütün okuyan otomatik alan.
+    private struct Scene {
+        var frame = "gta6-1717-kart-casa"
+        var own = CropRegion(top: 0.44, bottom: 0.70, left: 0.65, right: 0.90)
+        var auto = CropRegion(top: 0.306, bottom: 0.639, left: 0.5, right: 0.8125)
+        var menu = false
+        var allows: (ScreenTextKind) -> Bool = { _ in true }
+    }
+
+    /// Casa kartı (`scene` verilmezse), kartın sağ yarısında kendi alan; `offered`: otomatik alan bu turda önerildi mi (500
+    /// ms'de bir tur).
+    private func passes(_ count: Int, failsWhole: Bool = false, whole: String = "auto-1", scene: Scene = Scene(),
+                        offered: (Int) -> Bool) async throws -> (server: Server, log: [String], own: [[String]]) {
         final class Failing: TextTranslator {
             let inner = Translator()
             var fails = false
@@ -240,18 +251,20 @@ final class OwnAreaTests: XCTestCase {
             }
         }
         let directory = FrameReplayTests.directory
-        let image = try XCTUnwrap(RealFrameTests.load(directory.appendingPathComponent("gta6-1717-kart-casa.jpg")))
-        let recorded = try JSONDecoder().decode(Recorded.self, from: Data(contentsOf: directory.appendingPathComponent("ocr/screen/gta6-1717-kart-casa.json")))
+        let image = try XCTUnwrap(RealFrameTests.load(directory.appendingPathComponent(scene.frame + ".jpg")))
+        let recorded = try JSONDecoder().decode(Recorded.self, from: Data(contentsOf: directory.appendingPathComponent("ocr/screen/\(scene.frame).json")))
         let reader = Reader(recorded.lines.compactMap { line in line.box.map { TextLine(line.text, box: Self.box($0), confidence: line.confidence) } })
         let translator = Failing(), server = Server()
         translator.fails = failsWhole
-        let own = ExtraArea(id: "own", name: "Bildirim", region: CropRegion(top: 0.44, bottom: 0.70, left: 0.65, right: 0.90))
-        let auto = ExtraArea(id: whole, name: ScreenTextDetector.areaName,
-                             region: CropRegion(top: 0.306, bottom: 0.639, left: 0.5, right: 0.8125), auto: true)
+        let own = ExtraArea(id: "own", name: "Bildirim", region: scene.own)
+        var auto = ExtraArea(id: whole, name: ScreenTextDetector.areaName, region: scene.auto, auto: true)
+        auto.menu = scene.menu
         for area in [own, auto] { reader.regions[Reader.size(RegionCropper.crop(image, to: area.region))] = area.region }
         var time = 0
         var log: [String] = [], shown: [[String]] = []
         let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { time })
+        watcher.translatesUiCommands = scene.menu
+        watcher.allows = scene.allows
         watcher.onLog = { log.append($0) }
         for turn in 0..<count {
             time = turn * 500
@@ -277,6 +290,28 @@ final class OwnAreaTests: XCTestCase {
         let alone = try await passes(8) { _ in false }.own
         XCTAssertFalse(alone[7].isEmpty)
         XCTAssertEqual(own, alone)
+        XCTAssertFalse(log.contains(OwnAreas.yieldLine("Bildirim")), "\(log)")
+    }
+
+    /// Haritanın tuş çubuğunu ortadan kesen kendi alan, dedektör menü durumunda (CS-M56QGJ): otomatik alan çubuğu bütün çizdiği
+    /// sürece kendi alan yol verir. Türü seçen ayar iki yolda aynı olmalı: menüler kapalıyken çubuk yardım, açıkken menüdür.
+    func testOwnAreaYieldsToTheMapButtonBarInMenuState() async throws {
+        for (menus, help) in [(false, true), (true, false)] {
+            let scene = Scene(frame: "gta6-harita-kart", own: CropRegion(top: 0.70, bottom: 0.97, left: 0.80, right: 0.90),
+                              auto: CropRegion(top: 0.68, bottom: 0.98, left: 0.82, right: 0.99), menu: true,
+                              allows: { $0 == .menu ? menus : $0 == .help ? help : $0 != .other })
+            let (server, log, own) = try await passes(8, scene: scene) { _ in true }
+            XCTAssertNotNil(server.shown["auto-1"], "menüler \(menus) \(log)")
+            XCTAssertTrue(own[7].isEmpty, "menüler \(menus): \(own)")
+            XCTAssertEqual(log.filter { $0 == OwnAreas.yieldLine("Bildirim") }.count, 1, "menüler \(menus) \(log)")
+        }
+        // İkisi de kapalı: otomatik alan çizmez, kendi alan okumayı sürdürür.
+        let closed = Scene(frame: "gta6-harita-kart", own: CropRegion(top: 0.70, bottom: 0.97, left: 0.80, right: 0.90),
+                           auto: CropRegion(top: 0.68, bottom: 0.98, left: 0.82, right: 0.99), menu: true,
+                           allows: { ![.menu, .help, .other].contains($0) })
+        let (server, log, own) = try await passes(8, scene: closed) { _ in true }
+        XCTAssertNil(server.shown["auto-1"])
+        XCTAssertFalse(own[7].isEmpty, "\(own)")
         XCTAssertFalse(log.contains(OwnAreas.yieldLine("Bildirim")), "\(log)")
     }
 

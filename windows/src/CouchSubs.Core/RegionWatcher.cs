@@ -743,7 +743,8 @@ public sealed partial class RegionWatcher
     private void NoteAcrossOwn(Candidate candidate, WatchedArea area, IReadOnlyList<TextBox> cut)
     {
         var readable = candidate.Key.Length > 0
-            && !(area.Auto && Allows is { } allows && Kind(area, candidate, MapShown(area)) is { } kind && !allows(kind))
+            && !(area.Auto && Allows is { } allows
+                 && Kind(area, candidate, MapShown(area), allows(ScreenTextKind.Menu)) is { } kind && !allows(kind))
             && !(area.Auto && ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), area.Menu || IsUiLabel(candidate)));
         IEnumerable<TextBox> blocks = candidate.Blocks is { } list ? list.Select(block => block.Box)
             : candidate.Box is { } box ? [box] : [];

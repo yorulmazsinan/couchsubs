@@ -2647,6 +2647,11 @@ class RegionWatcher(
         // üstünü örtüyor, yazı boyu her okumada alanın kutusuna göre değişiyordu. Mac ve Windows aynı.
         var candidate = candidate(text, area.region, crop.frame, keepPrompts = area.menu, auto = area.auto, styled = true,
             color = crop.color, menu = area.menu, kind = ScreenTextKind.of(area), tally = tally, english = english, infoBox = box)
+        // Haritanın yazısı okundu mu: tür kararından önce (Mac/iPhone ve Windows gibi). Menü durumunda yalnız tuş çubuğunu okuyan
+        // alan reddedilip haritayı hiç göstermiyordu, çubuk "kapalı tür (MENU)" kalıyordu (CS-M56QGJ).
+        // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
+        // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
+        val mapRead = mapText(candidate.paragraphs + mapLines, area.id)
         if (candidate.unsure != state.unsureLogged) {
             state.unsureLogged = candidate.unsure
             if (candidate.unsure.isNotEmpty()) {
@@ -2735,9 +2740,6 @@ class RegionWatcher(
         }
         // Satırın çizim kipi bir kez seçilir ([steadyPaints]); harita düzeninde ikiz kutu yok. Kullanıcının kendi alanında da
         // (#1385): harita, okunan yazıdan anlaşılır ([mapText]).
-        // Otomatik alanda da (#1664): dedektör yan paneli olmayan haritayı bulmuyor; tuş çubuğu ("RECENTER", "2D VIEW") okunur.
-        // Tuş çubuğu çevrilmese de (#1662) haritayı gösterir: süzgeçten önceki satırlara da bakılır.
-        val mapRead = mapText(candidate.paragraphs + mapLines, area.id)
         val map = area.map || mapRead
         candidate.blocks?.let { blocks ->
             val steady = synchronized(rowPaints) {
