@@ -85,7 +85,7 @@ enum class ScreenTextKind {
         )
 
         /** GPS yön sözcükleri: "Head Left", "Go Straight" görev değildir ("Turn", "Keep" listede yok). */
-        private val DIRECTION_WORDS = setOf("left", "right", "ahead", "around", "straight", "back", "u-turn")
+        internal val DIRECTION_WORDS = setOf("left", "right", "ahead", "around", "straight", "back", "u-turn")
 
         /**
          * Noktalamasız görev hedefi (CS-J2BUG2, Android beta.126, GTA 6 Bölüm 3): büyük harfle başlayan, küçük harf taşıyan,

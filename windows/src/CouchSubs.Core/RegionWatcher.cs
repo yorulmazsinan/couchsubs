@@ -2444,10 +2444,17 @@ public sealed partial class RegionWatcher
 
     private async Task CommitAsync(Candidate candidate, WatchedArea area, State state, int started)
     {
+        // Kısa görev ("Find Mia") görev kutusunda gürültü değildir (#1978).
+        var objective = area.Id == MissionLine.AreaId && MissionLine.IsNamed(string.Join(' ', candidate.Paragraphs));
         // Görev kutusu boş ya da gürültü okumayla kalkmaz (ClearIfUnsteady): görev satırı ekrandan kalkınca alan listeden
         // çıkar (MissionLine.HoldMs). Mac/iPhone ve Android aynı.
         if (area.Id == MissionLine.AreaId && state.Shown.Length > 0
-            && (candidate.Key.Length == 0 || ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), false)))
+            && (candidate.Key.Length == 0 || ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), objective)))
+            return;
+        // Görevin yarım ya da başka harflerle okunuşu kutuyu değiştirmez, yalnız fiili okunan görev gösterilmez (#1978).
+        if (area.Id == MissionLine.AreaId && candidate.Key.Length > 0 && state.Shown != candidate.Key
+            && !MissionLine.Updates(string.IsNullOrEmpty(state.RenderedText) ? "" : state.ShownText,
+                                    string.Join(' ', candidate.Paragraphs)))
             return;
         // Menü dışındaki otomatik alanın türü okunan yazıdan çıkar (yardım/eylem ya da diğer); kapalı tür gürültü gibi
         // çizilmez, dedektöre bildirilir.
@@ -2461,13 +2468,13 @@ public sealed partial class RegionWatcher
         // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa olsa da
         // menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre kaçınca onları
         // atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı).
-        var labelLike = area.Menu || IsUiLabel(candidate);
+        var labelLike = area.Menu || objective || IsUiLabel(candidate);
         // Reddin nedeni günlüğe (#1576 tanısı: Mortal Shell II menüleri ve eğitim kartları okunduğu hâlde hiçbir satır
         // yazılmadan çevrilmiyordu; hangi süzgecin attığı görünmüyordu). DropLog sınırlı yazar. Mac/iPhone ve Android aynı.
         var rejected = !area.Auto ? null
             : candidate.Key.Length == 0 ? "yazı okunmadı"
             : ScreenTextNoise.IsNoise(string.Join(' ', candidate.Paragraphs), labelLike) ? "gürültü ya da kısa yazı"
-            : !area.Menu && IsWorldText(candidate) ? "dünya yazısı (yeri ya da boyu değişti)"
+            : !area.Menu && area.Id != MissionLine.AreaId && IsWorldText(candidate) ? "dünya yazısı (yeri ya da boyu değişti)"
             : unwanted ? $"kapalı tür ({Kind(area, candidate, map)})"
             : null;
         // Kutunun yeri de (CS-J2BUG2): görev hedefi mi, haritanın kartı mı, yer adı mı günlükten ayrılsın.

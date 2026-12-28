@@ -2086,10 +2086,18 @@ public final class RegionWatcher {
     /// Kararlı yazı: öncekinden farklıysa çevrilip gönderilir, boşsa kutu kalkar.
     private func commit(_ candidate: Candidate, area: ExtraArea) async {
         guard var state = states[area.id] else { return }
+        // Kısa görev ("Find Mia") görev kutusunda gürültü değildir (#1978).
+        let objective = area.id == MissionLine.areaId && MissionLine.isNamed(candidate.paragraphs.joined(separator: " "))
         // Görev kutusu boş ya da gürültü okumayla kalkmaz (`clearIfUnsteady`): görev satırı ekrandan kalkınca alan listeden
         // çıkar (`MissionLine.holdMs`). Windows ve Android aynı.
         if area.id == MissionLine.areaId, !state.shown.isEmpty,
-           candidate.key.isEmpty || ScreenTextNoise.isNoise(candidate.paragraphs.joined(separator: " "), menu: false) {
+           candidate.key.isEmpty || ScreenTextNoise.isNoise(candidate.paragraphs.joined(separator: " "), menu: objective) {
+            return
+        }
+        // Görevin yarım ya da başka harflerle okunuşu kutuyu değiştirmez, yalnız fiili okunan görev gösterilmez (#1978).
+        if area.id == MissionLine.areaId, !candidate.key.isEmpty, state.shown != candidate.key,
+           !MissionLine.updates(shown: (state.renderedText ?? "").isEmpty ? "" : state.shownText,
+                                read: candidate.paragraphs.joined(separator: " ")) {
             return
         }
         // Menü dışındaki otomatik alanın türü okunan yazıdan çıkar (yardım/eylem ya da diğer); kapalı tür gürültü gibi
@@ -2102,7 +2110,7 @@ public final class RegionWatcher {
         // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa olsa da
         // menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre kaçınca onları
         // atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı).
-        let labelLike = area.menu || isUiLabel(candidate)
+        let labelLike = area.menu || objective || isUiLabel(candidate)
         // Reddin nedeni günlüğe (#1576 tanısı: Mortal Shell II menüleri ve eğitim kartları okunduğu hâlde hiçbir satır
         // yazılmadan çevrilmiyordu; hangi süzgecin attığı görünmüyordu). DropLog sınırlı yazar. Windows ve Android aynı.
         var rejected: String?
@@ -2112,7 +2120,7 @@ public final class RegionWatcher {
                 rejected = "yazı okunmadı"
             } else if ScreenTextNoise.isNoise(candidate.paragraphs.joined(separator: " "), menu: labelLike) {
                 rejected = "gürültü ya da kısa yazı"
-            } else if !area.menu && isWorldText(candidate) {
+            } else if !area.menu && area.id != MissionLine.areaId && isWorldText(candidate) {
                 rejected = "dünya yazısı (yeri ya da boyu değişti)"
             } else if unwanted {
                 rejected = "kapalı tür (\(Self.kind(area, candidate, map: map).map { "\($0)" } ?? "?"))"

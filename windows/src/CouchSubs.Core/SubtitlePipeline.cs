@@ -851,6 +851,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
                 }
             LogStale(staleTexts);
             subtitleBand.Record(reading, area, English);
+            mission.Hear(reading, area);
             noticesMoved = notices.Observe(edge, now(), [.. cards.Select(entry => entry.Card)]);
             noticeAreas = notices.Areas;
         }
