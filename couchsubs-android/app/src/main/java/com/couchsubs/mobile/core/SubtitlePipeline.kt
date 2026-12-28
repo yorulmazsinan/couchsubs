@@ -687,7 +687,7 @@ class SubtitlePipeline(
         var noticesChanged = false
         var noticeAreas: List<ExtraArea> = emptyList()
         var filteredRows = Reading(emptyList())
-        val reading = synchronized(lock) {
+        var reading = synchronized(lock) {
             // Görev sayılmış satır (kendi kutusunda gösteriliyor) tek başına kalsa ya da ıskadan sonra dönse de altyazı olmaz
             // ([MissionLine.claim]); görev satırı olarak görülmüş sayılır.
             val (unclaimed, claimed) = mission.claim(rows, area)
@@ -774,6 +774,14 @@ class SubtitlePipeline(
         onDialogue?.let { dialogue -> if (reading.lines.any { SpeakerPrefix.split(it.text) != null }) dialogue() }
         // Ekran yazısı okuyucuları altyazıyı ikinci kez çizmesin (bkz. [SubtitleEcho]).
         if (echoPaused?.invoke() != true) echo?.record(reading, area)
+        // Az önce gösterilen satırın sonuna okunan kırıntı ("I'm out! 71"; #1978) çıkarılır: satır kırıntısız okunmuş sayılır.
+        val crumb = synchronized(lock) {
+            if (!stabilizer.hasRereadCrumb(reading.text)) return@synchronized null
+            val last = reading.text.trimEnd().takeLastWhile { !it.isWhitespace() }
+            reading = reading.withoutLastToken()
+            last.takeIf { reading.text != loggedCrumb }?.also { loggedCrumb = reading.text }
+        }
+        crumb?.let { onLog?.invoke("yeniden-okuma: gösterilen satırın sonuna kırıntı (\"$it\") okundu, atıldı: \"${reading.text.take(60)}\"") }
         val quietMessage = synchronized(lock) {
             if (reading.text.isBlank()) {
                 if (filteredRows.lines.isNotEmpty()) quiet.dropped++ else if (raw.lines.isNotEmpty()) quiet.filtered++
@@ -1338,6 +1346,8 @@ class SubtitlePipeline(
 
     /** Bu karede okunan satırlar ve ekrandaki yerleri ([keptBox]). */
     private var frameLines: List<Pair<String, TextBox?>> = emptyList()
+    /** Sonuna kırıntı okunduğu günlüğe yazılan son satır; her karede başka okunan kırıntı aynı satırda bir kez yazılır. */
+    private var loggedCrumb = ""
 
     /**
      * Paket köşe yazısını, plakayı ya da tabelayı atladıysa ([PackMatch.skipped]) TV'ye giden kutu yalnız kalan satırları
@@ -1527,6 +1537,7 @@ class SubtitlePipeline(
     /** Okuma durunca TV'deki son altyazıyı kaldırır. */
     fun reset() = synchronized(lock) {
         stabilizerSource = ""
+        loggedCrumb = ""
         lastImplausible = ""
         quiet = QuietReads(now())
         silence = SilenceWatch()

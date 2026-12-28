@@ -33,6 +33,8 @@ public struct SubtitleStabilizer {
     public static let holdUnchangedMs = 4000
     /// Kalkan satır bu süre içinde geri gelirse aynı satırdır (okuma kaçmıştı); yeniden çevrilmez.
     public static let restoreWithinMs = 1500
+    /// Kalkan satırın sonuna kırıntı okunmuş hali bu süre içinde tanınır (`hasRereadCrumb`).
+    public static let crumbWithinMs = 4000
     /// Çevirisi başarısız olan satır en erken bu kadar sonra yeniden denenir.
     public static let retryAfterMs = 1000
     /// Çöp gibi okunan satır (`OcrNoise.looksGarbled`) ancak bu kadar süre aynı okununca gider. Altyazılar geçişte üst
@@ -251,6 +253,32 @@ public struct SubtitleStabilizer {
     static func isUnnamedReread(_ raw: String, of sentRaw: String) -> Bool {
         guard !sentRaw.isEmpty, SpeakerPrefix.split(raw) == nil, let named = SpeakerPrefix.split(sentRaw) else { return false }
         return isSame(TextMatch.normalize(raw), TextMatch.normalizeRows(named.body))
+    }
+
+    /// Okuma, ekrandaki ya da en çok `crumbWithinMs` önce kalkan satırın, cümle bittikten sonra sonuna tek parça kırıntı okunmuş
+    /// hali mi ("I'm out!" ardından "I'm out! 71"; `OcrNoise.isRereadCrumb`, GitHub #1978). Öyleyse hat kırıntıyı okumadan çıkarır,
+    /// satır kırıntısız okunmuş gibi değerlendirilir: yeniden çevrilmez, TV'de sonunda kırıntıyla yeniden görünmez. Konuşan adının
+    /// okunup okunmaması fark etmez. Gösterilen satır "?" ile bitip okumada yerine tek rakam gelmişse ("Fuck, how many 9") o da
+    /// kırıntıdır. Parçanın ardından başka sözcük de okunduysa (uzayan satır) okuma yenidir. Windows (HasRereadCrumb) ve Android
+    /// (hasRereadCrumb) aynı.
+    func hasRereadCrumb(_ rawText: String) -> Bool {
+        let raw = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let gap = raw.lastIndex(where: \.isWhitespace) else { return false }
+        let crumb = String(raw[raw.index(after: gap)...])
+        let head = raw[..<gap].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard OcrNoise.isRereadCrumb(crumb, after: head, english: english) else { return false }
+        let ended = Self.endsSentence(head)
+        let digit = crumb.count == 1 && crumb.first?.isLetter == false
+        guard ended || digit else { return false }
+        let text = TextMatch.normalize(head)
+        let body = SpeakerPrefix.split(head).map { TextMatch.normalize($0.body) }
+        func matches(_ rows: String, _ shown: String) -> Bool {
+            guard ended || shown.hasSuffix("?") else { return false }
+            return Self.isSame(text, rows) || Self.isUnnamedReread(head, of: shown) || body.map { Self.isSame($0, rows) } ?? false
+        }
+        if matches(sent, sentRaw) { return true }
+        let time = now()
+        return history.contains { time - $0.leftAt <= Self.crumbWithinMs && matches($0.rows, $0.raw) }
     }
 
     /// Geçmişteki satır, ekrandaki satırın kısa okunuşu mu: sözcükleri ekrandakinin içinde art arda geçiyor (ekrandakinin

@@ -86,7 +86,9 @@ object OcrNoise {
      * Cümle bittikten sonra satırın sonunda tek başına kalan kırıntı: "1", "l"; dik çizgilerden oluşan konuşma işareti
      * okunuşu ("'Ill", "II", "lll"); simgenin okunuşu olan tek küçük harf ("t"). GitHub #1735 g0049 (beta.131, GTA 6):
      * "Stranger: Fucking pussy! 'Ill" ve "Caden O: Come on, man! Yeah, whoa... t" aynı replik yeniden çevrilip TV'de
-     * kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Mac/iPhone ve Windows aynı.
+     * kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Kesmeyle başlayan tek küçük harf ya da rakam da
+     * ("What? Why! 'p", "bounty? '4"; #1978) kırıntıdır; "'I" değil (alt satıra sarılan alıntının başı olabilir). Mac/iPhone
+     * ve Windows aynı.
      * İngilizce değilse yalnız "1" ve "l": "Il" (Fransızca) ve "e" (İspanyolca) gerçek sözcüktür.
      */
     internal fun isTrailingCrumb(token: String, english: Boolean = true): Boolean {
@@ -94,8 +96,58 @@ object OcrNoise {
         if (!english) return false
         if (token.length == 1 && token[0] in GLYPH_LETTERS) return true
         val core = token.trimStart('\'', '’', '`')
+        if (core.length == 1 && core.length < token.length) return core[0] in GLYPH_LETTERS || core[0] in '0'..'9'
         return core.length in 2..3 && core.all { it in "Il|1i" } && core.any { it != 'i' }
     }
+
+    /**
+     * Az önce gösterilen satırın ([head]) sonunda, cümle bittikten sonra okunan tek parça kırıntı mı. Arkadaki gösterge, tabela
+     * ya da ekran öğesi altyazının sonuna yapışıyor, aynı satır yeni satır sayılıp kırıntısıyla yeniden çevriliyordu (GitHub
+     * #1978, Windows beta.135, GTA 6: "Hands up, fucker! (Jot", "I'm out! 71", "and shit. 301-.", "you lazy prick! 'I"; öteki
+     * günlüklerde "Don't fuck with us. JIE", "Jason: Thanks. DRIP"). Yalnız karşılaştırmada kullanılır
+     * ([SubtitleStabilizer.hasRereadCrumb]); ilk okunan satırdan parça atmaz. Kırıntı: harfsiz ve düzgün bir sayı gibi bitmeyen
+     * rakamlar; tek harf; dik çizgiler; kapanmayan parantezle başlayan en çok üç harf; küçük harfli cümlenin ardından
+     * noktalamasız, tümü büyük harfli parça. Sözcük, noktalamayla biten parça ("Oh,", "Sh-", "2002.", "0K?") ve üç noktadan
+     * sonra gelen düz sayı ya da büyük harfli parça ("like in... 2002") yeni metindir. İngilizce değilse yalnız rakamlar.
+     * Mac/iPhone (isRereadCrumb) ve Windows (IsRereadCrumb) aynı; örnekler fixtures/reread-crumb.json.
+     */
+    internal fun isRereadCrumb(token: String, head: String, english: Boolean = true): Boolean {
+        if (token.isEmpty()) return false
+        val letters = token.filter { it.isLetter() }
+        val digits = token.count { it in '0'..'9' }
+        if (letters.isEmpty()) {
+            if (digits == 0 || clearNumber.matches(token)) return false
+            return digits < token.length || !(trailsOff(head) || endsInNumbering(head))
+        }
+        if (!english || token.last() in ".,!?…:;-–—") return false
+        if (letters.length + digits == 1) return true
+        val core = token.trimStart('\'', '’', '`')
+        if (core.length in 2..3 && core.all { it in "Il|1i" }) return true
+        if (token[0] in "([{" && letters.length <= 3 && token.none { it in ")]}" }) return true
+        return letters.length >= 2 && digits == 0 && letters.all { it.isUpperCase() } && token.last() !in "\"'”’" &&
+            head.any { it.isLowerCase() } && letters.lowercase() !in commonWords && !trailsOff(head)
+    }
+
+    /**
+     * Anlam taşıyan sayı ([isRereadCrumb]): para, yüzde, saat, tarih, kesir ya da noktalamayla biten sayı ("$500", "10:45",
+     * "3/3", "2002.", "4,").
+     */
+    private val clearNumber = Regex("^[\"'“‘(\\[]*(?:[\\$€£¥#][0-9]+(?:[.,:/-][0-9]+)*|[0-9]+(?:[.,:/-][0-9]+)+|[0-9]+[%°]|[0-9]+[.!?…,])" +
+        "[.!?…,]*[\"'”’)\\]]*$")
+
+    /** Satır üç noktayla mı bitiyor ("I think that ship sailed, like in..."). */
+    private fun trailsOff(line: String): Boolean {
+        val text = line.trimEnd { it in "\"'”’»)]" || it.isWhitespace() }
+        return text.endsWith("…") || text.endsWith("..")
+    }
+
+    /** Satırın son sözcüğü ardından sayı gelen bir kısaltma mı ("Reaching Strike Style Lv."). */
+    private fun endsInNumbering(line: String): Boolean {
+        val word = line.split(Regex("\\s+")).lastOrNull { it.isNotEmpty() } ?: return false
+        return word.endsWith(".") && word.dropLast(1).lowercase() in numbering
+    }
+
+    private val numbering = setOf("lv", "lvl", "no", "nr", "vol", "ch", "ep", "pt", "rt", "apt", "fig", "art")
 
     /**
      * Satır sonundaki eşsiz kapanış imi atılır: yazı tanıma altyazının bittiği yerdeki kenarı ")", "]", "|" okuyor

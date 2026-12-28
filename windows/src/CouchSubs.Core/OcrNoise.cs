@@ -94,7 +94,9 @@ public static partial class OcrNoise
     /// Cümle bittikten sonra satırın sonunda tek başına kalan kırıntı: "1", "l"; dik çizgilerden oluşan konuşma işareti
     /// okunuşu ("'Ill", "II", "lll"); simgenin okunuşu olan tek küçük harf ("t"). GitHub #1735 g0049 (beta.131, GTA 6):
     /// "Stranger: Fucking pussy! 'Ill" ve "Caden O: Come on, man! Yeah, whoa... t" aynı replik yeniden çevrilip TV'de
-    /// kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Mac/iPhone (isTrailingCrumb) ve Android aynı.
+    /// kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Kesmeyle başlayan tek küçük harf ya da rakam da
+    /// ("What? Why! 'p", "bounty? '4"; #1978) kırıntıdır; "'I" değil (alt satıra sarılan alıntının başı olabilir). Mac/iPhone
+    /// (isTrailingCrumb) ve Android aynı.
     /// </summary>
     internal static bool IsTrailingCrumb(string token, bool english = true)
     {
@@ -103,8 +105,61 @@ public static partial class OcrNoise
         if (!english) return false;
         if (token.Length == 1 && GlyphLetters.Contains(token[0])) return true;
         var core = token.TrimStart('\'', '’', '`');
+        if (core.Length == 1 && core.Length < token.Length) return GlyphLetters.Contains(core[0]) || char.IsAsciiDigit(core[0]);
         return core.Length is >= 2 and <= 3 && core.All(c => "Il|1i".Contains(c)) && core.Any(c => c != 'i');
     }
+
+    /// <summary>
+    /// Az önce gösterilen satırın (<paramref name="head"/>) sonunda, cümle bittikten sonra okunan tek parça kırıntı mı. Arkadaki
+    /// gösterge, tabela ya da ekran öğesi altyazının sonuna yapışıyor, aynı satır yeni satır sayılıp kırıntısıyla yeniden
+    /// çevriliyordu (GitHub #1978, beta.135, GTA 6: "Hands up, fucker! (Jot", "I'm out! 71", "and shit. 301-.", "you lazy
+    /// prick! 'I"; öteki günlüklerde "Don't fuck with us. JIE", "Jason: Thanks. DRIP"). Yalnız karşılaştırmada kullanılır
+    /// (<see cref="SubtitleStabilizer.HasRereadCrumb"/>); ilk okunan satırdan parça atmaz. Kırıntı: harfsiz ve düzgün bir sayı
+    /// gibi bitmeyen rakamlar; tek harf; dik çizgiler; kapanmayan parantezle başlayan en çok üç harf; küçük harfli cümlenin
+    /// ardından noktalamasız, tümü büyük harfli parça. Sözcük, noktalamayla biten parça ("Oh,", "Sh-", "2002.", "0K?") ve üç
+    /// noktadan sonra gelen düz sayı ya da büyük harfli parça ("like in... 2002") yeni metindir. İngilizce değilse yalnız
+    /// rakamlar. Mac/iPhone ve Android (isRereadCrumb) aynı; örnekler Fixtures/reread-crumb.json.
+    /// </summary>
+    internal static bool IsRereadCrumb(string token, string head, bool english = true)
+    {
+        if (token.Length == 0) return false;
+        var letters = token.Count(char.IsLetter);
+        var digits = token.Count(char.IsAsciiDigit);
+        if (letters == 0)
+        {
+            if (digits == 0 || ClearNumber().IsMatch(token)) return false;
+            return digits < token.Length || !(TrailsOff(head) || EndsInNumbering(head));
+        }
+        if (!english || ".,!?…:;-–—".Contains(token[^1])) return false;
+        if (letters + digits == 1) return true;
+        var core = token.TrimStart('\'', '’', '`');
+        if (core.Length is >= 2 and <= 3 && core.All(c => "Il|1i".Contains(c))) return true;
+        if ("([{".Contains(token[0]) && letters <= 3 && !token.Any(c => ")]}".Contains(c))) return true;
+        return letters >= 2 && digits == 0 && token.Where(char.IsLetter).All(char.IsUpper) && !"\"'”’".Contains(token[^1])
+            && head.Any(char.IsLower) && !CommonWords.Contains(string.Concat(token.Where(char.IsLetter)).ToLowerInvariant()) && !TrailsOff(head);
+    }
+
+    /// <summary>
+    /// Anlam taşıyan sayı (<see cref="IsRereadCrumb"/>): para, yüzde, saat, tarih, kesir ya da noktalamayla biten sayı ("$500",
+    /// "10:45", "3/3", "2002.", "4,").
+    /// </summary>
+    [GeneratedRegex(@"^[""'“‘(\[]*(?:[$€£¥#][0-9]+(?:[.,:/-][0-9]+)*|[0-9]+(?:[.,:/-][0-9]+)+|[0-9]+[%°]|[0-9]+[.!?…,])[.!?…,]*[""'”’)\]]*$")]
+    private static partial Regex ClearNumber();
+
+    /// <summary>Satır üç noktayla mı bitiyor ("I think that ship sailed, like in...").</summary>
+    private static bool TrailsOff(string line)
+    {
+        var text = line.AsSpan();
+        while (text.Length > 0 && ("\"'”’»)]".Contains(text[^1]) || char.IsWhiteSpace(text[^1]))) text = text[..^1];
+        return text.EndsWith("…", StringComparison.Ordinal) || text.EndsWith("..", StringComparison.Ordinal);
+    }
+
+    /// <summary>Satırın son sözcüğü ardından sayı gelen bir kısaltma mı ("Reaching Strike Style Lv.").</summary>
+    private static bool EndsInNumbering(string line) =>
+        line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).LastOrDefault() is { } word && word.EndsWith('.')
+        && Numbering.Contains(word[..^1].ToLowerInvariant());
+
+    private static readonly HashSet<string> Numbering = ["lv", "lvl", "no", "nr", "vol", "ch", "ep", "pt", "rt", "apt", "fig", "art"];
 
     /// <summary>
     /// Satır sonundaki eşsiz kapanış imi atılır: yazı tanıma altyazının bittiği yerdeki kenarı ")", "]", "|" okuyor

@@ -88,6 +88,17 @@ public sealed class Reading
     public static bool IsSeparateText(double gap, double lineHeight, double imageWidth) =>
         gap > lineHeight * 4 && gap > imageWidth * 0.12;
 
+    /// <summary>
+    /// Son satırın son parçası çıkarılmış hali (satır tek parçaysa satırın kendisi); altyazının sonuna okunan kırıntı için
+    /// (<see cref="SubtitleStabilizer.HasRereadCrumb"/>). Mac/iPhone ve Android (withoutLastToken) aynı.
+    /// </summary>
+    internal Reading WithoutLastToken()
+    {
+        if (Lines.Count == 0) return this;
+        var tokens = Lines[^1].Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return new Reading([.. Lines.Take(Lines.Count - 1), Lines[^1] with { Text = string.Join(' ', tokens.SkipLast(1)) }]);
+    }
+
     /// <summary>Bütün satırları içine alan kutu; hiçbir satırın yeri bilinmiyorsa null.</summary>
     public TextBox? Box
     {

@@ -68,6 +68,16 @@ data class IconSlot(val box: TextBox, val text: String, val image: String? = nul
 class Reading(lines: List<TextLine>) {
     val lines: List<TextLine> = lines.filter { it.text.isNotBlank() }
 
+    /**
+     * Son satırın son parçası çıkarılmış hali (satır tek parçaysa satırın kendisi); altyazının sonuna okunan kırıntı için
+     * ([SubtitleStabilizer.hasRereadCrumb]). Mac/iPhone (withoutLastToken) ve Windows (WithoutLastToken) aynı.
+     */
+    internal fun withoutLastToken(): Reading {
+        val last = lines.lastOrNull() ?: return this
+        val tokens = last.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return Reading(lines.dropLast(1) + last.copy(text = tokens.dropLast(1).joinToString(" ")))
+    }
+
     companion object {
         val Empty = Reading(emptyList())
 

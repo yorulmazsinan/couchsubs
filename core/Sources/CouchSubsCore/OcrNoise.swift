@@ -135,16 +135,66 @@ public enum OcrNoise {
     /// Cümle bittikten sonra satırın sonunda tek başına kalan kırıntı: "1", "l", kenarın okunuşu; dik çizgilerden oluşan
     /// konuşma işareti okunuşu ("'Ill", "II", "lll"); simgenin okunuşu olan tek küçük harf ("t"). GitHub #1735 g0049 (Windows
     /// beta.131, GTA 6): "Stranger: Fucking pussy! 'Ill" ve "Caden O: Come on, man! Yeah, whoa... t" aynı replik yeniden
-    /// çevrilip TV'de kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Windows (IsTrailingCrumb) ve Android
-    /// (isTrailingCrumb) aynı.
+    /// çevrilip TV'de kırıntıyla tekrar gösteriliyordu. "I'll" gibi sözcükler dokunulmaz. Kesmeyle başlayan tek küçük harf ya
+    /// da rakam da ("What? Why! 'p", "bounty? '4"; #1978) kırıntıdır; "'I" değil (alt satıra sarılan alıntının başı olabilir).
+    /// Windows (IsTrailingCrumb) ve Android (isTrailingCrumb) aynı.
     /// İngilizce değilse yalnız "1" ve "l": "Il" (Fransızca) ve "e" (İspanyolca) gerçek sözcüktür.
     static func isTrailingCrumb(_ token: String, english: Bool = true) -> Bool {
         if token == "1" || token == "l" { return true }
         guard english else { return false }
         if token.count == 1, let c = token.first, glyphLetters.contains(c) { return true }
         let core = token.drop(while: { "'’`".contains($0) })
+        if core.count == 1, core.count < token.count, let c = core.first { return glyphLetters.contains(c) || isAsciiDigit(c) }
         return (2...3).contains(core.count) && core.allSatisfy({ "Il|1i".contains($0) }) && core.contains(where: { $0 != "i" })
     }
+
+    /// Az önce gösterilen satırın (`head`) sonunda, cümle bittikten sonra okunan tek parça kırıntı mı. Arkadaki gösterge, tabela
+    /// ya da ekran öğesi altyazının sonuna yapışıyor, aynı satır yeni satır sayılıp kırıntısıyla yeniden çevriliyordu (GitHub
+    /// #1978, Windows beta.135, GTA 6: "Hands up, fucker! (Jot", "I'm out! 71", "and shit. 301-.", "you lazy prick! 'I"; öteki
+    /// günlüklerde "Don't fuck with us. JIE", "Jason: Thanks. DRIP"). Yalnız karşılaştırmada kullanılır
+    /// (`SubtitleStabilizer.hasRereadCrumb`); ilk okunan satırdan parça atmaz. Kırıntı: harfsiz ve düzgün bir sayı gibi bitmeyen
+    /// rakamlar; tek harf; dik çizgiler; kapanmayan parantezle başlayan en çok üç harf; küçük harfli cümlenin ardından
+    /// noktalamasız, tümü büyük harfli parça. Sözcük, noktalamayla biten parça ("Oh,", "Sh-", "2002.", "0K?") ve üç noktadan
+    /// sonra gelen düz sayı ya da büyük harfli parça ("like in... 2002") yeni metindir. İngilizce değilse yalnız rakamlar.
+    /// Windows (IsRereadCrumb) ve Android (isRereadCrumb) aynı; örnekler Fixtures/reread-crumb.json.
+    static func isRereadCrumb(_ token: String, after head: String, english: Bool = true) -> Bool {
+        guard let last = token.last else { return false }
+        let letters = token.filter(\.isLetter)
+        let digits = token.filter(isAsciiDigit)
+        if letters.isEmpty {
+            guard !digits.isEmpty, token.range(of: clearNumber, options: .regularExpression) == nil else { return false }
+            return digits.count < token.count || !(trailsOff(head) || endsInNumbering(head))
+        }
+        guard english, !".,!?…:;-–—".contains(last) else { return false }
+        if letters.count + digits.count == 1 { return true }
+        let core = token.drop(while: { "'’`".contains($0) })
+        if (2...3).contains(core.count), core.allSatisfy({ "Il|1i".contains($0) }) { return true }
+        if let open = token.first, "([{".contains(open), letters.count <= 3, !token.contains(where: { ")]}".contains($0) }) { return true }
+        return letters.count >= 2 && digits.isEmpty && letters.allSatisfy(\.isUppercase) && !"\"'”’".contains(last)
+            && head.contains(where: \.isLowercase) && !commonWords.contains(letters.lowercased()) && !trailsOff(head)
+    }
+
+    /// Anlam taşıyan sayı (`isRereadCrumb`): para, yüzde, saat, tarih, kesir ya da noktalamayla biten sayı ("$500", "10:45",
+    /// "3/3", "2002.", "4,").
+    private static let clearNumber =
+        "^[\"'“‘(\\[]*(?:[$€£¥#][0-9]+(?:[.,:/-][0-9]+)*|[0-9]+(?:[.,:/-][0-9]+)+|[0-9]+[%°]|[0-9]+[.!?…,])[.!?…,]*[\"'”’)\\]]*$"
+
+    /// Satır üç noktayla mı bitiyor ("I think that ship sailed, like in...").
+    private static func trailsOff(_ line: String) -> Bool {
+        var text = Substring(line)
+        while let last = text.last, "\"'”’»)]".contains(last) || last.isWhitespace { text.removeLast() }
+        return text.hasSuffix("…") || text.hasSuffix("..")
+    }
+
+    /// Satırın son sözcüğü ardından sayı gelen bir kısaltma mı ("Reaching Strike Style Lv.").
+    private static func endsInNumbering(_ line: String) -> Bool {
+        guard let word = line.split(whereSeparator: \.isWhitespace).last, word.hasSuffix(".") else { return false }
+        return numbering.contains(word.dropLast().lowercased())
+    }
+
+    private static let numbering: Set<String> = ["lv", "lvl", "no", "nr", "vol", "ch", "ep", "pt", "rt", "apt", "fig", "art"]
+
+    private static func isAsciiDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
 
     /// Satırdaki kapanış imi açılışından çok mu ("|" ve "¦" hep eşsizdir).
     private static func unmatched(_ text: String, _ closer: Character) -> Bool {

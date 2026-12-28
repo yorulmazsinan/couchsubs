@@ -1,0 +1,92 @@
+{
+  "about": "GitHub #1978 g1401 (Windows beta.135, GTA 6): az önce gösterilen satırın, cümle bittikten sonra sonuna tek parça kırıntı okunmuş hali (\"I'm out! 71\", \"fucker! (Jot\", \"and shit. 301-.\", \"lazy prick! 'I\") yeni satır değildir. cases: shown satırları 500 ms arayla, sonuncudan after ms sonra read okunur; crumb: SubtitleStabilizer.hasRereadCrumb. sequences: hattan geçen okumalar (at: ms) ve çevrilen satırlar; bekletme açık ve kapalı aynı. Mac/iPhone RereadCrumbTests.swift, Windows RereadCrumbTests.cs ve Android RereadCrumbTest.kt bu dosyayı okur.",
+  "cases": [
+    {"name": "g1401 #403", "shown": ["Cops: Alright! Hands up, fucker!"], "after": 500, "read": "Cops: Alright! Hands up, fucker! (Jot", "crumb": true},
+    {"name": "g1401 #426", "shown": ["Lucia: Nobody's gotta die in here. I just want cash.\nSecurity Guard: Fuck this job, bruh! I'm out!"], "after": 500, "read": "Lucia: Nobody's gotta die in here. I just want cash.\nSecurity Guard: Fuck this job, bruh! I'm out! 71", "crumb": true},
+    {"name": "g1401 #499", "shown": ["Staff Member: Uh, you're not allowed over here, and shit."], "after": 500, "read": "Staff Member: Uh, you're not allowed over here, and shit. 301-.", "crumb": true},
+    {"name": "g1401 #655", "shown": ["Staff Member: Get it yourself, you lazy prick!"], "after": 500, "read": "Staff Member: Get it yourself, you lazy prick! 'I", "crumb": true},
+    {"name": "alt çizgili sayı", "shown": ["Sexyy Red: Get it, Sexyy! Get it, Sexyy!"], "after": 500, "read": "Sexyy Red: Get it, Sexyy! Get it, Sexyy! __7", "crumb": true},
+    {"name": "araya başka satır girmiş", "shown": ["Watch out! They're coming around!", "Go, go!"], "after": 500, "read": "Watch out! They're coming around! 72", "crumb": true},
+    {"name": "çok önce kalkan satır", "shown": ["Watch out! They're coming around!", "Go, go!"], "after": 5000, "read": "Watch out! They're coming around! 72", "crumb": false},
+    {"name": "kırıntı kendi satırında", "shown": ["It's nice he can just move around... dock wherever he wants."], "after": 500, "read": "It's nice he can just move around... dock wherever he wants.\n00", "crumb": true},
+    {"name": "kapanmayan süslü parantezli sayı", "shown": ["There something I can help you with?"], "after": 500, "read": "There something I can help you with?\n48}", "crumb": true},
+    {"name": "tabela parçası", "shown": ["Lucia: Oh, and listen. Don't fuck with us."], "after": 500, "read": "Lucia: Oh, and listen. Don't fuck with us. JIE", "crumb": true},
+    {"name": "tabela sözcüğü", "shown": ["Jason: Thanks."], "after": 500, "read": "Jason: Thanks. DRIP", "crumb": true},
+    {"name": "tek harf", "shown": ["It's better that way."], "after": 500, "read": "It's better that way. I", "crumb": true},
+    {"name": "dik çizgiler kendi satırında", "shown": ["We need to get downstairs without setting off the alarm."], "after": 500, "read": "We need to get downstairs without setting off the alarm.\nIli", "crumb": true},
+    {"name": "soru imi 9 okunmuş", "shown": ["Fuck, how many?"], "after": 500, "read": "Fuck, how many 9", "crumb": true},
+    {"name": "noktayla biten satırda rakam yeni metindir", "shown": ["Meet me at the pier."], "after": 500, "read": "Meet me at the pier 9", "crumb": false},
+    {"name": "adı okunmamış satırın adlı okunuşu", "shown": ["Thanks for coming."], "after": 500, "read": "Jason: Thanks for coming. 71", "crumb": true},
+    {"name": "adlı satırın adsız okunuşu", "shown": ["Jason: Thanks for coming."], "after": 500, "read": "Thanks for coming. 71", "crumb": true},
+    {"name": "önceki satır yok", "shown": [], "after": 500, "read": "Watch out! They're coming around! 72", "crumb": false},
+    {"name": "başka satır", "shown": ["Go, go!"], "after": 500, "read": "Watch out! They're coming around! 72", "crumb": false},
+    {"name": "bağıran satır", "shown": ["CAPTAIN: HOLD THE LINE!"], "after": 500, "read": "CAPTAIN: HOLD THE LINE! FIRE", "crumb": false},
+    {"name": "düzgün biten sayı", "shown": ["I think that ship sailed, like in..."], "after": 500, "read": "I think that ship sailed, like in... 2002.", "crumb": false},
+    {"name": "noktası okunmamış yıl", "shown": ["I think that ship sailed, like in..."], "after": 500, "read": "I think that ship sailed, like in... 2002", "crumb": false},
+    {"name": "kısaltmanın sayısı", "shown": ["Reaching Strike Style Lv."], "after": 500, "read": "Reaching Strike Style Lv. 3", "crumb": false},
+    {"name": "kısaltmanın noktalı sayısı", "shown": ["Reaching Strike Style Lv."], "after": 500, "read": "Reaching Strike Style Lv. 3.", "crumb": false},
+    {"name": "para", "shown": ["How much?"], "after": 500, "read": "How much? $500", "crumb": false},
+    {"name": "saat", "shown": ["What time is it?"], "after": 500, "read": "What time is it? 10:45", "crumb": false},
+    {"name": "ünlem", "shown": ["Come on! Come on! 'Ey!"], "after": 500, "read": "Come on! Come on! 'Ey! 'Ey!", "crumb": false},
+    {"name": "sıfırla okunan OK", "shown": ["Cut ourselves a nice quiet slice."], "after": 500, "read": "Cut ourselves a nice quiet slice. 0K?", "crumb": false},
+    {"name": "sözcük ve virgül", "shown": ["He knows you."], "after": 500, "read": "He knows you. Oh,", "crumb": false},
+    {"name": "yarım kalan sözcük", "shown": ["Get down!"], "after": 500, "read": "Get down! Sh-", "crumb": false},
+    {"name": "yarım kalan sözcük 2", "shown": ["Get down!"], "after": 500, "read": "Get down! Wha-", "crumb": false},
+    {"name": "bağlaç", "shown": ["That's it."], "after": 500, "read": "That's it. And,", "crumb": false},
+    {"name": "sözcük", "shown": ["You!"], "after": 500, "read": "You! Back", "crumb": false},
+    {"name": "büyük harfli sık sözcük", "shown": ["Local: Give it back."], "after": 500, "read": "Local: Give it back. NOW", "crumb": false},
+    {"name": "büyük harfli replik", "shown": ["On the roof!"], "after": 500, "read": "On the roof! RPG!", "crumb": false},
+    {"name": "üç noktadan sonra büyük harfli sözcük", "shown": ["And..."], "after": 500, "read": "And... BOOM", "crumb": false},
+    {"name": "ses açıklaması", "shown": ["Lucia: Yeah, Samantha, lighten up."], "after": 500, "read": "Lucia: Yeah, Samantha, lighten up. [laughs]", "crumb": false},
+    {"name": "kapanışı okunmamış ses açıklaması", "shown": ["Lucia: Yeah, Samantha, lighten up."], "after": 500, "read": "Lucia: Yeah, Samantha, lighten up. [laughs", "crumb": false},
+    {"name": "uzayan satır", "shown": ["Watch out!"], "after": 500, "read": "Watch out! 72 cops", "crumb": false},
+    {"name": "cümlesi bitmemiş satır", "shown": ["Go to the pier"], "after": 500, "read": "Go to the pier 9", "crumb": false},
+    {"name": "İngilizce değil: sayı kırıntıdır", "shown": ["Vamos a la playa."], "after": 500, "read": "Vamos a la playa. 71", "crumb": true, "english": false},
+    {"name": "İngilizce değil: tek harf sözcük olabilir", "shown": ["Vamos a la playa."], "after": 500, "read": "Vamos a la playa. Y", "crumb": false, "english": false}
+  ],
+  "sequences": [
+    {"name": "g1401: satır, sonuna kırıntı okunmuş hali, satır", "requested": ["Hands up, fucker!", "Nobody's gotta die in here. I just want cash.\nFuck this job, bruh! I'm out!", "Uh, you're not allowed over here, and shit.", "Get it yourself, you lazy prick!"], "steps": [
+      {"at": 0, "lines": [{"text": "Hands up, fucker!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 800, "lines": [{"text": "Hands up, fucker! (Jot", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 1300, "lines": [{"text": "Hands up, fucker!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 2000, "lines": []},
+      {"at": 4000, "lines": [{"text": "Nobody's gotta die in here. I just want cash.", "box": [0.3, 0.842, 0.7, 0.873]}, {"text": "Fuck this job, bruh! I'm out!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 5000, "lines": [{"text": "Nobody's gotta die in here. I just want cash.", "box": [0.3, 0.842, 0.7, 0.873]}, {"text": "Fuck this job, bruh! I'm out! 71", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 6000, "lines": []},
+      {"at": 8000, "lines": [{"text": "Uh, you're not allowed over here, and shit.", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 8400, "lines": [{"text": "Uh, you're not allowed over here, and shit. 301-.", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 9000, "lines": [{"text": "Uh, you're not allowed over here, and shit.", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 9500, "lines": []},
+      {"at": 11000, "lines": [{"text": "Get it yourself, you lazy prick!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 12100, "lines": [{"text": "Get it yourself, you lazy prick! 'I", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 12600, "lines": []}
+    ]},
+    {"name": "Kırıntı satır boyunca kalıyor, satır kalkınca yeni satır çevriliyor", "requested": ["Watch out! They're coming around!", "Get in the car, now!"], "steps": [
+      {"at": 0, "lines": [{"text": "Watch out! They're coming around!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 300, "lines": [{"text": "Watch out! They're coming around! 72", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 6000, "lines": []},
+      {"at": 7500, "lines": [{"text": "Get in the car, now!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 9000, "lines": []}
+    ]},
+    {"name": "Kırıntı kendi satırında", "requested": ["Appreciate it, always looking for opportunities."], "steps": [
+      {"at": 0, "lines": [{"text": "Appreciate it, always looking for opportunities.", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 600, "lines": [{"text": "Appreciate it, always looking for opportunities.", "box": [0.3, 0.842, 0.7, 0.873]}, {"text": "BIE", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 1500, "lines": []}
+    ]},
+    {"name": "Araya başka satır girince", "requested": ["Get it yourself, you lazy prick!", "Really?"], "steps": [
+      {"at": 0, "lines": [{"text": "Get it yourself, you lazy prick!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 900, "lines": [{"text": "Really?", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 1500, "lines": [{"text": "Get it yourself, you lazy prick! 71", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 2300, "lines": []}
+    ]},
+    {"name": "Gerçek devam çevriliyor", "requested": ["I think that ship sailed, like in...", "I think that ship sailed, like in... 2002.", "Watch out!", "Watch out! 72 cops are coming."], "steps": [
+      {"at": 0, "lines": [{"text": "I think that ship sailed, like in...", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 900, "lines": [{"text": "I think that ship sailed, like in... 2002.", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 2000, "lines": []},
+      {"at": 4000, "lines": [{"text": "Watch out!", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 4600, "lines": [{"text": "Watch out! 72", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 5000, "lines": [{"text": "Watch out! 72 cops are coming.", "box": [0.3, 0.884, 0.7, 0.915]}]},
+      {"at": 6500, "lines": []}
+    ]}
+  ]
+}

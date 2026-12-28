@@ -197,6 +197,8 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
     private bool sawFrame;
     private bool sawText;
     private StabilizerNote? lastNote;
+    /// <summary>Sonuna kırıntı okunduğu günlüğe yazılan son satır; her karede başka okunan kırıntı aynı satırda bir kez yazılır.</summary>
+    private string loggedCrumb = "";
     /// <summary>Altyazı alanında yazı çıkmayan sürenin tanısı (<see cref="QuietReads"/>); sessizlik
     /// <see cref="QuietReads.ReportAfterMs"/> sürerse nedeni günlüğe yazılır (Mac, iPhone, Android ile aynı).</summary>
     private QuietReads quiet = new((clock ?? DefaultClock)());
@@ -873,6 +875,17 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
         CancellationTokenSource? abandoned = null;
         lock (gate)
         {
+            // Az önce gösterilen satırın sonuna okunan kırıntı ("I'm out! 71"; #1978) çıkarılır: satır kırıntısız okunmuş sayılır.
+            if (stabilizer.HasRereadCrumb(reading.Text))
+            {
+                var crumb = reading.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[^1];
+                reading = reading.WithoutLastToken();
+                if (reading.Text != loggedCrumb)
+                {
+                    loggedCrumb = reading.Text;
+                    Write($"yeniden-okuma: gösterilen satırın sonuna kırıntı (\"{crumb}\") okundu, atıldı: {SubtitleLog.Excerpt(reading.Text)}");
+                }
+            }
             if (!sawText && reading.Text.Trim().Length > 0)
             {
                 sawText = true;
@@ -2201,6 +2214,7 @@ public sealed class SubtitlePipeline(ITextReader reader, ITextTranslator transla
             sawFrame = false;
             sawText = false;
             lastNote = null;
+            loggedCrumb = "";
             quiet = new QuietReads(now());
             silence = new SilenceWatch();
             session++;

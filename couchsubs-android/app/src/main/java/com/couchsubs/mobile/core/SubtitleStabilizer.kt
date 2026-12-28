@@ -66,6 +66,8 @@ class SubtitleStabilizer(
         const val HOLD_UNCHANGED_MS = 4000
         /** Kalkan satır bu süre içinde geri gelirse aynı satırdır (okuma kaçmıştı); yeniden çevrilmez. */
         const val RESTORE_WITHIN_MS = 1500
+        /** Kalkan satırın sonuna kırıntı okunmuş hali bu süre içinde tanınır ([hasRereadCrumb]). */
+        const val CRUMB_WITHIN_MS = 4000
         /** Çevirisi başarısız olan satır en erken bu kadar sonra yeniden denenir. */
         const val RETRY_AFTER_MS = 1000
         /**
@@ -143,6 +145,32 @@ class SubtitleStabilizer(
     private var sentReads = 0
     private data class Correction(val text: String, val raw: String, val count: Int)
     private var correction: Correction? = null
+
+    /**
+     * Okuma, ekrandaki ya da en çok [CRUMB_WITHIN_MS] önce kalkan satırın, cümle bittikten sonra sonuna tek parça kırıntı okunmuş
+     * hali mi ("I'm out!" ardından "I'm out! 71"; [OcrNoise.isRereadCrumb], GitHub #1978). Öyleyse hat kırıntıyı okumadan
+     * çıkarır, satır kırıntısız okunmuş gibi değerlendirilir: yeniden çevrilmez, TV'de sonunda kırıntıyla yeniden görünmez.
+     * Konuşan adının okunup okunmaması fark etmez. Gösterilen satır "?" ile bitip okumada yerine tek rakam gelmişse ("Fuck, how
+     * many 9") o da kırıntıdır. Parçanın ardından başka sözcük de okunduysa (uzayan satır) okuma yenidir. Mac/iPhone
+     * (hasRereadCrumb) ve Windows (HasRereadCrumb) aynı.
+     */
+    internal fun hasRereadCrumb(rawText: String): Boolean {
+        val raw = rawText.trim()
+        val gap = raw.indexOfLast { it.isWhitespace() }
+        if (gap < 0) return false
+        val crumb = raw.substring(gap + 1)
+        val head = raw.substring(0, gap).trim()
+        if (!OcrNoise.isRereadCrumb(crumb, head, english)) return false
+        val ended = endsSentence(head)
+        if (!ended && !(crumb.length == 1 && !crumb[0].isLetter())) return false
+        val text = TextMatch.normalize(head)
+        val body = SpeakerPrefix.split(head)?.let { TextMatch.normalize(it.body) }
+        fun matches(rows: String, shown: String) = (ended || shown.endsWith("?")) &&
+            (isSame(text, rows) || isUnnamedReread(head, shown) || (body != null && isSame(body, rows)))
+        if (matches(sent, sentRaw)) return true
+        val time = now()
+        return history.any { time - it.leftAt <= CRUMB_WITHIN_MS && matches(it.rows, it.raw) }
+    }
 
     /**
      * [signature]: karenin bölge izi ([RegionSignature.of]); verilmezse boş okuma hep kalkma sayılır.

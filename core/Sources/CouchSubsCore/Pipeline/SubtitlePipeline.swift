@@ -690,7 +690,7 @@ public final class SubtitlePipeline {
         }
         darkInkStyle.lightInk = lightInkGame
         let darkInk = darkInkStyle.isGameStyle ? nil : InkTone.sampler(area)
-        let reading = listed ? Reading.empty : rows.subtitleBlock(in: place, band: subtitleBand, darkInk: darkInk, english: english, dropped: { [weak self] block, reason in
+        var reading = listed ? Reading.empty : rows.subtitleBlock(in: place, band: subtitleBand, darkInk: darkInk, english: english, dropped: { [weak self] block, reason in
             sceneTexts += block.lines.map(\.text)
             self?.sceneMemory.remember(block.lines.map(\.text), reason: reason, at: readAt)
             if reason == InkTone.reason {
@@ -718,6 +718,15 @@ public final class SubtitlePipeline {
         if let onDialogue, reading.lines.contains(where: { SpeakerPrefix.split($0.text) != nil }) { onDialogue() }
         // Ekran yazısı okuyucuları altyazıyı ikinci kez çizmesin (bkz. `SubtitleEcho`).
         if echoPaused?() != true { echo?.record(reading, region: region) }
+        // Az önce gösterilen satırın sonuna okunan kırıntı ("I'm out! 71"; #1978) çıkarılır: satır kırıntısız okunmuş sayılır.
+        if stabilizer.hasRereadCrumb(reading.text) {
+            let crumb = reading.text.split(whereSeparator: \.isWhitespace).last ?? ""
+            reading = reading.withoutLastToken()
+            if reading.text != loggedCrumb {
+                loggedCrumb = reading.text
+                log("yeniden-okuma: gösterilen satırın sonuna kırıntı (\"\(crumb)\") okundu, atıldı: \(SubtitleLog.excerpt(reading.text))")
+            }
+        }
         currentRead = ReadInfo(capturedAt: captured, ocrMs: lastReadMs, confidence: reading.confidence)
         let box = reading.box?.placed(in: place).centeredOnScreen()
         frameLines = reading.lines.map { ($0.text.trimmingCharacters(in: .whitespaces), $0.box?.placed(in: place).centeredOnScreen()) }
@@ -1429,6 +1438,8 @@ public final class SubtitlePipeline {
 
     /// Bu karede okunan satırlar ve ekrandaki yerleri (`keptBox`).
     private var frameLines: [(text: String, box: TextBox?)] = []
+    /// Sonuna kırıntı okunduğu günlüğe yazılan son satır; her karede başka okunan kırıntı aynı satırda bir kez yazılır.
+    private var loggedCrumb = ""
 
     /// Paket köşe yazısını, plakayı ya da tabelayı atladıysa (`PackMatch.skipped`) TV'ye giden kutu yalnız kalan satırları
     /// kaplar. GTA 6'da altyazının üstündeki plaka ve tabela ("HB65", "MAY LEONIDA IN TEL") aynı bloğa düşüyor, Türkçe
@@ -1824,6 +1835,7 @@ public final class SubtitlePipeline {
         sawFrame = false
         sawText = false
         lastNote = nil
+        loggedCrumb = ""
         stabilizerSource = ""
         lastImplausible = ""
         phone = nil

@@ -51,6 +51,8 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
     public const int HoldUnchangedMs = 4000;
     /// <summary>Kalkan satır bu süre içinde geri gelirse aynı satırdır (okuma kaçmıştı); yeniden çevrilmez.</summary>
     public const int RestoreWithinMs = 1500;
+    /// <summary>Kalkan satırın sonuna kırıntı okunmuş hali bu süre içinde tanınır (<see cref="HasRereadCrumb"/>).</summary>
+    public const int CrumbWithinMs = 4000;
     /// <summary>Çevirisi başarısız olan satır en erken bu kadar sonra yeniden denenir.</summary>
     public const int RetryAfterMs = 1000;
     /// <summary>
@@ -308,6 +310,34 @@ public sealed class SubtitleStabilizer(double similarity = 0.85, int stableFrame
     {
         if (sentRaw.Length == 0 || SpeakerPrefix.Parse(raw) is not null || SpeakerPrefix.Parse(sentRaw) is not { } named) return false;
         return IsSame(TextMatch.Normalize(raw), TextMatch.NormalizeRows(named.Body));
+    }
+
+    /// <summary>
+    /// Okuma, ekrandaki ya da en çok <see cref="CrumbWithinMs"/> önce kalkan satırın, cümle bittikten sonra sonuna tek parça
+    /// kırıntı okunmuş hali mi ("I'm out!" ardından "I'm out! 71"; <see cref="OcrNoise.IsRereadCrumb"/>, GitHub #1978). Öyleyse
+    /// hat kırıntıyı okumadan çıkarır, satır kırıntısız okunmuş gibi değerlendirilir: yeniden çevrilmez, TV'de sonunda
+    /// kırıntıyla yeniden görünmez. Konuşan adının okunup okunmaması fark etmez. Gösterilen satır "?" ile bitip okumada yerine
+    /// tek rakam gelmişse ("Fuck, how many 9") o da kırıntıdır. Parçanın ardından başka sözcük de okunduysa (uzayan satır) okuma
+    /// yenidir. Mac/iPhone ve Android (hasRereadCrumb) aynı.
+    /// </summary>
+    internal bool HasRereadCrumb(string rawText)
+    {
+        var raw = rawText.Trim();
+        var gap = raw.Length - 1;
+        while (gap >= 0 && !char.IsWhiteSpace(raw[gap])) gap--;
+        if (gap < 0) return false;
+        var crumb = raw[(gap + 1)..];
+        var head = raw[..gap].Trim();
+        if (!OcrNoise.IsRereadCrumb(crumb, head, english)) return false;
+        var ended = EndsSentence(head);
+        if (!ended && !(crumb.Length == 1 && !char.IsLetter(crumb[0]))) return false;
+        var text = TextMatch.Normalize(head);
+        var body = SpeakerPrefix.Parse(head) is { } named ? TextMatch.Normalize(named.Body) : null;
+        bool Matches(string rows, string shown) => (ended || shown.EndsWith('?'))
+            && (IsSame(text, rows) || IsUnnamedReread(head, shown) || (body is not null && IsSame(body, rows)));
+        if (Matches(sent, sentRaw)) return true;
+        var time = now();
+        return history.Exists(left => time - left.LeftAt <= CrumbWithinMs && Matches(left.Rows, left.Raw));
     }
 
     /// <summary>

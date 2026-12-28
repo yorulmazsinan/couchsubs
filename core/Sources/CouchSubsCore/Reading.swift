@@ -118,6 +118,15 @@ public struct Reading: Equatable, Sendable {
     /// yerlerine çizer; yersiz okumada çizecek yer yoktur (#1731).
     public var lacksPlaces: Bool { !lines.isEmpty && lines.allSatisfy { $0.box == nil } }
 
+    /// Son satırın son parçası çıkarılmış hali (satır tek parçaysa satırın kendisi); altyazının sonuna okunan kırıntı için
+    /// (`SubtitleStabilizer.hasRereadCrumb`). Windows (WithoutLastToken) ve Android (withoutLastToken) aynı.
+    func withoutLastToken() -> Reading {
+        guard var last = lines.last else { return self }
+        let tokens = last.text.split(whereSeparator: \.isWhitespace)
+        last.text = tokens.dropLast().joined(separator: " ")
+        return Reading(lines: lines.dropLast() + [last])
+    }
+
     /// Bütün satırları içine alan kutu; hiçbir satırın yeri bilinmiyorsa nil.
     public var box: TextBox? {
         lines.compactMap(\.box).reduce(nil) { total, box in total?.union(box) ?? box }
