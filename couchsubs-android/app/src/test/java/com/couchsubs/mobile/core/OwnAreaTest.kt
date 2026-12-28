@@ -262,14 +262,16 @@ class OwnAreaTest {
      * Casa kartı, kartın sağ yarısında kendi alan; [offered]: otomatik alan bu turda önerildi mi (500 ms'de bir tur). Her
      * turun sonunda kendi alanın çizili yazıları döner.
      */
-    private fun passes(count: Int, fails: String? = null, offered: (Int) -> Boolean): Triple<Server, List<String>, List<List<String>>> {
+    private fun passes(
+        count: Int, fails: String? = null, whole: String = "auto-1", offered: (Int) -> Boolean,
+    ): Triple<Server, List<String>, List<List<String>>> {
         val name = "gta6-1717-kart-casa"
         val image = load(name)
         val lines = lines(name)
         val translator = Translator(fails)
         val server = Server()
         val own = ExtraArea("own", "Bildirim", CropRegion(top = 0.44, bottom = 0.70, left = 0.65, right = 0.90))
-        val auto = ExtraArea("auto-1", "Screen text", CropRegion(top = 0.306, bottom = 0.639, left = 0.5, right = 0.8125), auto = true)
+        val auto = ExtraArea(whole, "Screen text", CropRegion(top = 0.306, bottom = 0.639, left = 0.5, right = 0.8125), auto = true)
         val crops = listOf(own, auto).associateWith { crop(image, it.region) }
         var time = 0L
         val log = mutableListOf<String>()
@@ -293,6 +295,16 @@ class OwnAreaTest {
         assertFalse("auto-1" in server.shown)
         assertEquals(1, log.count { it == OwnAreas.yieldLine("Bildirim") })
         assertEquals(1, log.count { it == OwnAreas.backLine("Bildirim") })
+    }
+
+    /** Görev satırının alanı ([MissionLine.AREA_ID], #1978) kendi alanın kenarını aşsa da kendi alan yol vermez, okumayı sürdürür. */
+    @Test
+    fun ownAreaDoesNotYieldToTheMissionLine() {
+        val (_, log, own) = passes(8, whole = MissionLine.AREA_ID) { true }
+        val alone = passes(8) { false }.third
+        assertTrue(alone[7].isNotEmpty())
+        assertEquals(alone, own)
+        assertFalse("$log", OwnAreas.yieldLine("Bildirim") in log)
     }
 
     /** Bütün yazı sonradan bulunuyor: kesik kutu bütün yazı çizilene dek yerinde kalır, çizilince aynı turda kalkar. */

@@ -230,7 +230,7 @@ final class OwnAreaTests: XCTestCase {
     private struct Failure: Error {}
 
     /// Casa kartı, kartın sağ yarısında kendi alan; `offered`: otomatik alan bu turda önerildi mi (500 ms'de bir tur).
-    private func passes(_ count: Int, failsWhole: Bool = false, offered: (Int) -> Bool) async throws -> (server: Server, log: [String], own: [[String]]) {
+    private func passes(_ count: Int, failsWhole: Bool = false, whole: String = "auto-1", offered: (Int) -> Bool) async throws -> (server: Server, log: [String], own: [[String]]) {
         final class Failing: TextTranslator {
             let inner = Translator()
             var fails = false
@@ -246,7 +246,7 @@ final class OwnAreaTests: XCTestCase {
         let translator = Failing(), server = Server()
         translator.fails = failsWhole
         let own = ExtraArea(id: "own", name: "Bildirim", region: CropRegion(top: 0.44, bottom: 0.70, left: 0.65, right: 0.90))
-        let auto = ExtraArea(id: "auto-1", name: ScreenTextDetector.areaName,
+        let auto = ExtraArea(id: whole, name: ScreenTextDetector.areaName,
                              region: CropRegion(top: 0.306, bottom: 0.639, left: 0.5, right: 0.8125), auto: true)
         for area in [own, auto] { reader.regions[Reader.size(RegionCropper.crop(image, to: area.region))] = area.region }
         var time = 0
@@ -269,6 +269,15 @@ final class OwnAreaTests: XCTestCase {
         XCTAssertNil(server.shown["auto-1"])
         XCTAssertEqual(log.filter { $0 == OwnAreas.yieldLine("Bildirim") }.count, 1)
         XCTAssertEqual(log.filter { $0 == OwnAreas.backLine("Bildirim") }.count, 1)
+    }
+
+    /// Görev satırının alanı (`MissionLine.areaId`, #1978) kendi alanın kenarını aşsa da kendi alan yol vermez, okumayı sürdürür.
+    func testOwnAreaDoesNotYieldToTheMissionLine() async throws {
+        let (_, log, own) = try await passes(8, whole: MissionLine.areaId) { _ in true }
+        let alone = try await passes(8) { _ in false }.own
+        XCTAssertFalse(alone[7].isEmpty)
+        XCTAssertEqual(own, alone)
+        XCTAssertFalse(log.contains(OwnAreas.yieldLine("Bildirim")), "\(log)")
     }
 
     /// Bütün yazı sonradan bulunuyor: kesik kutu bütün yazı çizilene dek yerinde kalır, çizilince aynı turda kalkar.

@@ -261,7 +261,8 @@ public class OwnAreaTests
     /// Casa kartı, kartın sağ yarısında kendi alan; <paramref name="offered"/>: otomatik alan bu turda önerildi mi (500 ms'de
     /// bir tur). Her turun sonunda kendi alanın çizili yazıları döner.
     /// </summary>
-    private static async Task<(Server Server, List<string> Log, List<List<string>> Own)> PassesAsync(int count, Func<int, bool> offered, string? fails = null)
+    private static async Task<(Server Server, List<string> Log, List<List<string>> Own)> PassesAsync(int count, Func<int, bool> offered, string? fails = null,
+        string whole = "auto-1")
     {
         const string name = "gta6-1717-kart-casa";
         var image = Jpeg.Load(Path.Combine(FramesDirectory(), name + ".jpg"));
@@ -269,7 +270,7 @@ public class OwnAreaTests
         var translator = new Translator { Fails = fails };
         var server = new Server();
         var own = new WatchedArea("own", "Bildirim", new CropRegion(0.44, 0.70, 0.65, 0.90));
-        var auto = new WatchedArea("auto-1", ScreenTextDetector.AreaName, new CropRegion(0.306, 0.639, 0.5, 0.8125)) { Auto = true };
+        var auto = new WatchedArea(whole, ScreenTextDetector.AreaName, new CropRegion(0.306, 0.639, 0.5, 0.8125)) { Auto = true };
         reader.Expect(image, [own, auto]);
         long time = 0;
         var log = new List<string>();
@@ -295,6 +296,17 @@ public class OwnAreaTests
         Assert.DoesNotContain("auto-1", server.Shown.Keys);
         Assert.Single(log, OwnAreas.YieldLine("Bildirim"));
         Assert.Single(log, OwnAreas.BackLine("Bildirim"));
+    }
+
+    /// <summary>Görev satırının alanı (<see cref="MissionLine.AreaId"/>, #1978) kendi alanın kenarını aşsa da kendi alan yol vermez, okumayı sürdürür.</summary>
+    [Fact]
+    public async Task OwnAreaDoesNotYieldToTheMissionLine()
+    {
+        var (_, log, own) = await PassesAsync(8, _ => true, whole: MissionLine.AreaId);
+        var (_, _, alone) = await PassesAsync(8, _ => false);
+        Assert.NotEmpty(alone[7]);
+        Assert.Equal(alone.Select(texts => string.Join(" | ", texts)), own.Select(texts => string.Join(" | ", texts)));
+        Assert.DoesNotContain(OwnAreas.YieldLine("Bildirim"), log);
     }
 
     /// <summary>Bütün yazı sonradan bulunuyor: kesik kutu bütün yazı çizilene dek yerinde kalır, çizilince aynı turda kalkar.</summary>
