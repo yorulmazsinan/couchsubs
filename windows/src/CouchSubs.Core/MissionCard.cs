@@ -140,9 +140,55 @@ internal static class MissionCard
                 var indent = B(i).Left - B(start).Left;
                 return indent > titleHeight * Alignment * 9 / 16 && indent <= titleHeight * IconIndent * 9 / 16;
             }
+            // Bilgi simgeli alt başlık cümle gibi yazılmış olabilir (CS-M56QGJ, portreli kart: "ⓘ Complete prep work"): açıklamanın
+            // ilk satırı sanılıyor, asıl açıklama ondan simge payı kadar solda kaldığı için kart tanınmıyordu. İmsiz kısa satır,
+            // hemen altında büyük harfle başlayan bir cümle satırı varsa ve ondan simge payı kadar sağda başlıyorsa ya da
+            // simgenin okunuşuyla başlıyorsa ("i Complete prep work") alt başlıktır. Açıklamanın kısa ilk satırı altındakiyle
+            // hizalıdır; "I want the car" zamirdir (ardı küçük harfli).
+            bool InfoLed(int i, int? after)
+            {
+                var text = IconText.Plain(lines[i].Text).Trim();
+                if (SubtitleStabilizer.EndsSentence(text) || after is not { } next || !IsSentence(lines[next].Text)
+                    || !char.IsUpper(lines[next].Text[0]) || !UnderTitle(next)
+                    || B(next).Top - B(i).Bottom > Height(next) * LineGap) return false;
+                var indent = B(i).Left - B(next).Left;
+                if (indent > Height(next) * Alignment * 9 / 16 && indent <= titleHeight * IconIndent * 9 / 16) return true;
+                var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                return UnderTitle(i) && parts.Length > 1 && InfoIcons.Contains(parts[0]) && char.IsUpper(parts[1][0]);
+            }
+            // Kartın solundaki harita yazısıyla tek satır okunan satır sözcük kutularıyla kırpılır (Clipped); kart tanınmazsa
+            // ya da satır karta girmezse eski haline döner.
+            var originals = new Dictionary<int, (TextLine Line, TextBox? Box)>();
+            void Clip(int i, double column, double slack, double share = SpillShare)
+            {
+                if (Clipped(lines[i], column, slack, place, share) is not { } cut) return;
+                originals.TryAdd(i, (lines[i], boxes[i]));
+                lines[i] = cut;
+                boxes[i] = cut.Box is { } b ? (place is { } p ? b.PlacedIn(p) : b) : null;
+            }
+            void Restore(IReadOnlyCollection<int> kept)
+            {
+                foreach (var (i, original) in originals)
+                {
+                    if (kept.Contains(i)) continue;
+                    lines[i] = original.Line;
+                    boxes[i] = original.Box;
+                }
+            }
+            // Başlığın altındaki satır haritanın simgesiyle okunmuş olabilir (CS-M56QGJ: "(RK) Go to Leaf Links and…" x 0,492,
+            // açıklama 0,544; "Ayy L Lucia only" x 0,500, başlık 0,574): altındaki satır küçük harfle sürüyorsa açıklamanın
+            // sütunundan, yeni cümleyse alt başlıktır, başlığın sütunundan kırpılır.
+            if (Front(out var under) && B(under).Left < B(start).Left && !UnderTitle(under)
+                && B(under).Top - B(last).Bottom <= titleHeight * TitleGap && Second() is { } below && UnderTitle(below))
+            {
+                if (lines[below].Text.Length > 0 && char.IsLower(lines[below].Text[0]))
+                    Clip(under, B(below).Left, Height(below) * Alignment * 9 / 16);
+                else if (IsSentence(lines[below].Text))
+                    Clip(under, B(start).Left, titleHeight * Alignment * 9 / 16, share: 0);
+            }
             // Alt başlık başlıkla hizalı; portreli kartta "ⓘ Safe code: 1680" bilgi satırı portrenin altından başlar (#1717).
             while (Front(out var next) && Words(lines[next].Text) <= DetailWords && !IsTitle(lines[next].Text)
-                   && (IconLed(next) || (!OpensBody(next, Second())
+                   && (IconLed(next) || InfoLed(next, Second()) || (!OpensBody(next, Second())
                        && (Aligned(next, start, titleHeight) || (IsInfoLine(lines[next].Text) && UnderTitle(next)))))
                    && B(next).Top - B(last).Bottom <= titleHeight * TitleGap)
             {
@@ -160,23 +206,19 @@ internal static class MissionCard
                        && Height(next) <= titleHeight * 1.1 ? Height(next) : null;
             }
             if (!Front(out var first) || !OpensBody(first, Second()) || !UnderTitle(first)
-                || B(first).Top - B(last).Bottom > titleHeight * TitleGap || LineHeight(first) is not { } line) continue;
+                || B(first).Top - B(last).Bottom > titleHeight * TitleGap || LineHeight(first) is not { } line)
+            {
+                Restore([]);
+                continue;
+            }
             var body = new List<int> { first };
             last = first;
             opened = true;
             Take(first);
             // Yazı tanıma açıklamanın satırını kartın solundaki harita yazısıyla tek satır okuyabiliyor (CS-J2BUG2, Android
             // beta.126, GTA 6: "VCI guarded old buil…" x 0,494, açıklama 0,548): satır hizalı sayılmıyor, açıklama ilk
-            // satırında kesiliyordu. Sütunun solunda kalan baş sözcükler sözcük kutularıyla kırpılır (Clipped); kart
-            // tanınmazsa ya da satır karta girmezse eski haline döner.
-            var originals = new Dictionary<int, (TextLine Line, TextBox? Box)>();
-            foreach (var i in rest)
-            {
-                if (Clipped(lines[i], B(first).Left, line * Alignment * 9 / 16, place) is not { } cut) continue;
-                originals[i] = (lines[i], boxes[i]);
-                lines[i] = cut;
-                boxes[i] = cut.Box is { } b ? (place is { } p ? b.PlacedIn(p) : b) : null;
-            }
+            // satırında kesiliyordu. Sütunun solunda kalan baş sözcükler kırpılır (Clip).
+            foreach (var i in rest) Clip(i, B(first).Left, line * Alignment * 9 / 16);
             // Sözcük kutusu yoksa: bitmemiş cümlenin altındaki, çoğu kart sütununda kalan cümle satırı solundaki harita
             // yazısıyla okunmuş açıklama devamıdır.
             bool Spills(int i)
@@ -232,21 +274,9 @@ internal static class MissionCard
                 IsPlaceTitle(string.Join(' ', title.Select(i => lines[i].Text))));
             var span = card.All.Select(B).ToList();
             var found = body.Sum(i => Words(lines[i].Text)) >= BodyWords && span.Max(b => b.Right) - span.Min(b => b.Left) <= MaxWidth;
-            var cuts = new Dictionary<int, TextLine>();
-            foreach (var (i, original) in originals)
-            {
-                if (found && card.All.Contains(i))
-                {
-                    cuts[i] = lines[i];
-                }
-                else
-                {
-                    lines[i] = original.Line;
-                    boxes[i] = original.Box;
-                }
-            }
+            Restore(found ? card.All.ToList() : []);
             if (!found) continue;
-            card = card with { Cuts = cuts };
+            card = card with { Cuts = originals.Keys.Where(card.All.Contains).ToDictionary(i => i, i => lines[i]) };
             used.UnionWith(card.All);
             cards.Add(card);
         }
@@ -265,9 +295,10 @@ internal static class MissionCard
     /// Kart sütununun (<paramref name="column"/>, kareye oranla sol kenar) solundan başlayan satırın sütunda kalan kısmı
     /// (CS-J2BUG2): baş sözcükleri sütunun solunda biten, kalan ilk sözcüğü sütunla hizalı (en çok <paramref name="slack"/>)
     /// satır o sözcükten kırpılır. Kutu kalan sözcüklerin kutusudur (satırın kendi oranlarında). Sözcük kutusu yoksa,
-    /// kırpılacak bir şey yoksa ya da kalan kısım hizalı değilse null. Mac/iPhone ve Android aynı.
+    /// kırpılacak bir şey yoksa ya da kalan kısım hizalı değilse null. <paramref name="share"/>: satırın en az bu kadarı
+    /// kalmalı. Mac/iPhone ve Android aynı.
     /// </summary>
-    internal static TextLine? Clipped(TextLine line, double column, double slack, TextBox? place = null)
+    internal static TextLine? Clipped(TextLine line, double column, double slack, TextBox? place = null, double share = SpillShare)
     {
         if (line.Box is not { } box || UsableWords(line) is not { } words) return null;
         TextBox Placed(TextBox b) => place is { } p ? b.PlacedIn(p) : b;
@@ -283,7 +314,7 @@ internal static class MissionCard
         var kept = words.Skip(keep).ToList();
         var tokens = line.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var cut = kept.Skip(1).Aggregate(kept[0].Box, (acc, word) => acc.Union(word.Box));
-        if (Placed(cut).Right - Placed(cut).Left < (Placed(box).Right - Placed(box).Left) * SpillShare) return null;
+        if (Placed(cut).Right - Placed(cut).Left < (Placed(box).Right - Placed(box).Left) * share) return null;
         return line with { Text = string.Join(' ', tokens.Skip(keep)), Box = cut, Words = kept, Icons = null };
     }
 

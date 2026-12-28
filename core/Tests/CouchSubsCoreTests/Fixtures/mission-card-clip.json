@@ -43,6 +43,88 @@
      ],
      "title": "ROBBERY OPPORTUNITY",
      "body": "A man slipped into this store.",
+     "bodyLeft": 0.540},
+    {"name": "açıklamanın İLK satırı kartın solundaki harita simgesiyle okundu (CS-M56QGJ 12:21:15; satır kutuları günlükten, sözcük kutuları satırın içinde oranla)",
+     "lines": [
+       {"text": "STEAL THE DECLASSE MAMBA GT", "box": [0.574, 0.431, 0.779, 0.466]},
+       {"text": "(RK) Go to Leaf Links and call Randy. He'll", "box": [0.492, 0.465, 0.783, 0.509], "words": [
+          {"text": "(RK)", "box": [0.492, 0.473, 0.522, 0.503]},
+          {"text": "Go", "box": [0.545, 0.473, 0.558, 0.503]},
+          {"text": "to", "box": [0.564, 0.473, 0.576, 0.503]},
+          {"text": "Leaf", "box": [0.583, 0.473, 0.608, 0.503]},
+          {"text": "Links", "box": [0.614, 0.473, 0.645, 0.503]},
+          {"text": "and", "box": [0.651, 0.473, 0.670, 0.503]},
+          {"text": "call", "box": [0.677, 0.473, 0.702, 0.503]},
+          {"text": "Randy.", "box": [0.708, 0.473, 0.745, 0.503]},
+          {"text": "He'll", "box": [0.752, 0.473, 0.783, 0.503]}
+        ]},
+       {"text": "share more info about the Mamba GT", "box": [0.544, 0.515, 0.789, 0.544]},
+       {"text": "he's after.", "box": [0.544, 0.550, 0.614, 0.580]},
+       {"text": "Atlantic Ocean", "box": [0.700, 0.668, 0.796, 0.695]}
+     ],
+     "title": "STEAL THE DECLASSE MAMBA GT",
+     "body": "Go to Leaf Links and call Randy. He'll share more info about the Mamba GT he's after.",
+     "bodyLeft": 0.540},
+    {"name": "alt başlık kartın solundaki harita simgesi ve bilgi simgesiyle okundu (CS-M56QGJ 12:21:21; satır kutuları günlükten, sözcük kutuları oranla)",
+     "lines": [
+       {"text": "DELIVER CELLERICA PRODUCTS", "box": [0.574, 0.423, 0.771, 0.459]},
+       {"text": "Ayy L Lucia only", "box": [0.500, 0.467, 0.633, 0.512], "words": [
+          {"text": "Ayy", "box": [0.500, 0.475, 0.522, 0.505]},
+          {"text": "L", "box": [0.546, 0.475, 0.553, 0.505]},
+          {"text": "Lucia", "box": [0.570, 0.475, 0.601, 0.505]},
+          {"text": "only", "box": [0.608, 0.475, 0.633, 0.505]}
+        ]},
+       {"text": "Andy wants more Cellerica products", "box": [0.545, 0.520, 0.784, 0.551]},
+       {"text": "delivered.", "box": [0.545, 0.557, 0.611, 0.587]},
+       {"text": "RK", "box": [0.678, 0.583, 0.698, 0.615]}
+     ],
+     "title": "DELIVER CELLERICA PRODUCTS",
+     "subtitles": ["Lucia only"],
+     "body": "Andy wants more Cellerica products delivered.",
+     "bodyLeft": 0.540},
+    {"name": "sözcük kutulu okumada (Windows OCR) bilgi satırı açıklamayı açıyor, sonraki satır hizasız kalıyor, kart hiç tanınmıyordu (CS-M56QGJ 12:57:35; satır kutuları günlükten, sözcük kutuları oranla)",
+     "lines": [
+       {"text": "VCIA TAKEDOWN", "box": [0.545, 0.373, 0.624, 0.402], "words": [
+          {"text": "VCIA", "box": [0.545, 0.373, 0.569, 0.402]},
+          {"text": "TAKEDOWN", "box": [0.575, 0.373, 0.624, 0.402]}
+        ]},
+       {"text": "HEIST PLANNING", "box": [0.573, 0.426, 0.681, 0.461], "words": [
+          {"text": "HEIST", "box": [0.573, 0.426, 0.612, 0.461]},
+          {"text": "PLANNING", "box": [0.619, 0.426, 0.681, 0.461]}
+        ]},
+       {"text": "Complete prep work", "box": [0.564, 0.479, 0.705, 0.513], "words": [
+          {"text": "Complete", "box": [0.564, 0.479, 0.627, 0.513]},
+          {"text": "prep", "box": [0.634, 0.479, 0.666, 0.513]},
+          {"text": "work", "box": [0.674, 0.479, 0.705, 0.513]}
+        ]},
+       {"text": "Raul wants to rip off Kordell's planned", "box": [0.545, 0.523, 0.792, 0.554], "words": [
+          {"text": "Raul", "box": [0.545, 0.523, 0.570, 0.554]},
+          {"text": "wants", "box": [0.577, 0.523, 0.608, 0.554]},
+          {"text": "to", "box": [0.615, 0.523, 0.627, 0.554]},
+          {"text": "rip", "box": [0.634, 0.523, 0.653, 0.554]},
+          {"text": "off", "box": [0.659, 0.523, 0.678, 0.554]},
+          {"text": "Kordell's", "box": [0.684, 0.523, 0.741, 0.554]},
+          {"text": "planned", "box": [0.748, 0.523, 0.792, 0.554]}
+        ]},
+       {"text": "heist at VCIA. Follow his plans and", "box": [0.545, 0.560, 0.765, 0.590], "words": [
+          {"text": "heist", "box": [0.545, 0.560, 0.576, 0.590]},
+          {"text": "at", "box": [0.583, 0.560, 0.595, 0.590]},
+          {"text": "VCIA.", "box": [0.602, 0.560, 0.633, 0.590]},
+          {"text": "Follow", "box": [0.639, 0.560, 0.677, 0.590]},
+          {"text": "his", "box": [0.683, 0.560, 0.702, 0.590]},
+          {"text": "plans", "box": [0.708, 0.560, 0.740, 0.590]},
+          {"text": "and", "box": [0.746, 0.560, 0.765, 0.590]}
+        ]},
+       {"text": "prepare for the job.", "box": [0.545, 0.595, 0.676, 0.628], "words": [
+          {"text": "prepare", "box": [0.545, 0.595, 0.591, 0.628]},
+          {"text": "for", "box": [0.597, 0.595, 0.617, 0.628]},
+          {"text": "the", "box": [0.624, 0.595, 0.643, 0.628]},
+          {"text": "job.", "box": [0.650, 0.595, 0.676, 0.628]}
+        ]}
+     ],
+     "title": "HEIST PLANNING",
+     "subtitles": ["Complete prep work"],
+     "body": "Raul wants to rip off Kordell's planned heist at VCIA. Follow his plans and prepare for the job.",
      "bodyLeft": 0.540}
   ]
 }

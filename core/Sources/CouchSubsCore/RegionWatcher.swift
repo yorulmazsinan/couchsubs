@@ -1644,7 +1644,7 @@ public final class RegionWatcher {
     /// yazı daha önce doğrulanıp çevrildi, okuma bozuk olamaz. Kapalı tür, dünya yazısı ve konsol arayüzü çizilmez.
     private func recalledParagraphs(_ candidate: Candidate, area: ExtraArea) -> [(group: Int, item: ScreenTranslation.Item)] {
         guard area.auto, !consoleScreen, Self.holdsParagraph(candidate.blocks), (worldText[candidate.text] ?? 0) <= now(),
-              Self.kind(area, candidate, map: mapShown(area)).map(allows) ?? true else { return [] }
+              Self.kind(area, candidate, map: mapShown(area), menusOn: allows(.menu)).map(allows) ?? true else { return [] }
         let texts = Self.blockTexts(candidate)
         return (candidate.blocks ?? []).enumerated().compactMap { c, block in
             guard block.rows >= Self.flatRows, block.count == 1, let item = freshRow(block, text: texts[c].text) else { return nil }
@@ -2077,9 +2077,12 @@ public final class RegionWatcher {
     /// Otomatik alandaki yazının türü: haritanın görev kartı (menüde de) görevdir; yoksa alanın yerinden (hazır alan, görev
     /// satırı, menü) ya da okunan yazıdan çıkar. Kullanıcının kendi alanı nil (her zaman çevrilir).
     /// `map`: harita açık (`mapShown`); kartın başlıksız okunan açıklaması görevdir (`ScreenTextKind.isMapCardText`).
-    static func kind(_ area: ExtraArea, _ candidate: Candidate, map: Bool = false) -> ScreenTextKind? {
+    /// `menusOn`: Ayarlar'da menüler açık (menü alanındaki harita tuş çubuğu ve sekmeler için, `ScreenTextKind.menuKind`).
+    static func kind(_ area: ExtraArea, _ candidate: Candidate, map: Bool = false, menusOn: Bool = false) -> ScreenTextKind? {
         if area.auto, candidate.missionCard { return .mission }
-        if let kind = ScreenTextKind.of(area) { return kind }
+        if let kind = ScreenTextKind.of(area) {
+            return kind == .menu ? ScreenTextKind.menuKind(candidate.paragraphs, box: candidate.box, map: map, menusOn: menusOn) : kind
+        }
         return area.auto ? ScreenTextKind.of(paragraphs: candidate.paragraphs, box: candidate.box, map: map) : nil
     }
 
@@ -2106,7 +2109,8 @@ public final class RegionWatcher {
         // Harita açık mı (CS-8H8GWC): kartın başlıksız okunan açıklaması yardım değil görevdir.
         if area.auto, candidate.missionCard { cardSeenAt = now() }
         let map = area.auto && mapShown(area)
-        let unwanted = area.auto && (Self.kind(area, candidate, map: map).map { !allows($0) } ?? false)
+        let kind = area.auto ? Self.kind(area, candidate, map: map, menusOn: allows(.menu)) : nil
+        let unwanted = kind.map { !allows($0) } ?? false
         // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa olsa da
         // menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre kaçınca onları
         // atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı).
@@ -2123,7 +2127,7 @@ public final class RegionWatcher {
             } else if !area.menu && area.id != MissionLine.areaId && isWorldText(candidate) {
                 rejected = "dünya yazısı (yeri ya da boyu değişti)"
             } else if unwanted {
-                rejected = "kapalı tür (\(Self.kind(area, candidate, map: map).map { "\($0)" } ?? "?"))"
+                rejected = "kapalı tür (\(kind.map { "\($0)" } ?? "?"))"
                 // Kutunun yeri de (CS-J2BUG2): görev hedefi mi, haritanın kartı mı, yer adı mı günlükten ayrılsın.
                 rejectedBox = candidate.box.map { "kutu \(MissionCard.boxText($0))" }
             }

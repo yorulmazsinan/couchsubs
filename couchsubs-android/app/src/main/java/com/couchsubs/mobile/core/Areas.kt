@@ -523,10 +523,13 @@ class RegionWatcher(
         internal fun isObjective(area: ExtraArea, candidate: Candidate): Boolean =
             area.id == MissionLine.AREA_ID && MissionLine.isNamed(candidate.paragraphs.joinToString(" "))
 
-        /** [map]: harita açık ([mapShown]); kartın başlıksız okunan açıklaması görevdir ([ScreenTextKind.isMapCardText]). */
-        fun kind(area: ExtraArea, candidate: Candidate, map: Boolean = false): ScreenTextKind? {
+        /** [map]: harita açık ([mapShown]); kartın başlıksız okunan açıklaması görevdir ([ScreenTextKind.isMapCardText]).
+         * [menusOn]: Ayarlar'da menüler açık (menü alanındaki harita tuş çubuğu ve sekmeler için, [ScreenTextKind.menuKind]). */
+        fun kind(area: ExtraArea, candidate: Candidate, map: Boolean = false, menusOn: Boolean = false): ScreenTextKind? {
             if (area.auto && candidate.missionCard) return ScreenTextKind.MISSION
-            ScreenTextKind.of(area)?.let { return it }
+            ScreenTextKind.of(area)?.let {
+                return if (it == ScreenTextKind.MENU) ScreenTextKind.menuKind(candidate.paragraphs, candidate.box, map, menusOn) else it
+            }
             return if (area.auto) ScreenTextKind.ofParagraphs(candidate.paragraphs, candidate.box, map) else null
         }
 
@@ -1646,7 +1649,7 @@ class RegionWatcher(
         val blocks = candidate.blocks
         if (!area.auto || consoleScreen || blocks == null || !holdsParagraph(blocks)) return emptyList()
         if (synchronized(worldText) { (worldText[candidate.text] ?: 0L) > clock() }) return emptyList()
-        if (kind(area, candidate, mapShown(area))?.let(allows) == false) return emptyList()
+        if (kind(area, candidate, mapShown(area), allows(ScreenTextKind.MENU))?.let(allows) == false) return emptyList()
         val texts = blockTexts(candidate)
         return blocks.mapIndexedNotNull { c, block ->
             if (block.rows < FLAT_ROWS || block.count != 1) return@mapIndexedNotNull null
@@ -2555,7 +2558,8 @@ class RegionWatcher(
             // Harita açık mı (CS-8H8GWC): kartın başlıksız okunan açıklaması yardım değil görevdir.
             if (candidate.missionCard) cardSeenAt = clock()
             val map = mapShown(area)
-            val unwanted = kind(area, candidate, map)?.let { !allows(it) } ?: false
+            val kind = kind(area, candidate, map, allows(ScreenTextKind.MENU))
+            val unwanted = kind?.let { !allows(it) } ?: false
             // Arayüz sözlüğündeki tek sözcüklük menü/ipucu etiketi ("Map", "Settings", "EXIT") ve tuş simgeli ipucu kısa
             // olsa da menü etiketi gibi çevrilir: kısa metin filtresi (en az 8 harf, iki sözcük) menü durumu kısa süre
             // kaçınca onları atıyordu (Sinan Bey, beta.93: "Map", "Settings", "EXIT" İngilizce kaldı; Mac ve Windows aynı).
@@ -2566,7 +2570,7 @@ class RegionWatcher(
                 candidate.key.isEmpty() -> "yazı okunmadı"
                 ScreenTextNoise.isNoise(candidate.paragraphs.joinToString(" ") { IconText.plain(it) }, labelLike) -> "gürültü ya da kısa yazı"
                 !area.menu && area.id != MissionLine.AREA_ID && isWorldText(candidate) -> "dünya yazısı (yeri ya da boyu değişti)"
-                unwanted -> "kapalı tür (${kind(area, candidate, map)})"
+                unwanted -> "kapalı tür ($kind)"
                 else -> null
             }
             // Kutunun yeri de (CS-J2BUG2): görev hedefi mi, haritanın kartı mı, yer adı mı günlükten ayrılsın.

@@ -8,7 +8,11 @@ import XCTest
 final class MapCardKindTests: XCTestCase {
     private struct Vectors: Decodable {
         struct Case: Decodable { let name: String; let map: Bool; let expected: String; let paragraphs: [String]; let box: [Double] }
+        struct Menu: Decodable {
+            let name: String; let map: Bool; let menusOn: Bool; let expected: String; let paragraphs: [String]; let box: [Double]
+        }
         let cases: [Case]
+        let menus: [Menu]
         let objectiveVerbs: [String]
     }
 
@@ -32,6 +36,12 @@ final class MapCardKindTests: XCTestCase {
             let box = TextBox(left: vector.box[0], top: vector.box[1], right: vector.box[2], bottom: vector.box[3])
             XCTAssertEqual(ScreenTextKind.of(paragraphs: vector.paragraphs, box: box, map: vector.map), Self.kind(vector.expected),
                            vector.name)
+        }
+        // Menü durumundaki alan: haritanın tuş çubuğu ve sekmeleri yardım, kalanı menü (CS-M56QGJ).
+        for vector in vectors.menus {
+            let box = TextBox(left: vector.box[0], top: vector.box[1], right: vector.box[2], bottom: vector.box[3])
+            XCTAssertEqual(ScreenTextKind.menuKind(vector.paragraphs, box: box, map: vector.map, menusOn: vector.menusOn),
+                           Self.kind(vector.expected), vector.name)
         }
     }
 }

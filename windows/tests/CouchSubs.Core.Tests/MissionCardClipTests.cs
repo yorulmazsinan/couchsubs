@@ -36,9 +36,11 @@ public class MissionCardClipTests
             var card = cards[0];
             Assert.Equal(vector.GetProperty("title").GetString(), string.Join(' ', card.Title.Select(i => lines[i].Text)));
             var groups = MissionCard.Groups(card, lines);
-            Assert.True(groups.Count == 2, name);
-            Assert.Equal(vector.GetProperty("body").GetString(), string.Join(' ', groups[1].Paragraphs));
-            Assert.True(groups[1].Box.Left >= vector.GetProperty("bodyLeft").GetDouble(), name);
+            string[] subtitles = vector.TryGetProperty("subtitles", out var given) ? [.. given.EnumerateArray().Select(item => item.GetString()!)] : [];
+            Assert.True(groups.Count == 2 + subtitles.Length, name);
+            Assert.Equal(subtitles, groups.Skip(1).SkipLast(1).SelectMany(group => group.Paragraphs));
+            Assert.Equal(vector.GetProperty("body").GetString(), string.Join(' ', groups[^1].Paragraphs));
+            Assert.True(groups[^1].Box.Left >= vector.GetProperty("bodyLeft").GetDouble(), name);
             var trace = MissionCard.Trace(lines, cards, groups) ?? "";
             Assert.DoesNotContain("- \"VCI guarded", trace);
         }

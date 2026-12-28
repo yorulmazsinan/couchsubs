@@ -36,9 +36,11 @@ class MissionCardClipTest {
             val card = cards[0]
             assertEquals(name, case.getString("title"), card.title.joinToString(" ") { lines[it].text })
             val groups = MissionCard.groups(card, lines)
-            assertEquals(name, 2, groups.size)
-            assertEquals(name, case.getString("body"), groups[1].paragraphs.joinToString(" "))
-            assertTrue(name, groups[1].box.left >= case.getDouble("bodyLeft"))
+            val subtitles = case.optJSONArray("subtitles")?.let { list -> (0 until list.length()).map { list.getString(it) } } ?: emptyList()
+            assertEquals(name, 2 + subtitles.size, groups.size)
+            assertEquals(name, subtitles, groups.drop(1).dropLast(1).flatMap { it.paragraphs })
+            assertEquals(name, case.getString("body"), groups.last().paragraphs.joinToString(" "))
+            assertTrue(name, groups.last().box.left >= case.getDouble("bodyLeft"))
             val trace = MissionCard.trace(lines, cards, groups) ?: ""
             assertFalse(name, trace.contains("- \"VCI guarded"))
         }

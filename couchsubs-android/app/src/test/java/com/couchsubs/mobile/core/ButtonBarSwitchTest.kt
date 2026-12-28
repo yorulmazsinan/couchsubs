@@ -113,18 +113,24 @@ class ButtonBarSwitchTest {
         return areas
     }
 
-    /** RegionWatcher'ın okuma yolu: kapalı türün alanı okunmaz, tuş çubuğu atılır, aday kurulur, türü kapalıysa çizilmez. */
-    private fun drawn(buttonPrompts: Boolean, map: Boolean = false, untitled: Boolean = false): Map<String, List<String>> {
+    /**
+     * RegionWatcher'ın okuma yolu: kapalı türün alanı okunmaz, tuş çubuğu atılır, aday kurulur, türü kapalıysa çizilmez.
+     * [inMenu]: bulucu menü durumunda, tuş çubuğu ve sekmeler menü alanı (CS-M56QGJ).
+     */
+    private fun drawn(buttonPrompts: Boolean, map: Boolean = false, untitled: Boolean = false, inMenu: Boolean = false,
+                      menus: Boolean = false): Map<String, List<String>> {
         val allows: (ScreenTextKind) -> Boolean = { kind ->
             when (kind) {
                 ScreenTextKind.HELP -> buttonPrompts
-                ScreenTextKind.MENU, ScreenTextKind.OTHER -> false
+                ScreenTextKind.MENU -> menus
+                ScreenTextKind.OTHER -> false
                 else -> true
             }
         }
         val image = load(File(directory, "gta6-harita-kart.jpg"))
         val drawn = mutableMapOf<String, List<String>>()
-        for ((area, read) in mapAreas()) {
+        for ((found, read) in mapAreas()) {
+            val area = if (inMenu && found.auto) found.copy(menu = true) else found
             if (!ScreenTextKind.reads(area, allows)) continue
             // Kartın başlığı okumaya girmedi (CS-8H8GWC): yalnız açıklama ve ayrıntı satırları.
             val original = if (untitled && area.id == "auto-1") Reading(read.lines.filter { it.text != "LEROY'S" }) else read
@@ -135,13 +141,33 @@ class ButtonBarSwitchTest {
             val made = RegionWatcher.candidate(reading, area.region, part.gray, keepPrompts = area.menu, auto = area.auto, styled = true,
                 color = part.color, menu = area.menu, kind = ScreenTextKind.of(area))
             if (made.paragraphs.isEmpty()) continue
-            if (area.auto && RegionWatcher.kind(area, made, map)?.let { !allows(it) } == true) continue
+            if (area.auto && RegionWatcher.kind(area, made, map, menus)?.let { !allows(it) } == true) continue
             drawn[area.id] = made.paragraphs
         }
         return drawn
     }
 
     private val barWords = listOf("RECENTER", "VIEW", "MARKER", "DESTINATION", "EXIT", "R3", "L3")
+
+    /**
+     * CS-M56QGJ (Windows beta.135; menüler kapalı, "Tuş ipuçlarını da çevir" açık): bulucu menü durumundayken haritanın tuş
+     * çubuğu ve sekmeleri "kapalı tür (Menu)" ile atılıyor, menü durumu düşünce çevriliyordu. Harita açıkken yardımdır;
+     * anahtar kapalıyken ve harita dışında çevrilmez, menüler açıkken menü olarak çevrilmeyi sürdürür.
+     */
+    @Test
+    fun mapButtonBarAndTabsAreHelpWhileTheDetectorIsInMenuState() {
+        val shown = drawn(buttonPrompts = true, map = true, inMenu = true)
+        assertTrue(shown.toString(), shown["auto-bar"]?.any { it.contains("MARKER") } == true)
+        assertTrue(shown.toString(), shown["auto-2"]?.any { it.contains("MAP") } == true)
+        assertNotNull(shown["auto-1"])
+        for (off in listOf(drawn(buttonPrompts = false, map = true, inMenu = true), drawn(buttonPrompts = true, map = false, inMenu = true))) {
+            assertFalse(off.toString(), "auto-bar" in off)
+            assertFalse(off.toString(), "auto-2" in off)
+        }
+        val menus = drawn(buttonPrompts = false, map = true, inMenu = true, menus = true)
+        assertTrue(menus.toString(), "auto-bar" in menus)
+        assertTrue(menus.toString(), "auto-2" in menus)
+    }
 
     @Test
     fun switchOffKeepsTheMissionCardAndDropsTheButtonBar() {

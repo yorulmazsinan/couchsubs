@@ -1242,6 +1242,299 @@
      "helpCorner": false
     }
    ]
+  },
+  {
+   "name": "CS-M56QGJ (Windows OCR): simgesi okunmayan bilgi satırı 'Complete prep work' cümle gibi yazılmış, açıklamadan simge payı kadar sağda başlıyor: alt başlık",
+   "lines": [
+    {
+     "text": "VCIA TAKEDOWN",
+     "box": [
+      0.545,
+      0.373,
+      0.624,
+      0.402
+     ]
+    },
+    {
+     "text": "HEIST PLANNING",
+     "box": [
+      0.573,
+      0.426,
+      0.681,
+      0.461
+     ]
+    },
+    {
+     "text": "Complete prep work",
+     "box": [
+      0.564,
+      0.479,
+      0.705,
+      0.513
+     ]
+    },
+    {
+     "text": "Raul wants to rip off Kordell's planned",
+     "box": [
+      0.545,
+      0.523,
+      0.792,
+      0.554
+     ]
+    },
+    {
+     "text": "heist at VCIA. Follow his plans and",
+     "box": [
+      0.545,
+      0.56,
+      0.765,
+      0.59
+     ]
+    },
+    {
+     "text": "prepare for the job.",
+     "box": [
+      0.545,
+      0.595,
+      0.676,
+      0.628
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "HEIST PLANNING",
+     "subtitles": [
+      "Complete prep work"
+     ],
+     "body": [
+      "Raul wants to rip off Kordell's planned heist at VCIA. Follow his plans and prepare for the job."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "CS-M56QGJ: aynı kartta bilgi simgesi 'i' okunuyor, satır açıklamayla hizalı: yine alt başlık",
+   "lines": [
+    {
+     "text": "VCIA TAKEDOWN",
+     "box": [
+      0.545,
+      0.373,
+      0.624,
+      0.402
+     ]
+    },
+    {
+     "text": "HEIST PLANNING",
+     "box": [
+      0.573,
+      0.426,
+      0.681,
+      0.461
+     ]
+    },
+    {
+     "text": "i Complete prep work",
+     "box": [
+      0.546,
+      0.479,
+      0.705,
+      0.513
+     ]
+    },
+    {
+     "text": "Raul wants to rip off Kordell's planned",
+     "box": [
+      0.545,
+      0.523,
+      0.792,
+      0.554
+     ]
+    },
+    {
+     "text": "heist at VCIA. Follow his plans and",
+     "box": [
+      0.545,
+      0.56,
+      0.765,
+      0.59
+     ]
+    },
+    {
+     "text": "prepare for the job.",
+     "box": [
+      0.545,
+      0.595,
+      0.676,
+      0.628
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "HEIST PLANNING",
+     "subtitles": [
+      "i Complete prep work"
+     ],
+     "body": [
+      "Raul wants to rip off Kordell's planned heist at VCIA. Follow his plans and prepare for the job."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "CS-M56QGJ: 'Lucia only' alt başlıklı kart eskisi gibi tanınır",
+   "lines": [
+    {
+     "text": "VCIA TAKEDOWN",
+     "box": [
+      0.544,
+      0.391,
+      0.624,
+      0.421
+     ]
+    },
+    {
+     "text": "WORKOUT",
+     "box": [
+      0.572,
+      0.443,
+      0.64,
+      0.481
+     ]
+    },
+    {
+     "text": "Lucia only",
+     "box": [
+      0.57,
+      0.495,
+      0.634,
+      0.532
+     ]
+    },
+    {
+     "text": "Continue to work out with the Ajax Gym",
+     "box": [
+      0.544,
+      0.539,
+      0.808,
+      0.575
+     ]
+    },
+    {
+     "text": "crew on the trauma floor.",
+     "box": [
+      0.544,
+      0.579,
+      0.713,
+      0.608
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "WORKOUT",
+     "subtitles": [
+      "Lucia only"
+     ],
+     "body": [
+      "Continue to work out with the Ajax Gym crew on the trauma floor."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "açıklamanın kısa ilk satırı, altındaki satır özel adla (büyük harfle) sürüyor ama hizalı: alt başlık değil",
+   "lines": [
+    {
+     "text": "STEAL THE DECLASSE MAMBA GT",
+     "box": [
+      0.574,
+      0.431,
+      0.779,
+      0.466
+     ]
+    },
+    {
+     "text": "Take the stolen car to",
+     "box": [
+      0.545,
+      0.479,
+      0.685,
+      0.51
+     ]
+    },
+    {
+     "text": "Raul before the cops get to the garage.",
+     "box": [
+      0.545,
+      0.516,
+      0.785,
+      0.547
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "STEAL THE DECLASSE MAMBA GT",
+     "subtitles": [],
+     "body": [
+      "Take the stolen car to Raul before the cops get to the garage."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
+  },
+  {
+   "name": "'I' ile başlayan kısa ilk satır simge değil, zamirdir: açıklamada kalır",
+   "lines": [
+    {
+     "text": "MEET RAUL",
+     "box": [
+      0.574,
+      0.431,
+      0.679,
+      0.466
+     ]
+    },
+    {
+     "text": "I want the car",
+     "box": [
+      0.545,
+      0.479,
+      0.635,
+      0.51
+     ]
+    },
+    {
+     "text": "Raul took from me before the sun comes up.",
+     "box": [
+      0.545,
+      0.516,
+      0.785,
+      0.547
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "title": "MEET RAUL",
+     "subtitles": [],
+     "body": [
+      "I want the car Raul took from me before the sun comes up."
+     ],
+     "details": [],
+     "helpCorner": false
+    }
+   ]
   }
  ]
 }

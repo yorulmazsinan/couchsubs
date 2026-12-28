@@ -423,6 +423,30 @@ enum UiCommands {
         return sections.count >= 2
     }
 
+    /// Haritanın üstündeki sekmelerin adları (GTA 6 duraklatma ekranı); "JASON & LUCIA" ad çifti olarak tanınır (`isMapTabs`).
+    static let mapTabs: Set<String> = ["MAP", "BRIEF", "PROGRESS", "STATS", "GALLERY", "GAME", "SETTINGS", "ONLINE"]
+
+    /// BÜYÜK HARFLİ satır yalnız sekme adlarından mı oluşuyor: "MAP", "BRIEF PROGRESS", "JASON & LUCIA MAP BRIEF", "&"
+    /// okunmamış "JASON LUCIA". Baştaki/sondaki en çok iki karakterlik kırıntı (L1, R1) yok sayılır. Windows ve Android aynı.
+    static func isMapTabs(_ line: String) -> Bool {
+        var words = line.split(separator: " ").map(String.init)
+        if words.count >= 2, words[0].count <= 2 { words.removeFirst() }
+        if words.count >= 2, words[words.count - 1].count <= 2 { words.removeLast() }
+        var i = 0
+        while i < words.count {
+            if i + 2 < words.count, words[i + 1] == "&", ScreenTranslation.isNamePair(words[i] + " " + words[i + 2]) {
+                i += 3
+            } else if i + 1 < words.count, ScreenTranslation.isNamePair(words[i] + " " + words[i + 1]) {
+                i += 2
+            } else if mapTabs.contains(words[i]) {
+                i += 1
+            } else {
+                return false
+            }
+        }
+        return !words.isEmpty
+    }
+
     /// Satırlardan biri haritanın tuş çubuğu komutunu ("RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION") sözcük olarak
     /// içeriyor mu: yazı tanıma tuş çubuğunu yanındaki yer adıyla tek satır okusa da ("STREETWEAR Bayside RECENTER 2D VIEW";
     /// `isMapScreen` yalnız parçanın tamamına bakar). Hazır mesaj alanının harita okuması için (`ScreenTextKind.dropsMapBar`,

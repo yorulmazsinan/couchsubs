@@ -100,17 +100,28 @@ public class MissionCardTests
         Assert.Equal(ScreenTextKind.Help, RegionWatcher.Kind(new WatchedArea("auto-2", ScreenTextDetector.AreaName, corner) { Auto = true }, help));
     }
 
-    /// <summary>Menüler kapalıyken kart boyundaki menü alanı "Görev ve hedef yazısı" açıksa okunur; ekranı kaplayan menü okunmaz.</summary>
+    /// <summary>
+    /// Menüler kapalıyken kart boyundaki menü alanı "Görev ve hedef yazısı" ya da "Tuş ipuçlarını da çevir" açıksa okunur
+    /// (haritanın tuş çubuğu ve sekmeleri, CS-M56QGJ); ekranı kaplayan menü okunmaz.
+    /// </summary>
     [Fact]
     public void MenuAreaIsReadForMapCardsOnlyWhenMissionsAreOn()
     {
         var small = new WatchedArea("auto-1", ScreenTextDetector.AreaName, new CropRegion(0.3, 0.6, 0.55, 0.9)) { Auto = true, Menu = true };
         var wide = small with { Region = new CropRegion(0.1, 0.9, 0.05, 0.95) };
         bool MissionsOn(ScreenTextKind kind) => kind != ScreenTextKind.Menu;
+        // Haritanın sekme şeridi ekran boyunca uzanır (gta6-harita-kart karesindeki alan).
+        var tabs = small with { Region = new CropRegion(0, 0.139, 0.1875, 1) };
         bool MissionsOff(ScreenTextKind kind) => kind is not (ScreenTextKind.Menu or ScreenTextKind.Mission);
+        bool BothOff(ScreenTextKind kind) => MissionsOff(kind) && kind != ScreenTextKind.Help;
+        bool HelpOff(ScreenTextKind kind) => MissionsOn(kind) && kind != ScreenTextKind.Help;
         Assert.True(ScreenTextKinds.Reads(small, MissionsOn));
         Assert.False(ScreenTextKinds.Reads(wide, MissionsOn));
-        Assert.False(ScreenTextKinds.Reads(small, MissionsOff));
+        Assert.True(ScreenTextKinds.Reads(tabs, MissionsOn));
+        Assert.True(ScreenTextKinds.Reads(small, MissionsOff));
+        Assert.False(ScreenTextKinds.Reads(small, BothOff));
+        Assert.True(ScreenTextKinds.Reads(small, HelpOff));
+        Assert.False(ScreenTextKinds.Reads(tabs, HelpOff));
         Assert.True(ScreenTextKinds.Reads(wide, _ => true));
     }
 

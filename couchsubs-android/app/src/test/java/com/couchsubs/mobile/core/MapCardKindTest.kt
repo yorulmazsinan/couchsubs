@@ -27,5 +27,16 @@ class MapCardKindTest {
             assertEquals(case.getString("name"), ScreenTextKind.valueOf(case.getString("expected")),
                 ScreenTextKind.ofParagraphs(paragraphs, box, case.getBoolean("map")))
         }
+        // Menü durumundaki alan: haritanın tuş çubuğu ve sekmeleri yardım, kalanı menü (CS-M56QGJ).
+        val menus = root.getJSONArray("menus")
+        for (i in 0 until menus.length()) {
+            val case = menus.getJSONObject(i)
+            val list = case.getJSONArray("paragraphs")
+            val paragraphs = (0 until list.length()).map { list.getString(it) }
+            val b = case.getJSONArray("box")
+            val box = TextBox(b.getDouble(0), b.getDouble(1), b.getDouble(2), b.getDouble(3))
+            assertEquals(case.getString("name"), ScreenTextKind.valueOf(case.getString("expected")),
+                ScreenTextKind.menuKind(paragraphs, box, case.getBoolean("map"), case.getBoolean("menusOn")))
+        }
     }
 }

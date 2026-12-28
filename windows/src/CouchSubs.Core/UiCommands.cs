@@ -469,6 +469,31 @@ public static class UiCommands
         return sections.Count >= 2;
     }
 
+    /// <summary>Haritanın üstündeki sekmelerin adları (GTA 6 duraklatma ekranı); "JASON &amp; LUCIA" ad çifti olarak tanınır
+    /// (<see cref="IsMapTabs"/>).</summary>
+    private static readonly HashSet<string> MapTabs = ["MAP", "BRIEF", "PROGRESS", "STATS", "GALLERY", "GAME", "SETTINGS", "ONLINE"];
+
+    /// <summary>
+    /// BÜYÜK HARFLİ satır yalnız sekme adlarından mı oluşuyor: "MAP", "BRIEF PROGRESS", "JASON &amp; LUCIA MAP BRIEF",
+    /// "&amp;" okunmamış "JASON LUCIA". Baştaki/sondaki en çok iki karakterlik kırıntı (L1, R1) yok sayılır. Mac/iPhone ve
+    /// Android aynı.
+    /// </summary>
+    internal static bool IsMapTabs(string line)
+    {
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (words.Count >= 2 && words[0].Length <= 2) words.RemoveAt(0);
+        if (words.Count >= 2 && words[^1].Length <= 2) words.RemoveAt(words.Count - 1);
+        var i = 0;
+        while (i < words.Count)
+        {
+            if (i + 2 < words.Count && words[i + 1] == "&" && ScreenTranslation.IsNamePair(words[i] + " " + words[i + 2])) i += 3;
+            else if (i + 1 < words.Count && ScreenTranslation.IsNamePair(words[i] + " " + words[i + 1])) i += 2;
+            else if (MapTabs.Contains(words[i])) i += 1;
+            else return false;
+        }
+        return words.Count > 0;
+    }
+
     /// <summary>
     /// Satırlardan biri haritanın tuş çubuğu komutunu ("RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION") sözcük olarak
     /// içeriyor mu: yazı tanıma tuş çubuğunu yanındaki yer adıyla tek satır okusa da ("STREETWEAR Bayside RECENTER 2D VIEW";

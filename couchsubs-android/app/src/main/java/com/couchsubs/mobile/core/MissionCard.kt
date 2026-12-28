@@ -135,11 +135,54 @@ object MissionCard {
                 val indent = boxes[i]!!.left - boxes[start]!!.left
                 return indent > titleHeight * ALIGNMENT * 9 / 16 && indent <= titleHeight * ICON_INDENT * 9 / 16
             }
+            // Bilgi simgeli alt başlık cümle gibi yazılmış olabilir (CS-M56QGJ, portreli kart: "ⓘ Complete prep work"): açıklamanın
+            // ilk satırı sanılıyor, asıl açıklama ondan simge payı kadar solda kaldığı için kart tanınmıyordu. İmsiz kısa satır,
+            // hemen altında büyük harfle başlayan bir cümle satırı varsa ve ondan simge payı kadar sağda başlıyorsa ya da
+            // simgenin okunuşuyla başlıyorsa ("i Complete prep work") alt başlıktır. Açıklamanın kısa ilk satırı altındakiyle
+            // hizalıdır; "I want the car" zamirdir (ardı küçük harfli).
+            fun infoLed(i: Int, next: Int?): Boolean {
+                val text = IconText.plain(lines[i].text).trim()
+                if (SubtitleStabilizer.endsSentence(text) || next == null || !isSentence(lines[next].text) ||
+                    !lines[next].text.first().isUpperCase() || !underTitle(next) ||
+                    boxes[next]!!.top - boxes[i]!!.bottom > height(next) * LINE_GAP) return false
+                val indent = boxes[i]!!.left - boxes[next]!!.left
+                if (indent > height(next) * ALIGNMENT * 9 / 16 && indent <= titleHeight * ICON_INDENT * 9 / 16) return true
+                val parts = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                return underTitle(i) && parts.size > 1 && parts[0] in INFO_ICONS && parts[1].first().isUpperCase()
+            }
+            // Kartın solundaki harita yazısıyla tek satır okunan satır sözcük kutularıyla kırpılır ([clipped]); kart tanınmazsa
+            // ya da satır karta girmezse eski haline döner.
+            val originals = mutableMapOf<Int, Pair<TextLine, TextBox?>>()
+            fun clip(i: Int, column: Double, slack: Double, share: Double = SPILL_SHARE) {
+                val cut = clipped(lines[i], column, slack, place, share) ?: return
+                if (i !in originals) originals[i] = lines[i] to boxes[i]
+                lines[i] = cut
+                boxes[i] = cut.box?.let { if (place != null) it.placedIn(place) else it }
+            }
+            fun restore(kept: List<Int> = emptyList()) {
+                for ((i, original) in originals) if (i !in kept) {
+                    lines[i] = original.first
+                    boxes[i] = original.second
+                }
+            }
+            // Başlığın altındaki satır haritanın simgesiyle okunmuş olabilir (CS-M56QGJ: "(RK) Go to Leaf Links and…" x 0,492,
+            // açıklama 0,544; "Ayy L Lucia only" x 0,500, başlık 0,574): altındaki satır küçük harfle sürüyorsa açıklamanın
+            // sütunundan, yeni cümleyse alt başlıktır, başlığın sütunundan kırpılır.
+            front()?.let { next ->
+                if (boxes[next]!!.left >= boxes[start]!!.left || underTitle(next) ||
+                    boxes[next]!!.top - boxes[last]!!.bottom > titleHeight * TITLE_GAP) return@let
+                val after = second()?.takeIf { underTitle(it) } ?: return@let
+                if (lines[after].text.firstOrNull()?.isLowerCase() == true) {
+                    clip(next, boxes[after]!!.left, height(after) * ALIGNMENT * 9 / 16)
+                } else if (isSentence(lines[after].text)) {
+                    clip(next, boxes[start]!!.left, titleHeight * ALIGNMENT * 9 / 16, share = 0.0)
+                }
+            }
             // Alt başlık başlıkla hizalı; portreli kartta "ⓘ Safe code: 1680" bilgi satırı portrenin altından başlar (#1717).
             while (true) {
                 val next = front() ?: break
                 if (words(lines[next].text) > DETAIL_WORDS || isTitle(lines[next].text) ||
-                    !(iconLed(next) || (!opensBody(next, second()) &&
+                    !(iconLed(next) || infoLed(next, second()) || (!opensBody(next, second()) &&
                         (aligned(next, start, titleHeight) || (isInfoLine(lines[next].text) && underTitle(next))))) ||
                     boxes[next]!!.top - boxes[last]!!.bottom > titleHeight * TITLE_GAP) break
                 subtitles.add(next)
@@ -155,25 +198,22 @@ object MissionCard {
                 return if (boxes[next]!!.top < boxes[i]!!.bottom && aligned(next, i, height(next)) &&
                     height(next) <= titleHeight * 1.1) height(next) else null
             }
-            val first = front() ?: continue
-            if (!opensBody(first, second()) || !underTitle(first) ||
-                boxes[first]!!.top - boxes[last]!!.bottom > titleHeight * TITLE_GAP) continue
-            val line = lineHeight(first) ?: continue
+            val first = front()?.takeIf {
+                opensBody(it, second()) && underTitle(it) && boxes[it]!!.top - boxes[last]!!.bottom <= titleHeight * TITLE_GAP
+            }
+            val line = first?.let { lineHeight(it) }
+            if (first == null || line == null) {
+                restore()
+                continue
+            }
             val body = mutableListOf(first)
             last = first
             opened = true
             take(first)
             // Yazı tanıma açıklamanın satırını kartın solundaki harita yazısıyla tek satır okuyabiliyor (CS-J2BUG2, Android
             // beta.126, GTA 6: "VCI guarded old buil…" x 0,494, açıklama 0,548): satır hizalı sayılmıyor, açıklama ilk
-            // satırında kesiliyordu. Sütunun solunda kalan baş sözcükler sözcük kutularıyla kırpılır ([clipped]); kart
-            // tanınmazsa ya da satır karta girmezse eski haline döner.
-            val originals = mutableMapOf<Int, Pair<TextLine, TextBox?>>()
-            for (i in rest) {
-                val cut = clipped(lines[i], boxes[first]!!.left, line * ALIGNMENT * 9 / 16, place) ?: continue
-                originals[i] = lines[i] to boxes[i]
-                lines[i] = cut
-                boxes[i] = cut.box?.let { if (place != null) it.placedIn(place) else it }
-            }
+            // satırında kesiliyordu. Sütunun solunda kalan baş sözcükler kırpılır (clip).
+            for (i in rest) clip(i, boxes[first]!!.left, line * ALIGNMENT * 9 / 16)
             // Sözcük kutusu yoksa: bitmemiş cümlenin altındaki, çoğu kart sütununda kalan cümle satırı solundaki harita
             // yazısıyla okunmuş açıklama devamıdır.
             fun spills(i: Int): Boolean {
@@ -228,17 +268,9 @@ object MissionCard {
             val plain = Card(title, subtitles, body, details, isPlaceTitle(title.joinToString(" ") { lines[it].text }))
             val span = plain.all.map { boxes[it]!! }
             val found = body.sumOf { words(lines[it].text) } >= BODY_WORDS && span.maxOf { it.right } - span.minOf { it.left } <= MAX_WIDTH
-            val cuts = mutableMapOf<Int, TextLine>()
-            for ((i, original) in originals) {
-                if (found && i in plain.all) {
-                    cuts[i] = lines[i]
-                } else {
-                    lines[i] = original.first
-                    boxes[i] = original.second
-                }
-            }
+            restore(if (found) plain.all else emptyList())
             if (!found) continue
-            val card = plain.copy(cuts = cuts)
+            val card = plain.copy(cuts = originals.keys.filter { it in plain.all }.associateWith { lines[it] })
             used.addAll(card.all)
             cards.add(card)
         }
@@ -260,9 +292,9 @@ object MissionCard {
      * Kart sütununun ([column], kareye oranla sol kenar) solundan başlayan satırın sütunda kalan kısmı (CS-J2BUG2): baş
      * sözcükleri sütunun solunda biten, kalan ilk sözcüğü sütunla hizalı (en çok [slack]) satır o sözcükten kırpılır. Kutu
      * kalan sözcüklerin kutusudur (satırın kendi oranlarında). Sözcük kutusu yoksa, kırpılacak bir şey yoksa ya da kalan
-     * kısım hizalı değilse null. Mac/iPhone ve Windows aynı.
+     * kısım hizalı değilse null. [share]: satırın en az bu kadarı kalmalı. Mac/iPhone ve Windows aynı.
      */
-    fun clipped(line: TextLine, column: Double, slack: Double, place: TextBox? = null): TextLine? {
+    fun clipped(line: TextLine, column: Double, slack: Double, place: TextBox? = null, share: Double = SPILL_SHARE): TextLine? {
         val box = line.box ?: return null
         val words = usableWords(line) ?: return null
         fun placed(b: TextBox) = if (place != null) b.placedIn(place) else b
@@ -272,7 +304,7 @@ object MissionCard {
         val kept = words.drop(keep)
         val tokens = line.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
         val cut = kept.drop(1).fold(kept[0].box) { acc, word -> acc.union(word.box) }
-        if (placed(cut).right - placed(cut).left < (placed(box).right - placed(box).left) * SPILL_SHARE) return null
+        if (placed(cut).right - placed(cut).left < (placed(box).right - placed(box).left) * share) return null
         return line.copy(text = tokens.drop(keep).joinToString(" "), box = cut, words = kept, icons = null)
     }
 

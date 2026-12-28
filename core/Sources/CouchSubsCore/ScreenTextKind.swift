@@ -30,14 +30,17 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
     }
 
     /// Pas turunda alan okunur mu: türü açık ya da yerinden belli değil. Menüler kapalıyken de kart boyundaki menü alanı
-    /// (en çok `MissionCard.maxWidth` genişlik, ekranın yarısı yükseklik) "Görev ve hedef yazısı" açıksa okunur: haritada
-    /// açılan görev kartı menü sayılan ekranda durur; kart değilse çizilmez (bkz. `RegionWatcher.kind`).
+    /// (en çok `MissionCard.maxWidth` genişlik, ekranın yarısı yükseklik) "Görev ve hedef yazısı" ya da "Tuş ipuçlarını da
+    /// çevir" açıksa okunur: haritada açılan görev kartı, haritanın tuş çubuğu ve sekmeleri menü sayılan ekranda durur;
+    /// bunlardan biri değilse çizilmez (bkz. `RegionWatcher.kind`, `menuKind`). Sekmelerin alanı ekran boyunca uzanır; karenin
+    /// en üst şeridinde (`tabsRegion`) genişliğe bakılmaz.
     public static func reads(_ area: ExtraArea, allows: (ScreenTextKind) -> Bool) -> Bool {
         guard let kind = of(area) else { return true }
         if allows(kind) { return true }
         let region = area.region
-        return kind == .menu && allows(.mission)
-            && region.right - region.left <= MissionCard.maxWidth && region.bottom - region.top <= 0.5
+        guard kind == .menu, allows(.mission) || allows(.help) else { return false }
+        return region.right - region.left <= MissionCard.maxWidth && region.bottom - region.top <= 0.5
+            || allows(.help) && region.bottom <= tabsRegion
     }
 
     /// Kısa etiketten uzun sayılan yazı (yardım kutusu cümlesi) en az bu kadar sözcük.
@@ -114,10 +117,38 @@ public enum ScreenTextKind: String, CaseIterable, Sendable {
     }
 
     /// Menü dışındaki otomatik alanın türü, harita açıkken (`map`): `of(paragraphs:)` yalnız uzunluk ya da parça sayısı
-    /// yüzünden yardım dediyse ve yazı kartın açıklamasıysa (`isMapCardText`) görevdir. Harita dışında `of(paragraphs:)`.
+    /// yüzünden yardım dediyse ve yazı kartın açıklamasıysa (`isMapCardText`) görevdir; tuş çubuğu ve sekmeler tek satır
+    /// okunsa da yardımdır (`isMapBar`: "RECENTER" tek başına "diğer" sayılıp atılıyordu). Harita dışında `of(paragraphs:)`.
     public static func of(paragraphs: [String], box: TextBox?, map: Bool) -> ScreenTextKind {
+        if map && isMapBar(paragraphs, box: box) { return .help }
         let kind = of(paragraphs: paragraphs)
         return map && kind == .help && isMapCardText(paragraphs, box: box) ? .mission : kind
+    }
+
+    /// Haritanın sekmeleri karenin en üstündedir (y 0,028-0,066; CS-M56QGJ): alt kenarları en çok burada.
+    static let tabsBottom = 0.12
+    /// Sekmelerin otomatik alanı (yazıdan bir karo geniş) en çok burada biter (`reads`).
+    static let tabsRegion = 0.2
+
+    /// Haritanın tuş çubuğu ya da sekmeleri mi: bütün parçalar BÜYÜK HARFLİ tuş çubuğu komutu ("RECENTER", "SET DESTINATION
+    /// X", "RECENTER L3", "EXIT") ya da karenin üstündeki sekme adı ("JASON & LUCIA", "MAP", "BRIEF"; `UiCommands.isMapTabs`).
+    /// Sol görev listesi, dükkân ve duraklatma menülerinin satırları değildir (tuş simgesi taşısalar da). Windows (IsMapBar) ve
+    /// Android (isMapBar) aynı; ortak deneme dosyası Fixtures/map-card-kind.json.
+    public static func isMapBar(_ paragraphs: [String], box: TextBox?) -> Bool {
+        let lines = paragraphs.map { IconText.plain($0).trimmingCharacters(in: .whitespaces) }.filter { $0.contains(where: \.isLetter) }
+        let top = box.map { $0.bottom <= tabsBottom } ?? false
+        return !lines.isEmpty && lines.allSatisfy { line in
+            line == line.uppercased() && (ButtonPrompts.isPrompt(line) || UiCommands.translateCommand(line) != nil
+                || (top && UiCommands.isMapTabs(line)))
+        }
+    }
+
+    /// Dedektörün menü durumunda bulduğu alanın türü (CS-M56QGJ, Windows beta.135): menüler kapalıyken harita açıksa tuş
+    /// çubuğu ve sekmeler (`isMapBar`) yardımdır, "Tuş ipuçlarını da çevir" açıkken çevrilir. Menü sayılıp atılıyor, menü
+    /// durumu düşünce çevriliyordu: ekranda bir var bir yoktu. Menüler açıksa ve harita dışında menüdür. Windows (MenuKind) ve
+    /// Android (menuKind) aynı.
+    static func menuKind(_ paragraphs: [String], box: TextBox?, map: Bool, menusOn: Bool) -> ScreenTextKind {
+        map && !menusOn && isMapBar(paragraphs, box: box) ? .help : .menu
     }
 
     /// Tuş çubuğu satırı (#1662: Görev ve İpuçları › "Tuş ipuçlarını da çevir" kapalıyken çevrilmez): tuş simgeli ya da

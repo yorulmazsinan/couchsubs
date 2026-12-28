@@ -10,7 +10,9 @@ final class MissionCardClipTests: XCTestCase {
     private struct Vectors: Decodable {
         struct Word: Decodable { let text: String; let box: [Double] }
         struct Line: Decodable { let text: String; let box: [Double]; let words: [Word]? }
-        struct Case: Decodable { let name: String; let lines: [Line]; let title: String; let body: String; let bodyLeft: Double }
+        struct Case: Decodable {
+            let name: String; let lines: [Line]; let title: String; let subtitles: [String]?; let body: String; let bodyLeft: Double
+        }
         let cases: [Case]
     }
 
@@ -27,10 +29,12 @@ final class MissionCardClipTests: XCTestCase {
             guard let card = cards.first else { continue }
             XCTAssertEqual(card.title.map { lines[$0].text }.joined(separator: " "), vector.title, vector.name)
             let groups = MissionCard.groups(card, lines)
-            XCTAssertEqual(groups.count, 2, vector.name)
-            guard groups.count == 2 else { continue }
-            XCTAssertEqual(groups[1].paragraphs.joined(separator: " "), vector.body, vector.name)
-            XCTAssertGreaterThanOrEqual(groups[1].box.left, vector.bodyLeft, vector.name)
+            let subtitles = vector.subtitles ?? []
+            XCTAssertEqual(groups.count, 2 + subtitles.count, vector.name)
+            guard let body = groups.last, groups.count == 2 + subtitles.count else { continue }
+            XCTAssertEqual(groups.dropFirst().dropLast().flatMap(\.paragraphs), subtitles, vector.name)
+            XCTAssertEqual(body.paragraphs.joined(separator: " "), vector.body, vector.name)
+            XCTAssertGreaterThanOrEqual(body.box.left, vector.bodyLeft, vector.name)
             // Kart izi kırpılmış satırı açıklama (G) olarak yazar.
             let trace = MissionCard.trace(lines, cards: cards, groups: groups) ?? ""
             XCTAssertFalse(trace.contains("- \"VCI guarded"), vector.name)

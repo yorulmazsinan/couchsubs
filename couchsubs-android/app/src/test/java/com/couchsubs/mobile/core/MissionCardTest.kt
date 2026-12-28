@@ -113,7 +113,10 @@ class MissionCardTest {
         assertEquals(ScreenTextKind.HELP, RegionWatcher.kind(ExtraArea(id = "auto-2", name = "Screen text", region = corner, auto = true), help))
     }
 
-    /** Menüler kapalıyken kart boyundaki menü alanı "Görev ve hedef yazısı" açıksa okunur; ekranı kaplayan menü okunmaz. */
+    /**
+     * Menüler kapalıyken kart boyundaki menü alanı "Görev ve hedef yazısı" ya da "Tuş ipuçlarını da çevir" açıksa okunur
+     * (haritanın tuş çubuğu ve sekmeleri, CS-M56QGJ); ekranı kaplayan menü okunmaz.
+     */
     @Test
     fun menuAreaIsReadForMapCardsOnlyWhenMissionsAreOn() {
         val small = ExtraArea(id = "auto-1", name = "Screen text", region = CropRegion(top = 0.3, bottom = 0.6, left = 0.55, right = 0.9),
@@ -122,8 +125,15 @@ class MissionCardTest {
         val kinds = ScreenTextKinds()
         assertTrue(ScreenTextKind.reads(small) { kinds.allows(true, it) })
         assertFalse(ScreenTextKind.reads(wide) { kinds.allows(true, it) })
+        // Haritanın sekme şeridi ekran boyunca uzanır (gta6-harita-kart karesindeki alan).
+        val tabs = small.copy(region = CropRegion(top = 0.0, bottom = 0.139, left = 0.1875, right = 1.0))
+        assertTrue(ScreenTextKind.reads(tabs) { kinds.allows(true, it) })
         val noMission = kinds.copy(mission = false)
-        assertFalse(ScreenTextKind.reads(small) { noMission.allows(true, it) })
+        assertTrue(ScreenTextKind.reads(small) { noMission.allows(true, it) })
+        assertFalse(ScreenTextKind.reads(small) { noMission.copy(help = false).allows(true, it) })
+        val noHelp = kinds.copy(help = false)
+        assertTrue(ScreenTextKind.reads(small) { noHelp.allows(true, it) })
+        assertFalse(ScreenTextKind.reads(tabs) { noHelp.allows(true, it) })
         // Ana anahtar kapalıyken türler uygulanmaz.
         assertTrue(ScreenTextKind.reads(wide) { kinds.allows(false, it) })
     }

@@ -132,9 +132,48 @@ enum MissionCard {
                 let indent = boxes[i]!.left - boxes[start]!.left
                 return indent > titleHeight * alignment * 9 / 16 && indent <= titleHeight * iconIndent * 9 / 16
             }
+            // Bilgi simgeli alt başlık cümle gibi yazılmış olabilir (CS-M56QGJ, portreli kart: "ⓘ Complete prep work"): açıklamanın
+            // ilk satırı sanılıyor, asıl açıklama ondan simge payı kadar solda kaldığı için kart tanınmıyordu. İmsiz kısa satır,
+            // hemen altında büyük harfle başlayan bir cümle satırı varsa ve ondan simge payı kadar sağda başlıyorsa ya da
+            // simgenin okunuşuyla başlıyorsa ("i Complete prep work") alt başlıktır. Açıklamanın kısa ilk satırı altındakiyle
+            // hizalıdır; "I want the car" zamirdir (ardı küçük harfli).
+            func infoLed(_ i: Int, _ after: ArraySlice<Int>) -> Bool {
+                let text = IconText.plain(lines[i].text).trimmingCharacters(in: .whitespaces)
+                guard !SubtitleStabilizer.endsSentence(text), let next = after.first(where: { !beside($0) }), isSentence(lines[next].text),
+                      lines[next].text.first?.isUppercase == true, underTitle(next),
+                      boxes[next]!.top - boxes[i]!.bottom <= height(next) * lineGap else { return false }
+                let indent = boxes[i]!.left - boxes[next]!.left
+                if indent > height(next) * alignment * 9 / 16, indent <= titleHeight * iconIndent * 9 / 16 { return true }
+                let parts = text.split(whereSeparator: \.isWhitespace)
+                return underTitle(i) && parts.count > 1 && infoIcons.contains(String(parts[0])) && parts[1].first?.isUppercase == true
+            }
+            // Kartın solundaki harita yazısıyla tek satır okunan satır sözcük kutularıyla kırpılır (`clipped`); kart tanınmazsa
+            // ya da satır karta girmezse eski haline döner.
+            var originals: [Int: (TextLine, TextBox?)] = [:]
+            func clip(_ i: Int, column: Double, slack: Double, share: Double = spillShare) {
+                guard let cut = clipped(lines[i], column: column, slack: slack, share: share, place: place) else { return }
+                if originals[i] == nil { originals[i] = (lines[i], boxes[i]) }
+                lines[i] = cut
+                boxes[i] = cut.box.map { place.map($0.placed) ?? $0 }
+            }
+            func restore(keeping kept: [Int] = []) {
+                for (i, original) in originals where !kept.contains(i) { (lines[i], boxes[i]) = original }
+            }
+            // Başlığın altındaki satır haritanın simgesiyle okunmuş olabilir (CS-M56QGJ: "(RK) Go to Leaf Links and…" x 0,492,
+            // açıklama 0,544; "Ayy L Lucia only" x 0,500, başlık 0,574): altındaki satır küçük harfle sürüyorsa açıklamanın
+            // sütunundan, yeni cümleyse alt başlıktır, başlığın sütunundan kırpılır.
+            if let next = front(), boxes[next]!.left < boxes[start]!.left, !underTitle(next),
+               boxes[next]!.top - boxes[last]!.bottom <= titleHeight * titleGap,
+               let after = rest.dropFirst().first(where: { !beside($0) }), underTitle(after) {
+                if lines[after].text.first?.isLowercase == true {
+                    clip(next, column: boxes[after]!.left, slack: height(after) * alignment * 9 / 16)
+                } else if isSentence(lines[after].text) {
+                    clip(next, column: boxes[start]!.left, slack: titleHeight * alignment * 9 / 16, share: 0)
+                }
+            }
             // Alt başlık başlıkla hizalı; portreli kartta "ⓘ Safe code: 1680" bilgi satırı portrenin altından başlar (#1717).
             while let next = front(), words(lines[next].text) <= detailWords, !isTitle(lines[next].text),
-                  iconLed(next) || (!opensBody(next, rest.dropFirst())
+                  iconLed(next) || infoLed(next, rest.dropFirst()) || (!opensBody(next, rest.dropFirst())
                     && (aligned(next, start, titleHeight) || (isInfoLine(lines[next].text) && underTitle(next)))),
                   boxes[next]!.top - boxes[last]!.bottom <= titleHeight * titleGap {
                 subtitles.append(next)
@@ -152,23 +191,18 @@ enum MissionCard {
             }
             guard let first = front(), opensBody(first, rest.dropFirst()), underTitle(first),
                   boxes[first]!.top - boxes[last]!.bottom <= titleHeight * titleGap,
-                  let line = lineHeight(first) else { continue }
+                  let line = lineHeight(first) else {
+                restore()
+                continue
+            }
             body = [first]
             last = first
             opened = true
             take(first)
             // Yazı tanıma açıklamanın satırını kartın solundaki harita yazısıyla tek satır okuyabiliyor (CS-J2BUG2, Android
             // beta.126, GTA 6: "VCI guarded old buil…" x 0,494, açıklama 0,548): satır hizalı sayılmıyor, açıklama ilk satırında
-            // kesiliyordu. Sütunun solunda kalan baş sözcükler sözcük kutularıyla kırpılır (`clipped`); kart tanınmazsa ya da
-            // satır karta girmezse eski haline döner.
-            var originals: [Int: (TextLine, TextBox?)] = [:]
-            for i in rest {
-                guard let cut = clipped(lines[i], column: boxes[first]!.left, slack: line * alignment * 9 / 16, place: place)
-                else { continue }
-                originals[i] = (lines[i], boxes[i])
-                lines[i] = cut
-                boxes[i] = cut.box.map { place.map($0.placed) ?? $0 }
-            }
+            // kesiliyordu. Sütunun solunda kalan baş sözcükler kırpılır (`clip`).
+            for i in rest { clip(i, column: boxes[first]!.left, slack: line * alignment * 9 / 16) }
             // Sözcük kutusu yoksa: bitmemiş cümlenin altındaki, çoğu kart sütununda kalan cümle satırı solundaki harita
             // yazısıyla okunmuş açıklama devamıdır (`spills`).
             func spills(_ i: Int) -> Bool {
@@ -225,14 +259,9 @@ enum MissionCard {
             let span = card.all.map { boxes[$0]! }
             let found = body.reduce(0, { $0 + words(lines[$1].text) }) >= bodyWords
                 && span.map(\.right).max()! - span.map(\.left).min()! <= maxWidth
-            for (i, original) in originals {
-                if found && card.all.contains(i) {
-                    card.cuts[i] = lines[i]
-                } else {
-                    (lines[i], boxes[i]) = original
-                }
-            }
+            restore(keeping: found ? card.all : [])
             guard found else { continue }
+            for i in originals.keys where card.all.contains(i) { card.cuts[i] = lines[i] }
             used.formUnion(card.all)
             cards.append(card)
         }
@@ -252,8 +281,8 @@ enum MissionCard {
     /// Kart sütununun (`column`, kareye oranla sol kenar) solundan başlayan satırın sütunda kalan kısmı (CS-J2BUG2): baş
     /// sözcükleri sütunun solunda biten, kalan ilk sözcüğü sütunla hizalı (en çok `slack`) satır o sözcükten kırpılır. Kutu
     /// kalan sözcüklerin kutusudur (satırın kendi oranlarında). Sözcük kutusu yoksa, kırpılacak bir şey yoksa ya da kalan
-    /// kısım hizalı değilse nil.
-    static func clipped(_ line: TextLine, column: Double, slack: Double, place: TextBox? = nil) -> TextLine? {
+    /// kısım hizalı değilse nil. `share`: satırın en az bu kadarı kalmalı.
+    static func clipped(_ line: TextLine, column: Double, slack: Double, share: Double = spillShare, place: TextBox? = nil) -> TextLine? {
         guard let box = line.box, let words = usableWords(line) else { return nil }
         func placed(_ b: TextBox) -> TextBox { place.map(b.placed) ?? b }
         guard placed(box).left < column - slack,
@@ -262,7 +291,7 @@ enum MissionCard {
         let kept = Array(words[keep...])
         let tokens = line.text.split(whereSeparator: \.isWhitespace).map(String.init)
         let cut = kept.dropFirst().reduce(kept[0].box) { $0.union($1.box) }
-        guard placed(cut).right - placed(cut).left >= (placed(box).right - placed(box).left) * spillShare else { return nil }
+        guard placed(cut).right - placed(cut).left >= (placed(box).right - placed(box).left) * share else { return nil }
         return TextLine(tokens[keep...].joined(separator: " "), box: cut, confidence: line.confidence, words: kept)
     }
 

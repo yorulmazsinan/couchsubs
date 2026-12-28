@@ -28,5 +28,15 @@ public class MapCardKindTests
             var actual = ScreenTextKinds.Of(paragraphs, new TextBox(b[0], b[1], b[2], b[3]), vector.GetProperty("map").GetBoolean());
             Assert.True(expected == actual, $"{vector.GetProperty("name").GetString()}: {expected} != {actual}");
         }
+        // Menü durumundaki alan: haritanın tuş çubuğu ve sekmeleri yardım, kalanı menü (CS-M56QGJ).
+        foreach (var vector in fixture.RootElement.GetProperty("menus").EnumerateArray())
+        {
+            List<string> paragraphs = [.. vector.GetProperty("paragraphs").EnumerateArray().Select(item => item.GetString()!)];
+            var b = vector.GetProperty("box").EnumerateArray().Select(v => v.GetDouble()).ToArray();
+            var expected = Enum.Parse<ScreenTextKind>(vector.GetProperty("expected").GetString()!, ignoreCase: true);
+            var actual = ScreenTextKinds.MenuKind(paragraphs, new TextBox(b[0], b[1], b[2], b[3]),
+                vector.GetProperty("map").GetBoolean(), vector.GetProperty("menusOn").GetBoolean());
+            Assert.True(expected == actual, $"{vector.GetProperty("name").GetString()}: {expected} != {actual}");
+        }
     }
 }

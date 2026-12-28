@@ -44,15 +44,18 @@ public static class ScreenTextKinds
 
     /// <summary>
     /// Pas turunda alan okunur mu: türü açık ya da yerinden belli değil. Menüler kapalıyken de kart boyundaki menü alanı
-    /// (en çok <see cref="MissionCard.MaxWidth"/> genişlik, ekranın yarısı yükseklik) "Görev ve hedef yazısı" açıksa okunur:
-    /// haritada açılan görev kartı menü sayılan ekranda durur; kart değilse çizilmez (bkz. RegionWatcher.Kind).
+    /// (en çok <see cref="MissionCard.MaxWidth"/> genişlik, ekranın yarısı yükseklik) "Görev ve hedef yazısı" ya da
+    /// "Tuş ipuçlarını da çevir" açıksa okunur: haritada açılan görev kartı, haritanın tuş çubuğu ve sekmeleri menü sayılan
+    /// ekranda durur; bunlardan biri değilse çizilmez (bkz. RegionWatcher.Kind, <see cref="MenuKind"/>). Sekmelerin alanı
+    /// ekran boyunca uzanır; karenin en üst şeridinde (<see cref="TabsRegion"/>) genişliğe bakılmaz.
     /// </summary>
     public static bool Reads(WatchedArea area, Func<ScreenTextKind, bool> allows)
     {
         if (Of(area) is not { } kind || allows(kind)) return true;
         var region = area.Region;
-        return kind == ScreenTextKind.Menu && allows(ScreenTextKind.Mission)
-               && region.Right - region.Left <= MissionCard.MaxWidth && region.Bottom - region.Top <= 0.5;
+        if (kind != ScreenTextKind.Menu || !(allows(ScreenTextKind.Mission) || allows(ScreenTextKind.Help))) return false;
+        return (region.Right - region.Left <= MissionCard.MaxWidth && region.Bottom - region.Top <= 0.5)
+               || (allows(ScreenTextKind.Help) && region.Bottom <= TabsRegion);
     }
 
     /// <summary>
@@ -137,13 +140,44 @@ public static class ScreenTextKinds
     /// <summary>
     /// Menü dışındaki otomatik alanın türü, harita açıkken (<paramref name="map"/>): <see cref="Of(IReadOnlyList{string})"/>
     /// yalnız uzunluk ya da parça sayısı yüzünden yardım dediyse ve yazı kartın açıklamasıysa (<see cref="IsMapCardText"/>)
-    /// görevdir. Harita dışında <see cref="Of(IReadOnlyList{string})"/>.
+    /// görevdir; tuş çubuğu ve sekmeler tek satır okunsa da yardımdır (<see cref="IsMapBar"/>: "RECENTER" tek başına "diğer"
+    /// sayılıp atılıyordu). Harita dışında <see cref="Of(IReadOnlyList{string})"/>.
     /// </summary>
     public static ScreenTextKind Of(IReadOnlyList<string> paragraphs, TextBox? box, bool map)
     {
+        if (map && IsMapBar(paragraphs, box)) return ScreenTextKind.Help;
         var kind = Of(paragraphs);
         return map && kind == ScreenTextKind.Help && IsMapCardText(paragraphs, box) ? ScreenTextKind.Mission : kind;
     }
+
+    /// <summary>Haritanın sekmeleri karenin en üstündedir (y 0,028-0,066; CS-M56QGJ): alt kenarları en çok burada.</summary>
+    internal const double TabsBottom = 0.12;
+
+    /// <summary>Sekmelerin otomatik alanı (yazıdan bir karo geniş) en çok burada biter (<see cref="Reads"/>).</summary>
+    internal const double TabsRegion = 0.2;
+
+    /// <summary>
+    /// Haritanın tuş çubuğu ya da sekmeleri mi: bütün parçalar BÜYÜK HARFLİ tuş çubuğu komutu ("RECENTER", "SET DESTINATION
+    /// X", "RECENTER L3", "EXIT") ya da karenin üstündeki sekme adı ("JASON &amp; LUCIA", "MAP", "BRIEF";
+    /// <see cref="UiCommands.IsMapTabs"/>). Sol görev listesi, dükkân ve duraklatma menülerinin satırları değildir (tuş
+    /// simgesi taşısalar da). Mac/iPhone ve Android (isMapBar) aynı; ortak deneme dosyası Fixtures/map-card-kind.json.
+    /// </summary>
+    public static bool IsMapBar(IReadOnlyList<string> paragraphs, TextBox? box)
+    {
+        var lines = paragraphs.Select(item => IconText.Plain(item).Trim()).Where(line => line.Any(char.IsLetter)).ToList();
+        var top = box is { } b && b.Bottom <= TabsBottom;
+        return lines.Count > 0 && lines.All(line => line == line.ToUpperInvariant()
+            && (ButtonPrompts.IsPrompt(line) || UiCommands.TranslateCommand(line) is not null || (top && UiCommands.IsMapTabs(line))));
+    }
+
+    /// <summary>
+    /// Dedektörün menü durumunda bulduğu alanın türü (CS-M56QGJ, Windows beta.135): menüler kapalıyken harita açıksa tuş
+    /// çubuğu ve sekmeler (<see cref="IsMapBar"/>) yardımdır, "Tuş ipuçlarını da çevir" açıkken çevrilir. Menü sayılıp
+    /// atılıyor, menü durumu düşünce çevriliyordu: ekranda bir var bir yoktu. Menüler açıksa ve harita dışında menüdür.
+    /// Mac/iPhone ve Android (menuKind) aynı.
+    /// </summary>
+    internal static ScreenTextKind MenuKind(IReadOnlyList<string> paragraphs, TextBox? box, bool map, bool menusOn) =>
+        map && !menusOn && IsMapBar(paragraphs, box) ? ScreenTextKind.Help : ScreenTextKind.Menu;
 
     /// <summary>
     /// Tuş çubuğu satırı (#1662: Görev ve İpuçları › "Tuş ipuçlarını da çevir" kapalıyken çevrilmez): tuş simgeli ya da tuş

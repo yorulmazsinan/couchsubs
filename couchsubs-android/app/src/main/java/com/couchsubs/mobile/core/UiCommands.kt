@@ -441,6 +441,29 @@ object UiCommands {
         return sections.size >= 2
     }
 
+    /** Haritanın üstündeki sekmelerin adları (GTA 6 duraklatma ekranı); "JASON & LUCIA" ad çifti olarak tanınır ([isMapTabs]). */
+    private val mapTabs = setOf("MAP", "BRIEF", "PROGRESS", "STATS", "GALLERY", "GAME", "SETTINGS", "ONLINE")
+
+    /**
+     * BÜYÜK HARFLİ satır yalnız sekme adlarından mı oluşuyor: "MAP", "BRIEF PROGRESS", "JASON & LUCIA MAP BRIEF", "&"
+     * okunmamış "JASON LUCIA". Baştaki/sondaki en çok iki karakterlik kırıntı (L1, R1) yok sayılır. Mac/iPhone ve Windows aynı.
+     */
+    fun isMapTabs(line: String): Boolean {
+        val words = line.split(' ').filter { it.isNotEmpty() }.toMutableList()
+        if (words.size >= 2 && words.first().length <= 2) words.removeAt(0)
+        if (words.size >= 2 && words.last().length <= 2) words.removeAt(words.size - 1)
+        var i = 0
+        while (i < words.size) {
+            i += when {
+                i + 2 < words.size && words[i + 1] == "&" && ScreenTranslation.isNamePair(words[i] + " " + words[i + 2]) -> 3
+                i + 1 < words.size && ScreenTranslation.isNamePair(words[i] + " " + words[i + 1]) -> 2
+                words[i] in mapTabs -> 1
+                else -> return false
+            }
+        }
+        return words.isNotEmpty()
+    }
+
     /**
      * Satırlardan biri haritanın tuş çubuğu komutunu ("RECENTER", "2D VIEW", "ADD MARKER", "SET DESTINATION") sözcük olarak
      * içeriyor mu: yazı tanıma tuş çubuğunu yanındaki yer adıyla tek satır okusa da ("STREETWEAR Bayside RECENTER 2D VIEW";

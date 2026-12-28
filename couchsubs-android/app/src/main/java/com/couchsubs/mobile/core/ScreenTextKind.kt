@@ -2,6 +2,8 @@
 
 package com.couchsubs.mobile.core
 
+import java.util.Locale
+
 /**
  * Otomatik ekran yazısının türleri; Ayarlar'da her biri ayrı açılıp kapanır (kullanıcı isteği, X: "telefon, eylemler
  * çevirisini kullanmak istiyorum, menülerde olmasını istemiyorum"). Sıra ve adlar dört platformda aynıdır (Mac/iPhone:
@@ -25,15 +27,18 @@ enum class ScreenTextKind {
     companion object {
         /**
          * Pas turunda alan okunur mu: türü açık ya da yerinden belli değil. Menüler kapalıyken de kart boyundaki menü
-         * alanı (en çok [MissionCard.MAX_WIDTH] genişlik, ekranın yarısı yükseklik) "Görev ve hedef yazısı" açıksa okunur:
-         * haritada açılan görev kartı menü sayılan ekranda durur; kart değilse çizilmez (bkz. [RegionWatcher.kind]).
+         * alanı (en çok [MissionCard.MAX_WIDTH] genişlik, ekranın yarısı yükseklik) "Görev ve hedef yazısı" ya da "Tuş
+         * ipuçlarını da çevir" açıksa okunur: haritada açılan görev kartı, haritanın tuş çubuğu ve sekmeleri menü sayılan
+         * ekranda durur; bunlardan biri değilse çizilmez (bkz. [RegionWatcher.kind], [menuKind]). Sekmelerin alanı ekran
+         * boyunca uzanır; karenin en üst şeridinde ([TABS_REGION]) genişliğe bakılmaz.
          */
         fun reads(area: ExtraArea, allows: (ScreenTextKind) -> Boolean): Boolean {
             val kind = of(area) ?: return true
             if (allows(kind)) return true
             val region = area.region
-            return kind == MENU && allows(MISSION) &&
-                region.right - region.left <= MissionCard.MAX_WIDTH && region.bottom - region.top <= 0.5
+            if (kind != MENU || !(allows(MISSION) || allows(HELP))) return false
+            return (region.right - region.left <= MissionCard.MAX_WIDTH && region.bottom - region.top <= 0.5) ||
+                (allows(HELP) && region.bottom <= TABS_REGION)
         }
 
         /** Kısa etiketten uzun sayılan yazı (yardım kutusu cümlesi) en az bu kadar sözcük. */
@@ -132,12 +137,44 @@ enum class ScreenTextKind {
 
         /**
          * Menü dışındaki otomatik alanın türü, harita açıkken ([map]): [ofParagraphs] yalnız uzunluk ya da parça sayısı
-         * yüzünden yardım dediyse ve yazı kartın açıklamasıysa ([isMapCardText]) görevdir. Harita dışında [ofParagraphs].
+         * yüzünden yardım dediyse ve yazı kartın açıklamasıysa ([isMapCardText]) görevdir; tuş çubuğu ve sekmeler tek satır
+         * okunsa da yardımdır ([isMapBar]: "RECENTER" tek başına "diğer" sayılıp atılıyordu). Harita dışında [ofParagraphs].
          */
         fun ofParagraphs(paragraphs: List<String>, box: TextBox?, map: Boolean): ScreenTextKind {
+            if (map && isMapBar(paragraphs, box)) return HELP
             val kind = ofParagraphs(paragraphs)
             return if (map && kind == HELP && isMapCardText(paragraphs, box)) MISSION else kind
         }
+
+        /** Haritanın sekmeleri karenin en üstündedir (y 0,028-0,066; CS-M56QGJ): alt kenarları en çok burada. */
+        const val TABS_BOTTOM = 0.12
+
+        /** Sekmelerin otomatik alanı (yazıdan bir karo geniş) en çok burada biter ([reads]). */
+        const val TABS_REGION = 0.2
+
+        /**
+         * Haritanın tuş çubuğu ya da sekmeleri mi: bütün parçalar BÜYÜK HARFLİ tuş çubuğu komutu ("RECENTER", "SET
+         * DESTINATION X", "RECENTER L3", "EXIT") ya da karenin üstündeki sekme adı ("JASON & LUCIA", "MAP", "BRIEF";
+         * [UiCommands.isMapTabs]). Sol görev listesi, dükkân ve duraklatma menülerinin satırları değildir (tuş simgesi
+         * taşısalar da). Mac/iPhone (isMapBar) ve Windows (IsMapBar) aynı; ortak deneme dosyası map-card-kind.json.
+         */
+        fun isMapBar(paragraphs: List<String>, box: TextBox?): Boolean {
+            val lines = paragraphs.map { IconText.plain(it).trim() }.filter { line -> line.any { it.isLetter() } }
+            val top = box != null && box.bottom <= TABS_BOTTOM
+            return lines.isNotEmpty() && lines.all { line ->
+                line == line.uppercase(Locale.ROOT) && (ButtonPrompts.isPrompt(line) || UiCommands.translateCommand(line) != null ||
+                    (top && UiCommands.isMapTabs(line)))
+            }
+        }
+
+        /**
+         * Dedektörün menü durumunda bulduğu alanın türü (CS-M56QGJ, Windows beta.135): menüler kapalıyken harita açıksa tuş
+         * çubuğu ve sekmeler ([isMapBar]) yardımdır, "Tuş ipuçlarını da çevir" açıkken çevrilir. Menü sayılıp atılıyor, menü
+         * durumu düşünce çevriliyordu: ekranda bir var bir yoktu. Menüler açıksa ve harita dışında menüdür. Mac/iPhone
+         * (menuKind) ve Windows (MenuKind) aynı.
+         */
+        fun menuKind(paragraphs: List<String>, box: TextBox?, map: Boolean, menusOn: Boolean): ScreenTextKind =
+            if (map && !menusOn && isMapBar(paragraphs, box)) HELP else MENU
 
         /**
          * Tuş çubuğu satırı (#1662: Görev ve İpuçları › "Tuş ipuçlarını da çevir" kapalıyken çevrilmez): tuş simgeli ya da

@@ -72,18 +72,23 @@ final class ButtonBarSwitchTests: XCTestCase {
 
     /// RegionWatcher'ın okuma yolu: kapalı türün alanı okunmaz, tuş çubuğu atılır, aday kurulur, türü kapalıysa çizilmez.
     /// Çizilen alanların paragrafları.
-    private func drawn(buttonPrompts: Bool, map: Bool = false, untitled: Bool = false) throws -> [String: [String]] {
+    /// `inMenu`: dedektör menü durumunda, tuş çubuğu ve sekmeler menü alanı (CS-M56QGJ).
+    private func drawn(buttonPrompts: Bool, map: Bool = false, untitled: Bool = false, inMenu: Bool = false,
+                       menus: Bool = false) throws -> [String: [String]] {
         let allows: (ScreenTextKind) -> Bool = { kind in
             switch kind {
             case .help: buttonPrompts
-            case .menu, .other: false
+            case .menu: menus
+            case .other: false
             default: true
             }
         }
         let (image, areas) = try mapAreas()
         let screen = RegionWatcher.ScreenFrame(image)
         var drawn: [String: [String]] = [:]
-        for (area, read) in areas {
+        for (found, read) in areas {
+            var area = found
+            if inMenu, area.auto { area.menu = true }
             guard ScreenTextKind.reads(area, allows: allows) else { continue }
             // Kartın başlığı okumaya girmedi (CS-8H8GWC): yalnız açıklama ve ayrıntı satırları.
             let original = untitled && area.id == "auto-1" ? Reading(lines: read.lines.filter { $0.text != "LEROY'S" }) : read
@@ -94,7 +99,7 @@ final class ButtonBarSwitchTests: XCTestCase {
             let made = RegionWatcher.candidate(reading, in: area.region, frame: crop, auto: area.auto, menu: area.menu,
                                                styled: true, kind: ScreenTextKind.of(area), screen: screen, beside: false)
             if made.paragraphs.isEmpty { continue }
-            if area.auto, let kind = RegionWatcher.kind(area, made, map: map), !allows(kind) { continue }
+            if area.auto, let kind = RegionWatcher.kind(area, made, map: map, menusOn: menus), !allows(kind) { continue }
             drawn[area.id] = made.paragraphs
         }
         return drawn
@@ -137,6 +142,23 @@ final class ButtonBarSwitchTests: XCTestCase {
             XCTAssertFalse(paragraphs.contains { p in Self.barWords.contains { p.contains($0) } }, "\(id): \(paragraphs)")
         }
         XCTAssertNil(try drawn(buttonPrompts: false, map: false, untitled: true)["auto-1"])
+    }
+
+    /// CS-M56QGJ (Windows beta.135; menüler kapalı, "Tuş ipuçlarını da çevir" açık): dedektör menü durumundayken haritanın tuş
+    /// çubuğu ve sekmeleri "kapalı tür (Menu)" ile atılıyor, menü durumu düşünce çevriliyordu. Harita açıkken yardımdır;
+    /// anahtar kapalıyken ve harita dışında çevrilmez, menüler açıkken menü olarak çevrilmeyi sürdürür.
+    func testMapButtonBarAndTabsAreHelpWhileTheDetectorIsInMenuState() throws {
+        let shown = try drawn(buttonPrompts: true, map: true, inMenu: true)
+        XCTAssertTrue(shown["auto-bar"]?.contains { $0.contains("MARKER") } == true, "\(shown)")
+        XCTAssertTrue(shown["auto-2"]?.contains { $0.contains("MAP") } == true, "\(shown)")
+        XCTAssertNotNil(shown["auto-1"])
+        for off in [try drawn(buttonPrompts: false, map: true, inMenu: true), try drawn(buttonPrompts: true, map: false, inMenu: true)] {
+            XCTAssertNil(off["auto-bar"])
+            XCTAssertNil(off["auto-2"])
+        }
+        let menus = try drawn(buttonPrompts: false, map: true, inMenu: true, menus: true)
+        XCTAssertNotNil(menus["auto-bar"])
+        XCTAssertNotNil(menus["auto-2"])
     }
 
     private struct MapBarMessages: Decodable { let dropped: [[String]]; let kept: [[String]] }

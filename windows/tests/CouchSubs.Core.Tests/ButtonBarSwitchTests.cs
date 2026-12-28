@@ -89,17 +89,21 @@ public class ButtonBarSwitchTests
     /// RegionWatcher'ın okuma yolu (ReadCandidate + CommitAsync): kapalı türün alanı okunmaz, tuş çubuğu atılır, aday kurulur,
     /// türü kapalıysa çizilmez. Çizilen alanların paragrafları.
     /// </summary>
-    private static Dictionary<string, IReadOnlyList<string>> Drawn(bool buttonPrompts, bool map = false, bool untitled = false)
+    /// <remarks><paramref name="inMenu"/>: dedektör menü durumunda, tuş çubuğu ve sekmeler menü alanı (CS-M56QGJ).</remarks>
+    private static Dictionary<string, IReadOnlyList<string>> Drawn(bool buttonPrompts, bool map = false, bool untitled = false,
+                                                                   bool inMenu = false, bool menus = false)
     {
         bool Allows(ScreenTextKind kind) => kind switch
         {
             ScreenTextKind.Help => buttonPrompts,
-            ScreenTextKind.Menu or ScreenTextKind.Other => false,
+            ScreenTextKind.Menu => menus,
+            ScreenTextKind.Other => false,
             _ => true,
         };
         var drawn = new Dictionary<string, IReadOnlyList<string>>();
-        foreach (var (area, read) in MapAreas(out var image))
+        foreach (var (found, read) in MapAreas(out var image))
         {
+            var area = inMenu && found.Auto ? found with { Menu = true } : found;
             if (!ScreenTextKinds.Reads(area, Allows)) continue;
             // Kartın başlığı okumaya girmedi (CS-8H8GWC): yalnız açıklama ve ayrıntı satırları.
             var original = untitled && area.Id == "auto-1" ? new Reading([.. read.Lines.Where(line => line.Text != "LEROY'S")]) : read;
@@ -109,7 +113,7 @@ public class ButtonBarSwitchTests
             var made = RegionWatcher.MakeCandidate(reading, area.Region, RegionCropper.Crop(image, area.Region), auto: area.Auto,
                 menu: area.Menu, styled: true, kind: ScreenTextKinds.Of(area), screen: image, beside: false);
             if (made.Paragraphs.Count == 0) continue;
-            if (area.Auto && RegionWatcher.Kind(area, made, map) is { } kind && !Allows(kind)) continue;
+            if (area.Auto && RegionWatcher.Kind(area, made, map, menus) is { } kind && !Allows(kind)) continue;
             drawn[area.Id] = made.Paragraphs;
         }
         return drawn;
@@ -133,6 +137,30 @@ public class ButtonBarSwitchTests
         foreach (var (_, paragraphs) in shown)
             Assert.DoesNotContain(paragraphs, paragraph => BarWords.Any(word => paragraph.Contains(word, StringComparison.Ordinal)));
         Assert.DoesNotContain("auto-1", Drawn(buttonPrompts: false, map: false, untitled: true).Keys);
+    }
+
+    /// <summary>
+    /// CS-M56QGJ (Windows beta.135; menüler kapalı, "Tuş ipuçlarını da çevir" açık): dedektör menü durumundayken haritanın
+    /// tuş çubuğu ve sekmeleri "kapalı tür (Menu)" ile atılıyor, menü durumu düşünce çevriliyordu. Harita açıkken yardımdır;
+    /// anahtar kapalıyken ve harita dışında çevrilmez, menüler açıkken menü olarak çevrilmeyi sürdürür.
+    /// </summary>
+    [Fact]
+    public void MapButtonBarAndTabsAreHelpWhileTheDetectorIsInMenuState()
+    {
+        var shown = Drawn(buttonPrompts: true, map: true, inMenu: true);
+        Assert.True(shown.TryGetValue("auto-bar", out var bar), string.Join(" | ", shown.Keys));
+        Assert.Contains(bar, paragraph => paragraph.Contains("MARKER"));
+        Assert.True(shown.TryGetValue("auto-2", out var tabs), string.Join(" | ", shown.Keys));
+        Assert.Contains(tabs, paragraph => paragraph.Contains("MAP"));
+        Assert.Contains("auto-1", shown.Keys);
+        foreach (var off in new[] { Drawn(buttonPrompts: false, map: true, inMenu: true), Drawn(buttonPrompts: true, map: false, inMenu: true) })
+        {
+            Assert.DoesNotContain("auto-bar", off.Keys);
+            Assert.DoesNotContain("auto-2", off.Keys);
+        }
+        var menus = Drawn(buttonPrompts: false, map: true, inMenu: true, menus: true);
+        Assert.Contains("auto-bar", menus.Keys);
+        Assert.Contains("auto-2", menus.Keys);
     }
 
     [Fact]

@@ -100,7 +100,8 @@ final class MissionCardTests: XCTestCase {
         XCTAssertTrue(ScreenTranslation.isWords("Go home"))
     }
 
-    /// Menüler kapalıyken kart boyundaki menü alanı "Görev ve hedef yazısı" açıksa okunur; ekranı kaplayan menü okunmaz.
+    /// Menüler kapalıyken kart boyundaki menü alanı "Görev ve hedef yazısı" ya da "Tuş ipuçlarını da çevir" açıksa okunur
+    /// (haritanın tuş çubuğu ve sekmeleri, CS-M56QGJ); ekranı kaplayan menü okunmaz.
     func testMenuAreaIsReadForMapCardsOnlyWhenMissionsAreOn() {
         var settings = UserSettings()
         settings.autoScreenText = true
@@ -111,8 +112,17 @@ final class MissionCardTests: XCTestCase {
         wide.region = CropRegion(top: 0.1, bottom: 0.9, left: 0.05, right: 0.95)
         XCTAssertTrue(ScreenTextKind.reads(small, allows: settings.screenTextAllows))
         XCTAssertFalse(ScreenTextKind.reads(wide, allows: settings.screenTextAllows))
+        // Haritanın sekme şeridi ekran boyunca uzanır (gta6-harita-kart karesindeki alan).
+        var tabs = small
+        tabs.region = CropRegion(top: 0, bottom: 0.139, left: 0.1875, right: 1)
+        XCTAssertTrue(ScreenTextKind.reads(tabs, allows: settings.screenTextAllows))
         settings.screenTextMission = false
+        XCTAssertTrue(ScreenTextKind.reads(small, allows: settings.screenTextAllows))
+        settings.screenTextHelp = false
         XCTAssertFalse(ScreenTextKind.reads(small, allows: settings.screenTextAllows))
+        settings.screenTextMission = true
+        XCTAssertTrue(ScreenTextKind.reads(small, allows: settings.screenTextAllows))
+        XCTAssertFalse(ScreenTextKind.reads(tabs, allows: settings.screenTextAllows))
         // Ana anahtar kapalıyken türler uygulanmaz.
         settings.autoScreenText = false
         XCTAssertTrue(ScreenTextKind.reads(wide, allows: settings.screenTextAllows))
