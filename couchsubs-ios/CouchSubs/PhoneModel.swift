@@ -2397,6 +2397,8 @@ final class PhoneModel: ObservableObject {
         watcher.onAutoRejected = { [weak self] id in self?.screenTextDetector?.reject(id) }
         // Menüde okunan tuş ipucu ya da görev/HUD yazısı menü bileşeni sayılmaz (#1240).
         watcher.onAutoHud = { [weak self] id in self?.screenTextDetector?.markHud(id) }
+        // Haritanın yazısı ekranda durdukça dedektör yazıyı menüdeki gibi arar (CS-37EEVX).
+        watcher.onMap = { [weak self] shown in self?.screenTextDetector?.noteMap(shown, now: SubtitleStabilizer.uptimeMs()) }
         // Konsolun ana ekranı görülünce paketten tanınan oyun bırakılır (#1576: GTA 6'dan Lies of P'ye geçilince GTA 6'nın
         // alanları ve telefon araması sürüyordu). Windows ve Android aynı.
         watcher.onTextRead = { [weak self] text in

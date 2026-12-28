@@ -337,10 +337,8 @@ public final class RegionWatcher {
     public var translatesUiCommands = false
     /// Bir alanın haritanın yazısını son okuduğu an (`mapText`).
     private var mapTextAt: Int?
-    /// Son okuması haritanın yazısı olan alanlar (`mapText`); alan başka yazı okuyunca ya da kalkınca çıkar.
-    private var mapAreas = Set<String>()
-    /// `mapTextAt`'in altyazı hattından okunan kopyası (`mapRecentlyRead`; başka iş parçacığından okunur).
-    private var mapSeenAt: Int?
+    /// Haritanın yazısını okuyan alanlar (`mapText`, `mapRecentlyRead`); altyazı hattı başka iş parçacığından okur, `mapLock` ile.
+    private var mapWatch = MapWatch()
     /// Haritanın görev kartı en son ne zaman tanındı (`mapShown`).
     private var cardSeenAt: Int?
     private let mapLock = NSLock()
@@ -406,6 +404,9 @@ public final class RegionWatcher {
     public var onPage: ((TextBox) -> Bool)?
     /// Otomatik alan okundu ama yazı yok ya da gürültü (`ScreenTextNoise`): alanın kimliği (`ScreenTextDetector.reject`).
     public var onAutoRejected: ((String) -> Void)?
+    /// Harita ekranda mı (`MapWatch`): harita açıkken her tur sonunda true, kapandığı turda bir kez false. Uygulama dedektöre
+    /// iletir (`ScreenTextDetector.noteMap`): menü durumu harita durdukça sürer.
+    public var onMap: ((Bool) -> Void)?
     /// Menü durumundaki otomatik alanın yazısı tuş ipucu ya da görev/HUD yazısı (`ScreenTextKind.isHud`): alanın kimliği.
     /// Dedektör bu alanı menü bileşeni saymaz (`ScreenTextDetector.markHud`, #1240).
     public var onAutoHud: ((String) -> Void)?
@@ -522,7 +523,8 @@ public final class RegionWatcher {
         let time = now()
         // Altyazı okuması sırada bekliyorsa (ya da okuyucu takılıysa) ek alanlar seyrek okunur: altyazı her zaman önce.
         let interval = (areas.contains { $0.auto || InfoBox.isBox($0.id) } ? min(intervalMs, Self.autoIntervalMs) : intervalMs) * slowdown()
-        let manualDue = (!areas.isEmpty || states.values.contains(where: \.holdsBox) || (locksScreen && screenLock.holds))
+        // Haritanın yazısını okuyan alan kalktıysa boş tur da atılır: harita kapanmış sayılır (`MapWatch`).
+        let manualDue = (!areas.isEmpty || states.values.contains(where: \.holdsBox) || (locksScreen && screenLock.holds) || mapRecentlyRead)
             && (lastPass.map { time - $0 >= interval } ?? true)
         let phone = phoneSession
         let phoneDue = phone?.beginIfDue(time) ?? false
@@ -557,7 +559,8 @@ public final class RegionWatcher {
         server.regionsAlive()
         defer { server.regionsAlive() }
         // Ayarlar'da kapalı türün alanı (menü, hazır yardım/mesaj alanı, görev satırı) okunmaz; kutusu kalkar.
-        let offered = all.filter { area in ScreenTextKind.reads(area, allows: allows) }
+        let onMap = mapRecentlyRead
+        let offered = all.filter { area in ScreenTextKind.reads(area, map: onMap, allows: allows) }
         let areas = Self.yieldingPresets(offered, map: mapRecentlyRead)
         let ids = Set(areas.map(\.id))
         infoBox = all.first { InfoBox.isBox($0.id) }?.region
@@ -588,7 +591,7 @@ public final class RegionWatcher {
             if state.holdsBox { emit(id, text: "", box: nil, lineHeight: nil) }
             states[id] = nil
         }
-        keepMapAreas(ids)
+        keepMapAreas(ids, offered: Set(all.map(\.id)))
         consoleLines = consoleLines.filter { ids.contains($0.key) }
         consoleHeld = consoleHeld.filter { ids.contains($0) }
         refreshConsole()
@@ -597,7 +600,10 @@ public final class RegionWatcher {
         let screen = ScreenFrame(frame, timing: timing)
         for area in ownAreasLast(areas) {
             guard session == started else { return }
-            if OwnAreas.isOwn(area), yieldOwn(area) { continue }
+            if OwnAreas.isOwn(area), yieldOwn(area) {
+                mapLock.withLock { mapWatch.release(area.id) }
+                continue
+            }
             await visit(area, frame: frame, screen: screen, session: started)
             if readsAcrossOwn(area) {
                 let state = states[area.id]
@@ -606,6 +612,7 @@ public final class RegionWatcher {
             server.regionsAlive()
         }
         guard session == started else { return }
+        settleMap()
         defer { retainShown() }
         guard locksScreen else { return }
         // Ekran kilidi turun bütün ekran yazısına bakar (`ScreenLock`): kilitlenir, açılır ya da bekleyen yazı güncellenir.
@@ -844,6 +851,7 @@ public final class RegionWatcher {
             // Hazır alanda arayüz kutusu yok (PS5 ana ekranı, başka oyun, oyun dünyası): OCR çalışmaz. İz unutulur: sonraki
             // tur görüntü değişmese de yeniden bakar, panel aynı yazıyla dönünce yeniden okunur.
             state.signature = nil
+            mapLock.withLock { mapWatch.lose(area.id) }
             state.panelMisses += 1
             consoleLines[area.id] = nil
             if !state.shown.isEmpty, state.panelMisses < Self.panelMissTurns {
@@ -895,7 +903,8 @@ public final class RegionWatcher {
         }
         guard let whole = read.map({ $0.lacksPlaces && Self.needsPlaces(area) ? Reading.empty : $0 }) else {
             // OCR hatası boş alan değildir. Eski kutuyu koru; aynı kareyi sonraki normal turda yeniden oku.
-            // Başarısız kare, önceki adayın kararlılığını da doğrulayamaz.
+            // Başarısız kare, önceki adayın kararlılığını da doğrulayamaz. Haritanın yazısı da doğrulanmadı: yalnız süre işler.
+            mapLock.withLock { mapWatch.release(area.id) }
             state.signature = nil
             state.lastRead = nil
             state.candidate = nil
@@ -2274,6 +2283,8 @@ public final class RegionWatcher {
             state.renderedLineHeight = nil
             states[area.id] = state
             ownYield.reject(area.id, now: now())
+            // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
+            mapLock.withLock { mapWatch.release(area.id) }
             onAutoRejected?(area.id)
             return
         }
@@ -2533,41 +2544,51 @@ public final class RegionWatcher {
     static let rowPaintShift = 0.02
 
     /// Haritanın yazısı okunduktan sonra kendi alanlar bu kadar süre harita sayılır (`mapText`; ms).
-    static let mapTextHoldMs = 3000
+    static let mapTextHoldMs = MapWatch.holdMs
 
     /// Haritanın yazısı okundu mu (#1385, #1664): okunan yazı haritanın yazısıysa (`UiCommands.isMapScreen`), son okuması
     /// haritanın yazısı olan bir alan hâlâ ekrandaysa ya da son `mapTextHoldMs` içinde bir alan haritanın yazısını okuduysa
     /// true; ikiz kutu çizilmez, satırın yeri örtülür. Harita düzenini (`ExtraArea.map`) bulan dedektör yanda koyu liste
     /// paneli arar; kendi alanlarda hiç yok, harita yalnız kart ve tuş çubuğuyla açıkken (#1664, beta.121 Windows) otomatik
     /// alanda da bulunmuyordu; kartlar haritanın üstünde ikiz kutulara, tuş çubuğu satırı arkasındaki koyu denizin ikizine
-    /// çiziliyordu. Tuş çubuğu okunduktan sonra yazısı yerinde durup yeniden okunmasa da harita sürer. `area` verilmezse
-    /// yalnız süre tutulur. Windows (MapText) ve Android (mapText) aynı.
+    /// çiziliyordu. Tuş çubuğu okunduktan sonra yazısı yerinde durup yeniden okunmasa da harita sürer; çubuğu yarım okuyan
+    /// alan (`UiCommands.mentionsMapBar`) haritayı bırakmaz. `area` verilmezse yalnız süre tutulur. Windows (MapText) ve
+    /// Android (mapText) aynı.
     func mapText(_ paragraphs: [String], area: String? = nil) -> Bool {
         let time = now()
         if UiCommands.isMapScreen(paragraphs) {
             mapTextAt = time
-            mapLock.withLock { mapSeenAt = time }
-            if let area, mapAreas.isEmpty, mapAreas.insert(area).inserted {
+            if mapLock.withLock({ mapWatch.read(area, now: time) }), let area {
                 onLog?("ek alan \(area): haritanın yazısı okundu, harita sayılıyor (ikiz kutu yok)")
             }
             return true
         }
-        if let area { mapAreas.remove(area) }
-        if !mapAreas.isEmpty { return true }
+        let held = mapLock.withLock {
+            if let area, !(mapWatch.areas.contains(area) && UiCommands.mentionsMapBar(paragraphs)) { mapWatch.lose(area) }
+            return !mapWatch.areas.isEmpty
+        }
+        if held { return true }
         guard let at = mapTextAt else { return false }
         return time - at <= Self.mapTextHoldMs
     }
 
-    /// Son `mapTextHoldMs` içinde bir alan haritanın yazısını ("RECENTER", "SET DESTINATION", "ADD MARKER";
-    /// `UiCommands.isMapScreen`) okudu: ekranda harita var. Altyazı hattı bu sırada satırları menüdeki gibi bekletir
+    /// Ekranda harita var (`MapWatch`): bir alan haritanın yazısını ("RECENTER", "SET DESTINATION", "ADD MARKER";
+    /// `UiCommands.isMapScreen`) okudu ve yazı yerinde duruyor. Altyazı hattı bu sırada satırları menüdeki gibi bekletir
     /// (`MenuHeldSender`). Dedektör yan liste paneli olmayan haritayı menü saymıyordu (#1664); harita açıkken altyazı alanına
     /// düşen yer adları ("Tequesta Retreat", "Gambit Bay", "Little Cuba", kesik "horn Station Garag") altyazı sanılıp
-    /// çevriliyordu (GitHub #1735, Windows beta.123 günlüğü 7 Ara). Yalnız süreye bakılır: haritanın yazısını okumuş hazır
-    /// alan sonra boş okununca listede kalabildiği için (`mapText`) altyazıyı uzun süre bekletmesin. Windows
-    /// (MapRecentlyRead) ve Android (mapRecentlyRead) aynı.
+    /// çevriliyordu (GitHub #1735, Windows beta.123 günlüğü 7 Ara). Yazı gidince aynı turda biter; tur dönmüyorsa son okumadan
+    /// `mapTextHoldMs` sonra. Windows (MapRecentlyRead) ve Android (mapRecentlyRead) aynı.
     public var mapRecentlyRead: Bool {
         let time = now()
-        return mapLock.withLock { mapSeenAt.map { time - $0 <= Self.mapTextHoldMs } ?? false }
+        return mapLock.withLock { mapWatch.shown(now: time) }
+    }
+
+    /// Tur bitti: harita sürüyor mu, bu turda kapandı mı (`MapWatch.settle`) uygulamaya bildirilir.
+    private func settleMap() {
+        let time = now()
+        guard let shown = mapLock.withLock({ mapWatch.settle(now: time) }) else { return }
+        if !shown { onLog?(MapWatch.closedLine) }
+        onMap?(shown)
     }
 
     /// Haritanın görev kartı tanındıktan sonra bu kadar süre harita açık sayılır (`mapShown`; ms). CS-8H8GWC: kart
@@ -2579,15 +2600,15 @@ public final class RegionWatcher {
     /// türü seçmek için; `mapText`'in süresini uzatmaz. Windows (MapShown) ve Android (mapShown) aynı.
     func mapShown(_ area: ExtraArea) -> Bool {
         let time = now()
-        if area.map || !mapAreas.isEmpty { return true }
+        if area.map || mapLock.withLock({ !mapWatch.areas.isEmpty }) { return true }
         if let at = mapTextAt, time - at <= Self.mapTextHoldMs { return true }
         if let at = cardSeenAt, time - at <= Self.mapCardHoldMs { return true }
         return false
     }
 
-    /// Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (`mapText`).
-    func keepMapAreas(_ ids: Set<String>) {
-        mapAreas = mapAreas.filter { ids.contains($0) }
+    /// Artık okunmayan alanlar haritanın yazısını okuyan alanlardan çıkar (`mapText`); `offered`: yol verenler dahil önerilenler.
+    func keepMapAreas(_ ids: Set<String>, offered: Set<String> = []) {
+        mapLock.withLock { mapWatch.keep(ids, offered: offered) }
     }
 
     /// Satır başına sabit çizim kipi (#1365 beta.105, #1364'ün satır farkının devamı): kip her okumada boş alana bakılarak
@@ -3060,9 +3081,8 @@ public final class RegionWatcher {
         autoSeen.removeAll()
         rowPaints.removeAll()
         mapTextAt = nil
-        mapLock.withLock { mapSeenAt = nil }
+        mapLock.withLock { mapWatch = MapWatch() }
         cardSeenAt = nil
-        mapAreas.removeAll()
         observed.removeAll()
         rejectedKeys.removeAll()
         ownYield = OwnAreaYield()

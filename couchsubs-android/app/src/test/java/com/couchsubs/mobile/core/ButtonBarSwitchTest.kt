@@ -131,7 +131,7 @@ class ButtonBarSwitchTest {
         val drawn = mutableMapOf<String, List<String>>()
         for ((found, read) in mapAreas()) {
             val area = if (inMenu && found.auto) found.copy(menu = true) else found
-            if (!ScreenTextKind.reads(area, allows)) continue
+            if (!ScreenTextKind.reads(area, allows = allows)) continue
             // Kartın başlığı okumaya girmedi (CS-8H8GWC): yalnız açıklama ve ayrıntı satırları.
             val original = if (untitled && area.id == "auto-1") Reading(read.lines.filter { it.text != "LEROY'S" }) else read
             // Harita açıkken hazır mesaj alanı tuş çubuğunu okumaz (#1717, CS-YE6CTV); RegionWatcher ile aynı.

@@ -48,13 +48,15 @@ public static class ScreenTextKinds
     /// "Tuş ipuçlarını da çevir" açıksa okunur: haritada açılan görev kartı, haritanın tuş çubuğu ve sekmeleri menü sayılan
     /// ekranda durur; bunlardan biri değilse çizilmez (bkz. RegionWatcher.Kind, <see cref="MenuKind"/>). Sekmelerin alanı
     /// ekran boyunca uzanır; karenin en üst şeridinde (<see cref="TabsRegion"/>) genişliğe bakılmaz.
+    /// <paramref name="map"/>: harita ekranda (<see cref="RegionWatcher.MapRecentlyRead"/>); kart haritanın yazılarıyla tek geniş
+    /// alanda bulunabildiği için boya bakılmaz.
     /// </summary>
-    public static bool Reads(WatchedArea area, Func<ScreenTextKind, bool> allows)
+    public static bool Reads(WatchedArea area, Func<ScreenTextKind, bool> allows, bool map = false)
     {
         if (Of(area) is not { } kind || allows(kind)) return true;
         var region = area.Region;
         if (kind != ScreenTextKind.Menu || !(allows(ScreenTextKind.Mission) || allows(ScreenTextKind.Help))) return false;
-        return (region.Right - region.Left <= MissionCard.MaxWidth && region.Bottom - region.Top <= 0.5)
+        return map || (region.Right - region.Left <= MissionCard.MaxWidth && region.Bottom - region.Top <= 0.5)
                || (allows(ScreenTextKind.Help) && region.Bottom <= TabsRegion);
     }
 
@@ -173,11 +175,12 @@ public static class ScreenTextKinds
     /// <summary>
     /// Dedektörün menü durumunda bulduğu alanın türü (CS-M56QGJ, Windows beta.135): menüler kapalıyken harita açıksa tuş
     /// çubuğu ve sekmeler (<see cref="IsMapBar"/>) yardımdır, "Tuş ipuçlarını da çevir" açıkken çevrilir. Menü sayılıp
-    /// atılıyor, menü durumu düşünce çevriliyordu: ekranda bir var bir yoktu. Menüler açıksa ve harita dışında menüdür.
-    /// Mac/iPhone ve Android (menuKind) aynı.
+    /// atılıyor, menü durumu düşünce çevriliyordu: ekranda bir var bir yoktu. Tuş çubuğu yanındaki yer adıyla ya da harf okunan
+    /// tuş simgesiyle ("2D VIEW TR") tek alanda okununca da öyledir (<see cref="UiCommands.MentionsMapBar"/>). Menüler açıksa ve
+    /// harita dışında menüdür. Mac/iPhone ve Android (menuKind) aynı.
     /// </summary>
     internal static ScreenTextKind MenuKind(IReadOnlyList<string> paragraphs, TextBox? box, bool map, bool menusOn) =>
-        map && !menusOn && IsMapBar(paragraphs, box) ? ScreenTextKind.Help : ScreenTextKind.Menu;
+        map && !menusOn && (IsMapBar(paragraphs, box) || UiCommands.MentionsMapBar(paragraphs)) ? ScreenTextKind.Help : ScreenTextKind.Menu;
 
     /// <summary>
     /// Tuş çubuğu satırı (#1662: Görev ve İpuçları › "Tuş ipuçlarını da çevir" kapalıyken çevrilmez): tuş simgeli ya da tuş

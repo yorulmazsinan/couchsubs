@@ -5076,6 +5076,8 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
             var detector = screenText;
             regionWatcher.Rejected = detector is null ? null : detector.Reject;
             regionWatcher.Hud = detector is null ? null : detector.MarkHud;
+            // Haritanın yazısı ekranda durdukça dedektör yazıyı menüdeki gibi arar (CS-37EEVX).
+            regionWatcher.OnMap = detector is null ? null : shown => detector.NoteMap(shown, Environment.TickCount64);
             regionWatcher.OnPage = detector is null ? null : detector.OnPage;
             regionWatcher.PackLookup = PacksActive && !demoMode ? FindInEnabledPacks : null;
             regionWatcher.SkipsTurkish = settings.TargetLanguage == "tr";

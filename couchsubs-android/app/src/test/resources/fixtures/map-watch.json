@@ -1,0 +1,1243 @@
+{
+  "note": "Haritanin acik kalma durumu (MapWatch) ve gercek harita karelerinde gorev karti (CS-37EEVX, CS-M56QGJ). lives: tur tur adimlar; read: haritanin yazisini okuyan alanlar, lose: baska yazi ya da bos okuyan alanlar, release: yol veren alanlar, ids/offered: turda okunan ve onerilen alanlar; settle: tur sonu (true suruyor, false kapandi, null henuz belli degil), shown: tur sonunda harita ekranda mi. scenes: kare once kartsiz (patch.from karosundan baslayan parca patch.to karolarina kopyalanir) mapMs, sonra kartiyla cardMs durur; black: siyah seviyesi bu kadar yukseltilir (yakalama programi); own: tus cubugunu okuyan kendi ek alan [sol, ust, sag, alt], null ise oyunun hazir alanlari; card: kart acikken bir kez cizilmesi gereken yazilar.",
+  "lives": [
+    {
+      "name": "degismeyen cubuk yeniden okunmasa da harita surer, alan bos okununca ayni turda kapanir",
+      "steps": [
+        {
+          "at": 0,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "read": [
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 2000,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 8000,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 8500,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "lose": [
+            "auto-1"
+          ],
+          "settle": false,
+          "shown": false
+        },
+        {
+          "at": 9000,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "settle": null,
+          "shown": false
+        }
+      ]
+    },
+    {
+      "name": "cubugun alani okunmadan kalkti (artik onerilmiyor): baska alan bir tur beklenir, sonra kapanir",
+      "steps": [
+        {
+          "at": 0,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "read": [
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 500,
+          "ids": [],
+          "offered": [],
+          "settle": null,
+          "shown": true
+        },
+        {
+          "at": 1000,
+          "ids": [],
+          "offered": [],
+          "settle": false,
+          "shown": false
+        },
+        {
+          "at": 1500,
+          "ids": [],
+          "offered": [],
+          "settle": null,
+          "shown": false
+        }
+      ]
+    },
+    {
+      "name": "kart acildi, alanlar yeniden kuruldu: cubuk bir tur sonra baska alanda okundu, harita kapanmaz",
+      "steps": [
+        {
+          "at": 0,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "read": [
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 500,
+          "ids": [
+            "auto-7"
+          ],
+          "offered": [
+            "auto-7"
+          ],
+          "settle": null,
+          "shown": true
+        },
+        {
+          "at": 1000,
+          "ids": [
+            "auto-7",
+            "auto-9"
+          ],
+          "offered": [
+            "auto-7",
+            "auto-9"
+          ],
+          "read": [
+            "auto-9"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 9000,
+          "ids": [
+            "auto-7",
+            "auto-9"
+          ],
+          "offered": [
+            "auto-7",
+            "auto-9"
+          ],
+          "settle": true,
+          "shown": true
+        }
+      ]
+    },
+    {
+      "name": "alan yeni kimlikle ayni turda yeniden okundu: harita kapanmaz",
+      "steps": [
+        {
+          "at": 0,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "auto-1"
+          ],
+          "read": [
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 500,
+          "ids": [
+            "auto-2"
+          ],
+          "offered": [
+            "auto-2"
+          ],
+          "read": [
+            "auto-2"
+          ],
+          "settle": true,
+          "shown": true
+        }
+      ]
+    },
+    {
+      "name": "hazir alan otomatik alana yol verdi: sure isler, cubuk otomatik alanda okununca surer",
+      "steps": [
+        {
+          "at": 0,
+          "ids": [
+            "preset-phone"
+          ],
+          "offered": [
+            "preset-phone"
+          ],
+          "read": [
+            "preset-phone"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 500,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "preset-phone",
+            "auto-1"
+          ],
+          "settle": null,
+          "shown": true
+        },
+        {
+          "at": 1000,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "preset-phone",
+            "auto-1"
+          ],
+          "read": [
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 9000,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "preset-phone",
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        }
+      ]
+    },
+    {
+      "name": "yol veren alandan sonra cubugu kimse okumadi: son okumadan 3 sn sonra kapanir",
+      "steps": [
+        {
+          "at": 0,
+          "ids": [
+            "preset-phone"
+          ],
+          "offered": [
+            "preset-phone"
+          ],
+          "read": [
+            "preset-phone"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 3000,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "preset-phone",
+            "auto-1"
+          ],
+          "settle": null,
+          "shown": true
+        },
+        {
+          "at": 3500,
+          "ids": [
+            "auto-1"
+          ],
+          "offered": [
+            "preset-phone",
+            "auto-1"
+          ],
+          "settle": null,
+          "shown": false
+        }
+      ]
+    },
+    {
+      "name": "iki alan okuyor: biri birakinca harita surer, kendi alan yol verince otekinin bos okumasi kapatir",
+      "steps": [
+        {
+          "at": 0,
+          "ids": [
+            "own",
+            "auto-1"
+          ],
+          "offered": [
+            "own",
+            "auto-1"
+          ],
+          "read": [
+            "own",
+            "auto-1"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 500,
+          "ids": [
+            "own",
+            "auto-1"
+          ],
+          "offered": [
+            "own",
+            "auto-1"
+          ],
+          "lose": [
+            "own"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 1000,
+          "ids": [
+            "own",
+            "auto-1"
+          ],
+          "offered": [
+            "own",
+            "auto-1"
+          ],
+          "read": [
+            "own"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 1500,
+          "ids": [
+            "own",
+            "auto-1"
+          ],
+          "offered": [
+            "own",
+            "auto-1"
+          ],
+          "release": [
+            "own"
+          ],
+          "settle": true,
+          "shown": true
+        },
+        {
+          "at": 2000,
+          "ids": [
+            "own",
+            "auto-1"
+          ],
+          "offered": [
+            "own",
+            "auto-1"
+          ],
+          "lose": [
+            "auto-1"
+          ],
+          "settle": false,
+          "shown": false
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "name": "menu kendiliginden acildi, 5 sn sonra bitiyordu",
+      "frame": "gta6-harita-kart",
+      "black": 0,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "mapMs": 8000,
+      "cardMs": 4000,
+      "card": [
+        "Nautical-themed souvenir store selling accessories and summer wear."
+      ]
+    },
+    {
+      "name": "siyahi yuksek yakalama: kart sagindan kesik okunuyordu",
+      "frame": "gta6-harita-kart",
+      "black": 20,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "mapMs": 8000,
+      "cardMs": 4000,
+      "card": [
+        "Nautical-themed souvenir store selling accessories and summer wear."
+      ]
+    },
+    {
+      "name": "siyahi yuksek yakalama: kart hic onerilmiyordu",
+      "frame": "gta6-1717-kart-hitnrun",
+      "black": 20,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "mapMs": 8000,
+      "cardMs": 4000,
+      "card": [
+        "New activity",
+        "Hit 'n' Run VC regularly meet at this gas station in La Perle for illegal street races through Vice City."
+      ]
+    },
+    {
+      "name": "kart az sayida yeni blok: kilitli duzende cizilmiyordu",
+      "frame": "gta6-1717-kart-dimez",
+      "black": 0,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "mapMs": 8000,
+      "cardMs": 4000,
+      "card": [
+        "WATCH THE REAL DIMEZ",
+        "Join Dre'Quan and watch the Real Dimez perform their new track at the Jack of Hearts."
+      ]
+    },
+    {
+      "name": "kart haritanin cizgileriyle tek bilesen",
+      "frame": "gta6-1717-kart-casa",
+      "black": 0,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "mapMs": 8000,
+      "cardMs": 4000,
+      "card": [
+        "Safe code: 1680",
+        "Yasmani is after a buffalo skull chain that's stored in a safe here."
+      ]
+    },
+    {
+      "name": "menu kendiliginden acildi, menuler kapaliyken kart genis alanda",
+      "frame": "gta6-1717-kart-donovan",
+      "black": 20,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "mapMs": 8000,
+      "cardMs": 4000,
+      "card": [
+        "Safe code: 0104",
+        "Yasmani is after an amethyst necklace that's stored in a safe here."
+      ]
+    },
+    {
+      "name": "cubugu kendi ek alan okuyor",
+      "frame": "gta6-1717-kart-richardson",
+      "black": 0,
+      "own": [
+        0.8,
+        0.68,
+        0.99,
+        0.98
+      ],
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          8,
+          5
+        ]
+      },
+      "mapMs": 8000,
+      "cardMs": 4000,
+      "card": [
+        "Safe code: 6815",
+        "Yasmani is after a diamond ring that's stored in a safe here."
+      ]
+    }
+  ],
+  "appeared": [
+    {
+      "name": "harita kilitliyken acilan kartin aciklamasi (5 blokta 1 yeni)",
+      "old": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        }
+      ],
+      "new": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond ring that is stored in a safe here",
+          "box": [
+            0.546,
+            0.54,
+            0.791,
+            0.6
+          ]
+        }
+      ],
+      "expected": true
+    },
+    {
+      "name": "yeni kisa etiket kucuk degisikliktir",
+      "old": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        }
+      ],
+      "new": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "thompson ave",
+          "box": [
+            0.6,
+            0.4,
+            0.7,
+            0.43
+          ]
+        }
+      ],
+      "expected": false
+    },
+    {
+      "name": "ayni paragraf bir harf farkli okundu",
+      "old": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond ring that is stored in a safe here",
+          "box": [
+            0.546,
+            0.54,
+            0.791,
+            0.6
+          ]
+        }
+      ],
+      "new": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond rlng that is stored in a safe here",
+          "box": [
+            0.546,
+            0.54,
+            0.791,
+            0.6
+          ]
+        }
+      ],
+      "expected": false
+    },
+    {
+      "name": "paragrafin yerinde baska uzun yazi: yer ayni, bu kural degil",
+      "old": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond ring that is stored in a safe here",
+          "box": [
+            0.546,
+            0.54,
+            0.791,
+            0.6
+          ]
+        }
+      ],
+      "new": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "help delivering product for customers across the whole county today",
+          "box": [
+            0.546,
+            0.535,
+            0.795,
+            0.605
+          ]
+        }
+      ],
+      "expected": false
+    },
+    {
+      "name": "once yarisi okunan paragrafin butunu",
+      "old": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond ring",
+          "box": [
+            0.546,
+            0.54,
+            0.7,
+            0.565
+          ]
+        }
+      ],
+      "new": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond ring that is stored in a safe here",
+          "box": [
+            0.546,
+            0.54,
+            0.791,
+            0.6
+          ]
+        }
+      ],
+      "expected": false
+    },
+    {
+      "name": "ayni paragraf baska yerde (kaydirma ayri kural)",
+      "old": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond ring that is stored in a safe here",
+          "box": [
+            0.546,
+            0.54,
+            0.791,
+            0.6
+          ]
+        }
+      ],
+      "new": [
+        {
+          "key": "map",
+          "box": [
+            0.45,
+            0.035,
+            0.48,
+            0.065
+          ]
+        },
+        {
+          "key": "brief",
+          "box": [
+            0.5,
+            0.035,
+            0.54,
+            0.065
+          ]
+        },
+        {
+          "key": "recenter",
+          "box": [
+            0.9,
+            0.75,
+            0.96,
+            0.78
+          ]
+        },
+        {
+          "key": "add marker",
+          "box": [
+            0.89,
+            0.85,
+            0.967,
+            0.88
+          ]
+        },
+        {
+          "key": "exit",
+          "box": [
+            0.935,
+            0.945,
+            0.96,
+            0.975
+          ]
+        },
+        {
+          "key": "yasmani is after a diamond ring that is stored in a safe here",
+          "box": [
+            0.546,
+            0.2,
+            0.791,
+            0.26
+          ]
+        }
+      ],
+      "expected": false
+    }
+  ]
+}
