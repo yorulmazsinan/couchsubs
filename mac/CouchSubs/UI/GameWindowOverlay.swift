@@ -200,7 +200,8 @@ final class GameWindowOverlayController {
         state.gameFullScreen = NSScreen.screens.contains { area.contains($0.frame) }
         state.gameTopmost = game.level > 0
         state.layerTopmost = panel.level.rawValue > 0
-        let mine = above.first { $0.id == CGWindowID(panel.windowNumber) }
+        let number = GameLayerOrder.windowID(panel.windowNumber)
+        let mine = above.first { $0.id == number }
         state.layerAbove = mine != nil
         state.layer = mine?.bounds
         state.target = game.bounds
@@ -210,15 +211,15 @@ final class GameWindowOverlayController {
     /// Panelin katı ve sırası: oyunun programı öndeyken yüzen kat (oyun penceresinin kendi katı daha yüksekse o); değilken
     /// oyun penceresinin katında, hemen önünde. Değişiklik gerektiyse true.
     private func arrange(_ panel: NSPanel, over id: CGWindowID, level: Int, above: [WindowAbove]) -> Bool {
-        let number = CGWindowID(panel.windowNumber)
         let wanted = NSWindow.Level(rawValue: front ? max(NSWindow.Level.floating.rawValue, level) : level)
         let moved = panel.level != wanted
         if moved { panel.level = wanted }
+        // İlk gösterimden önce panelin numarası yoktur (#1989).
+        let layer = GameLayerOrder.windowID(panel.windowNumber)
+        guard moved || !panel.isVisible || GameLayerOrder.needsOrder(front: front, layer: layer, above: above.map(\.id)) else { return false }
         if front {
-            guard moved || !panel.isVisible || !above.contains(where: { $0.id == number }) else { return false }
             panel.orderFrontRegardless()
         } else {
-            guard moved || !panel.isVisible || above.last?.id != number else { return false }
             panel.order(.above, relativeTo: Int(id))
         }
         return true

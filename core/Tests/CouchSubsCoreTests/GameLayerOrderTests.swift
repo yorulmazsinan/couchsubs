@@ -54,6 +54,23 @@ final class GameLayerOrderTests: XCTestCase {
         }
     }
 
+    /// Panelin numarası ilk gösterimden önce -1'dir; işaretsiz sayıya çevirmek uygulamayı çökertiyordu (#1989).
+    func testLayerThatWasNeverShownHasNoNumberAndIsBroughtForward() {
+        XCTAssertNil(GameLayerOrder.windowID(-1))
+        XCTAssertNil(GameLayerOrder.windowID(0))
+        XCTAssertNil(GameLayerOrder.windowID(Int(UInt32.max) + 1))
+        XCTAssertEqual(GameLayerOrder.windowID(5491), 5491)
+        for front in [true, false] {
+            XCTAssertTrue(GameLayerOrder.needsOrder(front: front, layer: nil, above: []))
+            XCTAssertTrue(GameLayerOrder.needsOrder(front: front, layer: nil, above: [7, 8]))
+            XCTAssertTrue(GameLayerOrder.needsOrder(front: front, layer: 5, above: [7, 8]))
+            XCTAssertFalse(GameLayerOrder.needsOrder(front: front, layer: 8, above: [7, 8]))
+        }
+        // Oyun ön plandayken katmanla oyun arasında başka pencere olabilir; değilken katman hemen önünde durur.
+        XCTAssertFalse(GameLayerOrder.needsOrder(front: true, layer: 7, above: [7, 8]))
+        XCTAssertTrue(GameLayerOrder.needsOrder(front: false, layer: 7, above: [7, 8]))
+    }
+
     func testMisplacedLayerIsNoticed() throws {
         for item in try fixture().place {
             XCTAssertEqual(GameLayerOrder.inPlace(layer: Self.rect(item.layer), target: Self.rect(item.target)), item.expect, item.name)

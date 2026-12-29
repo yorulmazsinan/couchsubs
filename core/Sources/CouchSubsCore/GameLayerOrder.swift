@@ -37,6 +37,18 @@ public enum GameLayerOrder {
         return shared.width * shared.height >= coverShare * game.width * game.height
     }
 
+    /// Katmanın pencere numarası (`NSWindow.windowNumber`). Pencere ilk kez gösterilene dek numarası yoktur, AppKit -1 verir:
+    /// `CGWindowID(-1)` uygulamayı çökertiyordu, yani oyunun üstünde çizilecek ilk öğede (#1989). Yalnız Mac.
+    public static func windowID(_ number: Int) -> UInt32? { number > 0 ? UInt32(exactly: number) : nil }
+
+    /// Katman yeniden öne alınmalı mı; numarası yoksa (henüz gösterilmedi) her zaman. Her zaman üstteyken (`front`) oyun
+    /// penceresinin önünde bir yerde olması yeter, değilken hemen önünde durmalı. `above`: oyun penceresinin önündeki
+    /// pencereler, önden arkaya. Yalnız Mac.
+    public static func needsOrder(front: Bool, layer: UInt32?, above: [UInt32]) -> Bool {
+        guard let layer else { return true }
+        return front ? !above.contains(layer) : above.last != layer
+    }
+
     /// Katmanın penceresi ile oyun penceresinin kenarları arasındaki en büyük fark (yuvarlama).
     public static let placeTolerance: CGFloat = 4
 
