@@ -68,7 +68,7 @@ def other_platform_texts(catalog):
     for path in (p for d in SOURCE_DIRS for p in d.rglob("*.swift") if "UI" in p.parts):
         for number, line in enumerate(path.read_text().splitlines(), 1):
             # Kayda yazılan ad (LGTV) ekranda shownName ile "Google TV" görünür.
-            if "Distribution.isAppStore" in line or "LGTV(name:" in line or line.lstrip().startswith("//"):
+            if any(x in line for x in ("Distribution.isAppStore", "LGTV(name:", "CaseInsensitiveContains")) or line.lstrip().startswith("//"):
                 continue
             for literal in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
                 if OTHER_PLATFORM.fullmatch(literal.removesuffix(" TV")) or re.search(r" · Android TV", literal):

@@ -225,6 +225,13 @@ final class NewDesignTests: XCTestCase {
         XCTAssertFalse(ReleaseNotes.load().current.isEmpty)
     }
 
+    /// App Store sürümünün notlarında başka platform ve mağaza adı geçmez (App Store incelemesi 2.3.10).
+    func testAppStoreReleaseNotesLeaveOutOtherPlatforms() {
+        XCTAssertEqual(ReleaseNotes.forAppStore(["Android: PS5 eşleşmesi.", "TV uygulamasının Play Store'dan kurulumu.", "Windows: Yedekli kayıt.",
+                                                 "Mac ve Windows: Bağlantı Testi.", "Gemini sınırı."]),
+                       ["Mac ve Windows: Bağlantı Testi.", "Gemini sınırı."])
+    }
+
     /// 16–50 kaydırıcısı TV yazı boyuna (16–90) doğrusal eşlenir; uçlar korunur, varsayılan 46 ≈ 30.
     func testTextSizeMapping() {
         XCTAssertEqual(SubtitlePalette.fontSize(16), 16)
