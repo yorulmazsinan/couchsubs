@@ -1157,7 +1157,7 @@ private struct TVTile: View {
             Image(systemName: "tv").font(.system(size: 18)).foregroundStyle(Mobile.Palette.secondary).frame(width: 40, height: 40)
                 .background(Mobile.Palette.surface2, in: RoundedRectangle(cornerRadius: DS.radius("control")))
             VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                Text(verbatim: model.tv?.name ?? "TV").font(Mobile.TypeScale.headline)
+                Text(verbatim: model.tv?.shownName ?? "TV").font(Mobile.TypeScale.headline)
                 // Kartta TV'nin adresi de görünür: TV ağda yeni adreste bulununca yeni adres burada görünür (Mac ile aynı).
                 if let tv = model.tv, !tv.host.isEmpty {
                     Text(verbatim: "\(brandName(tv.brand)) · \(tv.host)").font(Font.dsMonoValue).foregroundStyle(Mobile.Palette.tertiary)
@@ -1273,7 +1273,7 @@ private struct TVTile: View {
         switch brand {
         case .lg: "LG"
         case .samsung: "Samsung"
-        case .androidTV: "Android TV"
+        case .androidTV: "Google TV"
         }
     }
 

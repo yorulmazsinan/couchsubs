@@ -113,7 +113,7 @@ struct TVSetupStep: View {
     private func row(_ tv: LGTV) -> some View {
         let status = status(of: tv)
         let selected = model.tv?.host == tv.host || currentPairingHost == tv.host
-        return DSTVCard(name: tv.name.isEmpty ? TVBrandMark.name(tv.brand) : tv.name, detail: "\(TVBrandMark.name(tv.brand)) · \(tv.host)",
+        return DSTVCard(name: tv.name.isEmpty ? TVBrandMark.name(tv.brand) : tv.shownName, detail: "\(TVBrandMark.name(tv.brand)) · \(tv.host)",
                         status: status.text, statusTone: status.tone, selected: selected, action: { Task { await pair(tv) } }) {
             if status == .found || status == .failed {
                 Text("Connect")
@@ -126,7 +126,7 @@ struct TVSetupStep: View {
             }
         }
         .disabled(currentPairingHost != nil)
-        .accessibilityLabel(Text(verbatim: "\(tv.name) \(tv.host)"))
+        .accessibilityLabel(Text(verbatim: "\(tv.shownName) \(tv.host)"))
     }
 
     private var emptyState: some View {
@@ -282,7 +282,7 @@ struct TVBrandMark: View {
         switch brand {
         case .lg: "LG"
         case .samsung: "Samsung"
-        case .androidTV: "Android TV"
+        case .androidTV: "Google TV"
         }
     }
 
@@ -290,7 +290,7 @@ struct TVBrandMark: View {
         let short = switch brand {
         case .lg: "LG"
         case .samsung: "SAMSUNG"
-        case .androidTV: "Android"
+        case .androidTV: "Google"
         }
         Text(verbatim: short)
             .font(.system(size: brand == .lg ? 14 : 9, weight: .heavy))
@@ -317,7 +317,7 @@ struct TVManualAddCard: View {
         DSCard(scrolls: false) {
             DSCardHeader("TV Not in the List?")
             DSUnit(title: "Brand") {
-                DSTabs(selection: $brand, items: [(TVBrand.lg, "LG"), (.samsung, "Samsung"), (.androidTV, "Android TV")])
+                DSTabs(selection: $brand, items: [(TVBrand.lg, "LG"), (.samsung, "Samsung"), (.androidTV, "Google TV")])
             }
             DSUnit(title: "TV's IP Address", hint: hint) {
                 DSFieldChrome(mono: true) {
@@ -348,7 +348,8 @@ struct TVManualAddCard: View {
         }
         error = nil
         if !tvs.contains(where: { $0.host == address }) {
-            manual.append(LGTV(name: TVBrandMark.name(brand), host: address, brand: brand))
+            // Kayıtlı ad ağ aramasındaki varsayılan adla aynı kalır; ekranda shownName görünür.
+            manual.append(LGTV(name: brand == .androidTV ? "Android TV" : TVBrandMark.name(brand), host: address, brand: brand))
             tvs = LGTV.merged(found: tvs, manual: manual)
         }
         host = ""

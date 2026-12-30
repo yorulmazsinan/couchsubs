@@ -19,6 +19,10 @@ public struct LGTV: Codable, Hashable, Sendable {
     /// TV'nin MAC adresi (Samsung `device.wifiMac`; biliniyorsa), "aa:bb:cc:dd:ee:ff" biçiminde.
     public let mac: String?
 
+    /// Ekranda görünen ad. Kayıttaki varsayılan ad ("Android TV") Apple uygulamalarında "Google TV" yazılır: App Store
+    /// incelemesi uygulama içinde başka platform ve mağaza adı istemiyor (2.3.10). Kayıt ve günlük değişmez.
+    public var shownName: String { name == "Android TV" ? "Google TV" : name }
+
     public init(name: String, host: String, brand: TVBrand = .lg, uuid: String? = nil, mac: String? = nil) {
         self.name = name
         self.host = host

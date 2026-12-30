@@ -58,3 +58,12 @@ final class PairedTVTests: XCTestCase {
         XCTAssertFalse(PairedTV.awaitsTV(nil))
     }
 }
+
+/// App Store incelemesi (2.3.10): kayıttaki varsayılan ad ekranda "Google TV" görünür, cihazın kendi adı değişmez.
+final class TVShownNameTests: XCTestCase {
+    func testDefaultNameIsShownAsGoogleTV() {
+        XCTAssertEqual(LGTV(name: "Android TV", host: "192.168.1.40", brand: .androidTV).shownName, "Google TV")
+        XCTAssertEqual(LGTV(name: "BRAVIA 4K VH2", host: "192.168.1.40", brand: .androidTV).shownName, "BRAVIA 4K VH2")
+        XCTAssertEqual(LGTV(name: "LG OLED", host: "192.168.1.41").shownName, "LG OLED")
+    }
+}

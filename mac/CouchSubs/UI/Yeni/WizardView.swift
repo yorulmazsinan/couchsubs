@@ -1026,7 +1026,7 @@ private struct TryItStep: View {
         let source = model.readsWindowSource || model.isXbox ? nil : model.console.map { $0.name.isEmpty ? $0.kind.displayName : $0.name }
         let engine = model.settings.usesPackOnlySubtitles ? String(localized: "Game Packs")
             : model.onlineTranslationActive ? model.settings.onlineEngine.displayName : String(localized: "Free Translation")
-        let screen = onTV ? model.tv?.name ?? "TV" : String(localized: "This Mac")
+        let screen = onTV ? model.tv?.shownName ?? "TV" : String(localized: "This Mac")
         let sourceTitle: LocalizedStringKey = model.readsWindowSource ? "Game Window" : model.isXbox ? "Xbox · Beta" : "PS5 Connection"
         let marks = test.marks
         return [

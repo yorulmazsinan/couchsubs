@@ -11,7 +11,7 @@
     "Applies when subtitles are shown on the TV or in OBS.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Applies when subtitles are shown on the TV or in OBS."}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı TV'de ya da OBS'te gösterilirken geçerlidir."}}}},
     "Applies when subtitles are shown on the TV.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Applies when subtitles are shown on the TV."}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazı TV'de gösterilirken geçerlidir."}}}},
     "Available after a TV is paired.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Available after a TV is paired."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV eşleştirilince kullanılır."}}}},
-    "The TV app on Android TV finds the console's input by itself.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV app on Android TV finds the console's input by itself."}}, "tr": {"stringUnit": {"state": "translated", "value": "Android TV'de konsolun girişini TV uygulaması kendisi bulur."}}}},
+    "The TV app on Android TV finds the console's input by itself.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "On Google TV, the TV app finds the console's input by itself."}}, "tr": {"stringUnit": {"state": "translated", "value": "Google TV'de konsolun girişini TV uygulaması kendisi bulur."}}}},
     "Background Width": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Background Width"}}, "tr": {"stringUnit": {"state": "translated", "value": "Zemin Genişliği"}}}},
     "Screen and Background": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Screen and Background"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ekran ve Arka Plan"}}}},
     "PS5 IP Address": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "PS5 IP Address"}}, "tr": {"stringUnit": {"state": "translated", "value": "PS5'in IP Adresi"}}}},
@@ -24,27 +24,27 @@
     "Don't switch users during the game. When you turn on the controller, choose your main account.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Don't switch users during the game. When you turn on the controller, choose your main account."}}, "tr": {"stringUnit": {"state": "translated", "value": "Oyun sırasında kullanıcı değiştirmeyin. Kolu açınca ana hesabınızı seçin."}}}},
     "Don't play with the second account CouchSubs signs in with: the controller turns off or doesn't work in the game.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Don't play with the second account CouchSubs signs in with: the controller turns off or doesn't work in the game."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs'ın giriş yaptığı ikinci hesapla oynamayın: kol kapanır ya da oyunda çalışmaz."}}}},
     "No shortcut is set for this. You can set one in Settings › App › Keyboard Shortcuts.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No shortcut is set for this. You can set one in Settings › App › Keyboard Shortcuts."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bunun için kısayol atanmamış. Ayarlar › Uygulama › Klavye Kısayolları'ndan atayabilirsiniz."}}}},
-    "Recommended: install from the TV's Play Store": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Recommended: install from the TV's Play Store"}}, "tr": {"stringUnit": {"state": "translated", "value": "Önerilen: TV'nin Play Store'undan kurun"}}}},
-    "On the TV, open the Play Store, search for “CouchSubs”, press Install and open the app. It finds this computer by itself and the Play Store brings the updates; no debugging is needed.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "On the TV, open the Play Store, search for “CouchSubs”, press Install and open the app. It finds this computer by itself and the Play Store brings the updates; no debugging is needed."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de Play Store'u açın, “CouchSubs” diye aratın, Yükle'ye basın ve uygulamayı açın. Uygulama bu bilgisayarı kendisi bulur, güncellemeleri Play Store getirir; hata ayıklama gerekmez."}}}},
-    "No Play Store on the TV, or want Overlay mode (the TV app from the Play Store does not have it)? Turn on debugging and CouchSubs installs it from this computer:": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No Play Store on the TV, or want Overlay mode (the TV app from the Play Store does not have it)? Turn on debugging and CouchSubs installs it from this computer:"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de Play Store yok mu ya da Katman modunu mu istiyorsunuz (Play Store'dan kurulan TV uygulamasında yok)? Hata ayıklamayı açın, CouchSubs uygulamayı bu bilgisayardan kursun:"}}}},
-    "TV app is out of date (%@). Update it from the Play Store on the TV: search for “CouchSubs” and choose Update.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "TV app is out of date (%@). Update it from the Play Store on the TV: search for “CouchSubs” and choose Update."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV uygulaması eski (%@). TV'deki Play Store'dan güncelleyin: “CouchSubs”u aratıp Güncelle'yi seçin."}}}},
-    "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and choose Update (a new version can take a few hours to show up on Play). Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and choose Update (a new version can take a few hours to show up on Play). Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs Google Play'den kurulmuş; güncellemesi de TV'deki Play Store'dan yapılır. TV'de Play Store'u açın, “CouchSubs”u aratın ve Güncelle'yi seçin (yeni sürüm Play'de birkaç saat sonra görünebilir). Katman modu yalnız bu bilgisayarın kurduğu TV uygulamasında var: isterseniz TV'de CouchSubs'ı kaldırın (Ayarlar › Uygulamalar › Tüm uygulamalar › CouchSubs › Kaldır) ve burada yeniden kurun."}}}},
-    "CouchSubs on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working. Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working. Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs, TV'nin Play Store'undan kurulmuş; güncellemeleri de oradan gelir. Mağazada güncelleme görünmüyorsa bir şey yapmanız gerekmez, TV uygulaması çalışmaya devam eder. Katman modu yalnız bu bilgisayarın kurduğu TV uygulamasında var: isterseniz TV'de CouchSubs'ı kaldırın (Ayarlar › Uygulamalar › Tüm uygulamalar › CouchSubs › Kaldır) ve burada yeniden kurun."}}}},
-    "Update It From the TV's Play Store": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Update It From the TV's Play Store"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki Play Store'dan Güncelleyin"}}}},
-    "The TV App Is From the Play Store": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV App Is From the Play Store"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV Uygulaması Play Store'dan"}}}},
-    "If you installed the TV app from the Play Store on the TV, update it from the Play Store too; no debugging is needed.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "If you installed the TV app from the Play Store on the TV, update it from the Play Store too; no debugging is needed."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV uygulamasını TV'nin Play Store'undan kurduysanız güncellemesini de Play Store'dan yapın; hata ayıklama gerekmez."}}}},
-    "Install the CouchSubs TV app on your Android TV or Google TV. The easiest way is the TV's own Play Store; on TVs without the Play Store this phone installs it with debugging. The phone and the TV must be on the same Wi-Fi.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Install the CouchSubs TV app on your Android TV or Google TV. The easiest way is the TV's own Play Store; on TVs without the Play Store this phone installs it with debugging. The phone and the TV must be on the same Wi-Fi."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs TV uygulamasını Android TV ya da Google TV'nize kurun. En kolayı TV'nin kendi Play Store'u; Play Store'u olmayan TV'lerde bu telefondan hata ayıklamayla kurulur. Telefon ve TV aynı Wi-Fi'da olmalı."}}}},
-    "1. Open the Play Store on the TV and search for “CouchSubs”.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "1. Open the Play Store on the TV and search for “CouchSubs”."}}, "tr": {"stringUnit": {"state": "translated", "value": "1. TV'de Play Store'u açın ve “CouchSubs” diye aratın."}}}},
+    "Recommended: install from the TV's Play Store": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Recommended: install from the TV's own app store"}}, "tr": {"stringUnit": {"state": "translated", "value": "Önerilen: TV'nin kendi uygulama mağazasından kurun"}}}},
+    "On the TV, open the Play Store, search for “CouchSubs”, press Install and open the app. It finds this computer by itself and the Play Store brings the updates; no debugging is needed.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "On the TV, open the app store, search for “CouchSubs”, press Install and open the app. It finds this computer by itself and the store brings the updates; no debugging is needed."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de uygulama mağazasını açın, “CouchSubs” diye aratın, Yükle'ye basın ve uygulamayı açın. Uygulama bu bilgisayarı kendisi bulur, güncellemeleri mağaza getirir; hata ayıklama gerekmez."}}}},
+    "No Play Store on the TV, or want Overlay mode (the TV app from the Play Store does not have it)? Turn on debugging and CouchSubs installs it from this computer:": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No app store on the TV, or want Overlay mode (the TV app from the store does not have it)? Turn on debugging and CouchSubs installs it from this computer:"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de uygulama mağazası yok mu ya da Katman modunu mu istiyorsunuz (mağazadan kurulan TV uygulamasında yok)? Hata ayıklamayı açın, CouchSubs uygulamayı bu bilgisayardan kursun:"}}}},
+    "TV app is out of date (%@). Update it from the Play Store on the TV: search for “CouchSubs” and choose Update.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "TV app is out of date (%@). Update it from the app store on the TV: search for “CouchSubs” and choose Update."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV uygulaması eski (%@). TV'deki uygulama mağazasından güncelleyin: “CouchSubs”u aratıp Güncelle'yi seçin."}}}},
+    "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and choose Update (a new version can take a few hours to show up on Play). Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV was installed from the TV's app store, so it is updated from there too. Open the app store on the TV, search for “CouchSubs” and choose Update (a new version can take a few hours to show up in the store). Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs, TV'nin uygulama mağazasından kurulmuş; güncellemesi de oradan yapılır. TV'de uygulama mağazasını açın, “CouchSubs”u aratın ve Güncelle'yi seçin (yeni sürüm mağazada birkaç saat sonra görünebilir). Katman modu yalnız bu bilgisayarın kurduğu TV uygulamasında var: isterseniz TV'de CouchSubs'ı kaldırın (Ayarlar › Uygulamalar › Tüm uygulamalar › CouchSubs › Kaldır) ve burada yeniden kurun."}}}},
+    "CouchSubs on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working. Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV was installed from the TV's app store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working. Only the TV app this computer installs has Overlay mode: if you want it, uninstall CouchSubs on the TV (Settings › Apps › See all apps › CouchSubs › Uninstall) and install it here again."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs, TV'nin uygulama mağazasından kurulmuş; güncellemeleri de oradan gelir. Mağazada güncelleme görünmüyorsa bir şey yapmanız gerekmez, TV uygulaması çalışmaya devam eder. Katman modu yalnız bu bilgisayarın kurduğu TV uygulamasında var: isterseniz TV'de CouchSubs'ı kaldırın (Ayarlar › Uygulamalar › Tüm uygulamalar › CouchSubs › Kaldır) ve burada yeniden kurun."}}}},
+    "Update It From the TV's Play Store": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Update It From the TV's App Store"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki Uygulama Mağazasından Güncelleyin"}}}},
+    "The TV App Is From the Play Store": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV App Is From the TV's Store"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV Uygulaması TV'nin Mağazasından"}}}},
+    "If you installed the TV app from the Play Store on the TV, update it from the Play Store too; no debugging is needed.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "If you installed the TV app from the app store on the TV, update it from there too; no debugging is needed."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV uygulamasını TV'nin uygulama mağazasından kurduysanız güncellemesini de oradan yapın; hata ayıklama gerekmez."}}}},
+    "Install the CouchSubs TV app on your Android TV or Google TV. The easiest way is the TV's own Play Store; on TVs without the Play Store this phone installs it with debugging. The phone and the TV must be on the same Wi-Fi.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Install the CouchSubs TV app on your Google TV (or a TV with the same system). The easiest way is the TV's own app store; on TVs without one this phone installs it with debugging. The phone and the TV must be on the same Wi-Fi."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs TV uygulamasını Google TV'nize (ya da aynı sistemi kullanan TV'nize) kurun. En kolayı TV'nin kendi uygulama mağazası; mağazası olmayan TV'lerde bu telefondan hata ayıklamayla kurulur. Telefon ve TV aynı Wi-Fi'da olmalı."}}}},
+    "1. Open the Play Store on the TV and search for “CouchSubs”.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "1. Open the app store on the TV and search for “CouchSubs”."}}, "tr": {"stringUnit": {"state": "translated", "value": "1. TV'de uygulama mağazasını açın ve “CouchSubs” diye aratın."}}}},
     "2. Choose CouchSubs: Turkish Subtitles and press Install.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "2. Choose CouchSubs: Turkish Subtitles and press Install."}}, "tr": {"stringUnit": {"state": "translated", "value": "2. CouchSubs: Türkçe Altyazı'yı seçin ve Yükle'ye basın."}}}},
     "3. Open CouchSubs on the TV. With the phone and the TV on the same Wi-Fi, start translating on this phone; the TV app finds the phone by itself. If the TV asks to connect, approve it on the phone.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "3. Open CouchSubs on the TV. With the phone and the TV on the same Wi-Fi, start translating on this phone; the TV app finds the phone by itself. If the TV asks to connect, approve it on the phone."}}, "tr": {"stringUnit": {"state": "translated", "value": "3. CouchSubs'ı TV'de açın. Telefon ve TV aynı Wi-Fi'dayken çeviriyi bu telefonda başlatın; TV uygulaması telefonu kendisi bulur. TV bağlanmak isterse telefonda onaylayın."}}}},
-    "The Play Store on the TV brings the updates; no debugging is needed. The TV app installed from the Play Store has no Overlay mode: for subtitles over the TV's own HDMI picture (or for the phone to open the TV app by itself), use the debugging way below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The Play Store on the TV brings the updates; no debugging is needed. The TV app installed from the Play Store has no Overlay mode: for subtitles over the TV's own HDMI picture (or for the phone to open the TV app by itself), use the debugging way below."}}, "tr": {"stringUnit": {"state": "translated", "value": "Güncellemeleri TV'deki Play Store getirir; hata ayıklama gerekmez. Play Store'dan kurulan TV uygulamasında Katman modu yok: TV'nin kendi HDMI ekranı üstünde altyazı (ya da telefonun TV uygulamasını kendisi açması) için aşağıdaki hata ayıklama yolunu kullanın."}}}},
+    "The Play Store on the TV brings the updates; no debugging is needed. The TV app installed from the Play Store has no Overlay mode: for subtitles over the TV's own HDMI picture (or for the phone to open the TV app by itself), use the debugging way below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The store on the TV brings the updates; no debugging is needed. The TV app installed from the store has no Overlay mode: for subtitles over the TV's own HDMI picture (or for the phone to open the TV app by itself), use the debugging way below."}}, "tr": {"stringUnit": {"state": "translated", "value": "Güncellemeleri TV'deki mağaza getirir; hata ayıklama gerekmez. Mağazadan kurulan TV uygulamasında Katman modu yok: TV'nin kendi HDMI ekranı üstünde altyazı (ya da telefonun TV uygulamasını kendisi açması) için aşağıdaki hata ayıklama yolunu kullanın."}}}},
     "Installed on the TV, continue": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Installed on the TV, continue"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de kurdum, devam"}}}},
-    "No Play Store? Install with debugging": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No Play Store? Install with debugging"}}, "tr": {"stringUnit": {"state": "translated", "value": "Play Store yok mu? Hata ayıklamayla kurun"}}}},
-    "Install with debugging (TVs without the Play Store, Overlay mode)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Install with debugging (TVs without the Play Store, Overlay mode)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Hata ayıklamayla kurun (Play Store'u olmayan TV'ler, Katman modu)"}}}},
-    "The TV did not respond. Make sure the TV is on and on the same Wi-Fi as this phone, and that debugging is on in its developer options. With wireless debugging the port changes every time; type the one on the screen. If you installed the TV app from the Play Store, update it from the Play Store on the TV too; no debugging is needed.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV did not respond. Make sure the TV is on and on the same Wi-Fi as this phone, and that debugging is on in its developer options. With wireless debugging the port changes every time; type the one on the screen. If you installed the TV app from the Play Store, update it from the Play Store on the TV too; no debugging is needed."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV yanıt vermedi. TV'nin açık ve bu telefonla aynı Wi-Fi'da olduğundan, geliştirici seçeneklerinde hata ayıklamanın açık olduğundan emin olun. Kablosuz hata ayıklamada port her açılışta değişir; ekrandakini yazın. TV uygulamasını Play Store'dan kurduysanız güncellemesini de TV'deki Play Store'dan yapın; hata ayıklama gerekmez."}}}},
-    "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and press Update (a new version can take a few hours to show up on Play). If you want the version this phone installs (only it has Overlay mode), the button below removes the TV's copy and installs it; the TV app's settings are deleted.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and press Update (a new version can take a few hours to show up on Play). If you want the version this phone installs (only it has Overlay mode), the button below removes the TV's copy and installs it; the TV app's settings are deleted."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs Google Play'den kurulmuş; güncellemesi de TV'deki Play Store'dan yapılır. TV'de Play Store'u açın, “CouchSubs”u aratın ve Güncelle'ye basın (yeni sürüm Play'de birkaç saat sonra görünebilir). Bu telefonun kurduğu sürümü (Katman modu yalnız onda var) isterseniz aşağıdaki düğme TV'deki kopyayı kaldırıp onu kurar; TV uygulamasının ayarları silinir."}}}},
-    "CouchSubs %@ on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working.\n\nOnly the TV app this phone installs has Overlay mode. If you want it, the button below removes the TV's copy and installs it; the TV app's settings are deleted.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs %@ on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working.\n\nOnly the TV app this phone installs has Overlay mode. If you want it, the button below removes the TV's copy and installs it; the TV app's settings are deleted."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs %@, TV'nin Play Store'undan kurulmuş; güncellemeleri de oradan gelir. Mağazada güncelleme görünmüyorsa bir şey yapmanız gerekmez, TV uygulaması çalışmaya devam eder.\n\nKatman modu yalnız bu telefonun kurduğu sürümde var. İsterseniz aşağıdaki düğme TV'deki kopyayı kaldırıp onu kurar; TV uygulamasının ayarları silinir."}}}},
-    "CouchSubs on the TV is %@ and was installed from Google Play. Open the Play Store on the TV, search for “CouchSubs” and press Update.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV is %@ and was installed from Google Play. Open the Play Store on the TV, search for “CouchSubs” and press Update."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs %@ ve Google Play'den kurulmuş. TV'de Play Store'u açıp “CouchSubs”u aratın ve Güncelle'ye basın."}}}},
+    "No Play Store? Install with debugging": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No app store on the TV? Install with debugging"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de mağaza yok mu? Hata ayıklamayla kurun"}}}},
+    "Install with debugging (TVs without the Play Store, Overlay mode)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Install with debugging (TVs without an app store, Overlay mode)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Hata ayıklamayla kurun (mağazası olmayan TV'ler, Katman modu)"}}}},
+    "The TV did not respond. Make sure the TV is on and on the same Wi-Fi as this phone, and that debugging is on in its developer options. With wireless debugging the port changes every time; type the one on the screen. If you installed the TV app from the Play Store, update it from the Play Store on the TV too; no debugging is needed.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV did not respond. Make sure the TV is on and on the same Wi-Fi as this phone, and that debugging is on in its developer options. With wireless debugging the port changes every time; type the one on the screen. If you installed the TV app from the TV's app store, update it from there too; no debugging is needed."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV yanıt vermedi. TV'nin açık ve bu telefonla aynı Wi-Fi'da olduğundan, geliştirici seçeneklerinde hata ayıklamanın açık olduğundan emin olun. Kablosuz hata ayıklamada port her açılışta değişir; ekrandakini yazın. TV uygulamasını TV'nin uygulama mağazasından kurduysanız güncellemesini de oradan yapın; hata ayıklama gerekmez."}}}},
+    "CouchSubs on the TV was installed from Google Play, so it is updated from the Play Store on the TV too. Open the Play Store on the TV, search for “CouchSubs” and press Update (a new version can take a few hours to show up on Play). If you want the version this phone installs (only it has Overlay mode), the button below removes the TV's copy and installs it; the TV app's settings are deleted.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV was installed from the TV's app store, so it is updated from there too. Open the app store on the TV, search for “CouchSubs” and press Update (a new version can take a few hours to show up in the store). If you want the version this phone installs (only it has Overlay mode), the button below removes the TV's copy and installs it; the TV app's settings are deleted."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs, TV'nin uygulama mağazasından kurulmuş; güncellemesi de oradan yapılır. TV'de uygulama mağazasını açın, “CouchSubs”u aratın ve Güncelle'ye basın (yeni sürüm mağazada birkaç saat sonra görünebilir). Bu telefonun kurduğu sürümü (Katman modu yalnız onda var) isterseniz aşağıdaki düğme TV'deki kopyayı kaldırıp onu kurar; TV uygulamasının ayarları silinir."}}}},
+    "CouchSubs %@ on the TV was installed from the TV's Play Store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working.\n\nOnly the TV app this phone installs has Overlay mode. If you want it, the button below removes the TV's copy and installs it; the TV app's settings are deleted.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs %@ on the TV was installed from the TV's app store, and its updates come from there too. If the store shows no update, you don't need to do anything: the TV app keeps working.\n\nOnly the TV app this phone installs has Overlay mode. If you want it, the button below removes the TV's copy and installs it; the TV app's settings are deleted."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs %@, TV'nin uygulama mağazasından kurulmuş; güncellemeleri de oradan gelir. Mağazada güncelleme görünmüyorsa bir şey yapmanız gerekmez, TV uygulaması çalışmaya devam eder.\n\nKatman modu yalnız bu telefonun kurduğu sürümde var. İsterseniz aşağıdaki düğme TV'deki kopyayı kaldırıp onu kurar; TV uygulamasının ayarları silinir."}}}},
+    "CouchSubs on the TV is %@ and was installed from Google Play. Open the Play Store on the TV, search for “CouchSubs” and press Update.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs on the TV is %@ and was installed from the TV's app store. Open the app store on the TV, search for “CouchSubs” and press Update."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'deki CouchSubs %@ ve TV'nin uygulama mağazasından kurulmuş. TV'de uygulama mağazasını açıp “CouchSubs”u aratın ve Güncelle'ye basın."}}}},
     "Tight cover (no padding)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tight cover (no padding)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Sıkı örtü (iç boşluksuz)"}}}},
     "The box fits the English line exactly; the text sits close to the edge.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The box fits the English line exactly; the text sits close to the edge."}}, "tr": {"stringUnit": {"state": "translated", "value": "Kutu İngilizce satıra tam oturur; yazı kenara yakın durur."}}}},
     "Game packs are only used for English games.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Game packs are only used for English games."}}, "tr": {"stringUnit": {"state": "translated", "value": "Oyun paketleri yalnız İngilizce oyunda kullanılır."}}}},
@@ -120,14 +120,14 @@
     "Microsoft Account": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Microsoft Account"}}, "tr": {"stringUnit": {"state": "translated", "value": "Microsoft Hesabı"}}}},
     "TVs on This Network": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "TVs on This Network"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu Ağdaki TV'ler"}}}},
     "Scanning the network…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Scanning the network…"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ağ taranıyor…"}}}},
-    "Looking for LG, Samsung and Android TVs on the same network.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Looking for LG, Samsung and Android TVs on the same network."}}, "tr": {"stringUnit": {"state": "translated", "value": "Aynı ağdaki LG, Samsung ve Android TV'ler aranıyor."}}}},
+    "Looking for LG, Samsung and Android TVs on the same network.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Looking for LG, Samsung and Google TVs on the same network."}}, "tr": {"stringUnit": {"state": "translated", "value": "Aynı ağdaki LG, Samsung ve Google TV'ler aranıyor."}}}},
     "No TV Found": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No TV Found"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV Bulunamadı"}}}},
     "Is the TV on? Turn it on with the remote and wait for the home screen.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Is the TV on? Turn it on with the remote and wait for the home screen."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV açık mı? Kumandayla açın ve ana ekranın gelmesini bekleyin."}}}},
     "Is the TV on the same Wi-Fi network as this Mac?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Is the TV on the same Wi-Fi network as this Mac?"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV bu Mac ile aynı Wi-Fi ağında mı?"}}}},
     "Guest networks and access point (AP) isolation stop devices from seeing each other; use the main network.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Guest networks and access point (AP) isolation stop devices from seeing each other; use the main network."}}, "tr": {"stringUnit": {"state": "translated", "value": "Misafir ağı ve erişim noktası (AP) yalıtımı cihazların birbirini görmesini engeller; ana ağı kullanın."}}}},
     "Turn off any VPN on this Mac.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Turn off any VPN on this Mac."}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu Mac'teki VPN'i kapatın."}}}},
     "You can also enter the TV's IP address below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "You can also enter the TV's IP address below."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'nin IP adresini aşağıya da yazabilirsiniz."}}}},
-    "Android TV / Google TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Android TV / Google TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "Android TV / Google TV"}}}},
+    "Android TV / Google TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Google TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "Google TV"}}}},
     "No TV? Show on the Computer Screen": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No TV? Show on the Computer Screen"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV Yok mu? Bilgisayar Ekranında Göster"}}}},
     "Waiting for Approval on the TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Waiting for Approval on the TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'de Onay Bekleniyor"}}}},
     "Installing…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Installing…"}}, "tr": {"stringUnit": {"state": "translated", "value": "Kuruluyor…"}}}},
@@ -299,7 +299,7 @@
     "Type the game's name.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Type the game's name."}},"tr":{"stringUnit":{"state":"translated","value":"Oyunun adını yazın."}}}},
     "Use the saved areas for %@": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Use the saved areas for %@"}},"tr":{"stringUnit":{"state":"translated","value":"%@ için kayıtlı alanları kullan"}}}},
     "Reconnect": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Reconnect"}},"tr":{"stringUnit":{"state":"translated","value":"Yeniden bağlan"}}}},
-    "If CouchSubs didn't open on the TV by itself, open it on the TV: on Android TV it's under Apps.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"If CouchSubs didn't open on the TV by itself, open it on the TV: on Android TV it's under Apps."}},"tr":{"stringUnit":{"state":"translated","value":"CouchSubs TV'de kendiliğinden açılmadıysa TV'den açın: Android TV'de Uygulamalar bölümündedir."}}}},
+    "If CouchSubs didn't open on the TV by itself, open it on the TV: on Android TV it's under Apps.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "If CouchSubs didn't open on the TV by itself, open it on the TV: on Google TV it's under Apps."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs TV'de kendiliğinden açılmadıysa TV'den açın: Google TV'de Uygulamalar bölümündedir."}}}},
     "If CouchSubs didn't open on the TV by itself, open it on the TV: it's in the TV's app list.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"If CouchSubs didn't open on the TV by itself, open it on the TV: it's in the TV's app list."}},"tr":{"stringUnit":{"state":"translated","value":"CouchSubs TV'de kendiliğinden açılmadıysa TV'den açın: TV'nin uygulamalar listesindedir."}}}},
     "Couldn't open it automatically: the TV didn't answer. Is the TV on and on the same Wi-Fi as this device?": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Couldn't open it automatically: the TV didn't answer. Is the TV on and on the same Wi-Fi as this device?"}},"tr":{"stringUnit":{"state":"translated","value":"Otomatik açılamadı: TV yanıt vermedi. TV açık mı, bu cihazla aynı Wi-Fi'da mı?"}}}},
     "Couldn't open it automatically: this device has no permission from the TV yet. Connect the TV again and allow it on the TV.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Couldn't open it automatically: this device has no permission from the TV yet. Connect the TV again and allow it on the TV."}},"tr":{"stringUnit":{"state":"translated","value":"Otomatik açılamadı: bu cihaz TV'den henüz izin almadı. TV'ye yeniden bağlanın ve TV'de izin verin."}}}},
@@ -617,7 +617,7 @@
         }
       }
     },
-    "More than one Android TV with debugging on was found on the network. Which one is yours?": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"More than one Android TV with debugging on was found on the network. Which one is yours?"}},"tr":{"stringUnit":{"state":"translated","value":"Ağda hata ayıklaması açık birden çok Android TV bulundu. Sizinki hangisi?"}}}},
+    "More than one Android TV with debugging on was found on the network. Which one is yours?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "More than one Google TV with debugging on was found on the network. Which one is yours?"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ağda hata ayıklaması açık birden çok Google TV bulundu. Sizinki hangisi?"}}}},
     "You can see the TV's address on the TV in Settings › Network & Internet.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"You can see the TV's address on the TV in Settings › Network & Internet."}},"tr":{"stringUnit":{"state":"translated","value":"TV'nin adresi TV'de Ayarlar › Ağ ve İnternet'te yazar."}}}},
     "Install on the TV at %@": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Install on the TV at %@"}},"tr":{"stringUnit":{"state":"translated","value":"%@ adresindeki TV'ye kur"}}}},
     "Position the subtitles": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Position the subtitles"}},"tr":{"stringUnit":{"state":"translated","value":"Altyazıyı konumlandır"}}}},
@@ -626,8 +626,8 @@
     "Tap the screen for the buttons. Drag the subtitle up or down; pinch to change the text size.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Tap the screen for the buttons. Drag the subtitle up or down; pinch to change the text size."}},"tr":{"stringUnit":{"state":"translated","value":"Düğmeler için ekrana dokunun. Altyazıyı parmağınızla yukarı ya da aşağı taşıyın; yazı boyunu iki parmakla değiştirin."}}}},
     "If the TV does not accept this address, try one of this computer's other addresses: %@": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"If the TV does not accept this address, try one of this computer's other addresses: %@"}},"tr":{"stringUnit":{"state":"translated","value":"TV bu adresi kabul etmezse bu bilgisayarın diğer adreslerinden birini deneyin: %@"}}}},
     "Reinstall the TV app": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Reinstall the TV app"}},"tr":{"stringUnit":{"state":"translated","value":"TV uygulamasını yeniden kur"}}}},
-    "For LG, Samsung and Android TV / Google TV: CouchSubs asks the TV at this address which kind it is.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"For LG, Samsung and Android TV / Google TV: CouchSubs asks the TV at this address which kind it is."}},"tr":{"stringUnit":{"state":"translated","value":"LG, Samsung ve Android TV / Google TV için: CouchSubs bu adresteki TV'ye türünü sorar."}}}},
-    "No TV at %@ answered as an LG, Samsung or Android TV, so it was added as an LG TV. If it is an Android TV / Google TV, press Select under Android TV / Google TV below.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No TV at %@ answered as an LG, Samsung or Android TV, so it was added as an LG TV. If it is an Android TV / Google TV, press Select under Android TV / Google TV below."}},"tr":{"stringUnit":{"state":"translated","value":"%@ adresinde LG, Samsung ya da Android TV olarak yanıt veren bir TV yok; bu yüzden LG TV olarak eklendi. Android TV / Google TV ise aşağıda Android TV / Google TV'nin yanındaki Seç'e basın."}}}},
+    "For LG, Samsung and Android TV / Google TV: CouchSubs asks the TV at this address which kind it is.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "For LG, Samsung and Google TV: CouchSubs asks the TV at this address which kind it is."}}, "tr": {"stringUnit": {"state": "translated", "value": "LG, Samsung ve Google TV için: CouchSubs bu adresteki TV'ye türünü sorar."}}}},
+    "No TV at %@ answered as an LG, Samsung or Android TV, so it was added as an LG TV. If it is an Android TV / Google TV, press Select under Android TV / Google TV below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No TV at %@ answered as an LG, Samsung or Google TV, so it was added as an LG TV. If it is a Google TV, press Select next to Google TV below."}}, "tr": {"stringUnit": {"state": "translated", "value": "%@ adresinde LG, Samsung ya da Google TV olarak yanıt veren bir TV yok; bu yüzden LG TV olarak eklendi. Google TV ise aşağıda Google TV'nin yanındaki Seç'e basın."}}}},
     "Change TV": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Change TV"}},"tr":{"stringUnit":{"state":"translated","value":"TV'yi değiştir"}}}},
     "Show the install log": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Show the install log"}},"tr":{"stringUnit":{"state":"translated","value":"Kurulum günlüğünü göster"}}}},
     "Copy the log": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Copy the log"}},"tr":{"stringUnit":{"state":"translated","value":"Günlüğü kopyala"}}}},
@@ -5715,22 +5715,7 @@
         }
       }
     },
-    "Vestel, Arçelik, Beko, Grundig, Philips and other TVs running Android TV.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vestel, Arçelik, Beko, Grundig, Philips and other TVs running Android TV."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android TV kullanan Vestel, Arçelik, Beko, Grundig, Philips ve diğer TV'ler."
-          }
-        }
-      }
-    },
+    "Vestel, Arçelik, Beko, Grundig, Philips and other TVs running Android TV.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sony, Philips, TCL, Xiaomi, Vestel, Arçelik, Beko, Grundig and other TVs with the Google system."}}, "tr": {"stringUnit": {"state": "translated", "value": "Google sistemli Sony, Philips, TCL, Xiaomi, Vestel, Arçelik, Beko, Grundig ve diğer TV'ler."}}}},
     "Voice the translation in Turkish": {
       "localizations": {
         "en": {
@@ -9097,7 +9082,7 @@
         }
       }
     },
-    "Picture mode (Android TV)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Picture mode (Android TV)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Görüntü modu (Android TV)"}}}},
+    "Picture mode (Android TV)": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Picture mode (Google TV)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Görüntü modu (Google TV)"}}}},
     "Does the TV zoom the picture?": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Does the TV zoom the picture?"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV görüntüyü büyütüyor mu?"}}}},
     "Not sure": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not sure"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bilmiyorum"}}}},
     "No, it doesn't zoom": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No, it doesn't zoom"}}, "tr": {"stringUnit": {"state": "translated", "value": "Hayır, büyütmüyor"}}}},
@@ -9156,22 +9141,7 @@
         }
       }
     },
-    "Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from Google Play has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from Google Play has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otomatik, TV uygulaması izin verdikçe Katman'ı kullanır: TV, PS5'i kendi HDMI girişinde gösterir, altyazı görüntünün üstünde çıkar. Bazı TV'lerde CouchSubs TV uygulamasının içinde görüntü siyah kalıyor. PS5'i CouchSubs TV uygulamasının içinde görmek isterseniz Uygulama içinde'yi seçin; TV uygulaması o zaman kendiliğinden Katman'a hiç geçmez: görüntü gelmezse HDMI girişini yeniden açar ve girişleri gösterir, Katman'ı oradan siz seçebilirsiniz. Katman'da TV'nin görüntü modu değişmez, oyun modu ya da HDR kaybolmaz. Google Play'den kurulan TV uygulamasında Katman yok: orada Otomatik uygulamanın içinde kalır, Katman seçilirse TV bunu ekranda söyler."
-          }
-        }
-      }
-    },
+    "Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from Google Play has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Automatic uses Overlay whenever the TV app allows it: the TV shows the PS5 on its own HDMI input and the subtitles appear on top. On some TVs the picture stays black inside the CouchSubs TV app. To show the PS5 inside the CouchSubs TV app instead, choose Inside the app; the TV app then never switches to Overlay by itself: if no picture arrives, it reopens the HDMI input and lists the inputs, and you can choose Overlay there. With Overlay the TV also keeps its picture mode, Game mode and HDR. The TV app from the TV's app store has no Overlay mode: there Automatic stays inside the app, and the TV says so on screen if Overlay is chosen."}}, "tr": {"stringUnit": {"state": "translated", "value": "Otomatik, TV uygulaması izin verdikçe Katman'ı kullanır: TV, PS5'i kendi HDMI girişinde gösterir, altyazı görüntünün üstünde çıkar. Bazı TV'lerde CouchSubs TV uygulamasının içinde görüntü siyah kalıyor. PS5'i CouchSubs TV uygulamasının içinde görmek isterseniz Uygulama içinde'yi seçin; TV uygulaması o zaman kendiliğinden Katman'a hiç geçmez: görüntü gelmezse HDMI girişini yeniden açar ve girişleri gösterir, Katman'ı oradan siz seçebilirsiniz. Katman'da TV'nin görüntü modu değişmez, oyun modu ya da HDR kaybolmaz. TV'nin uygulama mağazasından kurulan TV uygulamasında Katman yok: orada Otomatik uygulamanın içinde kalır, Katman seçilirse TV bunu ekranda söyler."}}}},
     "Copy the link": {
       "localizations": {
         "en": {
@@ -11148,22 +11118,7 @@
         }
       }
     },
-    "CouchSubs works with LG (webOS 4+), Samsung (Tizen, 2019+) and Android TV / Google TV. Type the TV's IP address, or choose Android TV: its CouchSubs app finds this phone by itself.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CouchSubs works with LG (webOS 4+), Samsung (Tizen, 2019+) and Android TV / Google TV. Type the TV's IP address, or choose Android TV: its CouchSubs app finds this phone by itself."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CouchSubs; LG (webOS 4 ve üstü), Samsung (Tizen, 2019 ve sonrası) ve Android TV / Google TV ile çalışır. TV'nin IP adresini yaz ya da Android TV'yi seç: oradaki CouchSubs uygulaması bu telefonu kendisi bulur."
-          }
-        }
-      }
-    },
+    "CouchSubs works with LG (webOS 4+), Samsung (Tizen, 2019+) and Android TV / Google TV. Type the TV's IP address, or choose Android TV: its CouchSubs app finds this phone by itself.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "CouchSubs works with LG (webOS 4+), Samsung (Tizen, 2019+) and Google TV. Type the TV's IP address, or choose Google TV: its CouchSubs app finds this phone by itself."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs; LG (webOS 4 ve üstü), Samsung (Tizen, 2019 ve sonrası) ve Google TV ile çalışır. TV'nin IP adresini yaz ya da Google TV'yi seç: oradaki CouchSubs uygulaması bu telefonu kendisi bulur."}}}},
     "The pack is chosen by itself when the game opens. Lines not in the pack are translated with the engine you chose.": {
       "localizations": {
         "en": {
@@ -12941,22 +12896,7 @@
         }
       }
     },
-    "Installs and updates the CouchSubs TV app on your Samsung, LG or Android TV from this phone, without a computer. Looking for the TV on your network; you can change the brand later.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installs and updates the CouchSubs TV app on your Samsung, LG or Android TV from this phone, without a computer. Looking for the TV on your network; you can change the brand later."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CouchSubs TV uygulamasını Samsung, LG ya da Android TV'nize bilgisayar olmadan, bu telefondan kurar ve günceller. Ağdaki TV aranıyor; markayı sonra değiştirebilirsiniz."
-          }
-        }
-      }
-    },
+    "Installs and updates the CouchSubs TV app on your Samsung, LG or Android TV from this phone, without a computer. Looking for the TV on your network; you can change the brand later.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Installs and updates the CouchSubs TV app on your Samsung, LG or Google TV from this phone, without a computer. Looking for the TV on your network; you can change the brand later."}}, "tr": {"stringUnit": {"state": "translated", "value": "CouchSubs TV uygulamasını Samsung, LG ya da Google TV'nize bilgisayar olmadan, bu telefondan kurar ve günceller. Ağdaki TV aranıyor; markayı sonra değiştirebilirsiniz."}}}},
     "Install the TV app": {
       "localizations": {
         "en": {
@@ -13569,22 +13509,7 @@
         }
       }
     },
-    "Android TV": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android TV"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android TV"
-          }
-        }
-      }
-    },
+    "Android TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Google TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "Google TV"}}}},
     "LG": {
       "localizations": {
         "en": {
@@ -13857,38 +13782,8 @@
         }
       }
     },
-    "Android TVs on the network": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android TVs on the network"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ağdaki Android TV'ler"
-          }
-        }
-      }
-    },
-    "No Android TV found. Is the TV on and on the same Wi-Fi? You can also type its address below (on the TV: Settings › Network & Internet › the connected network).": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Android TV found. Is the TV on and on the same Wi-Fi? You can also type its address below (on the TV: Settings › Network & Internet › the connected network)."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Android TV bulunamadı. TV açık ve aynı Wi-Fi'da mı? Adresini aşağıya elle yazabilirsiniz (TV'de Ayarlar › Ağ ve İnternet › bağlı ağ)."
-          }
-        }
-      }
-    },
+    "Android TVs on the network": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Google TVs on the network"}}, "tr": {"stringUnit": {"state": "translated", "value": "Ağdaki Google TV'ler"}}}},
+    "No Android TV found. Is the TV on and on the same Wi-Fi? You can also type its address below (on the TV: Settings › Network & Internet › the connected network).": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No Google TV found. Is the TV on and on the same Wi-Fi? You can also type its address below (on the TV: Settings › Network & Internet › the connected network)."}}, "tr": {"stringUnit": {"state": "translated", "value": "Google TV bulunamadı. TV açık ve aynı Wi-Fi'da mı? Adresini aşağıya elle yazabilirsiniz (TV'de Ayarlar › Ağ ve İnternet › bağlı ağ)."}}}},
     "TCP 5555 is reachable": {
       "localizations": {
         "en": {
@@ -13906,7 +13801,7 @@
       }
     },
     "Try with wireless debugging": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Try with wireless debugging"}},"tr":{"stringUnit":{"state":"translated","value":"Kablosuz hata ayıklamayla dene"}}}},
-    "The TV did not answer on the USB/network debugging port (5555). Newer Android TV and Google TV models keep this port closed. On the TV, turn on Developer options › Wireless debugging, then tap the button below.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"The TV did not answer on the USB/network debugging port (5555). Newer Android TV and Google TV models keep this port closed. On the TV, turn on Developer options › Wireless debugging, then tap the button below."}},"tr":{"stringUnit":{"state":"translated","value":"TV, USB/ağ hata ayıklama portuna (5555) yanıt vermedi. Yeni Android TV ve Google TV'lerde bu port kapalıdır. TV'de Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın, sonra aşağıdaki düğmeye dokunun."}}}},
+    "The TV did not answer on the USB/network debugging port (5555). Newer Android TV and Google TV models keep this port closed. On the TV, turn on Developer options › Wireless debugging, then tap the button below.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The TV did not answer on the USB/network debugging port (5555). Newer Google TV models keep this port closed. On the TV, turn on Developer options › Wireless debugging, then tap the button below."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV, USB/ağ hata ayıklama portuna (5555) yanıt vermedi. Yeni Google TV'lerde bu port kapalıdır. TV'de Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın, sonra aşağıdaki düğmeye dokunun."}}}},
     "TCP 5555 is unreachable; wireless debugging uses a separate port": {
       "localizations": {
         "en": {
@@ -14083,22 +13978,7 @@
         }
       }
     },
-    "1. Turn on developer options: on the TV, open Settings › System (or Device Preferences) › About and press the Android TV OS build row 7 times.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1. Turn on developer options: on the TV, open Settings › System (or Device Preferences) › About and press the Android TV OS build row 7 times."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1. Geliştirici seçeneklerini açın: TV'de Ayarlar › Sistem (ya da Cihaz Tercihleri) › Hakkında › Android TV OS derlemesi satırına 7 kez basın."
-          }
-        }
-      }
-    },
+    "1. Turn on developer options: on the TV, open Settings › System (or Device Preferences) › About and press the Android TV OS build row 7 times.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "1. Turn on developer options: on the TV, open Settings › System (or Device Preferences) › About and press the row that ends in “TV OS build” 7 times."}}, "tr": {"stringUnit": {"state": "translated", "value": "1. Geliştirici seçeneklerini açın: TV'de Ayarlar › Sistem (ya da Cihaz Tercihleri) › Hakkında bölümünde adında “TV OS derlemesi” geçen satıra 7 kez basın."}}}},
     "2. In Settings › System › Developer options, turn on USB debugging. Some TVs also have “Network debugging” or “ADB over network”; turn that on too.": {
       "localizations": {
         "en": {
@@ -14115,22 +13995,7 @@
         }
       }
     },
-    "3. Press Install and open. When the TV asks “Allow USB debugging?”, tick “Always allow from this device” and choose Allow. If it cannot connect, try the Wireless debugging option (Android 11 and later, Google TV).": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3. Press Install and open. When the TV asks “Allow USB debugging?”, tick “Always allow from this device” and choose Allow. If it cannot connect, try the Wireless debugging option (Android 11 and later, Google TV)."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3. Kur ve aç'a basın. TV'de “USB hata ayıklamasına izin verilsin mi?” çıkınca “Bu cihazdan her zaman izin ver”i işaretleyip İzin ver'i seçin. Bağlanamazsanız Kablosuz hata ayıklama yolunu deneyin (Android 11 ve sonrası, Google TV)."
-          }
-        }
-      }
-    },
+    "3. Press Install and open. When the TV asks “Allow USB debugging?”, tick “Always allow from this device” and choose Allow. If it cannot connect, try the Wireless debugging option (Android 11 and later, Google TV).": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "3. Press Install and open. When the TV asks “Allow USB debugging?”, tick “Always allow from this device” and choose Allow. If it cannot connect, try the Wireless debugging option (newer TVs, Google TV)."}}, "tr": {"stringUnit": {"state": "translated", "value": "3. Kur ve aç'a basın. TV'de “USB hata ayıklamasına izin verilsin mi?” çıkınca “Bu cihazdan her zaman izin ver”i işaretleyip İzin ver'i seçin. Bağlanamazsanız Kablosuz hata ayıklama yolunu deneyin (yeni TV'ler, Google TV)."}}}},
     "2. Open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address & Port” at the top of that screen as the TV's address. If you type only the IP address, CouchSubs looks up the port itself.": {
       "localizations": {
         "en": {
@@ -14388,22 +14253,7 @@
         }
       }
     },
-    "The Google Play page opened on the TV: press Install (or Update) with the TV remote. The app opens by itself once it is installed.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Google Play page opened on the TV: press Install (or Update) with the TV remote. The app opens by itself once it is installed."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TV'de Google Play sayfası açıldı: TV kumandasıyla Yükle'ye (ya da Güncelle'ye) basın. Kurulunca uygulama kendiliğinden açılır."
-          }
-        }
-      }
-    },
+    "The Google Play page opened on the TV: press Install (or Update) with the TV remote. The app opens by itself once it is installed.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The CouchSubs page opened in the TV's app store: press Install (or Update) with the TV remote. The app opens by itself once it is installed."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'nin uygulama mağazasında CouchSubs sayfası açıldı: TV kumandasıyla Yükle'ye (ya da Güncelle'ye) basın. Kurulunca uygulama kendiliğinden açılır."}}}},
     "Which game are you playing?": {
       "localizations": {
         "en": {
@@ -14981,7 +14831,7 @@
         }
       }
     },
-    "To show the subtitles: an LG, Samsung, Android TV or Google TV, or this computer's screen": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "To show the subtitles: an LG, Samsung, Android TV or Google TV, or this computer's screen"}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazıyı göstermek için LG, Samsung, Android TV ya da Google TV veya bu bilgisayarın ekranı"}}}},
+    "To show the subtitles: an LG, Samsung, Android TV or Google TV, or this computer's screen": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "To show the subtitles: an LG, Samsung or Google TV, or this computer's screen"}}, "tr": {"stringUnit": {"state": "translated", "value": "Altyazıyı göstermek için LG, Samsung ya da Google TV veya bu bilgisayarın ekranı"}}}},
     "Right-click a game to turn its pack on or off. You can delete the packs you imported there too.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Right-click a game to turn its pack on or off. You can delete the packs you imported there too."}}, "tr": {"stringUnit": {"state": "translated", "value": "Paketini açıp kapatmak için oyuna sağ tıklayın. İçe aktardığınız paketleri de oradan silebilirsiniz."}}}},
     "Remote Play Window on This PC": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Remote Play Window on This PC"}}, "tr": {"stringUnit": {"state": "translated", "value": "Bu Bilgisayardaki Remote Play Penceresi"}}}},
     "Address from the browser": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Address from the browser"}}, "tr": {"stringUnit": {"state": "translated", "value": "Tarayıcıdaki adres"}}}},
@@ -16404,8 +16254,8 @@
     "Pairing… Approve the request in the window that opens.": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pairing… Approve the request in the window that opens."}}, "tr": {"stringUnit": {"state": "translated", "value": "Eşleştiriliyor… Açılan pencerede isteği onaylayın."}}}},
     "Connecting to the TV": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connecting to the TV"}}, "tr": {"stringUnit": {"state": "translated", "value": "TV'ye bağlanılıyor"}}}},
     "Installing the app": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Installing the app"}}, "tr": {"stringUnit": {"state": "translated", "value": "Uygulama kuruluyor"}}}},
-    "Connect with a pairing code (Android 11 and later)" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Connect with a pairing code (Android 11 and later)"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleştirme kodu ile bağlan (Android 11 ve sonrası)"}}}},
-    "Newer Android TV and Google TV models keep the USB/network debugging port closed and use Wireless debugging instead." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Newer Android TV and Google TV models keep the USB/network debugging port closed and use Wireless debugging instead."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Yeni Android TV ve Google TV'lerde USB/ağ hata ayıklama portu kapalıdır; bu TV'ler Kablosuz hata ayıklama kullanır."}}}},
+    "Connect with a pairing code (Android 11 and later)" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect with a pairing code (newer TVs)"}}, "tr": {"stringUnit": {"state": "translated", "value": "Eşleştirme kodu ile bağlan (yeni TV'ler)"}}}},
+    "Newer Android TV and Google TV models keep the USB/network debugging port closed and use Wireless debugging instead." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Newer Google TV models keep the USB/network debugging port closed and use Wireless debugging instead."}}, "tr": {"stringUnit": {"state": "translated", "value": "Yeni Google TV'lerde USB/ağ hata ayıklama portu kapalıdır; bu TV'ler Kablosuz hata ayıklama kullanır."}}}},
     "1. On the TV, open Settings › Developer options › Wireless debugging and turn it on. Type the “IP address & Port” at the top of that screen below. If you type only the IP address, CouchSubs looks up the port itself.": {
       "localizations": {
         "en": {
@@ -16441,7 +16291,7 @@
     "Pair and install" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Pair and install"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleştir ve kur"}}}},
     "The pairing code has 6 digits. Type the code shown in the TV's pairing window." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "The pairing code has 6 digits. Type the code shown in the TV's pairing window."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleme kodu 6 hanelidir. TV'nin eşleme penceresinde görünen kodu yazın."}}}},
     "The TV does not know this computer. With wireless debugging, pair first: press “Pair device with pairing code” on the TV, type the address and the code from that window and try again." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "The TV does not know this computer. With wireless debugging, pair first: press “Pair device with pairing code” on the TV, type the address and the code from that window and try again."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "TV bu bilgisayarı tanımıyor. Kablosuz hata ayıklamada önce eşleyin: TV'de “Cihazı eşleme koduyla eşle”ye basın, penceredeki adresi ve kodu yazıp yeniden deneyin."}}}},
-    "If the TV runs Android 11 or later (for example a Google TV), its USB/network debugging port (5555) may be closed: turn on Developer options › Wireless debugging on the TV and use Connect with a pairing code below." : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "If the TV runs Android 11 or later (for example a Google TV), its USB/network debugging port (5555) may be closed: turn on Developer options › Wireless debugging on the TV and use Connect with a pairing code below."}},"tr" : {"stringUnit" : {"state" : "translated","value" : "TV Android 11 ya da sonrasıysa (ör. Google TV) USB/ağ hata ayıklama portu (5555) kapalı olabilir: TV'de Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın ve aşağıdaki Eşleştirme kodu ile bağlan bölümünü kullanın."}}}},
+    "If the TV runs Android 11 or later (for example a Google TV), its USB/network debugging port (5555) may be closed: turn on Developer options › Wireless debugging on the TV and use Connect with a pairing code below." : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "If the TV is a newer model (for example a Google TV), its USB/network debugging port (5555) may be closed: turn on Developer options › Wireless debugging on the TV and use Connect with a pairing code below."}}, "tr": {"stringUnit": {"state": "translated", "value": "TV yeni bir modelse (ör. Google TV) USB/ağ hata ayıklama portu (5555) kapalı olabilir: TV'de Geliştirici seçenekleri › Kablosuz hata ayıklama'yı açın ve aşağıdaki Eşleştirme kodu ile bağlan bölümünü kullanın."}}}},
     "The TV Doesn't Know This Computer" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "The TV Doesn't Know This Computer"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "TV Bu Bilgisayarı Tanımıyor"}}}},
     "Pairing Didn't Work" : {"localizations" : {"en" : {"stringUnit" : {"state" : "translated","value" : "Pairing Didn't Work"}},"tr" : {"stringUnit" : {"state" : "translated","value" : "Eşleme Olmadı"}}}},
     "Reading": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Reading"}}, "tr": {"stringUnit": {"state": "translated", "value": "Okuma"}}}},

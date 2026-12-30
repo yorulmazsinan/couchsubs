@@ -184,7 +184,7 @@ struct HomeScreen: View {
                 TVAppUpdateTile(update: update) { path.append(.tvUpdate) }
             } else if model.tvAppMissing {
                 Button { path.append(.tvInstall) } label: {
-                    InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone", caption: "Samsung · LG · Android TV", chevron: true)
+                    InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone", caption: "Samsung · LG · Google TV", chevron: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -266,8 +266,8 @@ struct HomeScreen: View {
     private var targetName: String {
         if model.settings.output == .computer { return String(localized: "This phone") }
         if model.settings.output == .obs { return String(localized: "OBS only (stream)") }
-        if model.settings.output == .both, model.hasTV { return String(format: String(localized: "%@ and this phone"), model.tv?.name ?? "TV") }
-        return model.hasTV ? model.tv?.name ?? "TV" : String(localized: "Not set up")
+        if model.settings.output == .both, model.hasTV { return String(format: String(localized: "%@ and this phone"), model.tv?.shownName ?? "TV") }
+        return model.hasTV ? model.tv?.shownName ?? "TV" : String(localized: "Not set up")
     }
 
     private var engineName: String {

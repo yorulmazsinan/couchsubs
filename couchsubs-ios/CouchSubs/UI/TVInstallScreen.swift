@@ -27,7 +27,7 @@ struct TVInstallScreen: View {
         } content: {
             if let brand {
                 if !working {
-                    SegmentedTabs(options: [TVBrand.samsung: "Samsung", .lg: "LG", .androidTV: "Android TV"], selection: Binding(
+                    SegmentedTabs(options: [TVBrand.samsung: "Samsung", .lg: "LG", .androidTV: "Google TV"], selection: Binding(
                         get: { brand }, set: { self.brand = $0 }))
                 }
                 switch brand {
@@ -181,7 +181,7 @@ struct SamsungInstallSection: View {
             if candidates.isEmpty { MobileNote(text: TVText.none) }
             ForEach(candidates, id: \.tv.host) { item in
                 Button { if !phase.isWorking { host = item.tv.host } } label: {
-                    InstallCandidateRow(name: item.info?.name ?? item.tv.name, detail: [item.info?.model, item.tv.host].compactMap { $0 }.joined(separator: " · "),
+                    InstallCandidateRow(name: item.info?.name ?? item.tv.shownName, detail: [item.info?.model, item.tv.host].compactMap { $0 }.joined(separator: " · "),
                                         status: developerState(item.info), selected: host == item.tv.host)
                 }
                 .buttonStyle(.plain)
@@ -447,7 +447,7 @@ struct AndroidTVInstallSection: View {
                     address = item.host
                     wireless = AdbMode.prefersWireless(legacyAdbReachable: item.debugging)
                 } label: {
-                    InstallCandidateRow(name: "Android TV", detail: item.host,
+                    InstallCandidateRow(name: "Google TV", detail: item.host,
                                         status: item.debugging ? (TVText.androidDebugOn, true) : (TVText.androidDebugOff, false),
                                         selected: AndroidTvInstaller.parseAddress(address)?.0 == item.host)
                 }

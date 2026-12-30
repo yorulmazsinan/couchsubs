@@ -20,7 +20,7 @@ struct TVStep: View {
                    message: "Turn on the TV. When you press Connect, the TV asks for permission once — accept it with the remote. If the CouchSubs TV app is missing, this screen helps you install it.") {
             VStack(alignment: .leading, spacing: Theme.space("l")) {
                 if let tv = model.tv {
-                    DoneLabel(text: tv.name)
+                    DoneLabel(text: tv.shownName)
                 }
                 Card {
                     HStack {
@@ -34,7 +34,7 @@ struct TVStep: View {
                     }
                     ForEach(tvs, id: \.host) { tv in
                         HStack {
-                            Text(verbatim: "\(tv.name) — \(tv.host)")
+                            Text(verbatim: "\(tv.shownName) — \(tv.host)")
                             Spacer()
                             Button("Connect") { Task { await pair(tv) } }.buttonStyle(.primary).disabled(working)
                         }
@@ -51,7 +51,7 @@ struct TVStep: View {
                 }
                 Card {
                     HStack {
-                        Text(verbatim: "Android TV / Google TV")
+                        Text(verbatim: "Google TV")
                         Spacer()
                         Button("Select") { Task { await pair(LGTV(name: "Android TV", host: "", brand: .androidTV)) } }
                             .buttonStyle(.secondary).disabled(working)

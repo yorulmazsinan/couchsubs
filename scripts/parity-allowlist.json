@@ -35,7 +35,6 @@
       "In OBS on a computer on the same Wi-Fi, add a Browser source with this address (width 1920, height 1080).": "Yerleşim farkı: Android aynı adımı altyazının yeri seçilirken 'Subtitles go only to OBS…' açıklamasının sonunda verir (target_obs_body).",
       "LG": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
       "Samsung": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
-      "Android TV": "Eşli TV kartında marka adı (çevrilmez); Android'de pairedTvDetail düz metinle yazar.",
       "It works.": "Ortak LocalAIText'in (Mac ile ortak) geçerli durum iletisi; telefonda 'Bağlantıyı dene' başarıda örnek çeviriyi gösteren metni kullanır, Android de öyle.",
       "Fast and cheap (recommended)": "Android aynı seçeneği kısa adla gösterir: 'Fast (recommended)' (settings_model_fast, ProfileScreens dışından seçilir).",
       "Better quality, a little slower": "Android aynı seçeneği kısa adla gösterir: 'Better quality, slower'.",

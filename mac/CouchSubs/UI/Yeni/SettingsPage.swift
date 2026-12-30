@@ -1364,7 +1364,7 @@ private struct TVSettingsCard: View {
     /// TV satırı: ad, TV uygulamasının sürümü ve bağlantısı, "Eşli" rozeti; Deneme Altyazısı Gönder ve TV'yi Eşleştir.
     @ViewBuilder private var tvSection: some View {
         // Perde TV kartı: ad + mono marka · adres, sağda durum hapı (bağlıyken yeşil "Eşli").
-        DSTVCard(name: model.tv?.name ?? "TV",
+        DSTVCard(name: model.tv?.shownName ?? "TV",
                  detail: model.tv.map { "\(TVBrandMark.name($0.brand)) · \($0.host)" } ?? "",
                  status: model.hasTV ? "Linked" : nil, statusTone: model.tvClients > 0 ? .ok : .muted,
                  selected: model.tvClients > 0)

@@ -37,6 +37,29 @@ class CheckStringsTests(unittest.TestCase):
         result = self.check({"stringUnit": {"state": "translated", "value": "  "}})
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
+    def test_other_platform_name_is_reported(self):
+        for text in ("Play Store'dan kurun", "Google Play'i açın", "Android TV'yi seçin"):
+            result = self.check({"stringUnit": {"state": "translated", "value": text}})
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn(text, result.stdout)
+
+    def test_other_platform_literal_in_ui_is_reported(self):
+        good = {"stringUnit": {"state": "translated", "value": "Oyunu başlat"}}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "scripts").mkdir()
+            shutil.copyfile(SCRIPT, root / "scripts/check-strings.py")
+            sources = root / "mac/CouchSubs"
+            (sources / "Resources").mkdir(parents=True)
+            (sources / "UI").mkdir()
+            (sources / "UI/Tab.swift").write_text('case .androidTV: "Android TV"\n', encoding="utf-8")
+            catalog = {"strings": {"Start game": {"localizations": {"tr": good}}}}
+            (sources / "Resources/Localizable.xcstrings").write_text(json.dumps(catalog), encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(root / "scripts/check-strings.py")], capture_output=True,
+                                    text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Tab.swift:1", result.stdout)
+
     def test_nonempty_turkish_translation_passes(self):
         result = self.check({"stringUnit": {"state": "translated", "value": "Oyunu başlat"}})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

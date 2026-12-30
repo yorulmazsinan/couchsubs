@@ -200,7 +200,7 @@ struct MenuBarPanel: View {
 
     private var subtitle: String {
         let console = model.isXbox ? "Xbox" : model.console.map { $0.name.isEmpty ? "PS5" : $0.name } ?? model.pictureSourceName
-        return [console, model.tv?.name].compactMap { $0 }.joined(separator: " · ")
+        return [console, model.tv?.shownName].compactMap { $0 }.joined(separator: " · ")
     }
 
     private struct MenuRow: View {

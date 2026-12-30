@@ -720,7 +720,7 @@ struct TargetScreen: View {
             // TV uygulaması yoksa ya da eskiyse bu telefondan kurulur (ilk kurulumda da).
             Button { install = InstallSheet(brand: nil) } label: {
                 InfoTile(symbol: "arrow.down.app", title: "Install the TV app from this phone",
-                         caption: LocalizedStringKey((["Samsung", "LG"] + (Showcase.on ? [] : ["Android TV"])).joined(separator: " · ")),
+                         caption: LocalizedStringKey((["Samsung", "LG"] + (Showcase.on ? [] : ["Google TV"])).joined(separator: " · ")),
                          emphasis: model.tvAppMissing ? .warning : .none, chevron: true)
             }
             .buttonStyle(.plain)
@@ -778,7 +778,7 @@ struct TargetScreen: View {
         return HStack(spacing: Mobile.Space.gap) {
             DSRadio(on: selected)
             VStack(alignment: .leading, spacing: Mobile.Space.hair) {
-                Text(verbatim: tv.name).font(Mobile.TypeScale.headline)
+                Text(verbatim: tv.shownName).font(Mobile.TypeScale.headline)
                 Text(verbatim: Self.brandName(tv.brand) + (ready == true ? " · " + String(localized: "CouchSubs installed") : ready == false ? " · " + String(localized: "no app") : ""))
                     .font(Mobile.TypeScale.caption).foregroundStyle(Mobile.Palette.secondary)
             }
@@ -803,7 +803,7 @@ struct TargetScreen: View {
         switch brand {
         case .lg: "LG"
         case .samsung: "Samsung"
-        case .androidTV: "Android TV"
+        case .androidTV: "Google TV"
         }
     }
 
@@ -811,7 +811,7 @@ struct TargetScreen: View {
         VStack(alignment: .leading, spacing: Mobile.Space.gap) {
             ScreenTitle(title: "My TV is not listed",
                         message: "CouchSubs works with LG (webOS 4+), Samsung (Tizen, 2019+) and Android TV / Google TV. Type the TV's IP address, or choose Android TV: its CouchSubs app finds this phone by itself.")
-            SegmentedTabs(options: [TVBrand.lg: "LG", .samsung: "Samsung", .androidTV: "Android TV"], selection: $manualBrand)
+            SegmentedTabs(options: [TVBrand.lg: "LG", .samsung: "Samsung", .androidTV: "Google TV"], selection: $manualBrand)
             if manualBrand != .androidTV {
                 TextField("IP address, e.g. 192.168.1.20", text: $manualHost)
                     .textFieldStyle(MobileFieldStyle())

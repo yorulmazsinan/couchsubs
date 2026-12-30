@@ -125,7 +125,8 @@ struct DSAdBand: View {
             // REKLAM etiketi sağ üstte; düğmeler dikeyde ortalı ve 28 yüksek, etiketin altında kalır.
             HStack(spacing: DS.space("xs")) {
                 StoreButton(name: "App Store", symbol: "apple.logo", url: ad.appStore)
-                StoreButton(name: "Google Play", symbol: "play.fill", url: ad.googlePlay)
+                // App Store sürümünde başka mağazanın adı geçmez (App Store incelemesi 2.3.10).
+                if !Distribution.isAppStore { StoreButton(name: "Google Play", symbol: "play.fill", url: ad.googlePlay) }
             }
             .padding(.top, DS.space("xs"))
         }

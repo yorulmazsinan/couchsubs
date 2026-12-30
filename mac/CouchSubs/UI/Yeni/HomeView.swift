@@ -406,7 +406,7 @@ private struct StatusTiles: View {
             HomeTile(key: "Computer Screen", value: model.settings.output == .obs ? String(localized: "OBS Only (Streaming)") : String(localized: "This Computer"),
                        detail: nil, tone: .good, icon: .symbol("laptopcomputer", .teal)) { model.openSettings(.subtitles) }
         } else if let tv = model.tv, model.hasTV {
-            HomeTile(key: "TV", value: tv.name, detail: tvDetail, tone: model.tvAppOutdated != nil ? .warning
+            HomeTile(key: "TV", value: tv.shownName, detail: tvDetail, tone: model.tvAppOutdated != nil ? .warning
                        : AppModel.tvTone(clients: model.tvClients, running: model.isRunning), icon: .symbol("tv", .amber)) {
                 model.openSettings(.devices)
             }

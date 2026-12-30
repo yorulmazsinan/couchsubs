@@ -52,6 +52,29 @@ def not_ui(key):
             or key.startswith(" (")
             or key in {"TV'de CouchSubs görünmüyor; kuruluyor.", "tam paket SHA-512", "yalın paket SHA-256"})
 
+# App Store incelemesi iPhone 1.0.32'yi uygulama içindeki "Android TV" ve "Play Store" yazıları yüzünden reddetti
+# (2.3.10, 30 Aralık 2026). Katalogda bakılan, ekranda görünen değerdir; anahtar değişmeden kalabilir.
+OTHER_PLATFORM = re.compile(r"android|google\s*play|play\s*store", re.IGNORECASE)
+
+def other_platform_texts(catalog):
+    shown = set()
+    for key, entry in catalog.items():
+        localizations = entry.get("localizations", {})
+        for language in {"en", *localizations}:
+            value = localizations.get(language, {}).get("stringUnit", {}).get("value", key if language == "en" else "")
+            if isinstance(value, str) and OTHER_PLATFORM.search(value):
+                shown.add(f"{language}: {value}")
+    # Katalogdan geçmeyen adlar (marka adı, seçenek etiketi): arayüz klasörlerinde tek başına yazılmış dizgi.
+    for path in (p for d in SOURCE_DIRS for p in d.rglob("*.swift") if "UI" in p.parts):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            # Kayda yazılan ad (LGTV) ekranda shownName ile "Google TV" görünür.
+            if "Distribution.isAppStore" in line or "LGTV(name:" in line or line.lstrip().startswith("//"):
+                continue
+            for literal in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
+                if OTHER_PLATFORM.fullmatch(literal.removesuffix(" TV")) or re.search(r" · Android TV", literal):
+                    shown.add(f"{path.relative_to(ROOT)}:{number}: {literal}")
+    return sorted(shown)
+
 def main():
     found = keys()
     if "--list" in sys.argv:
@@ -69,6 +92,11 @@ def main():
     if missing:
         print("Türkçesi eksik metinler:")
         print("\n".join("  " + k for k in missing))
+        sys.exit(1)
+    if other := other_platform_texts(catalog):
+        print("Apple uygulamalarında başka platform ya da mağaza adı geçen metinler (App Store incelemesi 2.3.10; "
+              "\"Google TV\" ve \"TV'nin uygulama mağazası\" yazın):")
+        print("\n".join("  " + t for t in other))
         sys.exit(1)
     print(f"Tamam: {len(found)} metnin hepsinin Türkçesi var.")
 
