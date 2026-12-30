@@ -6,17 +6,16 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Yeni ekran düzeni:** Ayarlar sadeleşti: altyazının bütün görünüm ayarları Altyazı'da, TV uygulaması ve TV girişi Cihazlar'daki TV kartında, klavye kısayolları Uygulama'da. Uygulama sürümü Ayarlar'da hep görünüyor. Hata çıkınca Günlüğü Gönder düğmesi hemen yanında. Bilgisayarda ana ekran konsol, TV, oyun ve çeviriyi dört karoda gösteriyor; kurulumda konsol kodu alanı kaydırmadan görünüyor. Telefonda büyük yazı boyutunda taşan ekranlar düzeldi.
-- **Çeviri:** Oyunun dili Fransızca, İspanyolca, Almanca ya da Japoncaysa altyazılar bozulmadan ve gereksiz beklemeden çevriliyor. Bir kartta tek bir yazı çevrilemezse diğerleri yine Türkçe gösteriliyor. Yapay zekâ hizmeti bir kez geç yanıt verirse bir dakika yerine 15 saniye sonra yeniden deneniyor.
-- **Mac ve Windows:** Bağlantı Testi konsolu, çeviriyi ve altyazıyı gerçekten deniyor; olmayan adımda nedenini yazıyor. Kurulumda TV'nin eşleşme kodu artık görünüyor. Oyun paketleri tek tek kapatılıp silinebiliyor, Geçmiş günlere ayrılıyor. Uygulama kapanınca PS5 bağlantısı da kapatılıyor. Altyazının yerini kendiniz ayarlamadıysanız altyazı penceresi oyun penceresinin bulunduğu ekranda açılıyor. Oyunu bir yakalama programının penceresinden okuturken, programın kendi bilgi paneli menü ve harita çevirilerini kapatmıyor.
-- **Mac:** Ekran Kaydı izni eksikse ana ekranda izin kartı çıkıyor.
-- **Windows:** Girişleriniz ve eşleşmeleriniz yedekli saklanıyor, bozulan dosya yüzünden kaybolmuyor. Ekran değişince altyazı penceresi görünen yerde kalıyor.
-- **iPhone ve iPad:** Kurulum bitince çeviri sürerken ekran kilitlenmiyor, uyarılar çeviri ekranında görünüyor. Ağdaki bütün konsollar listeleniyor. Oyunun dilini değiştirmek için çeviriyi durdurmak gerekmiyor.
-- **Android:** Ekrandan çıkınca TV kurulumu yarıda kalmıyor. Çeviri sürerken motor, dil ve paket değişiklikleri hemen uygulanıyor. PS5 eşleşmesindeki hatalar nedenini söylüyor. Eski Android sürümlü telefonlarda TV hata ayıklama iznini her seferinde yeniden sormuyor.
-- **PS4:** Konsol seçiminde artık PS5 / PS4 yazıyor; PS4 de aynı seçenekten kuruluyor.
-- **Türkçe seslendirme (Windows):** Doğal sesleri işlemcisi desteklemeyen bilgisayarlarda anlaşılmaz bir hata kodu yerine nedeni ve ne yapılacağı yazıyor.
-- **Google TV ve Android TV:** TV uygulamasını TV'nin mağazasından kurduysanız mağazada olmayan bir güncelleme artık önerilmiyor. Kurulum ekranı mağazayı dakikalarca beklemiyor.
-- **TV uygulaması:** Samsung TV'de bağlı olmayan HDMI girişi açılmıyor. TV'de seçilen giriş telefonda ve bilgisayarda da kaydediliyor. Yönergeler sayı tuşu olmayan kumandalara da uyuyor.
+- **Çeviri:** Ekrandan kalkan bir yazının çevirisi TV'de takılı kalmıyor. GTA 6'da alttaki görev yazısı altyazı gibi tekrar tekrar çevrilmiyor, kendi kutusunda bir kez gösteriliyor. Altyazının sonuna karışan bir okuma kırıntısı yüzünden aynı cümle ikinci kez çevrilmiyor. Elle eklediğiniz ek alan bir görev kartının ya da paragrafın ortasından geçse de yazı ikiye bölünmeden, bütün olarak çevriliyor. GTA 6 haritasında görev kartları, harita uzun süre açık kalsa da bütün olarak çevriliyor; tuş çubuğu ve sekmeler de harita boyunca Türkçe kalıyor. GTA 6'nın soldaki bilgi kutuları kutunun içinde, bütün paragraf olarak çevriliyor. Oyunda karakterin elinde tuttuğu kitap ve belgeler telefon ya da altyazı sanılmıyor. Gemini'nin ücretsiz sınırı dolunca ne zaman yenileneceği yazıyor. Seçtiğiniz çeviri motorunun sınırı dolunca devreye giren ücretsiz çeviri indirilmemişse uygulama bunu söylüyor ve "İndir" düğmesi gösteriyor.
+- **Türkçe seslendirme:** Erkek karakterler artık erkek sesiyle konuşuyor. Cihazınızda gerçek erkek ve kadın sesleri varsa onlar kullanılıyor, yoksa ses tonu belirgin biçimde değişiyor.
+- **Bağlantı:** Kopma telefonunuzun ya da bilgisayarınızın kendi ağından kaynaklanıyorsa uyarı bunu söylüyor, ağ dönünce kendiliğinden yeniden bağlanıyor. Wi-Fi sık kopuyorsa modeminizin 5 GHz ağını denemenizi öneriyor.
+- **Samsung TV:** Kısa bir bağlantı kesintisinden sonra TV yeniden izin istemiyor, çalışan TV uygulaması baştan başlamıyor.
+- **Mac:** Görüntü bir oyun penceresinden okunurken uygulama artık kapanmıyor. beta.135'te oyunun üstüne çizilecek ilk yazıda çöküyordu.
+- **Mac ve Windows:** Uygulamayı açar açmaz çeviriyi başlatınca ekran donmuyor.
+- **Windows:** Xbox'ta görüntü hızlı bilgisayarlarda daha net okunuyor, altyazılar daha az bozuk çıkıyor. Gelişmiş yazı tanıma bilgisayarınızda çok yavaş kalırsa altyazı durmuyor, Windows'un kendi yazı tanımasıyla sürüyor. Ekran kartı sıfırlanınca pencere beyaz kalmıyor.
+- **Android:** Altyazıyı telefonda izlerken düğmeler ve durum yazısı birkaç saniye sonra gizleniyor, ekrana dokununca geri geliyor.
+
+**beta.135'te gelenler:** Yeni ekran düzeni ve sade ayarlar, gerçek Bağlantı Testi, Fransızca, İspanyolca, Almanca ve Japonca oyunlar, TV uygulamasının mağazadan güncellenmesi, PS5 / PS4 seçimi.
 
 **beta.134'te gelenler:** Google TV / Android TV Play Store kurulumunda kapalı kalan düğmeler, GTA 6 mesaj kartı aydınlık sahnede, desenli sayfalardaki uzun açıklamalar.
 
