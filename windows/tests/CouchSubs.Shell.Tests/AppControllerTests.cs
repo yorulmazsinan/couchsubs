@@ -3910,9 +3910,10 @@ public class TvAppInstallTests
         Assert.Equal(new TvAppOutdated("0.6.0", "0.7.0", true), controller.TvAppOutdated);
         Assert.False(controller.ShowTvAppUpdate);
         Assert.Equal(before, services.BrandInstalls.Count);
-        Assert.Contains("Play Store", controller.TvStatusText);
+        Assert.Contains("app store on the TV", controller.TvStatusText);
         var text = Localizer.ForLanguage("tr");
-        Assert.Contains("Play Store", text[TvAppMessages.PlayUpdateMessage]);
+        Assert.Contains("TV'nin uygulama mağazasından", text[TvAppMessages.PlayUpdateMessage]);
+        Assert.Equal("Google TV", controller.Tv?.ShownName);
         Assert.NotEqual(TvAppMessages.PlayUpdateMessage, text[TvAppMessages.PlayUpdateMessage]);
         // Telefon/bilgisayarın kurduğu APK (store yok): eski davranış, güncelleme önerilir.
         controller.TvAppReported("0.6.0", "192.168.1.40");

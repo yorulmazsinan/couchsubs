@@ -433,7 +433,7 @@ public partial class MainView : UserControl
             var tone = controller.TvTone == StatusTone.Warning ? StatusTone.Warning : controller.TvClients > 0 || !running ? StatusTone.Good : StatusTone.Idle;
             // TV koptuysa bir dakika "Yeniden bağlanılıyor…" (TV alındısı; Mac ile aynı), sonra "Bekleniyor".
             var more = controller.TvClients > 0 ? null : controller.TvReconnecting ? text["Reconnecting…"] : running ? text["Waiting"] : null;
-            TvTile.Show("TV", controller.Tv?.Name ?? "TV", more, tone, "\uE7F4", IconTone.Amber);
+            TvTile.Show("TV", controller.Tv?.ShownName ?? "TV", more, tone, "\uE7F4", IconTone.Amber);
         }
 
         var packs = GameCatalog.PackShelf(controller.InstalledPacks);

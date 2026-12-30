@@ -19,7 +19,13 @@ public enum TvBrand
 /// UDN). Modem TV'ye yeni adres verince TV bununla tanınır (ad değişse de, aynı adlı iki TV olsa da; bkz.
 /// <see cref="TvLocator.Locate"/>). Eski kayıtlarda yoktur; TV ilk kez ağda bulununca öğrenilir.</param>
 /// <param name="Mac">TV'nin MAC adresi (Samsung <c>device.wifiMac</c>; biliniyorsa).</param>
-public sealed record LgTv(string Name, string Host, TvBrand Brand = TvBrand.Lg, string? Uuid = null, string? Mac = null);
+public sealed record LgTv(string Name, string Host, TvBrand Brand = TvBrand.Lg, string? Uuid = null, string? Mac = null)
+{
+    /// <summary>Ekranda görünen ad: kayıttaki varsayılan "Android TV" adı, kurulum metinlerindeki gibi "Google TV" yazılır
+    /// (metinler Mac ile ortak katalogdan gelir). Kayıt ve günlük değişmez.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ShownName => Name == "Android TV" ? "Google TV" : Name;
+}
 
 /// <summary>Elle yazılan adresteki TV. <c>Recognised</c>: türünü TV kendisi söyledi; değilse LG sayıldı ve kullanıcıya söylenir.</summary>
 public sealed record ManualTv(LgTv Tv, bool Recognised);

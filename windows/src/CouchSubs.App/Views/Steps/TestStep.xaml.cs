@@ -76,7 +76,7 @@ public partial class TestStep : UserControl
         var (sourceTitle, source) = controller.TestedSource;
         var engine = controller.Settings.UsesPackOnlySubtitles() ? text["Game Packs"]
             : controller.OnlineTranslationActive ? controller.Settings.OnlineEngine.DisplayName() : text["Free Translation"];
-        var screen = OnTv ? controller.Tv?.Name ?? "TV" : text["This PC"];
+        var screen = OnTv ? controller.Tv?.ShownName ?? "TV" : text["This PC"];
         Timeline.Steps =
         [
             new(text[sourceTitle], Detail(source, test.Picture), Phase(marks[0])),

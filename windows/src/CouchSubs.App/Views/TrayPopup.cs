@@ -151,7 +151,7 @@ public sealed class TrayPopup : Window
         if (!icon.Visible && IsVisible) Hide();
         var parts = new List<string> { controller.ConsoleTitle };
         if (controller.Console?.Name is { Length: > 0 } console && !controller.IsXbox) parts.Add(console);
-        if (controller.ShowsOnTv && controller.Tv?.Name is { Length: > 0 } tv) parts.Add(tv);
+        if (controller.ShowsOnTv && controller.Tv?.ShownName is { Length: > 0 } tv) parts.Add(tv);
         detail.Text = string.Join(" · ", parts);
         var running = controller.IsRunning;
         badge.Text = text[controller.DemoMode ? "Demo Mode" : running ? "Translation On" : "Ready"];

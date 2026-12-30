@@ -1859,8 +1859,8 @@ public partial class SettingsView : UserControl
     private static FrameworkElement TvCard(CouchSubs.Core.LgTv.LgTv? tv, bool linked, bool connected)
     {
         var text = Localizer.Current;
-        var brand = tv?.Brand switch { CouchSubs.Core.LgTv.TvBrand.Samsung => "Samsung", CouchSubs.Core.LgTv.TvBrand.AndroidTv => "Android TV", _ => "LG" };
-        var name = new TextBlock { Text = tv is null ? "TV" : tv.Name.Length == 0 ? brand : tv.Name, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+        var brand = tv?.Brand switch { CouchSubs.Core.LgTv.TvBrand.Samsung => "Samsung", CouchSubs.Core.LgTv.TvBrand.AndroidTv => "Google TV", _ => "LG" };
+        var name = new TextBlock { Text = tv is null ? "TV" : tv.Name.Length == 0 ? brand : tv.ShownName, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
         name.SetResourceReference(TextBlock.FontSizeProperty, "bodyStrongFontSize");
         name.SetResourceReference(TextBlock.ForegroundProperty, "textBrush");
         var detail = new TextBlock { Text = tv is null ? "" : $"{brand} · {tv.Host}", FontSize = 11, FontWeight = FontWeights.Medium, Margin = Sp.T("0", "line", "0", "0"),

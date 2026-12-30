@@ -176,9 +176,9 @@ public partial class TvStep : UserControl
         var (key, tone) = BadgeOf(status);
         var card = new TvCard
         {
-            TvName = tv.Name.Length == 0 ? BrandName(tv.Brand) : tv.Name,
+            TvName = tv.Name.Length == 0 ? BrandName(tv.Brand) : tv.ShownName,
             Detail = tv.Host.Length > 0 ? $"{BrandName(tv.Brand)} · {tv.Host}" : BrandName(tv.Brand),
-            Status = text[key], StatusTone = tone, Selected = selected, ToolTip = $"{tv.Name} {tv.Host}",
+            Status = text[key], StatusTone = tone, Selected = selected, ToolTip = $"{tv.ShownName} {tv.Host}",
         };
         if (status is RowStatus.Found or RowStatus.Failed)
         {
@@ -186,7 +186,7 @@ public partial class TvStep : UserControl
             connect.SetResourceReference(StyleProperty, "ChipLabel");
             card.Trailing = connect;
         }
-        System.Windows.Automation.AutomationProperties.SetName(card, $"{tv.Name} {tv.Host}");
+        System.Windows.Automation.AutomationProperties.SetName(card, $"{tv.ShownName} {tv.Host}");
         card.Click += async (_, _) => await PairAsync(tv);
         if (!shownHosts.Contains(tv.Host))
         {
@@ -202,7 +202,7 @@ public partial class TvStep : UserControl
     private static string BrandName(TvBrand brand) => brand switch
     {
         TvBrand.Samsung => "Samsung",
-        TvBrand.AndroidTv => "Android TV",
+        TvBrand.AndroidTv => "Google TV",
         _ => "LG",
     };
 
@@ -301,7 +301,7 @@ public partial class TvStep : UserControl
         var manual = await LgDiscovery.ManualTvAsync(host);
         var tv = manual.Tv;
         var chosen = ChosenBrand;
-        if (!manual.Recognised && chosen != TvBrand.Lg) tv = new LgTv(BrandName(chosen), host, chosen);
+        if (!manual.Recognised && chosen != TvBrand.Lg) tv = new LgTv(chosen == TvBrand.AndroidTv ? "Android TV" : BrandName(chosen), host, chosen);
         else if (!manual.Recognised) Error.Text = Localizer.Current.Format(ManualTvNotRecognised, host);
         found.Add(tv);
         ManualHost.Text = "";
