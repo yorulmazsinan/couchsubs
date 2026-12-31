@@ -4,10 +4,12 @@ package com.couchsubs.mobile.ocr
 import com.couchsubs.mobile.core.CropRegion
 import com.couchsubs.mobile.core.GrayFrame
 import com.couchsubs.mobile.core.Reading
+import com.couchsubs.mobile.core.RenewingReader
 import com.couchsubs.mobile.core.TextBox
 import com.couchsubs.mobile.core.TextLine
 import com.couchsubs.mobile.core.TextWord
 import com.couchsubs.mobile.remoteplay.VideoFrame
+import com.couchsubs.mobile.translation.TranslationLog
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -55,10 +57,17 @@ private val readPixels = java.util.concurrent.atomic.AtomicLong()
 
 class SubtitleReader(language: String = "en") : AutoCloseable {
     // Oyunun dili Japoncaysa Japonca modeli (uygulamayla gelir); diğer diller (en, de, fr, es) Latin modeliyle okunur
-    // (Mac/iPhone VisionReader(language:) ile aynı seçim).
-    private val recognizer = if (language == "ja")
-        TextRecognition.getClient(com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions.Builder().build())
-    else TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    // (Mac/iPhone VisionReader(language:) ile aynı seçim). Art arda hata veren tanıyıcı yenilenir (#1999).
+    private val recognizer = RenewingReader(
+        create = {
+            if (language == "ja")
+                TextRecognition.getClient(com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions.Builder().build())
+            else TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        },
+        onRenewed = { errors, error ->
+            TranslationLog.write("yazı tanıma art arda $errors okumada hata verdi (${(error.cause ?: error).toString().take(160)}); "
+                + "okuyucu yeniden kuruldu")
+        })
 
     companion object {
         /**
@@ -115,7 +124,7 @@ class SubtitleReader(language: String = "en") : AutoCloseable {
         readCount.incrementAndGet()
         readPixels.addAndGet(pixels.width.toLong() * pixels.height)
         val input = InputImage.fromByteArray(pixels.nv21, pixels.width, pixels.height, 0, InputImage.IMAGE_FORMAT_NV21)
-        val text = Tasks.await(recognizer.process(input), 5, TimeUnit.SECONDS)
+        val text = recognizer.read { Tasks.await(it.process(input), 5, TimeUnit.SECONDS) }
         val lines = mutableListOf<TextLine>()
         for (block in text.textBlocks) {
             for (line in block.lines) {

@@ -2236,8 +2236,8 @@ final class PhoneModel: ObservableObject {
             case .recovered(let ms): SubtitleLog.write("okuma düzeldi: takılan okuma \(ms) ms sonra bitti")
             case .rescueFailed(let stall, let failures):
                 SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); takılan istek iptal edildi; \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek \(ReadQueue.defaultRescueRetryMs / 1000) sn sonra yeniden denenecek" : "yedek yeniden açıldı")")
-            case .abandonedFinished(let still):
-                SubtitleLog.write("bırakılan takılı okuma sonunda bitti (bitmeyen bırakılmış okuma: \(still))")
+            case .abandonedFinished(let still, let error):
+                SubtitleLog.write("bırakılan takılı okuma sonunda bitti\(error.map { ", okuyamadı: \($0)" } ?? "") (bitmeyen bırakılmış okuma: \(still))")
             case .abandoned(let ms, _, let cancelled):
                 SubtitleLog.write("takılan okuma bırakıldı, okuyucu yeniden kuruldu: okuma \(ms) ms'dir dönmüyordu\(cancelled ? " (istek iptal edildi)" : ""); okuma yeni okuyucuda hızlı düzeyde sürüyor")
             case .recoveredAfterRebuild(let reads):
@@ -2247,9 +2247,9 @@ final class PhoneModel: ObservableObject {
             case .probing(let attempt, let next):
                 SubtitleLog.write("yazı tanıma kilitli, okuma satır yeri vermeyen yedekte: asıl okuyucu yeni kuyrukta yeniden sınanıyor (\(attempt). deneme; tutmazsa \(next / 1000) sn sonra yeniden)")
             case .degraded(let stalls):
-                SubtitleLog.write("okuma \(stalls) kez takıldı; \(ReadQueue.shared.fastLevelHoldMs / 1000) sn hızlı düzeyde okunacak (Neural Engine yolu bırakıldı), sonra isabetli düzey yeniden denenecek")
-            case .restored(let ms):
-                SubtitleLog.write("hızlı düzeyin süresi doldu (\(ms / 1000) sn); okuma yeniden isabetli düzeyde")
+                SubtitleLog.write("okuma \(stalls) kez takıldı; \(ReadQueue.shared.accurateRetryMs / 1000) sn hızlı düzeyde okunacak (Neural Engine yolu bırakıldı), sonra isabetli düzey yeniden denenecek")
+            case .restored, .accurateFailing, .accurateProbeFailed, .primaryFailing, .recoveredFromErrors, .rescueFailing:
+                if let line = event.errorLogText { SubtitleLog.write(line) }
             case .backgroundYielded(let stall, let dropped, _):
                 SubtitleLog.write("altyazı arka plan okumasını bekledi (takılma sayılmadı): \(stall.logText); sıradaki \(dropped) arka plan okuması düşürüldü")
             }
@@ -2292,10 +2292,11 @@ final class PhoneModel: ObservableObject {
                             durationMs: 10000)
     }
 
-    /// Ana ekrandaki "yazı okuması takıldı" notu: asıl okuyucu takılı ve okumalar yedekte isabetli düzeyde sürmüyor.
+    /// Ana ekrandaki "yazı okuması takıldı" notu: asıl okuyucu takılı (ya da hızlı düzeyde de hata veriyor, #1999) ve
+    /// okumalar yedekte isabetli düzeyde sürmüyor.
     nonisolated private static var readingLooksStuck: Bool {
         let queue = ReadQueue.shared
-        return queue.stalledMs != nil && (!queue.isRescuing || queue.showsRescueNotice)
+        return (queue.stalledMs != nil || queue.isPrimaryFailing) && (!queue.isRescuing || queue.showsRescueNotice)
     }
 
     /// Kilitlenmede devreye giren yedek okuyucu bir kez kurulur (`ReadQueue.shared` süreç geneli).

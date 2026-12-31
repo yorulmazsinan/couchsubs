@@ -90,6 +90,7 @@ public final class LiveTextRescuer: ReadRescuer, @unchecked Sendable {
 
     /// Satırların yeri bilinmez; asıl okuyucunun düzeyinde sayılmaz.
     public var isFullQuality: Bool { false }
+    public var givesPlaces: Bool { false }
 
     /// "en" → "en-US": Canlı Metin bölgeli dil adı ister; desteklenmiyorsa boş (sistem kendisi seçer).
     static func locales(for language: String, supported: [String] = ImageAnalyzer.supportedTextRecognitionLanguages) -> [String] {
@@ -176,6 +177,8 @@ public final class ChainedRescuer: ReadRescuer, @unchecked Sendable {
     }
 
     public var isFullQuality: Bool { current.isFullQuality }
+
+    public var givesPlaces: Bool { current.givesPlaces }
 
     public func preferFullQuality() { rescuers.forEach { $0.preferFullQuality() } }
 }

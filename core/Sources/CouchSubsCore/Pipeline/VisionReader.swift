@@ -76,11 +76,16 @@ public struct VisionReader: TextReader {
     private func recognize(_ image: CGImage) throws -> Reading {
         // Asıl okuyucu takılıyken (`ReadQueue`) okuma bu süreçteki Vision'a verilmez: o da aynı kilidi beklerdi (#679).
         if let rescuer = ReadQueue.activeRescuer { return try rescuer.recognize(image, language: language) }
-        return try Self.recognize(image, language: language, fast: Self.useFastLevel)
+        return try Self.recognize(image, language: language, fast: Self.readsFast)
     }
 
+    /// Bu okumanın düzeyi: okuma sırasının (`ReadQueue`) bu okumaya verdiği; sıra dışında `useFastLevel`. Süre dolunca
+    /// isabetli düzey tek okumayla sınanırken öbür okumalar hızlı düzeyde kalır (#1999).
+    static var readsFast: Bool { ReadQueue.currentReadIsFast ?? useFastLevel }
+
     /// Okuyucu yinelenerek takıldıysa (`ReadQueue`) okumalar bir süre (`ReadQueue.fastLevelHoldMs`) hızlı düzeyde
-    /// yapılır; süre dolunca `ReadQueue` isabetli düzeye döner (#1210; eskiden uygulama yeniden açılana dek kalıcıydı).
+    /// yapılır; süre dolunca `ReadQueue` isabetli düzeyi sınar, okuyabilirse ona döner (#1210; eskiden uygulama yeniden
+    /// açılana dek kalıcıydı).
     public static var useFastLevel: Bool {
         get { fastLevel.withLock { $0 } }
         set { fastLevel.withLock { $0 = newValue } }

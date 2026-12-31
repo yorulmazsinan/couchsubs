@@ -32,6 +32,9 @@ public protocol ReadRescuer: AnyObject, Sendable {
     /// Yedek, asıl okuyucunun düzeyinde (isabetli) okuyor mu. Asıl okuyucu süreç genelinde kilitli kaldığında yedek
     /// kalıcı okuyucu olur; isabetli okuyorsa kullanıcıya uyarı gösterilmez (#1307).
     var isFullQuality: Bool { get }
+    /// Yedek satırların yerini veriyor mu (Canlı Metin vermez); asıl okuyucu hata verip okumalar yedeğe geçince
+    /// (`ReadQueue.isPrimaryFailing`) `readsWithoutPlaces` buna bakar.
+    var givesPlaces: Bool { get }
     /// Asıl okuyucu süreç genelinde kilitli kaldı (`isPrimaryParked`): yedek artık geçici değil, kalıcı okuyucudur;
     /// isabetli düzeye hemen geçmeli (#1333). Eskiden yedek iki dakika hızlı düzeyde okuyordu, altyazılar bozuk geliyordu.
     func preferFullQuality()
@@ -39,6 +42,7 @@ public protocol ReadRescuer: AnyObject, Sendable {
 
 public extension ReadRescuer {
     var isFullQuality: Bool { true }
+    var givesPlaces: Bool { true }
     func preferFullQuality() {}
 }
 
@@ -96,6 +100,14 @@ public final class ReadCancellation: @unchecked Sendable {
 /// - **Hızlı düzey süreli** (#1210): takılma yinelenince (`degradeAfterStalls`) okumalar `fastLevelHoldMs` boyunca hızlı
 ///   düzeyde verilir, sonra isabetli düzey yeniden denenir. Eskiden oturum boyunca kalıcıydı; çeviriler bozuk geliyor,
 ///   ancak uygulamayı yeniden açmak düzeltiyordu.
+/// - **İsabetli düzeye sınanarak dönülür** (#1999): süre dolunca tek okuma isabetli düzeyde denenir; okuyabilirse dönülür,
+///   hata verirse aynı kare hızlı düzeyde okunup teslim edilir ve sonraki sınama uzar (2, 5, 10 dk). Eskiden süre dolunca
+///   körlemesine dönülüyordu: macOS 27.3.1'de isabetli model yüklenemiyor (`e5rtError … 13`), her okuma ~10 ms'de hata
+///   veriyor (60 sn'de 610 okuma, 610 hata), hata takılma sayılmadığından altyazı oturum sonuna dek kesiliyordu.
+/// - **Hata da takılma gibi ele alınır** (#1999): isabetli okuma hata verirse aynı kare hemen hızlı düzeyde okunur; art arda
+///   `errorLimit` karede yalnız isabetli düzey hata verdiyse hızlı düzeye geçilir. Altyazı okuması hızlı düzeyde de art arda
+///   hata verirse okumalar yedeğe geçer (`isPrimaryFailing`), asıl okuyucu `primaryRetryMs`'de bir sınanır. Tek tük hata
+///   (bozuk kare) hiçbir şeyi değiştirmez; iptal edilen okuma hata sayılmaz.
 /// - **Yedek de takılırsa** takılan isteği iptal edilir, bağlamı bırakılıp yenisi kurulur; art arda `maxRescueFailures`
 ///   kez olursa yedek `rescueRetryMs` boyunca kullanılmaz, sonra tek okumayla yeniden denenir (#1667). Eskiden yedek asıl
 ///   okuyucu düzelene dek bir daha denenmiyordu; iPhone'da asıl okuyucu düzelmeyince okuma uygulama kapatılana dek
@@ -140,6 +152,15 @@ public final class ReadQueue: @unchecked Sendable {
     public static let defaultRescueRetryMs = 30_000
     /// Takılma yinelenince okumaların hızlı düzeyde verildiği süre; sonra isabetli düzeye dönülür (#1210).
     public static let defaultFastLevelHoldMs = 120_000
+    /// Tutmayan her sınamadan sonra hızlı düzeyin süresi (`fastLevelHoldMs`) bununla çarpılır: 2, 5, 10 dk (#1999).
+    static let holdFactors: [Double] = [1, 2.5, 5]
+    /// İsabetli düzey art arda bu kadar okuyunca sağlıklı sayılır, sınama aralığı başa döner.
+    static let healthyAccurateReads = 30
+    /// Bir düzeyde (ya da yedekte) art arda bu kadar okuma hata verirse o yol bırakılır (#1999; Windows
+    /// `AdvancedReaderGuard.FailureLimit` ile aynı).
+    public static let defaultErrorLimit = 3
+    /// Hızlı düzeyde de hata veren asıl okuyucunun, okumalar yedekteyken yeniden sınanma aralığı (#1999).
+    public static let defaultPrimaryRetryMs = 30_000
     /// Asıl okuyucudaki okuma bundan uzun süredir dönmüyorsa bırakılır, okuyucu yeniden kurulur (`abandonStall`).
     /// Takılan okuma çoğu zaman yarım dakikada biter (model hazırlanıyor); hemen bırakılmaz.
     public static let defaultAbandonStallAfterMs = 20_000
@@ -163,13 +184,27 @@ public final class ReadQueue: @unchecked Sendable {
         case rescueFailed(Stall, failures: Int)
         /// Okuyucu `stalls` kez takıldı: bir süre (`fastLevelHoldMs`) hızlı düzeyde okunur (Neural Engine yolu bırakıldı).
         case degraded(stalls: Int)
-        /// Hızlı düzeyin süresi doldu (`afterMs` sonra): okumalar yeniden isabetli düzeyde verilir.
+        /// Hızlı düzeyin süresi doldu (`afterMs` sonra) ve isabetli düzey sınanan okumayı okudu: okumalar yeniden isabetli
+        /// düzeyde verilir.
         case restored(afterMs: Int)
+        /// İsabetli düzey art arda `errors` okumada hata verdi: okuma hızlı düzeyde sürüyor, isabetli düzey `retryInMs`
+        /// sonra tek okumayla sınanacak (#1999).
+        case accurateFailing(errors: Int, error: String, retryInMs: Int)
+        /// Sınanan isabetli düzey okuyamadı (`error`; nil: `ms` sürdü, geç kaldı): hızlı düzeyde kalındı, sonraki sınama
+        /// `nextInMs` sonra.
+        case accurateProbeFailed(error: String?, ms: Int, nextInMs: Int)
+        /// Asıl okuyucu hızlı düzeyde de art arda `errors` okumada hata verdi. `rescued`: okumalar yedeğe geçti.
+        case primaryFailing(errors: Int, error: String, rescued: Bool)
+        /// Hata veren asıl okuyucu yeniden okuyor (art arda `reads` okuma): yedek kapatıldı.
+        case recoveredFromErrors(reads: Int)
+        /// Asıl okuyucu hata verirken yedek de art arda `errors` okumada hata verdi; bırakıldı (`failures`: kaçıncı kez).
+        case rescueFailing(errors: Int, error: String, failures: Int)
         /// Altyazı, asıl okuyucuda süren arka plan okumasının arkasında sınır kadar bekledi. Takılma sayılmadı:
         /// sıradaki `dropped` arka plan okuması düşürüldü; `rescued`: altyazı bu tur yedekten okundu.
         case backgroundYielded(Stall, dropped: Int, rescued: Bool)
-        /// Bırakılan takılı okuma sonunda bitti; `stillStuck`: hâlâ bitmemiş bırakılan okuma sayısı.
-        case abandonedFinished(stillStuck: Int)
+        /// Bırakılan takılı okuma sonunda bitti; `stillStuck`: hâlâ bitmemiş bırakılan okuma sayısı. `error`: okuyamadı,
+        /// hata verdi (ilk açılışta: isabetli model yüklenemedi, #1999).
+        case abandonedFinished(stillStuck: Int, error: String? = nil)
         /// `ms`'dir dönmeyen okuma bırakıldı, asıl okuyucu yeniden kuruldu (`abandonStall`). `rescued`: yeni okuyucu
         /// sınanırken okumalar yedekte sürüyor. `cancelled`: bırakılan istek iptal edildi (kilidi bırakması beklenir).
         case abandoned(ms: Int, rescued: Bool, cancelled: Bool)
@@ -207,7 +242,13 @@ public final class ReadQueue: @unchecked Sendable {
         let droppable: Bool
         /// Altyazıyı bekletti, altyazı yanından geçirildi (takılma sayılmadı).
         var yielded = false
-        let submitted = ReadQueue.uptimeMs()
+        /// Aynı okuma yedekte de sürüyor (asıl okuyucu sınanıyor): buradaki hata çağırana verilmez, yedeğin sonucu beklenir.
+        let isCopy: Bool
+        /// Hızlı düzeyin süresi doldu; isabetli düzey bu okumayla sınanıyor (#1999).
+        var probesLevel = false
+        /// Asıl okuyucuda bu okumanın düzeyi (başlarken belirlenir; sınanan okuma isabetli).
+        var fast = false
+        let submitted: Int
         var started: Int?
         /// Başladığında verilen süre sınırı (ms).
         var limitMs: Int?
@@ -215,15 +256,39 @@ public final class ReadQueue: @unchecked Sendable {
         var expired = false
         /// Bırakılırken süren isteği iptal etmeye yarar.
         let cancellation = ReadCancellation()
-        let work: @Sendable () -> Void
+        /// Okur; sonuç `Attempt.deliver` çağrılınca teslim edilir (hata verirse önce hızlı düzey denenebilsin).
+        let work: @Sendable () -> Attempt
         let fail: @Sendable (Error) -> Void
-        init(priority: ReadPriority, detail: String, droppable: Bool,
-             work: @escaping @Sendable () -> Void, fail: @escaping @Sendable (Error) -> Void) {
+        init(priority: ReadPriority, detail: String, droppable: Bool, submitted: Int, isCopy: Bool = false,
+             work: @escaping @Sendable () -> Attempt, fail: @escaping @Sendable (Error) -> Void) {
             self.priority = priority
             self.detail = detail
             self.droppable = droppable
+            self.submitted = submitted
+            self.isCopy = isCopy
             self.work = work
             self.fail = fail
+        }
+    }
+
+    /// Okumanın tek denemesi: hatası (okuduysa nil) ve sonucu çağırana teslim eden kapanış.
+    private struct Attempt {
+        let error: Error?
+        let deliver: @Sendable () -> Void
+    }
+
+    /// Okumanın sonucu: asıl okuyucuda denenen düzeyler ya da yedek. `finished` ve `settle` buna bakar.
+    private struct Outcome {
+        enum Result: Equatable { case notTried, read, failed(String) }
+        var accurate = Result.notTried
+        var fast = Result.notTried
+        var rescue = Result.notTried
+        var didRead: Bool { accurate == .read || fast == .read || rescue == .read }
+        /// Okuyucunun hatası; okuduysa ya da okuma iptal edildiyse nil.
+        var error: String? {
+            guard !didRead else { return nil }
+            for case .failed(let error) in [rescue, fast, accurate] { return error }
+            return nil
         }
     }
 
@@ -269,8 +334,22 @@ public final class ReadQueue: @unchecked Sendable {
     private var subtitleSamples: [Int] = []
     /// Okumaların hızlı düzeye geçirildiği an (bu sıra geçirdiyse).
     private var fastLevelSince: Int?
-    /// Hızlı düzeyin süresi (ms).
+    /// Hızlı düzeyin ilk süresi (ms); isabetli düzey sınamada okuyamadıkça uzar (`accurateRetryMs`).
     public let fastLevelHoldMs: Int
+    private let errorLimit: Int
+    private let primaryRetryMs: Int
+    /// Asıl okuyucuda isabetli ve hızlı düzeyin art arda hata sayısı.
+    private var accurateErrors = 0
+    private var fastErrors = 0
+    /// İsabetli düzeyin art arda başarılı okuması ve son sağlıklı dönemden beri sınanma sayısı (`accurateRetryMs`).
+    private var accurateReads = 0
+    private var levelProbes = 0
+    /// Asıl okuyucu hızlı düzeyde de hata veriyor (`isPrimaryFailing`); bu andan sonra yeniden sınanır. nil: hata vermiyor.
+    private var primaryRetryAt: Int?
+    /// Asıl okuyucu hata verirken yedeğin art arda hata sayısı.
+    private var rescueErrors = 0
+    /// Süre ölçümlerinin saati (testler elle ilerletir); zamanlayıcılar gerçek saatle çalışır.
+    private let clock: @Sendable () -> Int
     /// Altyazı, arka plan okumasının yanından yedeğe geçirildi; arka plan okuması bitince yedek kapatılır.
     private var rescueBorrowed = false
     private let maxRescueFailures: Int
@@ -303,8 +382,13 @@ public final class ReadQueue: @unchecked Sendable {
                 abandonRetryMs: Int = ReadQueue.defaultAbandonRetryMs,
                 rescueRetryMs: Int = ReadQueue.defaultRescueRetryMs,
                 parkedProbeMs: Int? = ReadQueue.defaultParkedProbeMs,
+                errorLimit: Int = ReadQueue.defaultErrorLimit, primaryRetryMs: Int = ReadQueue.defaultPrimaryRetryMs,
+                clock: (@Sendable () -> Int)? = nil,
                 cancelsAbandonedRead: @escaping @Sendable () -> Bool = { VisionReader.hasReadAccurately }) {
         self.cancelsAbandonedRead = cancelsAbandonedRead
+        self.errorLimit = max(1, errorLimit)
+        self.primaryRetryMs = primaryRetryMs
+        self.clock = clock ?? { ReadQueue.uptimeMs() }
         self.parkedProbeMs = parkedProbeMs
         self.abandonRetryMs = abandonRetryMs
         self.rescueRetryMs = rescueRetryMs
@@ -327,7 +411,8 @@ public final class ReadQueue: @unchecked Sendable {
         set { lock.withLock { _rescuer = newValue } }
     }
 
-    /// Yedek yalnız asıl okuyucu kilitliyken (`isPrimaryParked`) kullanılır (iPhone, #1503). Yedeği ayrı süreç olmayan
+    /// Yedek yalnız asıl okuyucu kilitliyken (`isPrimaryParked`) ya da hızlı düzeyde de hata verirken (`isPrimaryFailing`)
+    /// kullanılır (iPhone, #1503). Yedeği ayrı süreç olmayan
     /// cihazda olağan takılmada (yavaş okuma, arka plan okumasının arkasında bekleme) aynı süreçte ikinci Vision isteği
     /// verilmez (#385); kilitlenince asıl okuyucu zaten okuyamaz, yedek tek yoldur. Eskiden iPhone'da yedek yoktu:
     /// kilitlenince okumalar uygulama kapatılana dek `stuck` ile dönüyordu.
@@ -353,7 +438,15 @@ public final class ReadQueue: @unchecked Sendable {
         return min(max(median * Self.subtitleLimitFactor, subtitleTimeoutMs), subtitleTimeoutCapMs)
     }
 
-    /// Kilit altında çağrılır: okumalar `fastLevelHoldMs` boyunca hızlı düzeyde verilir.
+    /// Hızlı düzeye geçildikten sonra isabetli düzeyin sınanacağı süre: 2, 5, 10 dk (#1999).
+    public var accurateRetryMs: Int { lock.withLock { accurateRetry } }
+
+    /// Kilit altında okunur.
+    private var accurateRetry: Int {
+        Int(Double(fastLevelHoldMs) * Self.holdFactors[min(levelProbes, Self.holdFactors.count - 1)])
+    }
+
+    /// Kilit altında çağrılır: okumalar `accurateRetryMs` boyunca hızlı düzeyde verilir.
     private func useFastLevelForAWhile(now: Int) {
         VisionReader.useFastLevel = true
         fastLevelSince = now
@@ -370,7 +463,7 @@ public final class ReadQueue: @unchecked Sendable {
     }
 
     /// Asıl okuyucu takılı mı ve kaç milisaniyedir.
-    public var stalledMs: Int? { lock.withLock { primary.stalledSince.map { Self.uptimeMs() - $0 } } }
+    public var stalledMs: Int? { lock.withLock { primary.stalledSince.map { clock() - $0 } } }
 
     /// Takılan okuma bırakılır: asıl okuyucuya yeni kuyruk kurulur ve okumalar bir süre hızlı düzeyde (Neural Engine'siz)
     /// verilir. `abandonStallAfterMs` verildiyse takılma o kadar sürünce kendiliğinden çağrılır (Mac ve iPhone). Yedek
@@ -387,7 +480,7 @@ public final class ReadQueue: @unchecked Sendable {
         let abandoned: Int? = lock.withLock {
             guard let since = primary.stalledSince, !parked, abandonStreak < maxAbandons,
                   abandonedStalls < maxAbandons * Self.outstandingAbandonFactor else { return nil }
-            let ms = Self.uptimeMs() - (primary.stallStarted ?? since - timeoutMs)
+            let ms = clock() - (primary.stallStarted ?? since - timeoutMs)
             guard ms >= olderThanMs else { return nil }
             abandonedStalls += 1
             abandonStreak += 1
@@ -398,7 +491,7 @@ public final class ReadQueue: @unchecked Sendable {
             primary = Lane(label: "\(label).\(primaryGeneration)")
             probation = 0
             // Hızlı düzey süreli: bırakılan okumalar bitip süre dolunca isabetli düzeye dönülür.
-            useFastLevelForAWhile(now: Self.uptimeMs())
+            useFastLevelForAWhile(now: clock())
             return ms
         }
         guard let abandoned else { return nil }
@@ -421,28 +514,34 @@ public final class ReadQueue: @unchecked Sendable {
     /// kilit serbest kalınca dönülür (#1307).
     public var isPrimaryParked: Bool { lock.withLock { parked } }
 
-    /// Asıl okuyucu kilitli ve okumalar satır yeri vermeyen yedekte (iPhone'da Canlı Metin) sürüyor (#1704): satırların
-    /// yeri bilinmez, telefonun ve HUD'un satırları altyazıdan yerine bakılarak ayıklanamaz, telefon çevrilemez.
+    /// Asıl okuyucu hızlı düzeyde de art arda hata veriyor; okumalar yedekte (varsa) sürüyor (#1999).
+    public var isPrimaryFailing: Bool { lock.withLock { primaryRetryAt != nil } }
+
+    /// Asıl okuyucu kilitli (ya da hata veriyor) ve okumalar satır yeri vermeyen yedekte (iPhone'da Canlı Metin) sürüyor
+    /// (#1704): satırların yeri bilinmez, telefonun ve HUD'un satırları altyazıdan yerine bakılarak ayıklanamaz, telefon
+    /// çevrilemez.
     public var readsWithoutPlaces: Bool {
         lock.lock()
-        let usable = parked && rescueUsable
+        let usable = rescueUsable
+        let isParked = parked, failing = primaryRetryAt != nil
         let rescuer = _rescuer
         lock.unlock()
         guard usable, let rescuer else { return false }
-        return !rescuer.isFullQuality
+        return isParked ? !rescuer.isFullQuality : failing && !rescuer.givesPlaces
     }
 
-    /// Kullanıcıya "yazı okuması yanıt vermiyor, yedekten sürüyor" uyarısı gösterilmeli mi. Asıl okuyucu kilitli ve yedek
+    /// Kullanıcıya "yazı okuması yanıt vermiyor, yedekten sürüyor" uyarısı gösterilmeli mi. Asıl okuyucu kilitli (ya da
+    /// hata veriyor) ve yedek
     /// isabetli düzeyde okuyorsa (Mac: ayrı süreç) yedek kalıcı okuyucudur; altyazı tam kalitede gelir, uyarı gösterilmez.
     /// Uygulamayı yeniden açmak gerekmez: yedek takılırsa öldürülüp yenisi açılır (#1307).
     public var showsRescueNotice: Bool {
         lock.lock()
         let rescuing = isRescuingLocked
-        let isParked = parked
+        let isPermanent = parked || primaryRetryAt != nil
         let rescuer = _rescuer
         lock.unlock()
         guard rescuing else { return false }
-        guard isParked, let rescuer else { return true }
+        guard isPermanent, let rescuer else { return true }
         return !rescuer.isFullQuality
     }
 
@@ -450,13 +549,15 @@ public final class ReadQueue: @unchecked Sendable {
     public var isRescuing: Bool { lock.withLock { isRescuingLocked } }
 
     /// Kilit altında okunur.
-    private var isRescuingLocked: Bool { (primary.stalledSince != nil || probation != nil) && rescueUsable }
+    private var isRescuingLocked: Bool {
+        (primary.stalledSince != nil || probation != nil || primaryRetryAt != nil) && rescueUsable
+    }
 
     /// Arka plan okumalarının aralığı bununla çarpılır: altyazı okuması sırada beklediyse 2, çok beklediyse 4; asıl
     /// okuyucu takılıyken 4 (yedek yalnız altyazıya yetsin).
     public var backgroundSlowdown: Int {
         lock.withLock {
-            if primary.stalledSince != nil || (probation != nil && rescueUsable) { return 4 }
+            if primary.stalledSince != nil || ((probation != nil || primaryRetryAt != nil) && rescueUsable) { return 4 }
             if lastSubtitleWaitMs > Self.subtitleWaitLimitMs * 4 { return 4 }
             return lastSubtitleWaitMs > Self.subtitleWaitLimitMs ? 2 : 1
         }
@@ -467,6 +568,11 @@ public final class ReadQueue: @unchecked Sendable {
         (Thread.current.threadDictionary[rescuerKey] as? RescuerBox)?.rescuer
     }
 
+    /// Okuma kuyruğunun iş parçacığında süren okumanın düzeyi (`VisionReader.readsFast` bakar); kuyruk dışında nil. Sınanan
+    /// tek okuma isabetli verilirken süreç genelindeki düzey (`VisionReader.useFastLevel`) hızlı kalır.
+    static var currentReadIsFast: Bool? { Thread.current.threadDictionary[levelKey] as? Bool }
+
+    private static let levelKey = "com.couchsubs.ocr.level"
     private static let rescuerKey = "com.couchsubs.ocr.rescuer"
     private static let cancellationKey = "com.couchsubs.ocr.cancellation"
 
@@ -477,13 +583,14 @@ public final class ReadQueue: @unchecked Sendable {
     private final class RescuerBox { let rescuer: ReadRescuer; init(_ rescuer: ReadRescuer) { self.rescuer = rescuer } }
 
     private var rescueUsable: Bool {
-        _rescuer != nil && (rescueFailures < maxRescueFailures || rescueRetryDue) && (!_rescuesOnlyWhenParked || parked)
+        _rescuer != nil && (rescueFailures < maxRescueFailures || rescueRetryDue)
+            && (!_rescuesOnlyWhenParked || parked || primaryRetryAt != nil)
     }
 
     /// Kilit altında okunur: sınırı dolan yedeğin yeniden deneme zamanı geldi.
     private var rescueRetryDue: Bool {
         guard let lastRescueFailure else { return true }
-        return Self.uptimeMs() - lastRescueFailure >= rescueRetryMs
+        return clock() - lastRescueFailure >= rescueRetryMs
     }
 
     /// `work`'ü okuma sırasında çalıştırır. Çağıranın thread'i (Swift havuzu) beklerken bloklanmaz.
@@ -496,8 +603,13 @@ public final class ReadQueue: @unchecked Sendable {
         let detail = detail()
         let result: Result<T, Error> = await withCheckedContinuation { continuation in
             let once = Once(continuation)
-            let item = Item(priority: priority, detail: detail, droppable: droppable,
-                            work: { once.resume(Result { try work() }) },
+            let item = Item(priority: priority, detail: detail, droppable: droppable, submitted: clock(),
+                            work: {
+                                let result = Result { try work() }
+                                var failure: Error?
+                                if case .failure(let error) = result { failure = error }
+                                return Attempt(error: failure) { once.resume(result) }
+                            },
                             fail: { once.resume(.failure($0)) })
             submit(item)
         }
@@ -508,12 +620,14 @@ public final class ReadQueue: @unchecked Sendable {
         var probe: Lane?
         let (lane, limitMs): (Lane?, Int) = lock.withLock {
             var lane: Lane?
-            if primary.stalledSince == nil, probation != nil, rescueUsable, rescue.stalledSince == nil {
+            if primary.stalledSince == nil, probation != nil || primaryRetryAt != nil, rescueUsable, rescue.stalledSince == nil {
                 // Yeniden kurulan okuyucu sınanıyor: okuma yedekte sürer; asıl okuyucu boştaysa aynı okuma ona da verilir
-                // (önce biten teslim edilir).
+                // (önce biten teslim edilir). Hata veren asıl okuyucu yalnız `primaryRetryMs`'de bir sınanır.
                 lane = rescue
-                if primary.running == nil, primary.pending.isEmpty {
-                    let copy = Item(priority: item.priority, detail: item.detail, droppable: true, work: item.work, fail: { _ in })
+                if probation == nil, let at = primaryRetryAt, clock() >= at { probation = 0 }
+                if probation != nil, primary.running == nil, primary.pending.isEmpty {
+                    let copy = Item(priority: item.priority, detail: item.detail, droppable: true, submitted: item.submitted,
+                                    isCopy: true, work: item.work, fail: { _ in })
                     Self.enqueue(copy, in: primary)
                     probe = primary
                 }
@@ -545,7 +659,7 @@ public final class ReadQueue: @unchecked Sendable {
                           !running.yielded else { return nil }
                     if running.priority == .background { return (running, primary) }
                     guard rescueUsable, let started = running.started,
-                          Self.uptimeMs() - started >= (running.limitMs ?? limitMs) else { return nil }
+                          clock() - started >= (running.limitMs ?? limitMs) else { return nil }
                     return (running, primary)
                 }
                 guard let blocker else { return }
@@ -591,7 +705,7 @@ public final class ReadQueue: @unchecked Sendable {
         let event: Event? = lock.withLock {
             guard primary.running === running, !running.expired, !running.yielded, primary.stalledSince == nil else { return nil }
             running.yielded = true
-            let now = Self.uptimeMs()
+            let now = clock()
             let waited = primary.pending.first { $0.priority == .subtitle }.map { now - $0.submitted } ?? 0
             // Arka plan turları en çok kısılır (×4); beklemeden okunan sonraki altyazı kısmayı kaldırır.
             lastSubtitleWaitMs = max(waited, Self.subtitleWaitLimitMs * 4 + 1)
@@ -619,7 +733,8 @@ public final class ReadQueue: @unchecked Sendable {
     /// Kilit altında çağrılır: yedek yalnız arka plan okumasının yanından geçirilen altyazılar için açıldıysa ve artık
     /// gerekmiyorsa kapatılacak yedeği döndürür.
     private func endBorrowedRescue() -> ReadRescuer? {
-        guard rescueBorrowed, primary.stalledSince == nil, probation == nil, primary.running?.yielded != true,
+        guard rescueBorrowed, primary.stalledSince == nil, probation == nil, primaryRetryAt == nil,
+              primary.running?.yielded != true,
               rescue.running == nil, rescue.pending.isEmpty else { return nil }
         rescueBorrowed = false
         return _rescuer
@@ -627,25 +742,23 @@ public final class ReadQueue: @unchecked Sendable {
 
     /// Kuyruk boşsa sıradaki okumayı başlatır.
     private func pump(_ lane: Lane) {
-        var restored: Event?
         let next: (item: Item, rescuer: ReadRescuer?, limitMs: Int)? = lock.withLock {
             guard lane.running == nil, lane.stalledSince == nil, !lane.pending.isEmpty else { return nil }
             let item = lane.pending.removeFirst()
-            let now = Self.uptimeMs()
+            let now = clock()
             item.started = now
             lane.running = item
             if lane === primary {
                 if item.priority == .subtitle { lastSubtitleWaitMs = now - item.submitted }
-                // Hızlı düzeyin süresi dolduysa isabetli düzeye dönülür: bırakılmış, bitmemiş okuma yoksa ya da yeniden
-                // kurulan okuyucu art arda `recoverAfterReads` okumayı süresinde bitirdiyse (bırakılan okuma hiç bitmese
-                // de Vision artık serbest; eskiden bu durumda oturum boyunca hızlı düzeyde kalınıyordu, #1307). Yeniden
-                // takılırsa bir takılmada yine hızlı düzeye geçilir.
-                if let since = fastLevelSince, now - since >= fastLevelHoldMs, abandonedStalls == 0 || abandonStreak == 0 {
-                    fastLevelSince = nil
-                    VisionReader.useFastLevel = false
-                    stalls = max(0, (degradeAfterStalls ?? 1) - 1)
-                    restored = .restored(afterMs: now - since)
+                // Hızlı düzeyin süresi dolduysa isabetli düzey bu okumayla sınanır (`settle`; #1999): bırakılmış, bitmemiş
+                // okuma yoksa ya da yeniden kurulan okuyucu art arda `recoverAfterReads` okumayı süresinde bitirdiyse
+                // (bırakılan okuma hiç bitmese de Vision artık serbest; eskiden bu durumda oturum boyunca hızlı düzeyde
+                // kalınıyordu, #1307).
+                if let since = fastLevelSince, now - since >= accurateRetry, abandonedStalls == 0 || abandonStreak == 0 {
+                    item.probesLevel = true
+                    levelProbes += 1
                 }
+                item.fast = VisionReader.useFastLevel && !item.probesLevel
             }
             // Asıl okuyucudaki altyazı okuması, yedek varsa (Mac) uyarlanan sınırda (`subtitleLimit`) takılı sayılır;
             // yedeksiz (iPhone) beklemenin bir yararı olmadığından eski süre geçerlidir.
@@ -653,7 +766,6 @@ public final class ReadQueue: @unchecked Sendable {
             item.limitMs = limitMs
             return (item, lane === primary ? nil : _rescuer, limitMs)
         }
-        if let restored { onEvent?(restored) }
         guard let next else { return }
         let item = next.item
         let limitMs = next.limitMs
@@ -664,10 +776,15 @@ public final class ReadQueue: @unchecked Sendable {
             // Her okuma kendi autorelease havuzunda (#1390): Vision'ın autorelease ettiği nesneler (istek, sonuçlar,
             // IOSurface tamponları) okuma bitince bırakılır. Kuyruğun iş parçacığı okumalarla hiç boşalmadan dönerse
             // GCD'nin havuzu boşaltmasına bırakılmaz (yardımcı süreçte bu yüzden okuma başına ~2,5 MB birikiyordu).
-            autoreleasepool { item.work() }
+            let (outcome, attempt) = autoreleasepool { read(item, rescued: next.rescuer != nil) }
             thread.removeObject(forKey: Self.rescuerKey)
             thread.removeObject(forKey: Self.cancellationKey)
-            finished(item, on: lane)
+            // Düzey, sonuç teslim edilmeden değişir: çağıranın sonraki okuması yeni düzeyi görür.
+            let settled = settle(item, outcome, on: lane)
+            // Yanındaki yedek okuması sürerken buradaki hata çağırana verilmez. Süresi dolan okumanın hatası (çoğu zaman
+            // iptali) da verilmez: `expire` yedeği bırakıp olayları yazdıktan sonra süre aşımını kendisi teslim eder.
+            if attempt.error == nil || !(item.isCopy || lock.withLock({ item.expired })) { attempt.deliver() }
+            finished(item, outcome, on: lane, settled: settled)
         }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(limitMs)) { [self, weak item, weak lane] in
             guard let item, let lane else { return }
@@ -675,15 +792,122 @@ public final class ReadQueue: @unchecked Sendable {
         }
     }
 
-    private func finished(_ item: Item, on lane: Lane) {
+    /// Okuma kuyruğunun iş parçacığında: okur. İsabetli düzey hata verirse aynı kare hemen hızlı düzeyde okunur (#1999):
+    /// düzey değişene kadar geçen karelerin (ve sınanan karenin) altyazısı da gelir. Çağıranı bekletip süresi dolan okuma
+    /// yeniden denenmez.
+    private func read(_ item: Item, rescued: Bool) -> (outcome: Outcome, attempt: Attempt) {
+        let thread = Thread.current.threadDictionary
+        defer { thread.removeObject(forKey: Self.levelKey) }
+        var outcome = Outcome()
+        if rescued {
+            let attempt = item.work()
+            outcome.rescue = Self.result(attempt.error, countsAll: true, item)
+            return (outcome, attempt)
+        }
+        thread[Self.levelKey] = item.fast
+        let attempt = item.work()
+        let result = Self.result(attempt.error, item)
+        if item.fast {
+            outcome.fast = result
+            return (outcome, attempt)
+        }
+        outcome.accurate = result
+        guard case .failed = result, !lock.withLock({ item.expired }) else { return (outcome, attempt) }
+        thread[Self.levelKey] = true
+        let again = item.work()
+        outcome.fast = Self.result(again.error, item)
+        return (outcome, again)
+    }
+
+    /// Okumanın sonucu. İptal edilen okuma ve okuma sırasının kendi hataları okuyucunun hatası sayılmaz (`countsAll`:
+    /// yedeğin `ReadQueueError`'ı sayılır, ör. açılamayan yardımcı süreç).
+    private static func result(_ error: Error?, countsAll: Bool = false, _ item: Item) -> Outcome.Result {
+        guard let error else { return .read }
+        if item.cancellation.isCancelled || error is CancellationError { return .notTried }
+        if !countsAll, error is ReadQueueError { return .notTried }
+        return .failed(String("\(error)".prefix(160)))
+    }
+
+    /// Okumanın sonucundan düzey ve okuyucu kararı çıkarır (#1999): isabetli düzey art arda hata verince hızlı düzeye
+    /// geçilir, sınanan okuma okuyabilirse isabetli düzeye dönülür, hızlı düzey de hata verirse okumalar yedeğe geçer.
+    private func settle(_ item: Item, _ outcome: Outcome, on lane: Lane) -> [Event] {
         var events: [Event] = []
+        var promote: ReadRescuer?
+        var abandon: ReadRescuer?
+        lock.withLock {
+            guard lane.running === item else { return }
+            let now = clock()
+            if lane === rescue, primaryRetryAt != nil, case .failed(let error) = outcome.rescue {
+                // Asıl okuyucu da yedek de hata veriyor: art arda `errorLimit` hata bir takılma sayılır, yedek yeniden
+                // açılır ya da sıradakine geçilir (`ChainedRescuer`). Sınır dolunca okuma asıl okuyucuda denenir.
+                rescueErrors += 1
+                guard rescueErrors >= errorLimit else { return }
+                rescueFailures += 1
+                lastRescueFailure = now
+                abandon = _rescuer
+                if rescueFailures <= maxRescueFailures {
+                    events.append(.rescueFailing(errors: rescueErrors, error: error, failures: rescueFailures))
+                }
+                rescueErrors = 0
+            }
+            guard lane === primary else { return }
+            let ms = now - (item.started ?? item.submitted)
+            if outcome.accurate == .read {
+                accurateErrors = 0
+                accurateReads += 1
+                if accurateReads >= Self.healthyAccurateReads { levelProbes = 0 }
+            }
+            if item.probesLevel, let since = fastLevelSince {
+                if outcome.accurate == .read, ms < timeoutMs {
+                    fastLevelSince = nil
+                    VisionReader.useFastLevel = false
+                    // Yeniden takılırsa bir takılmada yine hızlı düzeye geçilir.
+                    stalls = max(0, (degradeAfterStalls ?? 1) - 1)
+                    events.append(.restored(afterMs: now - since))
+                } else {
+                    accurateReads = 0
+                    fastLevelSince = now
+                    var error: String?
+                    if case .failed(let text) = outcome.accurate { error = text }
+                    events.append(.accurateProbeFailed(error: error, ms: ms, nextInMs: accurateRetry))
+                }
+            } else if case .failed(let error) = outcome.accurate, outcome.fast == .read {
+                // Aynı kare hızlı düzeyde okundu: hata karede değil, isabetli düzeyde.
+                accurateReads = 0
+                accurateErrors += 1
+                if accurateErrors >= errorLimit, fastLevelSince == nil {
+                    useFastLevelForAWhile(now: now)
+                    events.append(.accurateFailing(errors: accurateErrors, error: error, retryInMs: accurateRetry))
+                    accurateErrors = 0
+                }
+            }
+            if outcome.didRead { fastErrors = 0 }
+            // Yalnız altyazı okuması sayılır: arka planın okunamayan kırpığı (ek alan) okuyucuyu değiştirmez.
+            if item.priority == .subtitle, case .failed(let error) = outcome.fast {
+                fastErrors += 1
+                if fastErrors >= errorLimit, primaryRetryAt == nil {
+                    primaryRetryAt = now + primaryRetryMs
+                    probation = nil
+                    rescueErrors = 0
+                    promote = rescueUsable ? _rescuer : nil
+                    events.append(.primaryFailing(errors: fastErrors, error: error, rescued: rescueUsable))
+                }
+            }
+        }
+        promote?.preferFullQuality()
+        abandon?.abandon()
+        return events
+    }
+
+    private func finished(_ item: Item, _ outcome: Outcome, on lane: Lane, settled: [Event]) {
+        var events = settled
         var standDown: ReadRescuer?
         var rearm: Lane?
         lock.withLock {
             guard lane.running === item else { return }
             lane.running = nil
             if !item.expired { lane.completed += 1 }
-            let now = Self.uptimeMs()
+            let now = clock()
             // Asıl okuyucudaki altyazı okumasının süresi uyarlanan sınıra (`subtitleLimit`) katılır; takılı sayılıp sonra
             // biten okumanınki de (yavaşlayan cihazın gerçek süresi).
             if lane === primary, !lane.abandoned, item.priority == .subtitle, let started = item.started {
@@ -696,7 +920,7 @@ public final class ReadQueue: @unchecked Sendable {
                 // düzeldi") dördüncü takılma bırakılamıyor, altyazı uygulama kapatılana dek bir daha gelmiyordu.
                 lane.abandoned = false
                 abandonedStalls = max(0, abandonedStalls - 1)
-                events.append(.abandonedFinished(stillStuck: abandonedStalls))
+                events.append(.abandonedFinished(stillStuck: abandonedStalls, error: outcome.error))
                 if abandonedStalls == 0 {
                     // Bırakılan okumaların hepsi bitti: kilit serbest, art arda bırakma sınırı sıfırlanır.
                     abandonStreak = 0
@@ -729,6 +953,30 @@ public final class ReadQueue: @unchecked Sendable {
                         useFastLevelForAWhile(now: now)
                         events.append(.degraded(stalls: stalls))
                     }
+                } else if outcome.error != nil {
+                    // Sınanan asıl okuyucu hata verdi (#1999): sınama baştan başlar, hata sürüyorsa `primaryRetryMs` sonra.
+                    if primaryRetryAt != nil {
+                        probation = nil
+                        primaryRetryAt = now + primaryRetryMs
+                    } else if probation != nil {
+                        probation = 0
+                    }
+                    standDown = endBorrowedRescue()
+                } else if primaryRetryAt != nil {
+                    // Asıl okuyucu yeniden okuyor. Yedek kullanılırken art arda `recoverAfterReads` okuma beklenir; yedeksiz
+                    // okumalar zaten ondan geliyor.
+                    let passed = probation.map { $0 + 1 }
+                    if let passed, passed < recoverAfterReads {
+                        probation = passed
+                    } else {
+                        probation = nil
+                        primaryRetryAt = nil
+                        rescueFailures = 0
+                        rescueErrors = 0
+                        rescueBorrowed = false
+                        standDown = _rescuer
+                        events.append(.recoveredFromErrors(reads: passed ?? 1))
+                    }
                 } else if let passed = probation {
                     // Yeniden kurulan okuyucu okumayı sınırında bitirdi (süresi dolan okuma takılma sayılırdı).
                     probation = passed + 1
@@ -748,7 +996,11 @@ public final class ReadQueue: @unchecked Sendable {
                     standDown = endBorrowedRescue()
                 }
             } else {
-                if !item.expired { rescueFailures = 0 }
+                // Asıl okuyucu hata verirken yedeğin hatası `settle`'da sayılır.
+                if !item.expired, primaryRetryAt == nil || outcome.didRead {
+                    rescueFailures = 0
+                    rescueErrors = 0
+                }
                 standDown = endBorrowedRescue()
             }
         }
@@ -772,12 +1024,12 @@ public final class ReadQueue: @unchecked Sendable {
         let stuck: Bool = lock.withLock {
             guard lane.running === item, !item.expired else { return false }
             item.expired = true
-            let stall = Stall(detail: item.detail, ms: Self.uptimeMs() - (item.started ?? item.submitted),
+            let stall = Stall(detail: item.detail, ms: clock() - (item.started ?? item.submitted),
                               thermal: Self.thermalName(), memoryMB: Self.memoryMB(),
                               pending: primary.pending.count + rescue.pending.count,
                               running: (primary.running == nil ? 0 : 1) + (rescue.running == nil ? 0 : 1))
             if lane === primary {
-                lane.stalledSince = Self.uptimeMs()
+                lane.stalledSince = clock()
                 lane.stallStarted = item.started ?? item.submitted
                 // Yeniden kurulan okuyucu da takıldıysa sınama biter, okumalar yine yedekte.
                 probation = nil
@@ -803,7 +1055,7 @@ public final class ReadQueue: @unchecked Sendable {
             } else {
                 // Yedek bağlam da takıldı: bırakılır, sonraki okuma yeni bağlamda (yeni kuyruk, yeni süreç) yapılır.
                 rescueFailures += 1
-                lastRescueFailure = Self.uptimeMs()
+                lastRescueFailure = clock()
                 cancelRescue = true
                 abandon = _rescuer
                 stranded = lane.pending
@@ -874,7 +1126,7 @@ public final class ReadQueue: @unchecked Sendable {
             primaryGeneration += 1
             primary = Lane(label: "\(label).\(primaryGeneration)")
             probation = 0
-            useFastLevelForAWhile(now: Self.uptimeMs())
+            useFastLevelForAWhile(now: clock())
             return (probeAttempts, nextProbeDelay ?? 0)
         }
         guard let started else { return false }
@@ -893,7 +1145,7 @@ public final class ReadQueue: @unchecked Sendable {
             let stalledFor: Int? = lock.withLock {
                 abandonChecks += 1
                 guard lane === primary, let since = lane.stalledSince else { return nil }
-                return Self.uptimeMs() - (lane.stallStarted ?? since - timeoutMs)
+                return clock() - (lane.stallStarted ?? since - timeoutMs)
             }
             guard let stalledFor else { return }
             if stalledFor >= abandonStallAfterMs {
@@ -961,6 +1213,32 @@ extension ReadQueue.Stall {
     public var logText: String {
         let memory = memoryMB.map { "\($0) MB" } ?? "?"
         return "\(detail.isEmpty ? "okuma" : detail), \(ms) ms; ısı: \(thermal), bellek \(memory), sırada \(pending), süren \(running)"
+    }
+}
+
+extension ReadQueue.Event {
+    /// Okuma hatasıyla ilgili olayların günlük satırı (Mac ve iPhone aynı, #1999); öbür olaylarda nil. Olaylar yalnız düzey
+    /// ya da okuyucu değişince ve sınamada gelir, hata veren her okumada değil.
+    public var errorLogText: String? {
+        switch self {
+        case .restored(let ms):
+            return "hızlı düzeyin süresi doldu (\(ms / 1000) sn), isabetli düzey sınandı ve okudu; okuma yeniden isabetli düzeyde"
+        case .accurateFailing(let errors, let error, let retry):
+            return "isabetli düzey art arda \(errors) okumada hata verdi (\(error)); okuma hızlı düzeyde sürüyor, isabetli düzey "
+                + "\(retry / 1000) sn sonra tek okumayla sınanacak"
+        case .accurateProbeFailed(let error, let ms, let next):
+            let why = error.map { "hata verdi (\($0))" } ?? "\(ms) ms sürdü"
+            return "isabetli düzey sınandı, \(why); okuma hızlı düzeyde sürüyor, sonraki sınama \(next / 1000) sn sonra"
+        case .primaryFailing(let errors, let error, let rescued):
+            return "asıl okuyucu hızlı düzeyde de art arda \(errors) okumada hata verdi (\(error)); "
+                + (rescued ? "okumalar yedek okuyucuya geçti, asıl okuyucu aralıklarla sınanacak" : "yedek okuyucu yok, okuma yeniden denenecek")
+        case .recoveredFromErrors(let reads):
+            return "asıl okuyucu yeniden okuyor (art arda \(reads) okuma); asıl okuyucuya dönüldü"
+        case .rescueFailing(let errors, let error, let failures):
+            return "yedek okuyucu da art arda \(errors) okumada hata verdi (\(failures). kez: \(error)); yeniden açılıyor"
+        default:
+            return nil
+        }
     }
 }
 

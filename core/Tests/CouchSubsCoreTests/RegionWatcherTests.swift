@@ -11,14 +11,18 @@ final class RegionWatcherTests: XCTestCase {
     private final class Reader: TextReader, @unchecked Sendable {
         var lines: [TextLine] = []
         var count = 0
+        /// Okunamayan kare sayısı: iki düzeyde de hata verir. Hata veren isabetli okumanın hızlı düzeydeki ikinci denemesi
+        /// (`ReadQueue`, #1999) aynı okumadır, `count`'a ayrıca katılmaz.
         var failuresRemaining = 0
+        private var retrying = false
         private enum Failure: Error { case expected }
         func read(_ image: CGImage) throws -> String { lines.map(\.text).joined(separator: "\n") }
         func read(_ image: CGImage, deep: Bool) throws -> String { try read(image) }
         func readLines(_ image: CGImage, deep: Bool) throws -> Reading {
-            count += 1
+            if !retrying { count += 1 }
             if failuresRemaining > 0 {
-                failuresRemaining -= 1
+                retrying = !VisionReader.readsFast
+                if !retrying { failuresRemaining -= 1 }
                 throw Failure.expected
             }
             return Reading(lines: lines)

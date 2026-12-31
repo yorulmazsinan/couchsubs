@@ -15,12 +15,13 @@ namespace CouchSubs.App.Services;
 /// </summary>
 public sealed class WindowsOcrReader : ITextReader
 {
-    private readonly OcrEngine? engine;
+    /// <summary>Windows'un motoru; art arda hata verirse yenisi kurulur (#1999). <see cref="engineGate"/> altında okur.</summary>
+    private readonly RenewingReader<OcrEngine>? engine;
 
     /// <summary>Oyunun dili İngilizce mi: hazırlık seçiminin sözcük puanı (<see cref="OcrNoise.Score"/>) ona göre verilir.</summary>
     private readonly bool english;
 
-    private WindowsOcrReader(OcrEngine? engine, bool english = true) => (this.engine, this.english) = (engine, english);
+    private WindowsOcrReader(RenewingReader<OcrEngine>? engine, bool english = true) => (this.engine, this.english) = (engine, english);
 
     /// <summary>
     /// Yalnız yük testi (<see cref="ReadStress"/>): yazı tanıma motoru olmadan, okumanın geri kalanını (kare hazırlıkları,
@@ -32,16 +33,18 @@ public sealed class WindowsOcrReader : ITextReader
     /// <summary>Hiçbir OCR dili yüklü değilse null.</summary>
     public static WindowsOcrReader? Create(string language)
     {
-        var engine = OcrEngine.TryCreateFromLanguage(new Language(language))
-                     ?? OcrEngine.TryCreateFromUserProfileLanguages();
-        return engine is null ? null : new WindowsOcrReader(engine, language == "en");
+        OcrEngine? Engine() => OcrEngine.TryCreateFromLanguage(new Language(language)) ?? OcrEngine.TryCreateFromUserProfileLanguages();
+        return Engine() is not { } engine ? null : new WindowsOcrReader(new RenewingReader<OcrEngine>(engine, Engine, Renewed), language == "en");
     }
+
+    private static void Renewed(int errors, Exception error) => SubtitleLog.Write(
+        $"yazı tanıma art arda {errors} okumada hata verdi ({error.GetType().Name}: {SubtitleLog.Excerpt(error.Message)}); motor yeniden kuruldu");
 
     /// <summary>Oyun dilinin kendi OCR paketi yüklü mü (değilse ayarlarda eklenmesi önerilir).</summary>
     public static bool HasLanguage(string language) => OcrEngine.IsLanguageSupported(new Language(language));
 
     /// <summary>Okuyan motorun dili: oyun dilinin paketi yoksa kullanıcının dillerinden biri (<see cref="Create"/>).</summary>
-    public string? RecognizerLanguage => engine?.RecognizerLanguage.LanguageTag;
+    public string? RecognizerLanguage => engine?.Current.RecognizerLanguage.LanguageTag;
 
     public string Read(Frame image) => Read(image, deep: true);
 
@@ -298,25 +301,27 @@ public sealed class WindowsOcrReader : ITextReader
         // ReadingFallback eskiden iki büyütülmüş okumayı paralel başlatıyordu, biri hata verip okuma boş dönüyordu.
         if (engine is null) return Reading.Empty;
         OcrResult result;
-        lock (engineGate)
-        {
-            // Dönmeyen okuma süresiz beklenmez, iptal edilir (#1333; Mac/iPhone: ReadCancellation ile VNRequest.cancel).
-            // Eskiden takılan istek kilidi (engineGate) süresiz tutuyordu; bu okuyucudaki sonraki her okuma da bekliyordu,
-            // FrameGate hattı yeni okuyucuyla kursa da takılan istek ve iş parçacığı oturum boyunca kalıyordu.
-            var operation = engine.RecognizeAsync(bitmap);
-            var pending = operation.AsTask();
-            if (!((IAsyncResult)pending).AsyncWaitHandle.WaitOne(RecognizeTimeoutMs))
-            {
-                operation.Cancel();
-                throw new TimeoutException($"yazı tanıma {RecognizeTimeoutMs} ms'de dönmedi; istek iptal edildi");
-            }
-            result = pending.GetAwaiter().GetResult();
-        }
+        lock (engineGate) result = engine.Read(current => RunOnce(current, bitmap));
         double width = image.Width, height = image.Height;
         var lines = result.Lines
             .SelectMany(line => Split(line, width, height))
             .OrderBy(line => line.Box?.Top ?? 0);
         return new Reading(lines);
+    }
+
+    private static OcrResult RunOnce(OcrEngine engine, SoftwareBitmap bitmap)
+    {
+        // Dönmeyen okuma süresiz beklenmez, iptal edilir (#1333; Mac/iPhone: ReadCancellation ile VNRequest.cancel).
+        // Eskiden takılan istek kilidi (engineGate) süresiz tutuyordu; bu okuyucudaki sonraki her okuma da bekliyordu,
+        // FrameGate hattı yeni okuyucuyla kursa da takılan istek ve iş parçacığı oturum boyunca kalıyordu.
+        var operation = engine.RecognizeAsync(bitmap);
+        var pending = operation.AsTask();
+        if (!((IAsyncResult)pending).AsyncWaitHandle.WaitOne(RecognizeTimeoutMs))
+        {
+            operation.Cancel();
+            throw new TimeoutException($"yazı tanıma {RecognizeTimeoutMs} ms'de dönmedi; istek iptal edildi");
+        }
+        return pending.GetAwaiter().GetResult();
     }
 
     /// <summary>

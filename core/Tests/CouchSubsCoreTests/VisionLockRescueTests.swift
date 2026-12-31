@@ -51,13 +51,20 @@ private final class ProcessVisionLock: @unchecked Sendable {
 private final class InProcessRescuer: ReadRescuer, @unchecked Sendable {
     let vision: ProcessVisionLock
     private let lock = NSLock()
+    private let abandonTakesMs: UInt32
     private var abandons = 0
-    init(_ vision: ProcessVisionLock) { self.vision = vision }
+    init(_ vision: ProcessVisionLock, abandonTakesMs: UInt32 = 0) {
+        self.vision = vision
+        self.abandonTakesMs = abandonTakesMs
+    }
     func recognize(_ image: CGImage, language: String) throws -> Reading {
         try vision.pass()
         return Reading(text: "ayrı oturum")
     }
-    func abandon() { lock.withLock { abandons += 1 } }
+    func abandon() {
+        if abandonTakesMs > 0 { usleep(abandonTakesMs * 1000) }
+        lock.withLock { abandons += 1 }
+    }
     func standDown() {}
     var abandonCount: Int { lock.withLock { abandons } }
 }
@@ -150,6 +157,31 @@ final class VisionLockRescueTests: XCTestCase {
         // Takılan yedek istekleri iptal edildi: bekleyen iş parçacıkları döndü.
         for _ in 0..<100 where vision.cancelCount < 3 { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertGreaterThanOrEqual(vision.cancelCount, 3, "bırakılan asıl okuma + iki takılan yedek okuma iptal edilmeli")
+    }
+
+    /// Takılan yedek isteği iptal edilince iptal hatası çağıranı uyandırmaz: çağıran, yedek bırakılıp olay yazıldıktan sonra
+    /// süre aşımını alır. Yoksa sonraki okuma bırakılmakta olan yedeğe verilebiliyordu.
+    func testCancelledRescueReadReturnsTimeoutAfterRescuerIsAbandoned() async throws {
+        defer { VisionReader.useFastLevel = false }
+        let vision = ProcessVisionLock()
+        defer { vision.free() }
+        let queue = ReadQueue(label: "test.1999.cancelled-rescue", timeoutMs: 60, abandonStallAfterMs: 120, abandonRetryMs: 30,
+                              cancelsAbandonedRead: { true })
+        let rescuer = InProcessRescuer(vision, abandonTakesMs: 150)
+        queue.rescuer = rescuer
+        queue.rescuesOnlyWhenParked = true
+        let events = EventLog()
+        queue.onEvent = { events.add($0) }
+        try await Self.park(queue, vision, events)
+        XCTAssertTrue(queue.isPrimaryParked)
+        do {
+            _ = try await queue.run { try Self.readThroughRescuer(vision) }
+            XCTFail("takılan yedek okuma süre aşımıyla dönmeliydi")
+        } catch {
+            guard case .timedOut? = error as? ReadQueueError else { return XCTFail("süre aşımı bekleniyordu: \(error)") }
+        }
+        XCTAssertEqual(rescuer.abandonCount, 1)
+        XCTAssertEqual(events.all.filter { if case .rescueFailed = $0 { true } else { false } }.count, 1)
     }
 
     /// Yedekler de art arda takılınca eskiden okuma uygulama kapatılana dek duruyordu (#1667: 20 dk). Artık yedek

@@ -4722,13 +4722,13 @@ final class AppModel: ObservableObject {
             case .rescueFailed(let stall, let failures):
                 SubtitleLog.write("yedek okuyucu da takıldı (\(failures). kez): \(stall.logText); takılan istek iptal edildi; \(failures >= ReadQueue.defaultMaxRescueFailures ? "yedek \(ReadQueue.defaultRescueRetryMs / 1000) sn sonra yeniden denenecek" : "yedek yeniden açılıyor")")
             case .degraded(let stalls):
-                SubtitleLog.write("okuma \(stalls) kez takıldı; \(queue.fastLevelHoldMs / 1000) sn hızlı düzeyde okunacak (Neural Engine yolu bırakıldı), sonra isabetli düzey yeniden denenecek")
-            case .restored(let ms):
-                SubtitleLog.write("hızlı düzeyin süresi doldu (\(ms / 1000) sn); okuma yeniden isabetli düzeyde")
+                SubtitleLog.write("okuma \(stalls) kez takıldı; \(queue.accurateRetryMs / 1000) sn hızlı düzeyde okunacak (Neural Engine yolu bırakıldı), sonra isabetli düzey yeniden denenecek")
+            case .restored, .accurateFailing, .accurateProbeFailed, .primaryFailing, .recoveredFromErrors, .rescueFailing:
+                if let line = event.errorLogText { SubtitleLog.write(line) }
             case .backgroundYielded(let stall, let dropped, let rescued):
                 SubtitleLog.write("altyazı arka plan okumasını bekledi (takılma sayılmadı): \(stall.logText); sıradaki \(dropped) arka plan okuması düşürüldü; \(rescued ? "altyazı bu tur yedekten okunuyor" : "altyazı sırada öne geçti")")
-            case .abandonedFinished(let still):
-                SubtitleLog.write("bırakılan takılı okuma sonunda bitti (bitmeyen bırakılmış okuma: \(still))")
+            case .abandonedFinished(let still, let error):
+                SubtitleLog.write("bırakılan takılı okuma sonunda bitti\(error.map { ", okuyamadı: \($0)" } ?? "") (bitmeyen bırakılmış okuma: \(still))")
             case .abandoned(let ms, let rescued, let cancelled):
                 SubtitleLog.write("takılan okuma bırakıldı, okuyucu yeniden kuruldu: okuma \(ms) ms'dir dönmüyordu\(cancelled ? " (istek iptal edildi)" : ""); \(rescued ? "yeni okuyucu sınanıyor, altyazı yedek okuyucudan sürüyor" : "okuma yeni okuyucuda sürüyor")")
             case .recoveredAfterRebuild(let reads):
