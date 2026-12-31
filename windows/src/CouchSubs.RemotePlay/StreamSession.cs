@@ -184,11 +184,18 @@ internal sealed class ReconnectPolicy
 }
 
 /// <summary>
-/// Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş) PS5 eski oturumu bırakana kadar
-/// yenisini "already in use" ile reddeder (Mac/iPhone ve Android'deki OwnRestart ile aynı kural; #1862, CS-8NTKPU: iki
-/// geçişte 14 + 22 sn görüntü yoktu). Kullanıcı günlüklerinde akış kapandıktan sonraki ilk oturum isteği: 2-4 sn sonra 43
-/// istekten 38'i, 6-7 sn sonra 10 istekten 8'i reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri reddedilmedi. Bu yüzden
-/// <see cref="ReleaseDelay"/> sn beklenir; bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
+/// Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş, uyku, ağ değişimi, iPhone'da öne
+/// dönüş) PS5 eski oturumu bırakana kadar yenisini "already in use" ile reddeder (Mac/iPhone ve Android'deki OwnRestart ile
+/// aynı kural; #1862, CS-8NTKPU: iki geçişte 14 + 22 sn görüntü yoktu). Kullanıcı günlüklerinde canlı akış kapandıktan
+/// sonraki ilk oturum isteği 2-4 sn'de hep, 6-7 sn'de 10 istekten 8'inde reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri
+/// reddedilmedi. Bu yüzden <see cref="ReleaseMs"/> beklenir; bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8.
+/// saniyede gider.
+///
+/// Eski oturum çoktan bitmişse beklenmez: kapatmanın üstünden geçen süre düşülür ve son görüntüsü
+/// <see cref="SelfReleaseMs"/>'den eskiyse (telefon askıdaydı, bilgisayar uyudu) PS5 onu kendisi bırakmıştır. Günlüklerde
+/// 27 sn ve üstü sessizlikten sonra 16 isteğin 16'sı hemen kabul edildi; 24 sn'ye kadar 50 istekten 48'i reddedildi.
+/// Süreler Environment.TickCount64 ile ölçülür: .NET 10'da uykuda geçen süreyi de sayar, .NET 11'de saymaz (geçilirse başka
+/// bir saat gerekir).
 ///
 /// Yine de reddedilirse en çok <see cref="MaxQuickRetries"/> kez <see cref="QuickRetryDelay"/> sn sonra denenir (aramayla
 /// ~5 sn arayla). Sonra Uzaktan Oynatma'yı gerçekten başka bir cihaz kullanıyordur: <see cref="ReconnectPolicy"/>'nin
@@ -196,25 +203,41 @@ internal sealed class ReconnectPolicy
 /// </summary>
 internal sealed class OwnRestart
 {
-    /// <summary>Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme (sn).</summary>
-    public const int ReleaseDelay = 6;
+    /// <summary>Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme.</summary>
+    public const long ReleaseMs = 6_000;
+    /// <summary>Bu kadar süredir sesi çıkmayan (ya da bu kadar önce kapattığımız) oturumu PS5 bırakmıştır.</summary>
+    public const long SelfReleaseMs = 25_000;
     /// <summary>Kendi kapatmamızdan sonra "already in use" gelince kısa bekleme (sn).</summary>
     public const int QuickRetryDelay = 3;
     public const int MaxQuickRetries = 2;
 
     /// <summary>Günlük satırları (Mac/iPhone ve Android'de aynı biçim).</summary>
-    public static string WaitingLine =>
-        $"PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye {ReleaseDelay} sn sonra yeniden bağlanılıyor";
+    public static string WaitingLine(long waitMs) =>
+        $"PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye {(waitMs + 999) / 1000} sn sonra yeniden bağlanılıyor";
     public static string RetryLine =>
         $"PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; {QuickRetryDelay} sn sonra yeniden denenecek";
 
+    /// <summary>PS5'in hâlâ açık sayabileceği oturumu kapattığımız an.</summary>
+    private long? closedAt;
     private int quickRetriesLeft;
 
-    /// <summary>Oturumu yeniden kurmak için kapattık; bağlanmadan önce kaç saniye bekleneceği.</summary>
-    public int Began()
+    /// <summary>Açık oturumu biz kapattık. <paramref name="silentMs"/>: son görüntüsünden beri geçen süre.</summary>
+    public void Closed(long nowMs, long silentMs)
     {
+        closedAt = silentMs < SelfReleaseMs ? nowMs : null;
+        quickRetriesLeft = 0;
+    }
+
+    /// <summary>Yeniden bağlanılacak: önce kaç ms bekleneceği (0: hemen).</summary>
+    public long Began(long nowMs)
+    {
+        if (closedAt is not { } at || nowMs - at >= SelfReleaseMs)
+        {
+            Reset();
+            return 0;
+        }
         quickRetriesLeft = MaxQuickRetries;
-        return ReleaseDelay;
+        return Math.Max(0, ReleaseMs - (nowMs - at));
     }
 
     /// <summary>"Already in use" geldi: kendi kapatmamızın ardındansa kısa bekleme (sn); değilse null (bugünkü bekleme).</summary>
@@ -225,8 +248,15 @@ internal sealed class OwnRestart
         return QuickRetryDelay;
     }
 
-    /// <summary>Bağlandı ya da başka nedenle koptu: "already in use" artık kendi kapatmamızdan değildir.</summary>
-    public void Reset() => quickRetriesLeft = 0;
+    /// <summary>Başka nedenle koptu: sonraki "already in use" bugünkü beklemeye kalır.</summary>
+    public void DroppedOtherwise() => quickRetriesLeft = 0;
+
+    /// <summary>Bağlandı ya da çeviri yeniden başladı.</summary>
+    public void Reset()
+    {
+        closedAt = null;
+        quickRetriesLeft = 0;
+    }
 }
 
 /// <summary>
@@ -656,6 +686,12 @@ internal sealed class PictureWatchdog
         }
     }
 
+    /// <summary>Son görüntüden (ya da bağlanmadan) beri geçen süre (ms); bağlı değilken null.</summary>
+    public long? SilentMs(long nowMs)
+    {
+        lock (gate) return nowMs - since;
+    }
+
     /// <summary>Oturum kapandı ya da yeniden kuruluyor.</summary>
     public void Ended()
     {
@@ -890,11 +926,11 @@ public sealed class StreamSession : IStreamSession
         var current = Bump(running: true);
         queue.Post(() =>
         {
-            CloseBox("uyku ya da ağ değişti; yeniden bağlanılıyor");
+            CloseOwn("uyku ya da ağ değişti; yeniden bağlanılıyor");
             policy.Reset();
             crashLimit.Reset();
             retryLimit.Reset();
-            Connect(current);
+            Reopen(current);
         });
     }
 
@@ -1185,7 +1221,7 @@ public sealed class StreamSession : IStreamSession
             }
             RemotePlayLog.Note($"PS5'ten {(int)gap.TotalSeconds} sn'dir görüntü gelmiyor (bağlantı açık); oturumu görüntü bekçisi yeniden kuruyor; "
                                + watchdog.Summary(Environment.TickCount64));
-            CloseBox("görüntü gelmiyor; oturum yeniden kuruluyor");
+            CloseOwn("görüntü gelmiyor; oturum yeniden kuruluyor");
             policy.Ended(Environment.TickCount64);
             NoteDrop();
             ScheduleReconnect(boxGeneration, new DisconnectReason(DisconnectKind.Other, PictureWatchdog.Reason));
@@ -1219,13 +1255,33 @@ public sealed class StreamSession : IStreamSession
     /// <summary>Oturum kendi isteğimizle kapatılır ve PS5 eskisini bırakınca (<see cref="OwnRestart"/>) yeniden açılır.</summary>
     private void Restart(int current, string why)
     {
-        CloseBox(why);
+        CloseOwn(why);
         policy.Restarted(Environment.TickCount64);
-        if (Renew(current) is not { } next) return;
-        var delay = ownRestart.Began();
-        RemotePlayLog.Note(OwnRestart.WaitingLine);
+        if (Renew(current) is { } next) Reopen(next);
+    }
+
+    /// <summary>Oturumu PS5 değil biz kapatıyoruz; PS5'in onu ne zaman bırakacağı buradan sayılır. Oturum yokken ya da PS5 son
+    /// aramaya yanıt vermemişken (bağlantı kurulamamış) PS5'te bırakılacak oturum yoktur.</summary>
+    private void CloseOwn(string why)
+    {
+        var now = Environment.TickCount64;
+        if (box is not null && search.Answered) ownRestart.Closed(now, watchdog.SilentMs(now) ?? 0);
+        CloseBox(why);
+    }
+
+    /// <summary>Kendi kapattığımız oturumun yerine yenisi: PS5 eskisini bırakmamış olabilirse önce beklenir
+    /// (<see cref="OwnRestart"/>).</summary>
+    private void Reopen(int current)
+    {
+        var wait = ownRestart.Began(Environment.TickCount64);
+        if (wait == 0)
+        {
+            Connect(current);
+            return;
+        }
+        RemotePlayLog.Note(OwnRestart.WaitingLine(wait));
         Emit(SessionState.Connecting);
-        queue.PostAfter(TimeSpan.FromSeconds(delay), () => Connect(next));
+        queue.PostAfter(TimeSpan.FromMilliseconds(wait), () => Connect(current));
     }
 
     /// <summary>Kendi kapatmamızdan hemen sonra gelen "already in use": kısa süre sonra yeniden denenir; ekranda "bağlanıyor"
@@ -1234,7 +1290,7 @@ public sealed class StreamSession : IStreamSession
     {
         if (kind != DisconnectKind.InUse)
         {
-            ownRestart.Reset();
+            ownRestart.DroppedOtherwise();
             return false;
         }
         if (!IsCurrent(current) || ownRestart.InUseDelay() is not { } delay) return false;

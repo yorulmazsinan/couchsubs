@@ -481,36 +481,55 @@ class ReconnectPolicy {
 }
 
 /**
- * Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş) PS5 eski oturumu bırakana kadar
- * yenisini "already in use" ile reddeder (Mac/iPhone ve Windows'taki OwnRestart ile aynı kural; #1862, CS-8NTKPU: iki
- * geçişte 14 + 22 sn görüntü yoktu). Kullanıcı günlüklerinde akış kapandıktan sonraki ilk oturum isteği: 2-4 sn sonra 43
- * istekten 38'i, 6-7 sn sonra 10 istekten 8'i reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri reddedilmedi. Bu yüzden
- * [RELEASE_SECONDS] beklenir; bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
+ * Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş, uyku, ağ değişimi, iPhone'da öne
+ * dönüş) PS5 eski oturumu bırakana kadar yenisini "already in use" ile reddeder (Mac/iPhone ve Windows'taki OwnRestart ile
+ * aynı kural; #1862, CS-8NTKPU: iki geçişte 14 + 22 sn görüntü yoktu). Kullanıcı günlüklerinde canlı akış kapandıktan
+ * sonraki ilk oturum isteği 2-4 sn'de hep, 6-7 sn'de 10 istekten 8'inde reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri
+ * reddedilmedi. Bu yüzden [RELEASE_MS] beklenir; bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
+ *
+ * Eski oturum çoktan bitmişse beklenmez: kapatmanın üstünden geçen süre düşülür ve son görüntüsü [SELF_RELEASE_MS]'den
+ * eskiyse (telefon askıdaydı, bilgisayar uyudu) PS5 onu kendisi bırakmıştır. Günlüklerde 27 sn ve üstü sessizlikten sonra
+ * 16 isteğin 16'sı hemen kabul edildi; 24 sn'ye kadar 50 istekten 48'i reddedildi.
  *
  * Yine de reddedilirse en çok [MAX_QUICK_RETRIES] kez [QUICK_RETRY_SECONDS] sn sonra denenir (aramayla ~5 sn arayla). Sonra
  * Uzaktan Oynatma'yı gerçekten başka bir cihaz kullanıyordur: [ReconnectPolicy]'nin 8, 16, 32 sn'lik beklemesi başlar.
  */
 class OwnRestart {
     companion object {
-        /** Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme (sn). */
-        const val RELEASE_SECONDS = 6
+        /** Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme. */
+        const val RELEASE_MS = 6_000L
+        /** Bu kadar süredir sesi çıkmayan (ya da bu kadar önce kapattığımız) oturumu PS5 bırakmıştır. */
+        const val SELF_RELEASE_MS = 25_000L
         /** Kendi kapatmamızdan sonra "already in use" gelince kısa bekleme (sn). */
         const val QUICK_RETRY_SECONDS = 3
         const val MAX_QUICK_RETRIES = 2
 
         /** Günlük satırları (Mac/iPhone ve Windows'ta aynı biçim). */
-        fun waitingLine() =
-            "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye $RELEASE_SECONDS sn sonra yeniden bağlanılıyor"
+        fun waitingLine(waitMs: Long) =
+            "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye ${(waitMs + 999) / 1000} sn sonra yeniden bağlanılıyor"
         fun retryLine() =
             "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; $QUICK_RETRY_SECONDS sn sonra yeniden denenecek"
     }
 
+    /** PS5'in hâlâ açık sayabileceği oturumu kapattığımız an. */
+    private var closedAt: Long? = null
     private var quickRetriesLeft = 0
 
-    /** Oturumu yeniden kurmak için kapattık; bağlanmadan önce kaç saniye bekleneceği. */
-    fun began(): Int {
+    /** Açık oturumu biz kapattık. [silentMs]: son görüntüsünden beri geçen süre. */
+    fun closed(nowMs: Long, silentMs: Long) {
+        closedAt = nowMs.takeIf { silentMs < SELF_RELEASE_MS }
+        quickRetriesLeft = 0
+    }
+
+    /** Yeniden bağlanılacak: önce kaç ms bekleneceği (0: hemen). */
+    fun began(nowMs: Long): Long {
+        val since = closedAt?.let { nowMs - it }
+        if (since == null || since >= SELF_RELEASE_MS) {
+            reset()
+            return 0
+        }
         quickRetriesLeft = MAX_QUICK_RETRIES
-        return RELEASE_SECONDS
+        return (RELEASE_MS - since).coerceAtLeast(0)
     }
 
     /** "Already in use" geldi: kendi kapatmamızın ardındansa kısa bekleme (sn); değilse null (bugünkü bekleme). */
@@ -520,8 +539,14 @@ class OwnRestart {
         return QUICK_RETRY_SECONDS
     }
 
-    /** Bağlandı ya da başka nedenle koptu: "already in use" artık kendi kapatmamızdan değildir. */
+    /** Başka nedenle koptu: sonraki "already in use" bugünkü beklemeye kalır. */
+    fun droppedOtherwise() {
+        quickRetriesLeft = 0
+    }
+
+    /** Bağlandı ya da çeviri yeniden başladı. */
     fun reset() {
+        closedAt = null
         quickRetriesLeft = 0
     }
 }
@@ -938,6 +963,9 @@ class PictureWatchdog {
         else "oturum $lasted sn sürdü, hiç görüntü gelmedi"
     }
 
+    /** Son görüntüden (ya da bağlanmadan) beri geçen süre (ms); bağlı değilken null. */
+    @Synchronized fun silentMs(nowMs: Long): Long? = since?.let { nowMs - it }
+
     /** [stalledMs] boşluk bildirdi; oturum kapatılırken ne yapılacağı. */
     @Synchronized fun stalled(): Next {
         if (hasPicture) return Next.RECONNECT
@@ -1073,12 +1101,12 @@ class StreamSession(
         if (!isRunning) return
         val current = bump(true)
         queue.execute {
-            closeNative("uyku ya da ağ değişti; yeniden bağlanılıyor")
+            closeOwn("uyku ya da ağ değişti; yeniden bağlanılıyor")
             policy.reset()
             watchdog.reset()
             crashLimit.reset()
             retryLimit.reset()
-            connect(current)
+            reopen(current)
         }
     }
 
@@ -1381,7 +1409,7 @@ class StreamSession(
                 Log.w(TAG, text)
                 Backend.breadcrumb(text)
                 Telemetry.event("no_picture", "next" to next.name.lowercase(), "streak" to streak, "frames" to framesReceived)
-                closeNative("görüntü gelmiyor; oturum yeniden kuruluyor")
+                closeOwn("görüntü gelmiyor; oturum yeniden kuruluyor")
                 policy.ended(SystemClock.elapsedRealtime())
                 noteDrop()
                 if (next == PictureWatchdog.Next.GIVE_UP) {
@@ -1435,15 +1463,30 @@ class StreamSession(
 
     /** Oturum kendi isteğimizle kapatılır ve PS5 eskisini bırakınca ([OwnRestart]) yeniden açılır. */
     private fun restart(current: Int, why: String) {
-        closeNative(why)
+        closeOwn(why)
         policy.restarted(SystemClock.elapsedRealtime())
-        val next = renew(current) ?: return
-        val delay = ownRestart.began()
-        val text = OwnRestart.waitingLine()
+        renew(current)?.let { reopen(it) }
+    }
+
+    /**
+     * Oturumu PS5 değil biz kapatıyoruz; PS5'in onu ne zaman bırakacağı buradan sayılır. Oturum yokken ya da PS5 son
+     * aramaya yanıt vermemişken (bağlantı kurulamamış) PS5'te bırakılacak oturum yoktur.
+     */
+    private fun closeOwn(why: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (native != 0L && search.answered) ownRestart.closed(now, watchdog.silentMs(now) ?: 0)
+        closeNative(why)
+    }
+
+    /** Kendi kapattığımız oturumun yerine yenisi: PS5 eskisini bırakmamış olabilirse önce beklenir ([OwnRestart]). */
+    private fun reopen(current: Int) {
+        val wait = ownRestart.began(SystemClock.elapsedRealtime())
+        if (wait == 0L) return connect(current)
+        val text = OwnRestart.waitingLine(wait)
         Log.i(TAG, text)
         Backend.breadcrumb(text)
         emit(SessionState.Connecting)
-        queue.schedule({ connect(next) }, delay.toLong(), TimeUnit.SECONDS)
+        queue.schedule({ connect(current) }, wait, TimeUnit.MILLISECONDS)
     }
 
     /**
@@ -1452,7 +1495,7 @@ class StreamSession(
      */
     private fun retryAfterOwnRestart(current: Int, kind: DisconnectKind): Boolean {
         if (kind != DisconnectKind.IN_USE) {
-            ownRestart.reset()
+            ownRestart.droppedOtherwise()
             return false
         }
         if (!isCurrent(current)) return false

@@ -83,19 +83,75 @@ class ReconnectTest {
     @Test
     fun ourOwnRestartWaitsForThePs5ThenRetriesQuicklyTwice() {
         val restart = OwnRestart()
-        // Kendi kapatmamız yoksa "already in use" bugünkü beklemeye kalır.
+        // Kendi kapatmamız yoksa hemen bağlanılır, "already in use" bugünkü beklemeye kalır.
+        assertEquals(0L, restart.began(0))
         assertEquals(null, restart.inUseDelaySeconds())
-        assertEquals(6, restart.began())
+        restart.closed(100_000, silentMs = 200)
+        assertEquals(6_000L, restart.began(100_000))
         assertEquals(listOf(3, 3, null, null), List(4) { restart.inUseDelaySeconds() })
-        // Bağlanınca ya da başka nedenle kopunca kısa deneme hakkı kalmaz.
-        restart.began()
+        // Başka nedenle kopunca kısa deneme hakkı kalmaz.
+        restart.closed(200_000, silentMs = 0)
+        restart.began(200_000)
         assertEquals(3, restart.inUseDelaySeconds())
-        restart.reset()
+        restart.droppedOtherwise()
         assertEquals(null, restart.inUseDelaySeconds())
         assertEquals(
-            "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor", OwnRestart.waitingLine())
+            "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor", OwnRestart.waitingLine(6_000))
         assertEquals(
             "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; 3 sn sonra yeniden denenecek", OwnRestart.retryLine())
+    }
+
+    /**
+     * Uyku, ağ değişimi, öne dönüş (reconnectNow): 17 olayın 17'sinde 2-3 sn sonraki istek reddedildi. Kapatmanın üstünden
+     * geçen süre beklemeden düşülür; bağlanınca hak ve bekleme kalmaz.
+     */
+    @Test
+    fun timeSinceOurOwnCloseIsSubtractedFromTheWait() {
+        val restart = OwnRestart()
+        restart.closed(0, silentMs = 0)
+        // Beklerken yeniden çağrıldı (iPhone bir daha öne geldi): süre baştan başlamaz.
+        assertEquals(4_500L, restart.began(1_500))
+        assertEquals("PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 5 sn sonra yeniden bağlanılıyor", OwnRestart.waitingLine(4_500))
+        // 9 sn önce kapatıldı (CS-DR7EY9): hemen bağlanılır, reddedilirse yine kısa deneme.
+        assertEquals(0L, restart.began(9_000))
+        assertEquals(3, restart.inUseDelaySeconds())
+        // Görüntü bekçisinin kapattığı oturum için de geçerli; ardından gelen kopma süreyi silmez.
+        restart.closed(100_000, silentMs = 22_000)
+        restart.droppedOtherwise()
+        assertEquals(6_000L, restart.began(100_000))
+        restart.reset()
+        assertEquals(0L, restart.began(100_100))
+        assertEquals(null, restart.inUseDelaySeconds())
+    }
+
+    /**
+     * PS5, sesi çıkmayan oturumu ~25 sn'de kendisi bırakıyor (telefon askıdaydı, bilgisayar uyudu): günlüklerde 27 sn ve
+     * üstü sessizlikten sonra 16 isteğin 16'sı hemen kabul edildi, 24 sn'ye kadar 50 istekten 48'i reddedildi.
+     */
+    @Test
+    fun sessionThatWentSilentLongAgoIsReopenedAtOnce() {
+        val restart = OwnRestart()
+        restart.closed(0, silentMs = OwnRestart.SELF_RELEASE_MS - 1)
+        assertEquals(6_000L, restart.began(0))
+        restart.closed(50_000, silentMs = OwnRestart.SELF_RELEASE_MS)
+        assertEquals(0L, restart.began(50_000))
+        assertEquals(null, restart.inUseDelaySeconds())
+        // Çoktan kapanmış oturum: ne bekleme ne kısa deneme; "already in use" başka bir cihazdandır.
+        restart.closed(100_000, silentMs = 0)
+        assertEquals(0L, restart.began(100_000 + OwnRestart.SELF_RELEASE_MS))
+        assertEquals(null, restart.inUseDelaySeconds())
+    }
+
+    @Test
+    fun silenceIsMeasuredFromTheLastPicture() {
+        val watchdog = PictureWatchdog()
+        assertEquals(null, watchdog.silentMs(1_000))
+        watchdog.connected(1_000)
+        assertEquals(500L, watchdog.silentMs(1_500))
+        watchdog.picture(2_000)
+        assertEquals(26_000L, watchdog.silentMs(28_000))
+        watchdog.ended()
+        assertEquals(null, watchdog.silentMs(28_000))
     }
 
     @Test

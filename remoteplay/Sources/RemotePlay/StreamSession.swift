@@ -77,37 +77,53 @@ struct ReconnectPolicy {
     }
 }
 
-/// Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş) PS5 eski oturumu bırakana kadar
-/// yenisini "already in use" ile reddeder (Windows ve Android'deki OwnRestart ile aynı kural; #1862, CS-8NTKPU: iki geçişte
-/// 14 + 22 sn görüntü yoktu).
+/// Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş, uyku, ağ değişimi, iPhone'da öne
+/// dönüş) PS5 eski oturumu bırakana kadar yenisini "already in use" ile reddeder (Windows ve Android'deki OwnRestart ile
+/// aynı kural; #1862, CS-8NTKPU: iki geçişte 14 + 22 sn görüntü yoktu). Kullanıcı günlüklerinde canlı akış kapandıktan
+/// sonraki ilk oturum isteği 2-4 sn'de hep, 6-7 sn'de 10 istekten 8'inde reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri
+/// reddedilmedi. Bu yüzden `releaseDelay` beklenir; bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
 ///
-/// Kullanıcı günlüklerinde akış kapandıktan sonraki ilk oturum isteği: 2-4 sn sonra 43 istekten 38'i, 6-7 sn sonra 10
-/// istekten 8'i reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri reddedilmedi. Bu yüzden `releaseDelay` beklenir;
-/// bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
+/// Eski oturum çoktan bitmişse beklenmez: kapatmanın üstünden geçen süre düşülür ve son görüntüsü `selfRelease`'den eskiyse
+/// (telefon askıdaydı, bilgisayar uyudu) PS5 onu kendisi bırakmıştır. Günlüklerde 27 sn ve üstü sessizlikten sonra 16
+/// isteğin 16'sı hemen kabul edildi; 24 sn'ye kadar 50 istekten 48'i reddedildi.
 ///
 /// Yine de reddedilirse en çok `maxQuickRetries` kez `quickRetryDelay` sn sonra denenir (aramayla ~5 sn arayla). Sonra
 /// Uzaktan Oynatma'yı gerçekten başka bir cihaz kullanıyordur: `ReconnectPolicy`'nin 8, 16, 32 sn'lik beklemesi başlar.
 struct OwnRestart {
-    /// Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme (sn).
-    static let releaseDelay = 6
+    /// Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme.
+    static let releaseDelay: TimeInterval = 6
+    /// Bu kadar süredir sesi çıkmayan (ya da bu kadar önce kapattığımız) oturumu PS5 bırakmıştır.
+    static let selfRelease: TimeInterval = 25
     /// Kendi kapatmamızdan sonra "already in use" gelince kısa bekleme (sn).
     static let quickRetryDelay = 3
     static let maxQuickRetries = 2
 
     /// Günlük satırları (Windows ve Android'de aynı biçim).
-    static var waitingLine: String {
-        "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye \(releaseDelay) sn sonra yeniden bağlanılıyor"
+    static func waitingLine(_ wait: TimeInterval) -> String {
+        "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye \(Int(wait.rounded(.up))) sn sonra yeniden bağlanılıyor"
     }
     static var retryLine: String {
         "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; \(quickRetryDelay) sn sonra yeniden denenecek"
     }
 
+    /// PS5'in hâlâ açık sayabileceği oturumu kapattığımız an.
+    private var closedAt: Date?
     private var quickRetriesLeft = 0
 
-    /// Oturumu yeniden kurmak için kapattık; bağlanmadan önce kaç saniye bekleneceği.
-    mutating func began() -> Int {
+    /// Açık oturumu biz kapattık. `silent`: son görüntüsünden beri geçen süre.
+    mutating func closed(at now: Date = Date(), silent: TimeInterval) {
+        closedAt = silent < Self.selfRelease ? now : nil
+        quickRetriesLeft = 0
+    }
+
+    /// Yeniden bağlanılacak: önce kaç saniye bekleneceği (0: hemen).
+    mutating func began(at now: Date = Date()) -> TimeInterval {
+        guard let closedAt, now.timeIntervalSince(closedAt) < Self.selfRelease else {
+            reset()
+            return 0
+        }
         quickRetriesLeft = Self.maxQuickRetries
-        return Self.releaseDelay
+        return min(Self.releaseDelay, max(0, Self.releaseDelay - now.timeIntervalSince(closedAt)))
     }
 
     /// "Already in use" geldi: kendi kapatmamızın ardındansa kısa bekleme (sn); değilse nil (bugünkü bekleme).
@@ -117,8 +133,14 @@ struct OwnRestart {
         return Self.quickRetryDelay
     }
 
-    /// Bağlandı ya da başka nedenle koptu: "already in use" artık kendi kapatmamızdan değildir.
-    mutating func reset() { quickRetriesLeft = 0 }
+    /// Başka nedenle koptu: sonraki "already in use" bugünkü beklemeye kalır.
+    mutating func droppedOtherwise() { quickRetriesLeft = 0 }
+
+    /// Bağlandı ya da çeviri yeniden başladı.
+    mutating func reset() {
+        closedAt = nil
+        quickRetriesLeft = 0
+    }
 }
 
 /// Dinlenme modundaki PS5 uyandırılsın mı (Android ve Windows'taki WakePolicy ile aynı kural).
@@ -593,6 +615,9 @@ struct PictureWatchdog {
         guard hasPicture else { return "oturum \(lasted) sn sürdü, hiç görüntü gelmedi" }
         return "oturum \(lasted) sn sürdü, \(pictures) görüntü geldi, sonuncusu \(String(format: "%.1f", now.timeIntervalSince(since))) sn önce"
     }
+
+    /// Son görüntüden (ya da bağlanmadan) beri geçen süre; bağlı değilken nil.
+    func silent(at now: Date = Date()) -> TimeInterval? { since.map { now.timeIntervalSince($0) } }
 
     /// `stalled` boşluk bildirdi; oturum kapatılırken ne yapılacağı.
     mutating func afterStall() -> Next {
@@ -1078,12 +1103,12 @@ public final class StreamSession: @unchecked Sendable {
         let current = bump(running: true)
         queue.async { [weak self] in
             guard let self else { return }
-            self.closeBox(why: "uyku ya da ağ değişti; yeniden bağlanılıyor")
+            self.closeOwn(why: "uyku ya da ağ değişti; yeniden bağlanılıyor")
             self.policy.reset()
             self.crashLimit.reset()
             self.retryLimit.reset()
             self.watch { $0.reset() }
-            self.connect(current)
+            self.reopen(current)
         }
     }
 
@@ -1362,7 +1387,7 @@ public final class StreamSession: @unchecked Sendable {
             let summary = self.watch { $0.summary() } ?? ""
             RemotePlayLog.write("PS5'ten \(Int(gap)) sn'dir görüntü gelmiyor (bağlantı açık, art arda görüntüsüz oturum \(streak)); "
                 + "oturumu görüntü bekçisi kapatıyor: \(next); \(summary)")
-            self.closeBox(why: "görüntü gelmiyor; oturum yeniden kuruluyor")
+            self.closeOwn(why: "görüntü gelmiyor; oturum yeniden kuruluyor")
             self.policy.ended()
             self.noteDrop()
             if next == .giveUp {
@@ -1424,20 +1449,32 @@ public final class StreamSession: @unchecked Sendable {
 
     /// Oturum kendi isteğimizle kapatılır ve PS5 eskisini bırakınca (`OwnRestart`) yeniden açılır.
     private func restart(_ current: Int, why: String) {
-        closeBox(why: why)
+        closeOwn(why: why)
         policy.restarted()
-        guard let next = renew(current) else { return }
-        let delay = ownRestart.began()
-        RemotePlayLog.write(OwnRestart.waitingLine)
+        if let next = renew(current) { reopen(next) }
+    }
+
+    /// Oturumu PS5 değil biz kapatıyoruz; PS5'in onu ne zaman bırakacağı buradan sayılır. Oturum yokken ya da PS5 son aramaya
+    /// yanıt vermemişken (bağlantı kurulamamış) PS5'te bırakılacak oturum yoktur.
+    private func closeOwn(why: String) {
+        if box != nil, search.answered { ownRestart.closed(silent: watch { $0.silent() } ?? 0) }
+        closeBox(why: why)
+    }
+
+    /// Kendi kapattığımız oturumun yerine yenisi: PS5 eskisini bırakmamış olabilirse önce beklenir (`OwnRestart`).
+    private func reopen(_ current: Int) {
+        let wait = ownRestart.began()
+        guard wait > 0 else { return connect(current) }
+        RemotePlayLog.write(OwnRestart.waitingLine(wait))
         emit(.connecting)
-        queue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self] in self?.connect(next) }
+        queue.asyncAfter(deadline: .now() + wait) { [weak self] in self?.connect(current) }
     }
 
     /// Kendi kapatmamızdan hemen sonra gelen "already in use": kısa süre sonra yeniden denenir; ekranda "bağlanıyor" kalır,
     /// `ReconnectPolicy` büyümez. Kısa deneme kurulduysa true.
     private func retryAfterOwnRestart(_ current: Int, reason: DisconnectReason) -> Bool {
         guard reason == .inUse else {
-            ownRestart.reset()
+            ownRestart.droppedOtherwise()
             return false
         }
         guard isCurrent(current), let delay = ownRestart.inUseDelay() else { return false }

@@ -126,18 +126,71 @@ final class ReconnectPolicyTests: XCTestCase {
     /// Kendi kapatmamızdan sonra PS5 eski oturumu ~8 sn'de bırakıyor: önce beklenir, "already in use" gelirse en çok iki
     /// kısa deneme.
     func testOurOwnRestartWaitsForThePS5ThenRetriesQuicklyTwice() {
+        func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
         var restart = OwnRestart()
-        // Kendi kapatmamız yoksa "already in use" bugünkü beklemeye kalır.
+        // Kendi kapatmamız yoksa hemen bağlanılır, "already in use" bugünkü beklemeye kalır.
+        XCTAssertEqual(restart.began(at: at(0)), 0)
         XCTAssertNil(restart.inUseDelay())
-        XCTAssertEqual(restart.began(), 6)
+        restart.closed(at: at(100), silent: 0.2)
+        XCTAssertEqual(restart.began(at: at(100)), 6)
         XCTAssertEqual((0..<4).map { _ in restart.inUseDelay() }, [3, 3, nil, nil])
-        // Bağlanınca ya da başka nedenle kopunca kısa deneme hakkı kalmaz.
-        _ = restart.began()
+        // Başka nedenle kopunca kısa deneme hakkı kalmaz.
+        restart.closed(at: at(200), silent: 0)
+        _ = restart.began(at: at(200))
         XCTAssertEqual(restart.inUseDelay(), 3)
-        restart.reset()
+        restart.droppedOtherwise()
         XCTAssertNil(restart.inUseDelay())
-        XCTAssertEqual(OwnRestart.waitingLine, "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor")
+        XCTAssertEqual(OwnRestart.waitingLine(6), "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor")
         XCTAssertEqual(OwnRestart.retryLine, "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; 3 sn sonra yeniden denenecek")
+    }
+
+    /// Uyku, ağ değişimi, öne dönüş (reconnectNow): 17 olayın 17'sinde 2-3 sn sonraki istek reddedildi. Kapatmanın üstünden
+    /// geçen süre beklemeden düşülür; bağlanınca hak ve bekleme kalmaz.
+    func testTimeSinceOurOwnCloseIsSubtractedFromTheWait() {
+        func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
+        var restart = OwnRestart()
+        restart.closed(at: at(0), silent: 0)
+        // Beklerken yeniden çağrıldı (iPhone bir daha öne geldi): süre baştan başlamaz.
+        XCTAssertEqual(restart.began(at: at(1.5)), 4.5)
+        XCTAssertEqual(OwnRestart.waitingLine(4.5), "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 5 sn sonra yeniden bağlanılıyor")
+        // 9 sn önce kapatıldı (CS-DR7EY9): hemen bağlanılır, reddedilirse yine kısa deneme.
+        XCTAssertEqual(restart.began(at: at(9)), 0)
+        XCTAssertEqual(restart.inUseDelay(), 3)
+        // Görüntü bekçisinin kapattığı oturum için de geçerli; ardından gelen kopma süreyi silmez.
+        restart.closed(at: at(100), silent: 22)
+        restart.droppedOtherwise()
+        XCTAssertEqual(restart.began(at: at(100)), 6)
+        restart.reset()
+        XCTAssertEqual(restart.began(at: at(100.1)), 0)
+        XCTAssertNil(restart.inUseDelay())
+    }
+
+    /// PS5, sesi çıkmayan oturumu ~25 sn'de kendisi bırakıyor (telefon askıdaydı, bilgisayar uyudu): günlüklerde 27 sn ve
+    /// üstü sessizlikten sonra 16 isteğin 16'sı hemen kabul edildi, 24 sn'ye kadar 50 istekten 48'i reddedildi.
+    func testSessionThatWentSilentLongAgoIsReopenedAtOnce() {
+        func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
+        var restart = OwnRestart()
+        restart.closed(at: at(0), silent: OwnRestart.selfRelease - 1)
+        XCTAssertEqual(restart.began(at: at(0)), 6)
+        restart.closed(at: at(50), silent: OwnRestart.selfRelease)
+        XCTAssertEqual(restart.began(at: at(50)), 0)
+        XCTAssertNil(restart.inUseDelay())
+        // Çoktan kapanmış oturum: ne bekleme ne kısa deneme; "already in use" başka bir cihazdandır.
+        restart.closed(at: at(100), silent: 0)
+        XCTAssertEqual(restart.began(at: at(100 + OwnRestart.selfRelease)), 0)
+        XCTAssertNil(restart.inUseDelay())
+    }
+
+    func testSilenceIsMeasuredFromTheLastPicture() {
+        func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
+        var watchdog = PictureWatchdog()
+        XCTAssertNil(watchdog.silent(at: at(1)))
+        watchdog.connected(at: at(1))
+        XCTAssertEqual(watchdog.silent(at: at(1.5)), 0.5)
+        watchdog.picture(at: at(2))
+        XCTAssertEqual(watchdog.silent(at: at(28)), 26)
+        watchdog.ended()
+        XCTAssertNil(watchdog.silent(at: at(28)))
     }
 
     func testFailedConnectAttemptsStartAtTwoSeconds() {

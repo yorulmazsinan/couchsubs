@@ -193,17 +193,72 @@ public class ReconnectPolicyTests
     public void OurOwnRestartWaitsForThePs5ThenRetriesQuicklyTwice()
     {
         var restart = new OwnRestart();
-        // Kendi kapatmamız yoksa "already in use" bugünkü beklemeye kalır.
+        // Kendi kapatmamız yoksa hemen bağlanılır, "already in use" bugünkü beklemeye kalır.
+        Assert.Equal(0, restart.Began(0));
         Assert.Null(restart.InUseDelay());
-        Assert.Equal(6, restart.Began());
+        restart.Closed(100_000, silentMs: 200);
+        Assert.Equal(6_000, restart.Began(100_000));
         Assert.Equal(new int?[] { 3, 3, null, null }, Enumerable.Range(0, 4).Select(_ => restart.InUseDelay()).ToArray());
-        // Bağlanınca ya da başka nedenle kopunca kısa deneme hakkı kalmaz.
-        restart.Began();
+        // Başka nedenle kopunca kısa deneme hakkı kalmaz.
+        restart.Closed(200_000, silentMs: 0);
+        restart.Began(200_000);
         Assert.Equal(3, restart.InUseDelay());
-        restart.Reset();
+        restart.DroppedOtherwise();
         Assert.Null(restart.InUseDelay());
-        Assert.Equal("PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor", OwnRestart.WaitingLine);
+        Assert.Equal("PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor", OwnRestart.WaitingLine(6_000));
         Assert.Equal("PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; 3 sn sonra yeniden denenecek", OwnRestart.RetryLine);
+    }
+
+    /// <summary>Uyku, ağ değişimi, öne dönüş (ReconnectNow): 17 olayın 17'sinde 2-3 sn sonraki istek reddedildi. Kapatmanın
+    /// üstünden geçen süre beklemeden düşülür; bağlanınca hak ve bekleme kalmaz.</summary>
+    [Fact]
+    public void TimeSinceOurOwnCloseIsSubtractedFromTheWait()
+    {
+        var restart = new OwnRestart();
+        restart.Closed(0, silentMs: 0);
+        // Beklerken yeniden çağrıldı (iPhone bir daha öne geldi): süre baştan başlamaz.
+        Assert.Equal(4_500, restart.Began(1_500));
+        Assert.Equal("PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 5 sn sonra yeniden bağlanılıyor", OwnRestart.WaitingLine(4_500));
+        // 9 sn önce kapatıldı (CS-DR7EY9): hemen bağlanılır, reddedilirse yine kısa deneme.
+        Assert.Equal(0, restart.Began(9_000));
+        Assert.Equal(3, restart.InUseDelay());
+        // Görüntü bekçisinin kapattığı oturum için de geçerli; ardından gelen kopma süreyi silmez.
+        restart.Closed(100_000, silentMs: 22_000);
+        restart.DroppedOtherwise();
+        Assert.Equal(6_000, restart.Began(100_000));
+        restart.Reset();
+        Assert.Equal(0, restart.Began(100_100));
+        Assert.Null(restart.InUseDelay());
+    }
+
+    /// <summary>PS5, sesi çıkmayan oturumu ~25 sn'de kendisi bırakıyor (telefon askıdaydı, bilgisayar uyudu): günlüklerde 27 sn
+    /// ve üstü sessizlikten sonra 16 isteğin 16'sı hemen kabul edildi, 24 sn'ye kadar 50 istekten 48'i reddedildi.</summary>
+    [Fact]
+    public void SessionThatWentSilentLongAgoIsReopenedAtOnce()
+    {
+        var restart = new OwnRestart();
+        restart.Closed(0, silentMs: OwnRestart.SelfReleaseMs - 1);
+        Assert.Equal(6_000, restart.Began(0));
+        restart.Closed(50_000, silentMs: OwnRestart.SelfReleaseMs);
+        Assert.Equal(0, restart.Began(50_000));
+        Assert.Null(restart.InUseDelay());
+        // Çoktan kapanmış oturum: ne bekleme ne kısa deneme; "already in use" başka bir cihazdandır.
+        restart.Closed(100_000, silentMs: 0);
+        Assert.Equal(0, restart.Began(100_000 + OwnRestart.SelfReleaseMs));
+        Assert.Null(restart.InUseDelay());
+    }
+
+    [Fact]
+    public void SilenceIsMeasuredFromTheLastPicture()
+    {
+        var watchdog = new PictureWatchdog();
+        Assert.Null(watchdog.SilentMs(1_000));
+        watchdog.Connected(1_000);
+        Assert.Equal(500, watchdog.SilentMs(1_500));
+        watchdog.Picture(2_000);
+        Assert.Equal(26_000, watchdog.SilentMs(28_000));
+        watchdog.Ended();
+        Assert.Null(watchdog.SilentMs(28_000));
     }
 
     [Fact]
