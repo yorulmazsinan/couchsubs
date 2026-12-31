@@ -102,6 +102,44 @@ final class ReconnectPolicyTests: XCTestCase {
         XCTAssertEqual(policy.nextDelay(), 16)
     }
 
+    /// CS-8NTKPU (#1862): 720p'ye geçiş ve 1080p'ye dönüş için oturumu biz kapatıyoruz; kopma değildir, sonraki beklemeyi
+    /// büyütmez (ikinci geçişte "already in use" 8 yerine 16 sn bekletiyordu). Uzun süren oturum aralığı yine sıfırlar.
+    func testOurOwnRestartDoesNotGrowTheBackoff() {
+        func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: seconds) }
+        var policy = ReconnectPolicy()
+        policy.connected(at: at(0))
+        policy.restarted(at: at(680))
+        policy.connected(at: at(690))
+        policy.restarted(at: at(702))
+        // PS5 yine de "already in use" derse bugünkü bekleme baştan başlar.
+        policy.ended(at: at(705))
+        XCTAssertEqual((0..<3).map { _ in policy.nextDelay(inUse: true) }, [8, 16, 32])
+        // Büyümüş aralık kısa oturumun ardından kendi kapatmamızla sıfırlanmaz, uzun oturumdan sonra sıfırlanır.
+        policy.connected(at: at(800))
+        policy.restarted(at: at(810))
+        XCTAssertEqual(policy.nextDelay(), 60)
+        policy.connected(at: at(900))
+        policy.restarted(at: at(900 + ReconnectPolicy.stableAfter))
+        XCTAssertEqual(policy.nextDelay(), 2)
+    }
+
+    /// Kendi kapatmamızdan sonra PS5 eski oturumu ~8 sn'de bırakıyor: önce beklenir, "already in use" gelirse en çok iki
+    /// kısa deneme.
+    func testOurOwnRestartWaitsForThePS5ThenRetriesQuicklyTwice() {
+        var restart = OwnRestart()
+        // Kendi kapatmamız yoksa "already in use" bugünkü beklemeye kalır.
+        XCTAssertNil(restart.inUseDelay())
+        XCTAssertEqual(restart.began(), 6)
+        XCTAssertEqual((0..<4).map { _ in restart.inUseDelay() }, [3, 3, nil, nil])
+        // Bağlanınca ya da başka nedenle kopunca kısa deneme hakkı kalmaz.
+        _ = restart.began()
+        XCTAssertEqual(restart.inUseDelay(), 3)
+        restart.reset()
+        XCTAssertNil(restart.inUseDelay())
+        XCTAssertEqual(OwnRestart.waitingLine, "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor")
+        XCTAssertEqual(OwnRestart.retryLine, "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; 3 sn sonra yeniden denenecek")
+    }
+
     func testFailedConnectAttemptsStartAtTwoSeconds() {
         var policy = ReconnectPolicy()
         policy.ended()
@@ -176,102 +214,180 @@ final class DecoderFallbackTests: XCTestCase {
         XCTAssertNil(DecoderFallback.parse("Missing reference frame 5890 for decoding frame 5891"))
     }
 
-    func testDecoderThatRefusesFramesSwitchesTo720pOnce() throws {
+    private func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+
+    /// Kare özeti satırları art arda gelir: süre (ms), kare, ulaşan, ret, eksik referans. İlk satır `from`dan sayılır.
+    private func play(_ fallback: inout DecoderFallback, from: Double, _ rows: [[Int]], canSwitch: Bool = true) -> [DecoderFallback.Verdict?] {
+        var now = from
+        return rows.map { row in
+            now += Double(row[0]) / 1000
+            let stats = DecoderFallback.VideoStats(elapsed: Double(row[0]) / 1000, frames: row[1], delivered: row[2], fecFailed: 0,
+                                                   refused: row[3], missingReference: row[4])
+            return fallback.report(stats, at: at(now), canSwitch: canSwitch)
+        }
+    }
+
+    /// CS-55WBMD (Galaxy S7 Edge, yazılım çözücü): akış dakikalarca böyle sürüyor. Windows ve Android'de aynı sayılar.
+    private let steadyRefusal: [[Int]] = [
+        [5005, 150, 51, 54, 45], [5033, 151, 64, 38, 49], [5004, 150, 57, 45, 48], [5005, 150, 47, 52, 51],
+        [5005, 150, 48, 49, 53], [5005, 150, 52, 50, 48],
+    ]
+    /// CS-8NTKPU (#1862, Redmi Note 8 Pro): geçişi başlatan tek 10 sn'lik sıkışma.
+    private let shortStrain: [[Int]] = [[5014, 150, 81, 38, 31], [5032, 151, 96, 35, 20]]
+
+    /// Sürekli reddeden cihaz 30 sn'de 720p'ye iner; ekran yazısı bulucusu o ana kadar (10. sn'de) seyrekleşmiştir.
+    func testDecoderThatKeepsRefusingFramesSwitchesTo720pOnce() throws {
         var fallback = DecoderFallback()
-        XCTAssertNil(fallback.report(try XCTUnwrap(DecoderFallback.parse(line(5005, 150, 54))), at: start.addingTimeInterval(5.005)))
-        let verdict = fallback.report(try XCTUnwrap(DecoderFallback.parse(line(5033, 151, 38))), at: start.addingTimeInterval(10.04))
-        XCTAssertEqual(verdict, DecoderFallback.Verdict(refused: 92, frames: 301))
-        XCTAssertEqual(DecoderFallback.line(try XCTUnwrap(verdict)), "PS5: çözücü yetişemiyor (92/301 kare reddedildi), 720p'ye geçiliyor")
+        fallback.connected(at: at(0))
+        _ = play(&fallback, from: 0, Array(steadyRefusal.prefix(2)))
+        XCTAssertTrue(fallback.strained(at: at(10.038)))
+        fallback.connected(at: at(0))
+        let verdicts = play(&fallback, from: 0, steadyRefusal)
+        XCTAssertTrue(verdicts.dropLast().allSatisfy { $0 == nil })
+        let verdict = try XCTUnwrap(verdicts.last ?? nil)
+        XCTAssertEqual(verdict, DecoderFallback.Verdict(refused: 288, frames: 901))
+        XCTAssertEqual(DecoderFallback.line(verdict), "PS5: çözücü yetişemiyor (288/901 kare reddedildi), 720p'ye geçiliyor")
         XCTAssertTrue(fallback.switched)
-        // Oturum başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
-        fallback.connected(at: start.addingTimeInterval(15))
-        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(20)))
-        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(25)))
+        // Çeviri başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
+        fallback.connected(at: at(40))
+        XCTAssertTrue(play(&fallback, from: 40, steadyRefusal + steadyRefusal).allSatisfy { $0 == nil })
+    }
+
+    /// CS-8NTKPU (#1862): tek 10 sn'lik sıkışma (73/301 kare) 720p'ye geçiriyor, iki kesintide ~36 sn görüntü kayboluyordu;
+    /// aynı oturum sonra 33 dk 1080p'de sorunsuz sürdü. Artık yalnız bulucu seyrekleşir.
+    func testShortStrainKeeps1080p() {
+        var fallback = DecoderFallback()
+        fallback.connected(at: at(-600))
+        XCTAssertEqual(play(&fallback, from: 0, shortStrain), [nil, nil])
+        XCTAssertTrue(fallback.strained(at: at(10.046)))
+        // Sağlıklı süre yazılmaz; sonraki kısa sıkışmalar öncekine eklenmez.
+        XCTAssertEqual(play(&fallback, from: 30, shortStrain), [nil, nil])
+        XCTAssertEqual(play(&fallback, from: 60, shortStrain), [nil, nil])
+        XCTAssertFalse(fallback.switched)
+    }
+
+    /// CS-9JU874: 10-15 sn'lik sıkışmaların arasında çözücü toparlanıyor; kesintisiz 30 sn olmadıkça geçilmez.
+    func testStrainThatEasesInBetweenKeeps1080p() {
+        var fallback = DecoderFallback()
+        fallback.connected(at: at(0))
+        let cycle = [[5005, 142, 80, 30, 32], [5010, 140, 49, 46, 45], [5007, 146, 127, 10, 9]]
+        XCTAssertTrue(play(&fallback, from: 0, cycle + cycle + cycle + cycle).allSatisfy { $0 == nil })
+        XCTAssertFalse(fallback.switched)
     }
 
     func testNetworkLossOrFewRefusalsKeep1080p() {
         // FEC kaybı yüksek: sorun ağ, kopma kuralına kalır.
         var lossy = DecoderFallback()
-        _ = lossy.report(stats(5, 150, 50, fec: 10), at: start.addingTimeInterval(5))
-        XCTAssertNil(lossy.report(stats(5, 150, 50, fec: 10), at: start.addingTimeInterval(10)))
         // %20 ve altı ret geçiş yapmaz.
         var mild = DecoderFallback()
-        _ = mild.report(stats(5, 150, 30), at: start.addingTimeInterval(5))
-        XCTAssertNil(mild.report(stats(5, 150, 30), at: start.addingTimeInterval(10)))
+        for second in stride(from: 5.0, through: 60, by: 5) {
+            XCTAssertNil(lossy.report(stats(5, 150, 50, fec: 10), at: at(second)))
+            XCTAssertNil(mild.report(stats(5, 150, 30), at: at(second)))
+        }
+        XCTAssertFalse(lossy.switched)
         XCTAssertFalse(mild.switched)
     }
 
     func testShortOrSeparatedBadSpellsKeep1080p() {
         var fallback = DecoderFallback()
         // Tek 5 sn'lik kötü pencere yetmez.
-        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(5)))
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: at(5)))
         // Arada sağlıklı (yazılmamış) süre: pencere baştan başlar.
-        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(30)))
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: at(30)))
         // Yeni oturum: önceki oturumun sayıları sayılmaz.
-        fallback.connected(at: start.addingTimeInterval(32))
-        XCTAssertNil(fallback.report(stats(5, 150, 60), at: start.addingTimeInterval(35)))
+        fallback.connected(at: at(32))
+        XCTAssertNil(fallback.report(stats(5, 150, 60), at: at(35)))
         XCTAssertFalse(fallback.switched)
         // Neredeyse hiç kare yok: görüntü bekçisinin işi.
         var starved = DecoderFallback()
-        _ = starved.report(stats(5, 20, 15), at: start.addingTimeInterval(5))
-        XCTAssertNil(starved.report(stats(5, 20, 15), at: start.addingTimeInterval(10)))
+        for second in stride(from: 5.0, through: 60, by: 5) {
+            XCTAssertNil(starved.report(stats(5, 20, 15), at: at(second)))
+        }
     }
 
-    /// CS-NYQ2CP (#1803, Galaxy S7 Edge, ekran yazısı bulucu açık): 21:11:25.667'den (0 ms) geçişe kadarki satırlar ve
-    /// 720p oturumunun ilk iki satırı. Sıra: satırın alındığı an (ms), süre, kare, ulaşan, ret, eksik referans. Windows ve
-    /// Android testlerinde aynı sayılar.
+    /// CS-NYQ2CP (#1803, Galaxy S7 Edge, ekran yazısı bulucu açık): 21:11:25.667'den (0 ms) beri 1080p satırları; sonunda
+    /// 10 sn'lik sıkışma var. Sıra: satırın alındığı an (ms), süre, kare, ulaşan, ret, eksik referans. Windows ve Android
+    /// testlerinde aynı sayılar.
     private let nyq1080: [[Int]] = [
         [0, 5006, 150, 129, 7, 14], [5007, 5007, 149, 137, 4, 8], [10009, 5002, 149, 146, 1, 2], [15014, 5005, 148, 140, 3, 5],
         [20021, 5007, 149, 139, 4, 6], [25026, 5005, 149, 146, 1, 2], [30033, 5007, 149, 135, 5, 9], [35034, 5001, 147, 146, 0, 1],
         [50049, 5005, 150, 139, 4, 7], [55054, 5005, 149, 74, 34, 41], [60060, 5006, 150, 73, 33, 44],
     ]
-    private let nyq720: [[Int]] = [[80812, 5005, 144, 102, 19, 23], [85850, 5038, 145, 87, 27, 31]]
-    private let nyqConnected720 = 75.333
+    /// CS-NYQ2CP'nin iki sıkışma satırı (ulaşan kare %49).
+    private let nyqStrain: [[Int]] = [[5005, 149, 74, 34, 41], [5006, 150, 73, 33, 44]]
+    /// Aynı cihazın 720p satırları: 21:12:46-21:13:16 ve 21:13:06-21:13:36.
+    private let nyq720Similar: [[Int]] = [
+        [5038, 145, 87, 27, 31], [5007, 139, 64, 33, 42], [5006, 139, 71, 35, 33],
+        [5003, 142, 77, 31, 34], [5004, 137, 55, 43, 39], [5006, 136, 50, 44, 42],
+    ]
+    private let nyq720Worse: [[Int]] = [
+        [5004, 137, 55, 43, 39], [5006, 136, 50, 44, 42], [5038, 135, 41, 50, 44],
+        [5005, 134, 48, 40, 46], [5038, 138, 48, 43, 47], [5006, 137, 56, 43, 38],
+    ]
 
-    private func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
-
-    private func feed(_ fallback: inout DecoderFallback, _ row: [Int], canSwitch: Bool = true) -> DecoderFallback.Verdict? {
-        let stats = DecoderFallback.VideoStats(elapsed: Double(row[1]) / 1000, frames: row[2], delivered: row[3], fecFailed: 0,
-                                               refused: row[4], missingReference: row[5])
-        return fallback.report(stats, at: at(Double(row[0]) / 1000), canSwitch: canSwitch)
+    /// Sıkışma 30 sn sürmüş (CS-NYQ2CP'nin satırları), 720p'ye geçilmiş ve 720p oturumu `connected` anında bağlanmış.
+    private func switchedTo720p(connected: Double) -> DecoderFallback {
+        var fallback = DecoderFallback()
+        fallback.connected(at: at(0))
+        let verdicts = play(&fallback, from: 20, nyqStrain + nyqStrain + nyqStrain)
+        XCTAssertEqual(verdicts.last, DecoderFallback.Verdict(refused: 201, frames: 897))
+        fallback.connected(at: at(connected))
+        XCTAssertFalse(fallback.strained(at: at(connected)))
+        return fallback
     }
 
-    func testSwitchTo720pThatDoesNotHelpReturnsTo1080pOnce() throws {
+    /// CS-NYQ2CP'de geçişi başlatan 10 sn'lik sıkışma tek başına yetmez; bulucu yine seyrekleşir.
+    func testMostlyHealthyStreamKeeps1080p() {
         var fallback = DecoderFallback()
         fallback.connected(at: at(-200))
-        let verdicts = nyq1080.map { feed(&fallback, $0) }
-        XCTAssertEqual(verdicts.last, DecoderFallback.Verdict(refused: 67, frames: 299))
-        XCTAssertTrue(verdicts.dropLast().allSatisfy { $0 == nil })
+        for row in nyq1080 {
+            let stats = DecoderFallback.VideoStats(elapsed: Double(row[1]) / 1000, frames: row[2], delivered: row[3], fecFailed: 0,
+                                                   refused: row[4], missingReference: row[5])
+            XCTAssertNil(fallback.report(stats, at: at(Double(row[0]) / 1000)))
+        }
         XCTAssertTrue(fallback.strained(at: at(60.060)))
-        // 720p oturumu kuruldu; deneme süresi dolmadan karar yok.
-        fallback.connected(at: at(nyqConnected720))
-        XCTAssertFalse(fallback.strained(at: at(nyqConnected720)))
-        for row in nyq720 { XCTAssertNil(feed(&fallback, row, canSwitch: false)) }
-        XCTAssertNil(fallback.judge(at: at(nyqConnected720 + DecoderFallback.probation - 0.001)))
-        let judgement = try XCTUnwrap(fallback.judge(at: at(nyqConnected720 + DecoderFallback.probation)))
+        XCTAssertTrue(fallback.strained(at: at(60.059 + DecoderFallback.strainHold)))
+        XCTAssertFalse(fallback.strained(at: at(60.061 + DecoderFallback.strainHold)))
+        XCTAssertFalse(fallback.switched)
+    }
+
+    /// 720p, zorlanan 1080p'den belirgin kötüyse (#1803) dönüş kesintisine değer; yalnız bir kez dönülür.
+    func testClearlyWorse720pReturnsTo1080pOnce() throws {
+        var fallback = switchedTo720p(connected: 60)
+        _ = play(&fallback, from: 60, nyq720Worse.dropLast(), canSwitch: false)
+        // Deneme süresi dolmadan karar yok.
+        XCTAssertNil(fallback.judge(at: at(60 + DecoderFallback.probation - 0.001)))
+        _ = play(&fallback, from: 85.091, nyq720Worse.suffix(1), canSwitch: false)
+        let judgement = try XCTUnwrap(fallback.judge(at: at(91)))
         XCTAssertFalse(judgement.keep)
         XCTAssertEqual(DecoderFallback.line(judgement),
-                       "PS5: 720p çözücüyü rahatlatmadı (ulaşan kare %88 → %71), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek")
+                       "PS5: 720p çözücüyü rahatlatmadı (ulaşan kare %49 → %38), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek")
         // Bir kez: yeniden kurulan 1080p oturumunda ne yeni değerlendirme ne yeni geçiş; çözücü zorlanıyorsa bulucu seyrekleşir.
         XCTAssertNil(fallback.judge(at: at(200)))
         fallback.connected(at: at(100))
-        XCTAssertNil(feed(&fallback, [105000, 5005, 149, 74, 34, 41]))
-        XCTAssertNil(feed(&fallback, [110000, 5006, 150, 73, 33, 44]))
-        XCTAssertTrue(fallback.strained(at: at(110)))
-        XCTAssertTrue(fallback.strained(at: at(110 + DecoderFallback.strainHold)))
-        XCTAssertFalse(fallback.strained(at: at(110.001 + DecoderFallback.strainHold)))
+        XCTAssertTrue(play(&fallback, from: 100, steadyRefusal).allSatisfy { $0 == nil })
+        XCTAssertTrue(fallback.strained(at: at(130.057)))
         XCTAssertNil(fallback.judge(at: at(300)))
     }
 
-    func testSwitchTo720pThatHelpsIsKept() throws {
-        var fallback = DecoderFallback()
-        fallback.connected(at: at(-200))
-        for row in nyq1080 { _ = feed(&fallback, row) }
-        fallback.connected(at: at(nyqConnected720))
-        // 720p'de satır yok (akış sağlıklı).
-        let judgement = try XCTUnwrap(fallback.judge(at: at(nyqConnected720 + DecoderFallback.probation)))
+    /// 720p ile 1080p arasında belirgin fark yoksa ikinci bir kesinti yapılmaz (CS-8NTKPU'da %93 → %91 için dönülmüştü).
+    func testSimilar720pIsKeptWithoutASecondInterruption() throws {
+        var fallback = switchedTo720p(connected: 60)
+        _ = play(&fallback, from: 60, nyq720Similar, canSwitch: false)
+        let judgement = try XCTUnwrap(fallback.judge(at: at(91)))
         XCTAssertTrue(judgement.keep)
-        XCTAssertEqual(DecoderFallback.line(judgement), "PS5: 720p çözücüyü rahatlattı (ulaşan kare %88 → %100), 720p'de kalınıyor")
+        XCTAssertEqual(DecoderFallback.line(judgement),
+                       "PS5: 720p belirgin fark yapmadı (ulaşan kare %49 → %50), yeni kesinti olmasın diye 720p'de kalınıyor")
+        XCTAssertTrue(DecoderFallback.Judgement(before: 0.93, after: 0.91).keep)
+        XCTAssertNil(fallback.judge(at: at(200)))
+    }
+
+    func testSwitchTo720pThatHelpsIsKept() throws {
+        var fallback = switchedTo720p(connected: 60)
+        // 720p'de satır yok (akış sağlıklı).
+        let judgement = try XCTUnwrap(fallback.judge(at: at(60 + DecoderFallback.probation)))
+        XCTAssertTrue(judgement.keep)
+        XCTAssertEqual(DecoderFallback.line(judgement), "PS5: 720p çözücüyü rahatlattı (ulaşan kare %49 → %100), 720p'de kalınıyor")
     }
 
     func testQualityRaisedAfterFailed720pGoesBackTo1080p() {

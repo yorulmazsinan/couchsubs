@@ -56,6 +56,48 @@ class ReconnectTest {
         assertEquals(listOf(2, 4, 8, 16, 32, 60, 60), List(7) { policy.nextDelaySeconds() })
     }
 
+    /**
+     * CS-8NTKPU (#1862): 720p'ye geçiş ve 1080p'ye dönüş için oturumu biz kapatıyoruz; kopma değildir, sonraki beklemeyi
+     * büyütmez (ikinci geçişte "already in use" 8 yerine 16 sn bekletiyordu). Uzun süren oturum aralığı yine sıfırlar.
+     */
+    @Test
+    fun ourOwnRestartDoesNotGrowTheBackoff() {
+        val policy = ReconnectPolicy()
+        policy.connected(0)
+        policy.restarted(680_000)
+        policy.connected(690_000)
+        policy.restarted(702_000)
+        // PS5 yine de "already in use" derse bugünkü bekleme baştan başlar.
+        policy.ended(705_000)
+        assertEquals(listOf(8, 16, 32), List(3) { policy.nextDelaySeconds(inUse = true) })
+        // Büyümüş aralık kısa oturumun ardından kendi kapatmamızla sıfırlanmaz, uzun oturumdan sonra sıfırlanır.
+        policy.connected(800_000)
+        policy.restarted(810_000)
+        assertEquals(60, policy.nextDelaySeconds())
+        policy.connected(900_000)
+        policy.restarted(900_000 + ReconnectPolicy.STABLE_AFTER_MS)
+        assertEquals(2, policy.nextDelaySeconds())
+    }
+
+    /** Kendi kapatmamızdan sonra PS5 eski oturumu ~8 sn'de bırakıyor: önce beklenir, "already in use" gelirse en çok iki kısa deneme. */
+    @Test
+    fun ourOwnRestartWaitsForThePs5ThenRetriesQuicklyTwice() {
+        val restart = OwnRestart()
+        // Kendi kapatmamız yoksa "already in use" bugünkü beklemeye kalır.
+        assertEquals(null, restart.inUseDelaySeconds())
+        assertEquals(6, restart.began())
+        assertEquals(listOf(3, 3, null, null), List(4) { restart.inUseDelaySeconds() })
+        // Bağlanınca ya da başka nedenle kopunca kısa deneme hakkı kalmaz.
+        restart.began()
+        assertEquals(3, restart.inUseDelaySeconds())
+        restart.reset()
+        assertEquals(null, restart.inUseDelaySeconds())
+        assertEquals(
+            "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor", OwnRestart.waitingLine())
+        assertEquals(
+            "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; 3 sn sonra yeniden denenecek", OwnRestart.retryLine())
+    }
+
     @Test
     fun inUseWaitsAtLeastEightSeconds() {
         val policy = ReconnectPolicy()
@@ -95,30 +137,77 @@ class ReconnectTest {
         assertEquals(null, DecoderFallback.parse("Missing reference frame 5890 for decoding frame 5891"))
     }
 
+    /** Kare özeti satırları art arda gelir: süre, kare, ulaşan, ret, eksik referans. İlk satır [fromMs]'den sayılır. */
+    private fun DecoderFallback.play(fromMs: Long, rows: List<LongArray>, canSwitch: Boolean = true): List<DecoderFallback.Verdict?> {
+        var at = fromMs
+        return rows.map {
+            at += it[0]
+            report(DecoderFallback.VideoStats(it[0], it[1].toInt(), it[2].toInt(), 0, it[3].toInt(), it[4].toInt()), at, canSwitch)
+        }
+    }
+
+    /** CS-55WBMD (Galaxy S7 Edge, yazılım çözücü): akış dakikalarca böyle sürüyor. Mac/iPhone ve Windows'ta aynı sayılar. */
+    private val steadyRefusal = listOf(
+        longArrayOf(5005, 150, 51, 54, 45), longArrayOf(5033, 151, 64, 38, 49), longArrayOf(5004, 150, 57, 45, 48),
+        longArrayOf(5005, 150, 47, 52, 51), longArrayOf(5005, 150, 48, 49, 53), longArrayOf(5005, 150, 52, 50, 48),
+    )
+    /** CS-8NTKPU (#1862, Redmi Note 8 Pro): geçişi başlatan tek 10 sn'lik sıkışma. */
+    private val shortStrain = listOf(longArrayOf(5014, 150, 81, 38, 31), longArrayOf(5032, 151, 96, 35, 20))
+
+    /** Sürekli reddeden cihaz 30 sn'de 720p'ye iner; ekran yazısı bulucusu o ana kadar (10. sn'de) seyrekleşmiştir. */
     @Test
-    fun decoderThatRefusesFramesSwitchesTo720pOnce() {
+    fun decoderThatKeepsRefusingFramesSwitchesTo720pOnce() {
         val fallback = DecoderFallback()
-        assertEquals(null, fallback.report(DecoderFallback.parse(statsLine(5005, 150, 54))!!, 5_005))
-        val verdict = fallback.report(DecoderFallback.parse(statsLine(5033, 151, 38))!!, 10_040)
-        assertEquals(DecoderFallback.Verdict(92, 301), verdict)
-        assertEquals("PS5: çözücü yetişemiyor (92/301 kare reddedildi), 720p'ye geçiliyor", DecoderFallback.line(verdict!!))
+        fallback.connected(0)
+        fallback.play(0, steadyRefusal.take(2))
+        assertTrue(fallback.strained(10_038))
+        val verdicts = fallback.apply { connected(0) }.play(0, steadyRefusal)
+        assertTrue(verdicts.dropLast(1).all { it == null })
+        assertEquals(DecoderFallback.Verdict(288, 901), verdicts.last())
+        assertEquals("PS5: çözücü yetişemiyor (288/901 kare reddedildi), 720p'ye geçiliyor", DecoderFallback.line(verdicts.last()!!))
         assertTrue(fallback.switched)
-        // Oturum başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
-        fallback.connected(15_000)
-        assertEquals(null, fallback.report(DecoderFallback.parse(statsLine(5000, 150, 60))!!, 20_000))
-        assertEquals(null, fallback.report(DecoderFallback.parse(statsLine(5000, 150, 60))!!, 25_000))
+        // Çeviri başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
+        fallback.connected(40_000)
+        assertTrue(fallback.play(40_000, steadyRefusal + steadyRefusal).all { it == null })
+    }
+
+    /**
+     * CS-8NTKPU (#1862): tek 10 sn'lik sıkışma (73/301 kare) 720p'ye geçiriyor, iki kesintide ~36 sn görüntü kayboluyordu;
+     * aynı oturum sonra 33 dk 1080p'de sorunsuz sürdü. Artık yalnız bulucu seyrekleşir.
+     */
+    @Test
+    fun shortStrainKeeps1080p() {
+        val fallback = DecoderFallback()
+        fallback.connected(-600_000)
+        assertEquals(listOf(null, null), fallback.play(0, shortStrain))
+        assertTrue(fallback.strained(10_046))
+        // Sağlıklı süre yazılmaz; sonraki kısa sıkışmalar öncekine eklenmez.
+        assertEquals(listOf(null, null), fallback.play(30_000, shortStrain))
+        assertEquals(listOf(null, null), fallback.play(60_000, shortStrain))
+        assertFalse(fallback.switched)
+    }
+
+    /** CS-9JU874: 10-15 sn'lik sıkışmaların arasında çözücü toparlanıyor; kesintisiz 30 sn olmadıkça geçilmez. */
+    @Test
+    fun strainThatEasesInBetweenKeeps1080p() {
+        val fallback = DecoderFallback()
+        fallback.connected(0)
+        val cycle = listOf(longArrayOf(5005, 142, 80, 30, 32), longArrayOf(5010, 140, 49, 46, 45), longArrayOf(5007, 146, 127, 10, 9))
+        assertTrue(fallback.play(0, cycle + cycle + cycle + cycle).all { it == null })
+        assertFalse(fallback.switched)
     }
 
     @Test
     fun networkLossOrFewRefusalsKeep1080p() {
         // FEC kaybı yüksek: sorun ağ, kopma kuralına kalır.
         val lossy = DecoderFallback()
-        lossy.report(DecoderFallback.VideoStats(5000, 150, 60, 10, 50), 5_000)
-        assertEquals(null, lossy.report(DecoderFallback.VideoStats(5000, 150, 60, 10, 50), 10_000))
         // %20 ve altı ret geçiş yapmaz.
         val mild = DecoderFallback()
-        mild.report(DecoderFallback.VideoStats(5000, 150, 120, 0, 30), 5_000)
-        assertEquals(null, mild.report(DecoderFallback.VideoStats(5000, 150, 120, 0, 30), 10_000))
+        for (at in 5_000L..60_000L step 5_000L) {
+            assertEquals(null, lossy.report(DecoderFallback.VideoStats(5000, 150, 60, 10, 50), at))
+            assertEquals(null, mild.report(DecoderFallback.VideoStats(5000, 150, 120, 0, 30), at))
+        }
+        assertFalse(lossy.switched)
         assertFalse(mild.switched)
     }
 
@@ -135,8 +224,9 @@ class ReconnectTest {
         assertFalse(fallback.switched)
         // Neredeyse hiç kare yok: görüntü bekçisinin işi.
         val starved = DecoderFallback()
-        starved.report(DecoderFallback.VideoStats(5000, 20, 5, 0, 15), 5_000)
-        assertEquals(null, starved.report(DecoderFallback.VideoStats(5000, 20, 5, 0, 15), 10_000))
+        for (at in 5_000L..60_000L step 5_000L) {
+            assertEquals(null, starved.report(DecoderFallback.VideoStats(5000, 20, 5, 0, 15), at))
+        }
     }
 
     @Test
@@ -149,9 +239,9 @@ class ReconnectTest {
     }
 
     /**
-     * CS-NYQ2CP (#1803, Galaxy S7 Edge, ekran yazısı bulucu açık): 21:11:25.667'den (0 ms) geçişe kadarki satırlar ve
-     * 720p oturumunun ilk iki satırı. Sıra: satırın alındığı an, süre, kare, ulaşan, ret, eksik referans. Mac/iPhone ve
-     * Windows testlerinde aynı sayılar.
+     * CS-NYQ2CP (#1803, Galaxy S7 Edge, ekran yazısı bulucu açık): 21:11:25.667'den (0 ms) beri 1080p satırları; sonunda
+     * 10 sn'lik sıkışma var. Sıra: satırın alındığı an, süre, kare, ulaşan, ret, eksik referans. Mac/iPhone ve Windows
+     * testlerinde aynı sayılar.
      */
     private val nyq1080 = listOf(
         longArrayOf(0, 5006, 150, 129, 7, 14), longArrayOf(5_007, 5007, 149, 137, 4, 8),
@@ -161,51 +251,86 @@ class ReconnectTest {
         longArrayOf(50_049, 5005, 150, 139, 4, 7), longArrayOf(55_054, 5005, 149, 74, 34, 41),
         longArrayOf(60_060, 5006, 150, 73, 33, 44),
     )
-    private val nyq720 = listOf(longArrayOf(80_812, 5005, 144, 102, 19, 23), longArrayOf(85_850, 5038, 145, 87, 27, 31))
-    private val nyqConnected720 = 75_333L
+    /** CS-NYQ2CP'nin iki sıkışma satırı (ulaşan kare %49). */
+    private val nyqStrain = listOf(longArrayOf(5005, 149, 74, 34, 41), longArrayOf(5006, 150, 73, 33, 44))
+    /** Aynı cihazın 720p satırları: 21:12:46-21:13:16 ve 21:13:06-21:13:36. */
+    private val nyq720Similar = listOf(
+        longArrayOf(5038, 145, 87, 27, 31), longArrayOf(5007, 139, 64, 33, 42), longArrayOf(5006, 139, 71, 35, 33),
+        longArrayOf(5003, 142, 77, 31, 34), longArrayOf(5004, 137, 55, 43, 39), longArrayOf(5006, 136, 50, 44, 42),
+    )
+    private val nyq720Worse = listOf(
+        longArrayOf(5004, 137, 55, 43, 39), longArrayOf(5006, 136, 50, 44, 42), longArrayOf(5038, 135, 41, 50, 44),
+        longArrayOf(5005, 134, 48, 40, 46), longArrayOf(5038, 138, 48, 43, 47), longArrayOf(5006, 137, 56, 43, 38),
+    )
 
-    private fun DecoderFallback.feed(row: LongArray, canSwitch: Boolean = true) =
-        report(DecoderFallback.VideoStats(row[1], row[2].toInt(), row[3].toInt(), 0, row[4].toInt(), row[5].toInt()), row[0], canSwitch)
+    /** Sıkışma 30 sn sürmüş (CS-NYQ2CP'nin satırları), 720p'ye geçilmiş ve 720p oturumu [connectedAt]'te bağlanmış. */
+    private fun switchedTo720p(connectedAt: Long): DecoderFallback {
+        val fallback = DecoderFallback()
+        fallback.connected(0)
+        val verdicts = fallback.play(20_000, nyqStrain + nyqStrain + nyqStrain)
+        assertEquals(DecoderFallback.Verdict(201, 897), verdicts.last())
+        fallback.connected(connectedAt)
+        assertFalse(fallback.strained(connectedAt))
+        return fallback
+    }
 
+    /** CS-NYQ2CP'de geçişi başlatan 10 sn'lik sıkışma tek başına yetmez; bulucu yine seyrekleşir. */
     @Test
-    fun switchTo720pThatDoesNotHelpReturnsTo1080pOnce() {
+    fun mostlyHealthyStreamKeeps1080p() {
         val fallback = DecoderFallback()
         fallback.connected(-200_000)
-        val verdicts = nyq1080.map { fallback.feed(it) }
-        assertEquals(DecoderFallback.Verdict(67, 299), verdicts.last())
-        assertTrue(verdicts.dropLast(1).all { it == null })
+        for (row in nyq1080) {
+            assertEquals(null, fallback.report(
+                DecoderFallback.VideoStats(row[1], row[2].toInt(), row[3].toInt(), 0, row[4].toInt(), row[5].toInt()), row[0]))
+        }
         assertTrue(fallback.strained(60_060))
-        // 720p oturumu kuruldu; deneme süresi dolmadan karar yok.
-        fallback.connected(nyqConnected720)
-        assertFalse(fallback.strained(nyqConnected720))
-        nyq720.forEach { assertEquals(null, fallback.feed(it, canSwitch = false)) }
-        assertEquals(null, fallback.judge(nyqConnected720 + DecoderFallback.PROBATION_MS - 1))
-        val judgement = fallback.judge(nyqConnected720 + DecoderFallback.PROBATION_MS)!!
+        assertTrue(fallback.strained(60_060 + DecoderFallback.STRAIN_HOLD_MS))
+        assertFalse(fallback.strained(60_061 + DecoderFallback.STRAIN_HOLD_MS))
+        assertFalse(fallback.switched)
+    }
+
+    /** 720p, zorlanan 1080p'den belirgin kötüyse (#1803) dönüş kesintisine değer; yalnız bir kez dönülür. */
+    @Test
+    fun clearlyWorse720pReturnsTo1080pOnce() {
+        val fallback = switchedTo720p(60_000)
+        fallback.play(60_000, nyq720Worse.dropLast(1), canSwitch = false)
+        // Deneme süresi dolmadan karar yok.
+        assertEquals(null, fallback.judge(60_000 + DecoderFallback.PROBATION_MS - 1))
+        fallback.play(85_091, nyq720Worse.takeLast(1), canSwitch = false)
+        val judgement = fallback.judge(91_000)!!
         assertFalse(judgement.keep)
         assertEquals(
-            "PS5: 720p çözücüyü rahatlatmadı (ulaşan kare %88 → %71), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek",
+            "PS5: 720p çözücüyü rahatlatmadı (ulaşan kare %49 → %38), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek",
             DecoderFallback.line(judgement))
         // Bir kez: yeniden kurulan 1080p oturumunda ne yeni değerlendirme ne yeni geçiş; çözücü zorlanıyorsa bulucu seyrekleşir.
         assertEquals(null, fallback.judge(200_000))
         fallback.connected(100_000)
-        assertEquals(null, fallback.feed(longArrayOf(105_000, 5005, 149, 74, 34, 41)))
-        assertEquals(null, fallback.feed(longArrayOf(110_000, 5006, 150, 73, 33, 44)))
-        assertTrue(fallback.strained(110_000))
-        assertTrue(fallback.strained(110_000 + DecoderFallback.STRAIN_HOLD_MS))
-        assertFalse(fallback.strained(110_001 + DecoderFallback.STRAIN_HOLD_MS))
+        assertTrue(fallback.play(100_000, steadyRefusal).all { it == null })
+        assertTrue(fallback.strained(130_057))
         assertEquals(null, fallback.judge(300_000))
+    }
+
+    /** 720p ile 1080p arasında belirgin fark yoksa ikinci bir kesinti yapılmaz (CS-8NTKPU'da %93 → %91 için dönülmüştü). */
+    @Test
+    fun similar720pIsKeptWithoutASecondInterruption() {
+        val fallback = switchedTo720p(60_000)
+        fallback.play(60_000, nyq720Similar, canSwitch = false)
+        val judgement = fallback.judge(91_000)!!
+        assertTrue(judgement.keep)
+        assertEquals(
+            "PS5: 720p belirgin fark yapmadı (ulaşan kare %49 → %50), yeni kesinti olmasın diye 720p'de kalınıyor",
+            DecoderFallback.line(judgement))
+        assertTrue(DecoderFallback.Judgement(0.93, 0.91).keep)
+        assertNull(fallback.judge(200_000))
     }
 
     @Test
     fun switchTo720pThatHelpsIsKept() {
-        val fallback = DecoderFallback()
-        fallback.connected(-200_000)
-        nyq1080.forEach { fallback.feed(it) }
-        fallback.connected(nyqConnected720)
+        val fallback = switchedTo720p(60_000)
         // 720p'de satır yok (akış sağlıklı).
-        val judgement = fallback.judge(nyqConnected720 + DecoderFallback.PROBATION_MS)!!
+        val judgement = fallback.judge(60_000 + DecoderFallback.PROBATION_MS)!!
         assertTrue(judgement.keep)
-        assertEquals("PS5: 720p çözücüyü rahatlattı (ulaşan kare %88 → %100), 720p'de kalınıyor", DecoderFallback.line(judgement))
+        assertEquals("PS5: 720p çözücüyü rahatlattı (ulaşan kare %49 → %100), 720p'de kalınıyor", DecoderFallback.line(judgement))
     }
 
     @Test

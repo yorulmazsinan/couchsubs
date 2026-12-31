@@ -164,6 +164,48 @@ public class ReconnectPolicyTests
         Assert.Equal([8, 8, 8, 8], delays);
     }
 
+    /// <summary>CS-8NTKPU (#1862): 720p'ye geçiş ve 1080p'ye dönüş için oturumu biz kapatıyoruz; kopma değildir, sonraki
+    /// beklemeyi büyütmez (ikinci geçişte "already in use" 8 yerine 16 sn bekletiyordu). Uzun süren oturum aralığı yine
+    /// sıfırlar.</summary>
+    [Fact]
+    public void OurOwnRestartDoesNotGrowTheBackoff()
+    {
+        var policy = new ReconnectPolicy();
+        policy.Connected(0);
+        policy.Restarted(680_000);
+        policy.Connected(690_000);
+        policy.Restarted(702_000);
+        // PS5 yine de "already in use" derse bugünkü bekleme baştan başlar.
+        policy.Ended(705_000);
+        Assert.Equal([8, 16, 32], Enumerable.Range(0, 3).Select(_ => policy.NextDelay(inUse: true)));
+        // Büyümüş aralık kısa oturumun ardından kendi kapatmamızla sıfırlanmaz, uzun oturumdan sonra sıfırlanır.
+        policy.Connected(800_000);
+        policy.Restarted(810_000);
+        Assert.Equal(60, policy.NextDelay());
+        policy.Connected(900_000);
+        policy.Restarted(900_000 + (long)ReconnectPolicy.StableAfter.TotalMilliseconds);
+        Assert.Equal(2, policy.NextDelay());
+    }
+
+    /// <summary>Kendi kapatmamızdan sonra PS5 eski oturumu ~8 sn'de bırakıyor: önce beklenir, "already in use" gelirse en çok
+    /// iki kısa deneme.</summary>
+    [Fact]
+    public void OurOwnRestartWaitsForThePs5ThenRetriesQuicklyTwice()
+    {
+        var restart = new OwnRestart();
+        // Kendi kapatmamız yoksa "already in use" bugünkü beklemeye kalır.
+        Assert.Null(restart.InUseDelay());
+        Assert.Equal(6, restart.Began());
+        Assert.Equal(new int?[] { 3, 3, null, null }, Enumerable.Range(0, 4).Select(_ => restart.InUseDelay()).ToArray());
+        // Bağlanınca ya da başka nedenle kopunca kısa deneme hakkı kalmaz.
+        restart.Began();
+        Assert.Equal(3, restart.InUseDelay());
+        restart.Reset();
+        Assert.Null(restart.InUseDelay());
+        Assert.Equal("PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye 6 sn sonra yeniden bağlanılıyor", OwnRestart.WaitingLine);
+        Assert.Equal("PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; 3 sn sonra yeniden denenecek", OwnRestart.RetryLine);
+    }
+
     [Fact]
     public void InUseWaitsAtLeastEightSeconds()
     {
@@ -247,19 +289,70 @@ public class DecoderFallbackTests
         Assert.Null(DecoderFallback.Parse("Missing reference frame 5890 for decoding frame 5891"));
     }
 
+    /// <summary>Kare özeti satırları art arda gelir: süre, kare, ulaşan, ret, eksik referans. İlk satır
+    /// <paramref name="fromMs"/>'den sayılır.</summary>
+    private static List<DecoderFallback.Verdict?> Play(DecoderFallback fallback, long fromMs, IEnumerable<int[]> rows, bool canSwitch = true)
+    {
+        var at = fromMs;
+        return rows.Select(row =>
+        {
+            at += row[0];
+            return fallback.Report(new DecoderFallback.VideoStats(row[0], row[1], row[2], 0, row[3], row[4]), at, canSwitch);
+        }).ToList();
+    }
+
+    /// <summary>CS-55WBMD (Galaxy S7 Edge, yazılım çözücü): akış dakikalarca böyle sürüyor. Mac/iPhone ve Android'de aynı sayılar.</summary>
+    private static readonly int[][] SteadyRefusal =
+    [
+        [5005, 150, 51, 54, 45], [5033, 151, 64, 38, 49], [5004, 150, 57, 45, 48],
+        [5005, 150, 47, 52, 51], [5005, 150, 48, 49, 53], [5005, 150, 52, 50, 48],
+    ];
+    /// <summary>CS-8NTKPU (#1862, Redmi Note 8 Pro): geçişi başlatan tek 10 sn'lik sıkışma.</summary>
+    private static readonly int[][] ShortStrain = [[5014, 150, 81, 38, 31], [5032, 151, 96, 35, 20]];
+
+    /// <summary>Sürekli reddeden cihaz 30 sn'de 720p'ye iner; ekran yazısı bulucusu o ana kadar (10. sn'de) seyrekleşmiştir.</summary>
     [Fact]
-    public void DecoderThatRefusesFramesSwitchesTo720pOnce()
+    public void DecoderThatKeepsRefusingFramesSwitchesTo720pOnce()
     {
         var fallback = new DecoderFallback();
-        Assert.Null(fallback.Report(DecoderFallback.Parse(Line(5005, 150, 54))!.Value, 5_005));
-        var verdict = fallback.Report(DecoderFallback.Parse(Line(5033, 151, 38))!.Value, 10_040);
-        Assert.Equal(new DecoderFallback.Verdict(92, 301), verdict);
-        Assert.Equal("PS5: çözücü yetişemiyor (92/301 kare reddedildi), 720p'ye geçiliyor", DecoderFallback.LineFor(verdict!.Value));
+        fallback.Connected(0);
+        Play(fallback, 0, SteadyRefusal.Take(2));
+        Assert.True(fallback.Strained(10_038));
+        fallback.Connected(0);
+        var verdicts = Play(fallback, 0, SteadyRefusal);
+        Assert.All(verdicts.Take(verdicts.Count - 1), v => Assert.Null(v));
+        Assert.Equal(new DecoderFallback.Verdict(288, 901), verdicts[^1]);
+        Assert.Equal("PS5: çözücü yetişemiyor (288/901 kare reddedildi), 720p'ye geçiliyor", DecoderFallback.LineFor(verdicts[^1]!.Value));
         Assert.True(fallback.Switched);
-        // Oturum başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
-        fallback.Connected(15_000);
-        Assert.Null(fallback.Report(Stats(5000, 150, 60), 20_000));
-        Assert.Null(fallback.Report(Stats(5000, 150, 60), 25_000));
+        // Çeviri başına bir kez: sonraki kötü pencereler yeniden geçiş istemez.
+        fallback.Connected(40_000);
+        Assert.All(Play(fallback, 40_000, SteadyRefusal.Concat(SteadyRefusal)), v => Assert.Null(v));
+    }
+
+    /// <summary>CS-8NTKPU (#1862): tek 10 sn'lik sıkışma (73/301 kare) 720p'ye geçiriyor, iki kesintide ~36 sn görüntü
+    /// kayboluyordu; aynı oturum sonra 33 dk 1080p'de sorunsuz sürdü. Artık yalnız bulucu seyrekleşir.</summary>
+    [Fact]
+    public void ShortStrainKeeps1080p()
+    {
+        var fallback = new DecoderFallback();
+        fallback.Connected(-600_000);
+        Assert.All(Play(fallback, 0, ShortStrain), v => Assert.Null(v));
+        Assert.True(fallback.Strained(10_046));
+        // Sağlıklı süre yazılmaz; sonraki kısa sıkışmalar öncekine eklenmez.
+        Assert.All(Play(fallback, 30_000, ShortStrain), v => Assert.Null(v));
+        Assert.All(Play(fallback, 60_000, ShortStrain), v => Assert.Null(v));
+        Assert.False(fallback.Switched);
+    }
+
+    /// <summary>CS-9JU874: 10-15 sn'lik sıkışmaların arasında çözücü toparlanıyor; kesintisiz 30 sn olmadıkça geçilmez.</summary>
+    [Fact]
+    public void StrainThatEasesInBetweenKeeps1080p()
+    {
+        var fallback = new DecoderFallback();
+        fallback.Connected(0);
+        int[][] cycle = [[5005, 142, 80, 30, 32], [5010, 140, 49, 46, 45], [5007, 146, 127, 10, 9]];
+        Assert.All(Play(fallback, 0, Enumerable.Repeat(cycle, 4).SelectMany(rows => rows)), v => Assert.Null(v));
+        Assert.False(fallback.Switched);
     }
 
     [Fact]
@@ -267,12 +360,14 @@ public class DecoderFallbackTests
     {
         // FEC kaybı yüksek: sorun ağ, kopma kuralına kalır.
         var lossy = new DecoderFallback();
-        lossy.Report(Stats(5000, 150, 50, fec: 10), 5_000);
-        Assert.Null(lossy.Report(Stats(5000, 150, 50, fec: 10), 10_000));
         // %20 ve altı ret geçiş yapmaz.
         var mild = new DecoderFallback();
-        mild.Report(Stats(5000, 150, 30), 5_000);
-        Assert.Null(mild.Report(Stats(5000, 150, 30), 10_000));
+        for (var at = 5_000; at <= 60_000; at += 5_000)
+        {
+            Assert.Null(lossy.Report(Stats(5000, 150, 50, fec: 10), at));
+            Assert.Null(mild.Report(Stats(5000, 150, 30), at));
+        }
+        Assert.False(lossy.Switched);
         Assert.False(mild.Switched);
     }
 
@@ -290,14 +385,13 @@ public class DecoderFallbackTests
         Assert.False(fallback.Switched);
         // Neredeyse hiç kare yok: görüntü bekçisinin işi.
         var starved = new DecoderFallback();
-        starved.Report(Stats(5000, 20, 15), 5_000);
-        Assert.Null(starved.Report(Stats(5000, 20, 15), 10_000));
+        for (var at = 5_000; at <= 60_000; at += 5_000) Assert.Null(starved.Report(Stats(5000, 20, 15), at));
     }
 
-    /// <summary>CS-NYQ2CP (#1803, Galaxy S7 Edge, ekran yazısı bulucu açık): 21:11:25.667'den (0 ms) geçişe kadarki satırlar
-    /// ve 720p oturumunun ilk iki satırı. Sıra: satırın alındığı an, süre, kare, ulaşan, ret, eksik referans. Mac/iPhone ve
-    /// Android testlerinde aynı sayılar.</summary>
-    private static readonly long[][] Nyq1080 =
+    /// <summary>CS-NYQ2CP (#1803, Galaxy S7 Edge, ekran yazısı bulucu açık): 21:11:25.667'den (0 ms) beri 1080p satırları;
+    /// sonunda 10 sn'lik sıkışma var. Sıra: satırın alındığı an, süre, kare, ulaşan, ret, eksik referans. Mac/iPhone ve Android
+    /// testlerinde aynı sayılar.</summary>
+    private static readonly int[][] Nyq1080 =
     [
         [0, 5006, 150, 129, 7, 14], [5_007, 5007, 149, 137, 4, 8],
         [10_009, 5002, 149, 146, 1, 2], [15_014, 5005, 148, 140, 3, 5],
@@ -306,52 +400,91 @@ public class DecoderFallbackTests
         [50_049, 5005, 150, 139, 4, 7], [55_054, 5005, 149, 74, 34, 41],
         [60_060, 5006, 150, 73, 33, 44],
     ];
-    private static readonly long[][] Nyq720 = [[80_812, 5005, 144, 102, 19, 23], [85_850, 5038, 145, 87, 27, 31]];
-    private const long NyqConnected720 = 75_333;
+    /// <summary>CS-NYQ2CP'nin iki sıkışma satırı (ulaşan kare %49).</summary>
+    private static readonly int[][] NyqStrain = [[5005, 149, 74, 34, 41], [5006, 150, 73, 33, 44]];
+    /// <summary>Aynı cihazın 720p satırları: 21:12:46-21:13:16 ve 21:13:06-21:13:36.</summary>
+    private static readonly int[][] Nyq720Similar =
+    [
+        [5038, 145, 87, 27, 31], [5007, 139, 64, 33, 42], [5006, 139, 71, 35, 33],
+        [5003, 142, 77, 31, 34], [5004, 137, 55, 43, 39], [5006, 136, 50, 44, 42],
+    ];
+    private static readonly int[][] Nyq720Worse =
+    [
+        [5004, 137, 55, 43, 39], [5006, 136, 50, 44, 42], [5038, 135, 41, 50, 44],
+        [5005, 134, 48, 40, 46], [5038, 138, 48, 43, 47], [5006, 137, 56, 43, 38],
+    ];
 
-    private static DecoderFallback.Verdict? Feed(DecoderFallback fallback, long[] row, bool canSwitch = true) =>
-        fallback.Report(new DecoderFallback.VideoStats(row[1], (int)row[2], (int)row[3], 0, (int)row[4], (int)row[5]), row[0], canSwitch);
+    /// <summary>Sıkışma 30 sn sürmüş (CS-NYQ2CP'nin satırları), 720p'ye geçilmiş ve 720p oturumu
+    /// <paramref name="connectedAt"/>'te bağlanmış.</summary>
+    private static DecoderFallback SwitchedTo720p(long connectedAt)
+    {
+        var fallback = new DecoderFallback();
+        fallback.Connected(0);
+        var verdicts = Play(fallback, 20_000, Enumerable.Repeat(NyqStrain, 3).SelectMany(rows => rows));
+        Assert.Equal(new DecoderFallback.Verdict(201, 897), verdicts[^1]);
+        fallback.Connected(connectedAt);
+        Assert.False(fallback.Strained(connectedAt));
+        return fallback;
+    }
 
+    /// <summary>CS-NYQ2CP'de geçişi başlatan 10 sn'lik sıkışma tek başına yetmez; bulucu yine seyrekleşir.</summary>
     [Fact]
-    public void SwitchTo720pThatDoesNotHelpReturnsTo1080pOnce()
+    public void MostlyHealthyStreamKeeps1080p()
     {
         var fallback = new DecoderFallback();
         fallback.Connected(-200_000);
-        var verdicts = Nyq1080.Select(row => Feed(fallback, row)).ToList();
-        Assert.Equal(new DecoderFallback.Verdict(67, 299), verdicts[^1]);
-        Assert.All(verdicts.Take(verdicts.Count - 1), v => Assert.Null(v));
+        foreach (var row in Nyq1080)
+            Assert.Null(fallback.Report(new DecoderFallback.VideoStats(row[1], row[2], row[3], 0, row[4], row[5]), row[0]));
         Assert.True(fallback.Strained(60_060));
-        // 720p oturumu kuruldu; deneme süresi dolmadan karar yok.
-        fallback.Connected(NyqConnected720);
-        Assert.False(fallback.Strained(NyqConnected720));
-        foreach (var row in Nyq720) Assert.Null(Feed(fallback, row, canSwitch: false));
-        Assert.Null(fallback.Judge(NyqConnected720 + DecoderFallback.ProbationMs - 1));
-        var judgement = fallback.Judge(NyqConnected720 + DecoderFallback.ProbationMs)!.Value;
+        Assert.True(fallback.Strained(60_060 + DecoderFallback.StrainHoldMs));
+        Assert.False(fallback.Strained(60_061 + DecoderFallback.StrainHoldMs));
+        Assert.False(fallback.Switched);
+    }
+
+    /// <summary>720p, zorlanan 1080p'den belirgin kötüyse (#1803) dönüş kesintisine değer; yalnız bir kez dönülür.</summary>
+    [Fact]
+    public void ClearlyWorse720pReturnsTo1080pOnce()
+    {
+        var fallback = SwitchedTo720p(60_000);
+        Play(fallback, 60_000, Nyq720Worse.SkipLast(1), canSwitch: false);
+        // Deneme süresi dolmadan karar yok.
+        Assert.Null(fallback.Judge(60_000 + DecoderFallback.ProbationMs - 1));
+        Play(fallback, 85_091, Nyq720Worse.TakeLast(1), canSwitch: false);
+        var judgement = fallback.Judge(91_000)!.Value;
         Assert.False(judgement.Keep);
-        Assert.Equal("PS5: 720p çözücüyü rahatlatmadı (ulaşan kare %88 → %71), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek",
+        Assert.Equal("PS5: 720p çözücüyü rahatlatmadı (ulaşan kare %49 → %38), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek",
             DecoderFallback.LineFor(judgement));
         // Bir kez: yeniden kurulan 1080p oturumunda ne yeni değerlendirme ne yeni geçiş; çözücü zorlanıyorsa bulucu seyrekleşir.
         Assert.Null(fallback.Judge(200_000));
         fallback.Connected(100_000);
-        Assert.Null(Feed(fallback, [105_000, 5005, 149, 74, 34, 41]));
-        Assert.Null(Feed(fallback, [110_000, 5006, 150, 73, 33, 44]));
-        Assert.True(fallback.Strained(110_000));
-        Assert.True(fallback.Strained(110_000 + DecoderFallback.StrainHoldMs));
-        Assert.False(fallback.Strained(110_001 + DecoderFallback.StrainHoldMs));
+        Assert.All(Play(fallback, 100_000, SteadyRefusal), v => Assert.Null(v));
+        Assert.True(fallback.Strained(130_057));
         Assert.Null(fallback.Judge(300_000));
+    }
+
+    /// <summary>720p ile 1080p arasında belirgin fark yoksa ikinci bir kesinti yapılmaz (CS-8NTKPU'da %93 → %91 için
+    /// dönülmüştü).</summary>
+    [Fact]
+    public void Similar720pIsKeptWithoutASecondInterruption()
+    {
+        var fallback = SwitchedTo720p(60_000);
+        Play(fallback, 60_000, Nyq720Similar, canSwitch: false);
+        var judgement = fallback.Judge(91_000)!.Value;
+        Assert.True(judgement.Keep);
+        Assert.Equal("PS5: 720p belirgin fark yapmadı (ulaşan kare %49 → %50), yeni kesinti olmasın diye 720p'de kalınıyor",
+            DecoderFallback.LineFor(judgement));
+        Assert.True(new DecoderFallback.Judgement(0.93, 0.91).Keep);
+        Assert.Null(fallback.Judge(200_000));
     }
 
     [Fact]
     public void SwitchTo720pThatHelpsIsKept()
     {
-        var fallback = new DecoderFallback();
-        fallback.Connected(-200_000);
-        foreach (var row in Nyq1080) Feed(fallback, row);
-        fallback.Connected(NyqConnected720);
+        var fallback = SwitchedTo720p(60_000);
         // 720p'de satır yok (akış sağlıklı).
-        var judgement = fallback.Judge(NyqConnected720 + DecoderFallback.ProbationMs)!.Value;
+        var judgement = fallback.Judge(60_000 + DecoderFallback.ProbationMs)!.Value;
         Assert.True(judgement.Keep);
-        Assert.Equal("PS5: 720p çözücüyü rahatlattı (ulaşan kare %88 → %100), 720p'de kalınıyor", DecoderFallback.LineFor(judgement));
+        Assert.Equal("PS5: 720p çözücüyü rahatlattı (ulaşan kare %49 → %100), 720p'de kalınıyor", DecoderFallback.LineFor(judgement));
     }
 }
 

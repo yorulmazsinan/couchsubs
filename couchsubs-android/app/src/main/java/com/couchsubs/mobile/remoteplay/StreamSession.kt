@@ -469,6 +469,61 @@ class ReconnectPolicy {
         }
         connectedAt = null
     }
+
+    /**
+     * Oturumu biz yeniden kurmak için kapattık ([OwnRestart]): kopma değildir, aralığı büyütmez. Uzun sürdüyse aralık yine
+     * baştan başlar.
+     */
+    fun restarted(nowMs: Long) {
+        connectedAt?.let { if (nowMs - it >= STABLE_AFTER_MS) attempt = 0 }
+        connectedAt = null
+    }
+}
+
+/**
+ * Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş) PS5 eski oturumu bırakana kadar
+ * yenisini "already in use" ile reddeder (Mac/iPhone ve Windows'taki OwnRestart ile aynı kural; #1862, CS-8NTKPU: iki
+ * geçişte 14 + 22 sn görüntü yoktu). Kullanıcı günlüklerinde akış kapandıktan sonraki ilk oturum isteği: 2-4 sn sonra 43
+ * istekten 38'i, 6-7 sn sonra 10 istekten 8'i reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri reddedilmedi. Bu yüzden
+ * [RELEASE_SECONDS] beklenir; bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
+ *
+ * Yine de reddedilirse en çok [MAX_QUICK_RETRIES] kez [QUICK_RETRY_SECONDS] sn sonra denenir (aramayla ~5 sn arayla). Sonra
+ * Uzaktan Oynatma'yı gerçekten başka bir cihaz kullanıyordur: [ReconnectPolicy]'nin 8, 16, 32 sn'lik beklemesi başlar.
+ */
+class OwnRestart {
+    companion object {
+        /** Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme (sn). */
+        const val RELEASE_SECONDS = 6
+        /** Kendi kapatmamızdan sonra "already in use" gelince kısa bekleme (sn). */
+        const val QUICK_RETRY_SECONDS = 3
+        const val MAX_QUICK_RETRIES = 2
+
+        /** Günlük satırları (Mac/iPhone ve Windows'ta aynı biçim). */
+        fun waitingLine() =
+            "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye $RELEASE_SECONDS sn sonra yeniden bağlanılıyor"
+        fun retryLine() =
+            "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; $QUICK_RETRY_SECONDS sn sonra yeniden denenecek"
+    }
+
+    private var quickRetriesLeft = 0
+
+    /** Oturumu yeniden kurmak için kapattık; bağlanmadan önce kaç saniye bekleneceği. */
+    fun began(): Int {
+        quickRetriesLeft = MAX_QUICK_RETRIES
+        return RELEASE_SECONDS
+    }
+
+    /** "Already in use" geldi: kendi kapatmamızın ardındansa kısa bekleme (sn); değilse null (bugünkü bekleme). */
+    fun inUseDelaySeconds(): Int? {
+        if (quickRetriesLeft == 0) return null
+        quickRetriesLeft--
+        return QUICK_RETRY_SECONDS
+    }
+
+    /** Bağlandı ya da başka nedenle koptu: "already in use" artık kendi kapatmamızdan değildir. */
+    fun reset() {
+        quickRetriesLeft = 0
+    }
 }
 
 /**
@@ -557,17 +612,22 @@ class QualityFallback {
 /**
  * Çözücü PS5'in 1080p akışına yetişemiyorsa (eski telefonda yazılım çözücü, CS-55WBMD Galaxy S7 Edge, CS-5KWE5M P8 Lite)
  * çeviri boyunca bir kez 720p'ye geçilir. chiaki-stream-recovery.patch akışta sorun olan her ~5 sn'yi tek satırla yazar
- * ("Video in the last …"); sağlıklı süreler yazılmaz. Art arda gelen satırlar en az [WINDOW_MS] kapsadığında gelen karelerin
+ * ("Video in the last …"); sağlıklı süreler yazılmaz. Art arda gelen satırların son [WINDOW_MS]'sinde gelen karelerin
  * %20'sinden fazlası çözücüce reddedilmişse ve FEC onarımı tutmayan kare (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil
- * çözücüdür: [QualityFallback.lower] ile 720p istenir ve oturum bir kez yeniden kurulur. Ağ kaybı kopma kuralına kalır.
- * Çözücü türü ve sırası değişmez (Mac/iPhone ve Windows'taki DecoderFallback ile aynı kural).
+ * çözücüdür. Bu sürerken ([strained]) uygulama önce otomatik ekran yazısı bulucusunu seyreltir (ScreenTextDetector.pace;
+ * kesinti yok).
+ *
+ * Çözücü [SUSTAINED_MS] boyunca aralıksız zorlanırsa [QualityFallback.lower] ile 720p istenir ve oturum bir kez yeniden
+ * kurulur; bu ~10 sn görüntüsüzlük demektir ([OwnRestart]). Eskiden tek [WINDOW_MS] yetiyordu (#1862, CS-8NTKPU): 10 sn'lik
+ * sıkışma için ~36 sn görüntü kesildi, aynı oturum sonra 33 dk 1080p'de sorunsuz sürdü. Kullanıcı günlüklerindeki geçici
+ * sıkışmalar 10-15 sn, sürekli reddeden cihazlarınki (CS-55WBMD, CS-NYQ2CP) 145 sn ve üstü sürüyor. Ağ kaybı kopma kuralına
+ * kalır. Çözücü türü ve sırası değişmez (Mac/iPhone ve Windows'taki DecoderFallback ile aynı kural).
  *
  * 720p her zaman çare değil (#1803, CS-NYQ2CP Galaxy S7 Edge): darboğaz yalnız çözücü değil de işlemcinin tamamıysa (kare
- * başına iş, ekran yazısı bulucu, yazı tanıma, ısınma) 720p'de ulaşan kare oranı %81'den %41'e düştü. Bu yüzden geçişten
- * önceki [BASELINE_MS]'nin ulaşan kare oranı saklanır; 720p oturumu bağlandıktan [PROBATION_MS] sonra oran bundan iyi
- * değilse ([judge]) 1080p'ye dönülür ve bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
- *
- * Aynı ölçüt sürerken ([strained]) uygulama otomatik ekran yazısı bulucusunu seyreltir (ScreenTextDetector.pace).
+ * başına iş, ekran yazısı bulucu, yazı tanıma, ısınma) 720p de zorlanır. Bu yüzden 1080p'nin zorlandığı sürede ulaşan kare
+ * oranı saklanır ve 720p oturumu bağlandıktan [PROBATION_MS] sonra karşılaştırılır ([judge]). Dönüş ikinci bir ~10 sn'lik
+ * kesintidir: yalnız 720p en az [MEANINGFUL_SHARE] kadar kötüyse (kayıp yaklaşık bir dakikada geri kazanılır) 1080p'ye
+ * dönülür; fark yoksa 720p'de kalınır. Bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
  */
 class DecoderFallback {
     companion object {
@@ -580,10 +640,14 @@ class DecoderFallback {
         const val MAX_FEC_SHARE = 0.02
         /** Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi). */
         const val MIN_FRAMES = 60
-        /** Geçişten önceki ulaşan kare oranı bu kadar geriye bakılarak ölçülür. */
-        const val BASELINE_MS = 60_000L
+        /** Çözücü bu kadar süre aralıksız zorlanınca 720p'ye geçilir. */
+        const val SUSTAINED_MS = 30_000L
+        /** Satırlar en çok bu kadar saklanır (ulaşan kare oranı). */
+        const val HISTORY_MS = 60_000L
         /** 720p oturumu bağlandıktan bu kadar sonra ulaşan kare oranı geçiş öncesiyle karşılaştırılır. */
-        const val PROBATION_MS = 12_000L
+        const val PROBATION_MS = 30_000L
+        /** 720p ile 1080p arasında anlamlı sayılan ulaşan kare oranı farkı. */
+        const val MEANINGFUL_SHARE = 0.10
         /** Son kötü ölçümden bu kadar sonra yeni satır gelmediyse (akış sağlıklı) çözücü zorlanmıyor sayılır. */
         const val STRAIN_HOLD_MS = 7_000L
 
@@ -605,8 +669,11 @@ class DecoderFallback {
         /** 720p denemesinin sonucu (Mac/iPhone ve Windows'ta aynı biçim). */
         fun line(judgement: Judgement): String {
             val shares = "ulaşan kare %${percent(judgement.before)} → %${percent(judgement.after)}"
-            return if (judgement.keep) "PS5: 720p çözücüyü rahatlattı ($shares), 720p'de kalınıyor"
-            else "PS5: 720p çözücüyü rahatlatmadı ($shares), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek"
+            return when {
+                !judgement.keep -> "PS5: 720p çözücüyü rahatlatmadı ($shares), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek"
+                judgement.helped -> "PS5: 720p çözücüyü rahatlattı ($shares), 720p'de kalınıyor"
+                else -> "PS5: 720p belirgin fark yapmadı ($shares), yeni kesinti olmasın diye 720p'de kalınıyor"
+            }
         }
 
         private fun percent(share: Double) = Math.round(share * 100).toInt()
@@ -618,16 +685,20 @@ class DecoderFallback {
     )
     data class Verdict(val refused: Int, val frames: Int)
     /** 720p denemesinin sonucu: ulaşan kare oranı önce ve sonra; [keep] false ise 1080p'ye dönülür. */
-    data class Judgement(val before: Double, val after: Double, val keep: Boolean)
+    data class Judgement(val before: Double, val after: Double) {
+        val keep: Boolean get() = before - after < MEANINGFUL_SHARE
+        val helped: Boolean get() = after - before >= MEANINGFUL_SHARE
+    }
 
     private class Entry(val atMs: Long, val stats: VideoStats)
     /** Art arda gelen (arada sağlıklı süre olmayan) satırlar: geçiş ve zorlanma ölçütü. */
     private val entries = ArrayDeque<Entry>()
-    /** Bu oturumun son [BASELINE_MS]'sindeki bütün satırlar: ulaşan kare oranı. */
+    /** Bu oturumun son [HISTORY_MS]'sindeki bütün satırlar: ulaşan kare oranı. */
     private val history = ArrayDeque<Entry>()
-    private var sessionStart: Long? = null
     private var strainedAt: Long? = null
-    /** Geçişten önceki ulaşan kare oranı (geçilmediyse null). */
+    /** Aralıksız zorlanmanın başladığı an (zorlanmıyorsa null). */
+    private var strainedSince: Long? = null
+    /** Geçişten önce, 1080p zorlanırken ulaşan kare oranı (geçilmediyse null). */
     private var before: Double? = null
     /** 720p oturumunun bağlandığı an (değerlendirme bekliyorsa). */
     private var probationFrom: Long? = null
@@ -644,8 +715,8 @@ class DecoderFallback {
     fun connected(nowMs: Long) {
         entries.clear()
         history.clear()
-        sessionStart = nowMs
         strainedAt = null
+        strainedSince = null
         if (switched && !judged && before != null) probationFrom = nowMs
     }
 
@@ -660,8 +731,11 @@ class DecoderFallback {
      */
     fun report(stats: VideoStats, nowMs: Long, canSwitch: Boolean = true): Verdict? {
         history.addLast(Entry(nowMs, stats))
-        while (history.isNotEmpty() && history.first().atMs <= nowMs - BASELINE_MS) history.removeFirst()
-        entries.lastOrNull()?.let { if (nowMs - stats.elapsedMs - it.atMs > GAP_MS) entries.clear() }
+        while (history.isNotEmpty() && history.first().atMs <= nowMs - HISTORY_MS) history.removeFirst()
+        if (entries.isNotEmpty() && nowMs - stats.elapsedMs - entries.last().atMs > GAP_MS) {
+            entries.clear()
+            strainedSince = null
+        }
         entries.addLast(Entry(nowMs, stats))
         var covered = entries.sumOf { it.stats.elapsedMs }
         while (entries.size > 1 && covered - entries.first().stats.elapsedMs >= WINDOW_MS) {
@@ -673,17 +747,20 @@ class DecoderFallback {
         val fec = entries.sumOf { it.stats.fecFailed }
         val falling = frames >= MIN_FRAMES && refused > frames * REFUSED_SHARE && fec <= frames * MAX_FEC_SHARE
         strainedAt = if (falling) nowMs else null
-        if (!falling || switched || !canSwitch) return null
+        strainedSince = if (falling) strainedSince ?: (nowMs - covered) else null
+        val since = strainedSince ?: return null
+        if (switched || !canSwitch || nowMs - since < SUSTAINED_MS - WINDOW_SLACK_MS) return null
         switched = true
-        before = deliveredShare(maxOf(sessionStart ?: Long.MIN_VALUE, nowMs - BASELINE_MS), nowMs)
-        return Verdict(refused, frames)
+        before = deliveredShare(maxOf(since, nowMs - HISTORY_MS), nowMs)
+        val strain = history.filter { it.atMs > since }
+        return Verdict(strain.sumOf { it.stats.refused }, strain.sumOf { it.stats.frames })
     }
 
     /** Çözücü şu an yetişemiyor mu (son [WINDOW_MS]'de aynı ölçüt; satır gelmeyince [STRAIN_HOLD_MS] sonra biter). */
     fun strained(nowMs: Long): Boolean = strainedAt?.let { nowMs - it <= STRAIN_HOLD_MS } ?: false
 
     /**
-     * 720p oturumu [PROBATION_MS] sürdüyse bir kez değerlendirilir: ulaşan kare oranı geçiş öncesinden iyi değilse
+     * 720p oturumu [PROBATION_MS] sürdüyse bir kez değerlendirilir: ulaşan kare oranı zorlanan 1080p'den belirgin kötüyse
      * [Judgement.keep] false (1080p'ye dönülür). Henüz zamanı gelmediyse ya da değerlendirildiyse null.
      */
     fun judge(nowMs: Long): Judgement? {
@@ -692,8 +769,7 @@ class DecoderFallback {
         if (judged || nowMs - start < PROBATION_MS) return null
         judged = true
         probationFrom = null
-        val after = deliveredShare(start, nowMs)
-        return Judgement(baseline, after, keep = after > baseline)
+        return Judgement(baseline, deliveredShare(start, nowMs))
     }
 
     /**
@@ -919,6 +995,8 @@ class StreamSession(
     private val console: RegisteredConsole get() = finder.console
     private val queue = Executors.newSingleThreadScheduledExecutor { Thread(it, "CouchSubs session").apply { isDaemon = true } }
     private val policy = ReconnectPolicy()
+    /** Oturumu biz yeniden kurunca PS5'in eskisini bırakması beklenir (yalnız kuyrukta). */
+    private val ownRestart = OwnRestart()
     /** Dinlenmedeki PS5 yalnız çeviri başlarken uyandırılır (yalnız kuyrukta). */
     private val wakePolicy = WakePolicy()
     /** Bağlantı sık koparsa görüntü 720p'ye düşürülür (yalnız kuyrukta). */
@@ -950,6 +1028,7 @@ class StreamSession(
         queue.execute {
             waitForPreviousClose()
             policy.reset()
+            ownRestart.reset()
             wakePolicy.reset()
             watchdog.reset()
             crashLimit.reset()
@@ -1180,6 +1259,7 @@ class StreamSession(
             NativeBridge.EVENT_CONNECTED -> queue.execute {
                 if (nativeGeneration != eventGeneration || native == 0L) return@execute
                 policy.connected(SystemClock.elapsedRealtime())
+                ownRestart.reset()
                 wakePolicy.streamed()
                 crashLimit.reset()
                 retryLimit.cameBackLine(SystemClock.elapsedRealtime())?.let { line ->
@@ -1334,8 +1414,7 @@ class StreamSession(
                 val text = DecoderFallback.line(verdict)
                 Log.w(TAG, text)
                 Backend.breadcrumb(text)
-                closeNative("çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
-                renew(current)?.let { connect(it) }
+                restart(current, "çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
                 return true
             }
         }
@@ -1346,13 +1425,43 @@ class StreamSession(
             Backend.breadcrumb(text)
             if (!judgement.keep) {
                 quality.raise()
-                closeNative("720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor")
-                renew(current)?.let { connect(it) }
+                restart(current, "720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor")
                 return true
             }
         }
         videoSummary.due(now, framesReceived, if (quality.lowered && height > 720) 720 else height)?.let { Backend.breadcrumb(it) }
         return false
+    }
+
+    /** Oturum kendi isteğimizle kapatılır ve PS5 eskisini bırakınca ([OwnRestart]) yeniden açılır. */
+    private fun restart(current: Int, why: String) {
+        closeNative(why)
+        policy.restarted(SystemClock.elapsedRealtime())
+        val next = renew(current) ?: return
+        val delay = ownRestart.began()
+        val text = OwnRestart.waitingLine()
+        Log.i(TAG, text)
+        Backend.breadcrumb(text)
+        emit(SessionState.Connecting)
+        queue.schedule({ connect(next) }, delay.toLong(), TimeUnit.SECONDS)
+    }
+
+    /**
+     * Kendi kapatmamızdan hemen sonra gelen "already in use": kısa süre sonra yeniden denenir; ekranda "bağlanıyor" kalır,
+     * [ReconnectPolicy] büyümez. Kısa deneme kurulduysa true.
+     */
+    private fun retryAfterOwnRestart(current: Int, kind: DisconnectKind): Boolean {
+        if (kind != DisconnectKind.IN_USE) {
+            ownRestart.reset()
+            return false
+        }
+        if (!isCurrent(current)) return false
+        val delay = ownRestart.inUseDelaySeconds() ?: return false
+        val text = OwnRestart.retryLine()
+        Log.i(TAG, text)
+        Backend.breadcrumb(text)
+        queue.schedule({ connect(current) }, delay.toLong(), TimeUnit.SECONDS)
+        return true
     }
 
     /** Akış sürerken bağlantı koptu: sık oluyorsa sonraki oturumlar 720p açılır. */
@@ -1366,6 +1475,7 @@ class StreamSession(
 
     private fun scheduleReconnect(current: Int, state: SessionState.Disconnected) {
         NetworkLoad.shared.retry()
+        if (retryAfterOwnRestart(current, state.kind)) return
         // Ağ hatasıyla düştüyse ve PS5 aramaya da yanıt vermediyse neden "bulunamadı"dır.
         val classified = search.classify(state, console.host)
         val now = SystemClock.elapsedRealtime()

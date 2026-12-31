@@ -173,6 +173,60 @@ internal sealed class ReconnectPolicy
         }
         connectedAt = null;
     }
+
+    /// <summary>Oturumu biz yeniden kurmak için kapattık (<see cref="OwnRestart"/>): kopma değildir, aralığı büyütmez. Uzun
+    /// sürdüyse aralık yine baştan başlar.</summary>
+    public void Restarted(long nowMs)
+    {
+        if (connectedAt is { } at && nowMs - at >= (long)StableAfter.TotalMilliseconds) attempt = 0;
+        connectedAt = null;
+    }
+}
+
+/// <summary>
+/// Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş) PS5 eski oturumu bırakana kadar
+/// yenisini "already in use" ile reddeder (Mac/iPhone ve Android'deki OwnRestart ile aynı kural; #1862, CS-8NTKPU: iki
+/// geçişte 14 + 22 sn görüntü yoktu). Kullanıcı günlüklerinde akış kapandıktan sonraki ilk oturum isteği: 2-4 sn sonra 43
+/// istekten 38'i, 6-7 sn sonra 10 istekten 8'i reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri reddedilmedi. Bu yüzden
+/// <see cref="ReleaseDelay"/> sn beklenir; bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
+///
+/// Yine de reddedilirse en çok <see cref="MaxQuickRetries"/> kez <see cref="QuickRetryDelay"/> sn sonra denenir (aramayla
+/// ~5 sn arayla). Sonra Uzaktan Oynatma'yı gerçekten başka bir cihaz kullanıyordur: <see cref="ReconnectPolicy"/>'nin
+/// 8, 16, 32 sn'lik beklemesi başlar.
+/// </summary>
+internal sealed class OwnRestart
+{
+    /// <summary>Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme (sn).</summary>
+    public const int ReleaseDelay = 6;
+    /// <summary>Kendi kapatmamızdan sonra "already in use" gelince kısa bekleme (sn).</summary>
+    public const int QuickRetryDelay = 3;
+    public const int MaxQuickRetries = 2;
+
+    /// <summary>Günlük satırları (Mac/iPhone ve Android'de aynı biçim).</summary>
+    public static string WaitingLine =>
+        $"PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye {ReleaseDelay} sn sonra yeniden bağlanılıyor";
+    public static string RetryLine =>
+        $"PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; {QuickRetryDelay} sn sonra yeniden denenecek";
+
+    private int quickRetriesLeft;
+
+    /// <summary>Oturumu yeniden kurmak için kapattık; bağlanmadan önce kaç saniye bekleneceği.</summary>
+    public int Began()
+    {
+        quickRetriesLeft = MaxQuickRetries;
+        return ReleaseDelay;
+    }
+
+    /// <summary>"Already in use" geldi: kendi kapatmamızın ardındansa kısa bekleme (sn); değilse null (bugünkü bekleme).</summary>
+    public int? InUseDelay()
+    {
+        if (quickRetriesLeft == 0) return null;
+        quickRetriesLeft--;
+        return QuickRetryDelay;
+    }
+
+    /// <summary>Bağlandı ya da başka nedenle koptu: "already in use" artık kendi kapatmamızdan değildir.</summary>
+    public void Reset() => quickRetriesLeft = 0;
 }
 
 /// <summary>
@@ -358,16 +412,22 @@ internal sealed class QualityFallback
 /// <summary>
 /// Çözücü PS5'in 1080p akışına yetişemiyorsa (eski cihazda yazılım çözücü, CS-55WBMD, CS-5KWE5M) çeviri boyunca bir kez
 /// 720p'ye geçilir (Mac/iPhone ve Android'deki DecoderFallback ile aynı kural). chiaki-stream-recovery.patch akışta sorun
-/// olan her ~5 sn'yi tek satırla yazar ("Video in the last …"); sağlıklı süreler yazılmaz. Art arda gelen satırlar en az
-/// <see cref="WindowMs"/> kapsadığında gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve FEC onarımı tutmayan kare
-/// (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür: <see cref="QualityFallback.Lower"/> ile 720p istenir ve oturum bir
-/// kez yeniden kurulur. Ağ kaybı kopma kuralına kalır. Çözücü türü ve sırası değişmez.
+/// olan her ~5 sn'yi tek satırla yazar ("Video in the last …"); sağlıklı süreler yazılmaz. Art arda gelen satırların son
+/// <see cref="WindowMs"/>'sinde gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve FEC onarımı tutmayan kare (ağ
+/// kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür. Bu sürerken (<see cref="Strained"/>) uygulama önce otomatik ekran
+/// yazısı bulucusunu seyreltir (kesinti yok).
+///
+/// Çözücü <see cref="SustainedMs"/> boyunca aralıksız zorlanırsa <see cref="QualityFallback.Lower"/> ile 720p istenir ve
+/// oturum bir kez yeniden kurulur; bu ~10 sn görüntüsüzlük demektir (<see cref="OwnRestart"/>). Eskiden tek
+/// <see cref="WindowMs"/> yetiyordu (#1862, CS-8NTKPU): 10 sn'lik sıkışma için ~36 sn görüntü kesildi, aynı oturum sonra
+/// 33 dk 1080p'de sorunsuz sürdü. Kullanıcı günlüklerindeki geçici sıkışmalar 10-15 sn, sürekli reddeden cihazlarınki
+/// (CS-55WBMD, CS-NYQ2CP) 145 sn ve üstü sürüyor. Ağ kaybı kopma kuralına kalır. Çözücü türü ve sırası değişmez.
 ///
 /// 720p her zaman çare değil (#1803, CS-NYQ2CP): darboğaz işlemcinin tamamıysa (kare başına iş, ekran yazısı bulucu, yazı
-/// tanıma, ısınma) 720p'de ulaşan kare oranı %81'den %41'e düştü. Bu yüzden geçişten önceki <see cref="BaselineMs"/>'nin
-/// ulaşan kare oranı saklanır; 720p oturumu bağlandıktan <see cref="ProbationMs"/> sonra oran bundan iyi değilse
-/// (<see cref="Judge"/>) 1080p'ye dönülür ve bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
-/// Aynı ölçüt sürerken (<see cref="Strained"/>) uygulama otomatik ekran yazısı bulucusunu seyreltir.
+/// tanıma, ısınma) 720p de zorlanır. Bu yüzden 1080p'nin zorlandığı sürede ulaşan kare oranı saklanır ve 720p oturumu
+/// bağlandıktan <see cref="ProbationMs"/> sonra karşılaştırılır (<see cref="Judge"/>). Dönüş ikinci bir ~10 sn'lik
+/// kesintidir: yalnız 720p en az <see cref="MeaningfulShare"/> kadar kötüyse (kayıp yaklaşık bir dakikada geri kazanılır)
+/// 1080p'ye dönülür; fark yoksa 720p'de kalınır. Bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
 /// </summary>
 internal sealed partial class DecoderFallback
 {
@@ -380,17 +440,25 @@ internal sealed partial class DecoderFallback
     public const double MaxFecShare = 0.02;
     /// <summary>Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi).</summary>
     public const int MinFrames = 60;
-    /// <summary>Geçişten önceki ulaşan kare oranı bu kadar geriye bakılarak ölçülür.</summary>
-    public const long BaselineMs = 60_000;
+    /// <summary>Çözücü bu kadar süre aralıksız zorlanınca 720p'ye geçilir.</summary>
+    public const long SustainedMs = 30_000;
+    /// <summary>Satırlar en çok bu kadar saklanır (ulaşan kare oranı).</summary>
+    public const long HistoryMs = 60_000;
     /// <summary>720p oturumu bağlandıktan bu kadar sonra ulaşan kare oranı geçiş öncesiyle karşılaştırılır.</summary>
-    public const long ProbationMs = 12_000;
+    public const long ProbationMs = 30_000;
+    /// <summary>720p ile 1080p arasında anlamlı sayılan ulaşan kare oranı farkı.</summary>
+    public const double MeaningfulShare = 0.10;
     /// <summary>Son kötü ölçümden bu kadar sonra yeni satır gelmediyse (akış sağlıklı) çözücü zorlanmıyor sayılır.</summary>
     public const long StrainHoldMs = 7_000;
 
     public readonly record struct VideoStats(long ElapsedMs, int Frames, int Delivered, int FecFailed, int Refused, int MissingReference = 0);
     public readonly record struct Verdict(int Refused, int Frames);
     /// <summary>720p denemesinin sonucu: ulaşan kare oranı önce ve sonra; <see cref="Keep"/> false ise 1080p'ye dönülür.</summary>
-    public readonly record struct Judgement(double Before, double After, bool Keep);
+    public readonly record struct Judgement(double Before, double After)
+    {
+        public bool Keep => Before - After < MeaningfulShare;
+        public bool Helped => After - Before >= MeaningfulShare;
+    }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"Video in the last (\d+) ms: (\d+) frames, (\d+) delivered, (\d+) FEC failed, \d+ skipped waiting for IDR, (\d+) missing reference, (\d+) refused by decoder")]
     private static partial System.Text.RegularExpressions.Regex Line();
@@ -412,20 +480,23 @@ internal sealed partial class DecoderFallback
     public static string LineFor(Judgement judgement)
     {
         var shares = $"ulaşan kare %{Percent(judgement.Before)} → %{Percent(judgement.After)}";
-        return judgement.Keep
+        if (!judgement.Keep)
+            return $"PS5: 720p çözücüyü rahatlatmadı ({shares}), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek";
+        return judgement.Helped
             ? $"PS5: 720p çözücüyü rahatlattı ({shares}), 720p'de kalınıyor"
-            : $"PS5: 720p çözücüyü rahatlatmadı ({shares}), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek";
+            : $"PS5: 720p belirgin fark yapmadı ({shares}), yeni kesinti olmasın diye 720p'de kalınıyor";
     }
 
     private static int Percent(double share) => (int)Math.Round(share * 100, MidpointRounding.AwayFromZero);
 
     /// <summary>Art arda gelen (arada sağlıklı süre olmayan) satırlar: geçiş ve zorlanma ölçütü.</summary>
     private readonly LinkedList<(long AtMs, VideoStats Stats)> entries = new();
-    /// <summary>Bu oturumun son <see cref="BaselineMs"/>'sindeki bütün satırlar: ulaşan kare oranı.</summary>
+    /// <summary>Bu oturumun son <see cref="HistoryMs"/>'sindeki bütün satırlar: ulaşan kare oranı.</summary>
     private readonly LinkedList<(long AtMs, VideoStats Stats)> history = new();
-    private long? sessionStart;
     private long? strainedAt;
-    /// <summary>Geçişten önceki ulaşan kare oranı (geçilmediyse null).</summary>
+    /// <summary>Aralıksız zorlanmanın başladığı an (zorlanmıyorsa null).</summary>
+    private long? strainedSince;
+    /// <summary>Geçişten önce, 1080p zorlanırken ulaşan kare oranı (geçilmediyse null).</summary>
     private double? before;
     /// <summary>720p oturumunun bağlandığı an (değerlendirme bekliyorsa).</summary>
     private long? probationFrom;
@@ -441,8 +512,8 @@ internal sealed partial class DecoderFallback
     {
         entries.Clear();
         history.Clear();
-        sessionStart = nowMs;
         strainedAt = null;
+        strainedSince = null;
         if (Switched && !Judged && before is not null) probationFrom = nowMs;
     }
 
@@ -454,8 +525,12 @@ internal sealed partial class DecoderFallback
     public Verdict? Report(VideoStats stats, long nowMs, bool canSwitch = true)
     {
         history.AddLast((nowMs, stats));
-        while (history.First is { } oldest && oldest.Value.AtMs <= nowMs - BaselineMs) history.RemoveFirst();
-        if (entries.Last is { } last && nowMs - stats.ElapsedMs - last.Value.AtMs > GapMs) entries.Clear();
+        while (history.First is { } oldest && oldest.Value.AtMs <= nowMs - HistoryMs) history.RemoveFirst();
+        if (entries.Last is { } last && nowMs - stats.ElapsedMs - last.Value.AtMs > GapMs)
+        {
+            entries.Clear();
+            strainedSince = null;
+        }
         entries.AddLast((nowMs, stats));
         long covered = 0;
         foreach (var entry in entries) covered += entry.Stats.ElapsedMs;
@@ -474,26 +549,28 @@ internal sealed partial class DecoderFallback
         }
         var falling = frames >= MinFrames && refused > frames * RefusedShare && fec <= frames * MaxFecShare;
         strainedAt = falling ? nowMs : null;
-        if (!falling || Switched || !canSwitch) return null;
+        strainedSince = falling ? strainedSince ?? nowMs - covered : null;
+        if (strainedSince is not { } since || Switched || !canSwitch || nowMs - since < SustainedMs - WindowSlackMs) return null;
         Switched = true;
-        before = DeliveredShare(Math.Max(sessionStart ?? long.MinValue, nowMs - BaselineMs), nowMs);
-        return new Verdict(refused, frames);
+        before = DeliveredShare(Math.Max(since, nowMs - HistoryMs), nowMs);
+        var strain = history.Where(entry => entry.AtMs > since).ToList();
+        return new Verdict(strain.Sum(entry => entry.Stats.Refused), strain.Sum(entry => entry.Stats.Frames));
     }
 
     /// <summary>Çözücü şu an yetişemiyor mu (son <see cref="WindowMs"/>'de aynı ölçüt; satır gelmeyince
     /// <see cref="StrainHoldMs"/> sonra biter).</summary>
     public bool Strained(long nowMs) => strainedAt is { } at && nowMs - at <= StrainHoldMs;
 
-    /// <summary>720p oturumu <see cref="ProbationMs"/> sürdüyse bir kez değerlendirilir: ulaşan kare oranı geçiş öncesinden
-    /// iyi değilse <see cref="Judgement.Keep"/> false (1080p'ye dönülür). Henüz zamanı gelmediyse ya da değerlendirildiyse null.</summary>
+    /// <summary>720p oturumu <see cref="ProbationMs"/> sürdüyse bir kez değerlendirilir: ulaşan kare oranı zorlanan 1080p'den
+    /// belirgin kötüyse <see cref="Judgement.Keep"/> false (1080p'ye dönülür). Henüz zamanı gelmediyse ya da
+    /// değerlendirildiyse null.</summary>
     public Judgement? Judge(long nowMs)
     {
         if (probationFrom is not { } start || before is not { } baseline) return null;
         if (Judged || nowMs - start < ProbationMs) return null;
         Judged = true;
         probationFrom = null;
-        var after = DeliveredShare(start, nowMs);
-        return new Judgement(baseline, after, after > baseline);
+        return new Judgement(baseline, DeliveredShare(start, nowMs));
     }
 
     /// <summary>[from, to] aralığında ulaşan kare oranı: satırların kapsadığı süre kendi oranıyla, satır yazılmayan süre
@@ -747,6 +824,8 @@ public sealed class StreamSession : IStreamSession
     private readonly SerialQueue queue = new("CouchSubs stream session");
     private readonly FrameDelivery delivery;
     private readonly ReconnectPolicy policy = new();
+    /// <summary>Oturumu biz yeniden kurunca PS5'in eskisini bırakması beklenir (yalnız kuyrukta).</summary>
+    private readonly OwnRestart ownRestart = new();
     /// <summary>Dinlenmedeki PS5 yalnız çeviri başlarken uyandırılır (yalnız kuyrukta).</summary>
     private readonly WakePolicy wakePolicy = new();
     /// <summary>Bağlantı sık koparsa görüntü 720p'ye düşürülür (yalnız kuyrukta).</summary>
@@ -788,6 +867,7 @@ public sealed class StreamSession : IStreamSession
         queue.Post(() =>
         {
             policy.Reset();
+            ownRestart.Reset();
             wakePolicy.Reset();
             crashLimit.Reset();
             retryLimit.Reset();
@@ -1010,6 +1090,7 @@ public sealed class StreamSession : IStreamSession
                 {
                     if (box?.Generation != eventGeneration || !IsCurrent(eventGeneration)) return;
                     policy.Connected(Environment.TickCount64);
+                    ownRestart.Reset();
                     wakePolicy.Streamed();
                     crashLimit.Reset();
                     if (retryLimit.CameBackLine(Environment.TickCount64) is { } cameBack) RemotePlayLog.Note(cameBack);
@@ -1123,8 +1204,7 @@ public sealed class StreamSession : IStreamSession
         {
             quality.Lower();
             RemotePlayLog.Note(DecoderFallback.LineFor(verdict));
-            CloseBox("çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor");
-            if (Renew(current) is { } next) Connect(next);
+            Restart(current, "çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor");
             return true;
         }
         Volatile.Write(ref decoderStrained, decoderFallback.Strained(now));
@@ -1132,8 +1212,34 @@ public sealed class StreamSession : IStreamSession
         RemotePlayLog.Note(DecoderFallback.LineFor(judgement));
         if (judgement.Keep) return false;
         quality.Raise();
-        CloseBox("720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor");
-        if (Renew(current) is { } again) Connect(again);
+        Restart(current, "720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor");
+        return true;
+    }
+
+    /// <summary>Oturum kendi isteğimizle kapatılır ve PS5 eskisini bırakınca (<see cref="OwnRestart"/>) yeniden açılır.</summary>
+    private void Restart(int current, string why)
+    {
+        CloseBox(why);
+        policy.Restarted(Environment.TickCount64);
+        if (Renew(current) is not { } next) return;
+        var delay = ownRestart.Began();
+        RemotePlayLog.Note(OwnRestart.WaitingLine);
+        Emit(SessionState.Connecting);
+        queue.PostAfter(TimeSpan.FromSeconds(delay), () => Connect(next));
+    }
+
+    /// <summary>Kendi kapatmamızdan hemen sonra gelen "already in use": kısa süre sonra yeniden denenir; ekranda "bağlanıyor"
+    /// kalır, <see cref="ReconnectPolicy"/> büyümez. Kısa deneme kurulduysa true.</summary>
+    private bool RetryAfterOwnRestart(int current, DisconnectKind kind)
+    {
+        if (kind != DisconnectKind.InUse)
+        {
+            ownRestart.Reset();
+            return false;
+        }
+        if (!IsCurrent(current) || ownRestart.InUseDelay() is not { } delay) return false;
+        RemotePlayLog.Note(OwnRestart.RetryLine);
+        queue.PostAfter(TimeSpan.FromSeconds(delay), () => Connect(current));
         return true;
     }
 
@@ -1148,6 +1254,7 @@ public sealed class StreamSession : IStreamSession
     private void ScheduleReconnect(int current, DisconnectReason reason)
     {
         NetworkLoad.Shared.Retry();
+        if (RetryAfterOwnRestart(current, reason.Kind)) return;
         reason = search.Classify(reason, console.Host);
         var now = Environment.TickCount64;
         var step = retryLimit.Next(reason, IsCurrent(current), policy.NextDelay(inUse: reason.Kind == DisconnectKind.InUse), now);

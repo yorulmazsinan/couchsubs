@@ -68,6 +68,57 @@ struct ReconnectPolicy {
         }
         connectedAt = nil
     }
+
+    /// Oturumu biz yeniden kurmak için kapattık (`OwnRestart`): kopma değildir, aralığı büyütmez. Uzun sürdüyse aralık yine
+    /// baştan başlar.
+    mutating func restarted(at now: Date = Date()) {
+        if let connectedAt, now.timeIntervalSince(connectedAt) >= Self.stableAfter { attempt = 0 }
+        connectedAt = nil
+    }
+}
+
+/// Oturumu kendimiz kapatıp hemen yeniden açtığımızda (720p'ye geçiş, 1080p'ye dönüş) PS5 eski oturumu bırakana kadar
+/// yenisini "already in use" ile reddeder (Windows ve Android'deki OwnRestart ile aynı kural; #1862, CS-8NTKPU: iki geçişte
+/// 14 + 22 sn görüntü yoktu).
+///
+/// Kullanıcı günlüklerinde akış kapandıktan sonraki ilk oturum isteği: 2-4 sn sonra 43 istekten 38'i, 6-7 sn sonra 10
+/// istekten 8'i reddedildi; 8 sn ve sonrasında 69 isteğin hiçbiri reddedilmedi. Bu yüzden `releaseDelay` beklenir;
+/// bağlanmadan önceki PS5 araması 2 sn sürdüğü için istek ~8. saniyede gider.
+///
+/// Yine de reddedilirse en çok `maxQuickRetries` kez `quickRetryDelay` sn sonra denenir (aramayla ~5 sn arayla). Sonra
+/// Uzaktan Oynatma'yı gerçekten başka bir cihaz kullanıyordur: `ReconnectPolicy`'nin 8, 16, 32 sn'lik beklemesi başlar.
+struct OwnRestart {
+    /// Kendi kapatmamızdan sonra bağlanmayı denemeden önceki bekleme (sn).
+    static let releaseDelay = 6
+    /// Kendi kapatmamızdan sonra "already in use" gelince kısa bekleme (sn).
+    static let quickRetryDelay = 3
+    static let maxQuickRetries = 2
+
+    /// Günlük satırları (Windows ve Android'de aynı biçim).
+    static var waitingLine: String {
+        "PS5 oturumu: kendi kapattığımız oturumu PS5 bıraksın diye \(releaseDelay) sn sonra yeniden bağlanılıyor"
+    }
+    static var retryLine: String {
+        "PS5 oturumu: PS5 kendi kapattığımız oturumu henüz bırakmadı; \(quickRetryDelay) sn sonra yeniden denenecek"
+    }
+
+    private var quickRetriesLeft = 0
+
+    /// Oturumu yeniden kurmak için kapattık; bağlanmadan önce kaç saniye bekleneceği.
+    mutating func began() -> Int {
+        quickRetriesLeft = Self.maxQuickRetries
+        return Self.releaseDelay
+    }
+
+    /// "Already in use" geldi: kendi kapatmamızın ardındansa kısa bekleme (sn); değilse nil (bugünkü bekleme).
+    mutating func inUseDelay() -> Int? {
+        guard quickRetriesLeft > 0 else { return nil }
+        quickRetriesLeft -= 1
+        return Self.quickRetryDelay
+    }
+
+    /// Bağlandı ya da başka nedenle koptu: "already in use" artık kendi kapatmamızdan değildir.
+    mutating func reset() { quickRetriesLeft = 0 }
 }
 
 /// Dinlenme modundaki PS5 uyandırılsın mı (Android ve Windows'taki WakePolicy ile aynı kural).
@@ -292,16 +343,21 @@ struct QualityFallback {
 /// 720p'ye geçilir (Windows ve Android'deki DecoderFallback ile aynı kural).
 ///
 /// chiaki-stream-recovery.patch akışta sorun olan her ~5 sn'yi tek satırla yazar ("Video in the last …"); sağlıklı süreler
-/// yazılmaz. Art arda gelen satırlar en az `window` kapsadığında gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve
-/// FEC onarımı tutmayan kare (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür: `QualityFallback.lower()` ile 720p istenir
-/// ve oturum bir kez yeniden kurulur. Ağ kaybı kopma kuralına kalır. Çözücü türü ve sırası değişmez.
+/// yazılmaz. Art arda gelen satırların son `window` süresinde gelen karelerin %20'sinden fazlası çözücüce reddedilmişse ve
+/// FEC onarımı tutmayan kare (ağ kaybı) %2'yi geçmiyorsa sorun ağ değil çözücüdür. Bu sürerken (`strained`) uygulama önce
+/// otomatik ekran yazısı bulucusunu seyreltir (`ScreenTextDetector.pace`; kesinti yok).
+///
+/// Çözücü `sustained` boyunca aralıksız zorlanırsa `QualityFallback.lower()` ile 720p istenir ve oturum bir kez yeniden
+/// kurulur; bu ~10 sn görüntüsüzlük demektir (`OwnRestart`). Eskiden tek `window` yetiyordu (#1862, CS-8NTKPU): 10 sn'lik
+/// sıkışma için ~36 sn görüntü kesildi, aynı oturum sonra 33 dk 1080p'de sorunsuz sürdü. Kullanıcı günlüklerindeki geçici
+/// sıkışmalar 10-15 sn, sürekli reddeden cihazlarınki (CS-55WBMD, CS-NYQ2CP) 145 sn ve üstü sürüyor. Ağ kaybı kopma kuralına
+/// kalır. Çözücü türü ve sırası değişmez.
 ///
 /// 720p her zaman çare değil (#1803, CS-NYQ2CP Galaxy S7 Edge): darboğaz yalnız çözücü değil de işlemcinin tamamıysa (kare
-/// başına iş, ekran yazısı bulucu, yazı tanıma, ısınma) 720p'de ulaşan kare oranı %81'den %41'e düştü. Bu yüzden geçişten
-/// önceki `baseline` süresinin ulaşan kare oranı saklanır; 720p oturumu bağlandıktan `probation` sonra oran bundan iyi
-/// değilse (`judge`) 1080p'ye dönülür ve bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
-///
-/// Aynı ölçüt sürerken (`strained`) uygulama otomatik ekran yazısı bulucusunu seyreltir (`ScreenTextDetector.pace`).
+/// başına iş, ekran yazısı bulucu, yazı tanıma, ısınma) 720p de zorlanır. Bu yüzden 1080p'nin zorlandığı sürede ulaşan kare
+/// oranı saklanır ve 720p oturumu bağlandıktan `probation` sonra karşılaştırılır (`judge`). Dönüş ikinci bir ~10 sn'lik
+/// kesintidir: yalnız 720p en az `meaningfulShare` kadar kötüyse (kayıp yaklaşık bir dakikada geri kazanılır) 1080p'ye
+/// dönülür; fark yoksa 720p'de kalınır. Bu çeviride bir daha denenmez. Satır yazılmayan süre sağlıklı sayılır.
 struct DecoderFallback {
     static let window: TimeInterval = 10
     /// Satırların süreleri ölçüm aralığından birkaç ms kısa ya da uzun olabilir (5005 + 5004 ms).
@@ -312,10 +368,14 @@ struct DecoderFallback {
     static let maxFecShare = 0.02
     /// Bundan az kare gelen pencerede karar verilmez (akış neredeyse durmuş: görüntü bekçisinin işi).
     static let minFrames = 60
-    /// Geçişten önceki ulaşan kare oranı bu kadar geriye bakılarak ölçülür.
-    static let baseline: TimeInterval = 60
+    /// Çözücü bu kadar süre aralıksız zorlanınca 720p'ye geçilir.
+    static let sustained: TimeInterval = 30
+    /// Satırlar en çok bu kadar saklanır (ulaşan kare oranı).
+    static let historyKept: TimeInterval = 60
     /// 720p oturumu bağlandıktan bu kadar sonra ulaşan kare oranı geçiş öncesiyle karşılaştırılır.
-    static let probation: TimeInterval = 12
+    static let probation: TimeInterval = 30
+    /// 720p ile 1080p arasında anlamlı sayılan ulaşan kare oranı farkı.
+    static let meaningfulShare = 0.10
     /// Son kötü ölçümden bu kadar sonra yeni satır gelmediyse (akış sağlıklı) çözücü zorlanmıyor sayılır.
     static let strainHold: TimeInterval = 7
 
@@ -337,7 +397,8 @@ struct DecoderFallback {
     struct Judgement: Equatable {
         var before: Double
         var after: Double
-        var keep: Bool
+        var keep: Bool { before - after < DecoderFallback.meaningfulShare }
+        var helped: Bool { after - before >= DecoderFallback.meaningfulShare }
     }
 
     private static let pattern = try! NSRegularExpression(
@@ -365,19 +426,23 @@ struct DecoderFallback {
     /// 720p denemesinin sonucu (Windows ve Android'de aynı biçim).
     static func line(_ judgement: Judgement) -> String {
         let shares = "ulaşan kare %\(percent(judgement.before)) → %\(percent(judgement.after))"
-        return judgement.keep ? "PS5: 720p çözücüyü rahatlattı (\(shares)), 720p'de kalınıyor"
-            : "PS5: 720p çözücüyü rahatlatmadı (\(shares)), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek"
+        guard judgement.keep else {
+            return "PS5: 720p çözücüyü rahatlatmadı (\(shares)), 1080p'ye dönülüyor; bu çeviride yeniden denenmeyecek"
+        }
+        return judgement.helped ? "PS5: 720p çözücüyü rahatlattı (\(shares)), 720p'de kalınıyor"
+            : "PS5: 720p belirgin fark yapmadı (\(shares)), yeni kesinti olmasın diye 720p'de kalınıyor"
     }
 
     private static func percent(_ share: Double) -> Int { Int((share * 100).rounded()) }
 
     /// Art arda gelen (arada sağlıklı süre olmayan) satırlar: geçiş ve zorlanma ölçütü.
     private var entries: [(at: Date, stats: VideoStats)] = []
-    /// Bu oturumun son `baseline` süresindeki bütün satırlar: ulaşan kare oranı.
+    /// Bu oturumun son `historyKept` süresindeki bütün satırlar: ulaşan kare oranı.
     private var history: [(at: Date, stats: VideoStats)] = []
-    private var sessionStart: Date?
     private var strainedAt: Date?
-    /// Geçişten önceki ulaşan kare oranı (geçilmediyse nil).
+    /// Aralıksız zorlanmanın başladığı an (zorlanmıyorsa nil).
+    private var strainedSince: Date?
+    /// Geçişten önce, 1080p zorlanırken ulaşan kare oranı (geçilmediyse nil).
     private var before: Double?
     /// 720p oturumunun bağlandığı an (değerlendirme bekliyorsa).
     private var probationFrom: Date?
@@ -390,8 +455,8 @@ struct DecoderFallback {
     mutating func connected(at now: Date = Date()) {
         entries.removeAll()
         history.removeAll()
-        sessionStart = now
         strainedAt = nil
+        strainedSince = nil
         if switched, !judged, before != nil { probationFrom = now }
     }
 
@@ -402,8 +467,11 @@ struct DecoderFallback {
     /// sayılarla döner, yalnız bir kez.
     mutating func report(_ stats: VideoStats, at now: Date = Date(), canSwitch: Bool = true) -> Verdict? {
         history.append((now, stats))
-        history.removeAll { now.timeIntervalSince($0.at) >= Self.baseline }
-        if let last = entries.last, now.timeIntervalSince(last.at) - stats.elapsed > Self.gap { entries.removeAll() }
+        history.removeAll { now.timeIntervalSince($0.at) >= Self.historyKept }
+        if let last = entries.last, now.timeIntervalSince(last.at) - stats.elapsed > Self.gap {
+            entries.removeAll()
+            strainedSince = nil
+        }
         entries.append((now, stats))
         var covered = entries.reduce(0) { $0 + $1.stats.elapsed }
         while entries.count > 1, covered - entries[0].stats.elapsed >= Self.window {
@@ -416,11 +484,13 @@ struct DecoderFallback {
         let falling = frames >= Self.minFrames && Double(refused) > Double(frames) * Self.refusedShare
             && Double(fec) <= Double(frames) * Self.maxFecShare
         strainedAt = falling ? now : nil
-        guard falling, !switched, canSwitch else { return nil }
+        strainedSince = falling ? strainedSince ?? now.addingTimeInterval(-covered) : nil
+        guard let since = strainedSince, !switched, canSwitch,
+              now.timeIntervalSince(since) >= Self.sustained - Self.windowSlack else { return nil }
         switched = true
-        let from = max(sessionStart ?? .distantPast, now.addingTimeInterval(-Self.baseline))
-        before = deliveredShare(from: from, to: now)
-        return Verdict(refused: refused, frames: frames)
+        before = deliveredShare(from: max(since, now.addingTimeInterval(-Self.historyKept)), to: now)
+        let strain = history.filter { $0.at > since }
+        return Verdict(refused: strain.reduce(0) { $0 + $1.stats.refused }, frames: strain.reduce(0) { $0 + $1.stats.frames })
     }
 
     /// Çözücü şu an yetişemiyor mu (son `window` içinde aynı ölçüt; satır gelmeyince `strainHold` sonra biter).
@@ -429,15 +499,14 @@ struct DecoderFallback {
         return now.timeIntervalSince(strainedAt) <= Self.strainHold
     }
 
-    /// 720p oturumu `probation` sürdüyse bir kez değerlendirilir: ulaşan kare oranı geçiş öncesinden iyi değilse
+    /// 720p oturumu `probation` sürdüyse bir kez değerlendirilir: ulaşan kare oranı zorlanan 1080p'den belirgin kötüyse
     /// `keep` false (1080p'ye dönülür). Henüz zamanı gelmediyse ya da değerlendirildiyse nil.
     mutating func judge(at now: Date = Date()) -> Judgement? {
         guard let start = probationFrom, let baseline = before, !judged,
               now.timeIntervalSince(start) >= Self.probation else { return nil }
         judged = true
         probationFrom = nil
-        let after = deliveredShare(from: start, to: now)
-        return Judgement(before: baseline, after: after, keep: after > baseline)
+        return Judgement(before: baseline, after: deliveredShare(from: start, to: now))
     }
 
     /// `from`…`to` aralığında ulaşan kare oranı: satırların kapsadığı süre kendi oranıyla, satır yazılmayan süre sağlıklı
@@ -929,6 +998,8 @@ public final class StreamSession: @unchecked Sendable {
     public var decodeBacklog: Int { backlogLock.withLock { backlog } }
     private var throttle = FrameThrottle(minInterval: 1.0 / 20)
     private var policy = ReconnectPolicy()
+    /// Oturumu biz yeniden kurunca PS5'in eskisini bırakması beklenir (yalnız `queue`).
+    private var ownRestart = OwnRestart()
     /// Dinlenmedeki PS5 yalnız çeviri başlarken uyandırılır (yalnız `queue`).
     private var wakePolicy = WakePolicy()
     /// Bağlantı sık koparsa görüntü 720p'ye düşürülür (yalnız `queue`).
@@ -973,6 +1044,7 @@ public final class StreamSession: @unchecked Sendable {
         let current = bump(running: true)
         queue.async { [weak self] in
             self?.policy.reset()
+            self?.ownRestart.reset()
             self?.wakePolicy.reset()
             self?.crashLimit.reset()
             self?.retryLimit.reset()
@@ -1195,6 +1267,7 @@ public final class StreamSession: @unchecked Sendable {
             queue.async { [weak self] in
                 guard let self, self.box?.generation == eventGeneration else { return }
                 self.policy.connected()
+                self.ownRestart.reset()
                 self.wakePolicy.streamed()
                 self.crashLimit.reset()
                 if let line = self.retryLimit.cameBackLine() { RemotePlayLog.write(line) }
@@ -1309,8 +1382,7 @@ public final class StreamSession: @unchecked Sendable {
            let verdict = decoderFallback.report(stats, at: now, canSwitch: !quality.lowered) {
             _ = quality.lower()
             RemotePlayLog.write(DecoderFallback.line(verdict))
-            closeBox(why: "çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
-            if let next = renew(current) { connect(next) }
+            restart(current, why: "çözücü yetişemiyor; oturum 720p ile yeniden kuruluyor")
             return true
         }
         setDecoderStrained(decoderFallback.strained(at: now))
@@ -1318,8 +1390,7 @@ public final class StreamSession: @unchecked Sendable {
             RemotePlayLog.write(DecoderFallback.line(judgement))
             if !judgement.keep {
                 quality.raise()
-                closeBox(why: "720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor")
-                if let next = renew(current) { connect(next) }
+                restart(current, why: "720p çözücüyü rahatlatmadı; oturum 1080p ile yeniden kuruluyor")
                 return true
             }
         }
@@ -1351,6 +1422,30 @@ public final class StreamSession: @unchecked Sendable {
         return strainedNow
     }
 
+    /// Oturum kendi isteğimizle kapatılır ve PS5 eskisini bırakınca (`OwnRestart`) yeniden açılır.
+    private func restart(_ current: Int, why: String) {
+        closeBox(why: why)
+        policy.restarted()
+        guard let next = renew(current) else { return }
+        let delay = ownRestart.began()
+        RemotePlayLog.write(OwnRestart.waitingLine)
+        emit(.connecting)
+        queue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self] in self?.connect(next) }
+    }
+
+    /// Kendi kapatmamızdan hemen sonra gelen "already in use": kısa süre sonra yeniden denenir; ekranda "bağlanıyor" kalır,
+    /// `ReconnectPolicy` büyümez. Kısa deneme kurulduysa true.
+    private func retryAfterOwnRestart(_ current: Int, reason: DisconnectReason) -> Bool {
+        guard reason == .inUse else {
+            ownRestart.reset()
+            return false
+        }
+        guard isCurrent(current), let delay = ownRestart.inUseDelay() else { return false }
+        RemotePlayLog.write(OwnRestart.retryLine)
+        queue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self] in self?.connect(current) }
+        return true
+    }
+
     /// Akış sürerken bağlantı koptu: sık oluyorsa sonraki oturumlar 720p açılır.
     private func noteDrop() {
         guard quality.dropped() else { return }
@@ -1362,6 +1457,7 @@ public final class StreamSession: @unchecked Sendable {
         // Başlatılamamış kutunun join edilecek iş parçacığı yok; yalnız belleği bırakılır.
         if let failed, !initialized { failed.markUnused() }
         NetworkLoad.shared.retry()
+        if retryAfterOwnRestart(current, reason: reason) { return }
         let classified = search.classify(reason, host: console.host)
         let step = retryLimit.next(after: classified, running: isCurrent(current),
                                    baseDelay: policy.nextDelay(inUse: reason == .inUse))
