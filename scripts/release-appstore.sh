@@ -64,7 +64,9 @@ fi
 if [[ "$3" == --unsigned ]]; then python3 scripts/fetch-packs.py; else python3 scripts/fetch-packs.py --require; fi
 
 if [[ "$PLATFORM" == ios ]]; then
-  # Remote Play kütüphanesinin iPhone dilimi gerekir (scripts/build-chiaki-ios.sh).
+  # Remote Play kütüphanesinin iPhone dilimi gerekir. Eskiden yalnız var mı diye bakılıyordu: bu Mac'te 21 Kasım'da
+  # derlenen dilim, sonradan eklenen yamalar (#1585, #1773) olmadan 1.0.33 (80) dahil iPhone sürümlerine girdi.
+  SLICES=iphoneos ./scripts/build-chiaki-ios.sh --if-changed
   [[ -d third-party/build/CChiaki.xcframework/ios-arm64 ]] || { echo "CChiaki.xcframework'te iOS dilimi yok: scripts/build-chiaki-ios.sh"; exit 1; }
   (cd couchsubs-ios && xcodegen generate --quiet)
   # Telefondan kurulan TV paketleri kaynaktaki TV uygulamasıyla aynı sürümde olmalı (scripts/ios-tv-packages.sh derleme
@@ -86,6 +88,8 @@ else
   # Mac App Store sürümü evrensel: Remote Play kütüphanesi, TV kurulum yardımcısı ve ses motoru iki mimariyi içermeli.
   # Xcode 27'nin lipo'su -verify_arch'ta tek mimari kabul ediyor; mimariler ayrı ayrı denetlenir.
   universal() { [[ -f "$1" ]] && lipo "$1" -verify_arch arm64 && lipo "$1" -verify_arch x86_64; }
+  MAC_SLICE=(third-party/build/CChiaki.xcframework/macos-*/libCChiaki.a(N))
+  if universal "${MAC_SLICE[1]}"; then ./scripts/build-chiaki-macos.sh --if-changed; else ./scripts/build-chiaki-macos.sh; fi
   MAC_SLICE=(third-party/build/CChiaki.xcframework/macos-*/libCChiaki.a(N))
   universal "${MAC_SLICE[1]}" || { echo "CChiaki macOS dilimi evrensel değil: scripts/build-chiaki-macos.sh"; exit 1; }
   universal dist/tv-helper/couchsubs-tv-helper || { echo "dist/tv-helper evrensel değil: scripts/build-tv-helper.sh (Microsoft .NET SDK ile)"; exit 1; }

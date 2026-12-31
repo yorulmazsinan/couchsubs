@@ -8,7 +8,8 @@ on:
   push:
     branches: [main, "feat/android-*"]
     # tv-webos ve tv-tizen: telefondan kurulum için uygulamaya gömülen Samsung paketi bunlardan derlenir.
-    paths: ["couchsubs-android/**", "design/yeni-arayuz/**", "core/Sources/CouchSubsCore/Resources/**", "scripts/fetch-packs.py", "tv-webos/**", "tv-tizen/**", ".github/workflows/android-app.yml"]
+    # third-party: libchiaki ve yamaları yerel kitaplığa kaynaktan derlenir (scripts/patch-chiaki.sh).
+    paths: ["couchsubs-android/**", "design/yeni-arayuz/**", "core/Sources/CouchSubsCore/Resources/**", "scripts/fetch-packs.py", "tv-webos/**", "tv-tizen/**", "third-party/chiaki-ng", "third-party/patches/**", ".github/workflows/android-app.yml"]
   workflow_dispatch:
 
 jobs:

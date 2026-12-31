@@ -1,0 +1,142 @@
+diff --git a/lib/include/chiaki/takion.h b/lib/include/chiaki/takion.h
+index 16bad782..0a5e4198 100644
+--- a/lib/include/chiaki/takion.h
++++ b/lib/include/chiaki/takion.h
+@@ -180,6 +180,11 @@ typedef struct chiaki_takion_t
+ 
+ 	ChiakiKeyState key_state;
+ 
++	// Highest key_pos of the authenticated video [0] and audio [1] packets, see takion_av_packet_is_stale()
++	uint64_t av_key_pos_max[2];
++	uint64_t stale_av_log_ms; // when ignored stale packets were last logged, 0: not yet
++	uint32_t stale_av_count; // ignored since then
++
+ 	bool enable_dualsense;
+ } ChiakiTakion;
+ 
+diff --git a/lib/include/chiaki/videoreceiver.h b/lib/include/chiaki/videoreceiver.h
+index a340b5d5..04c3807c 100644
+--- a/lib/include/chiaki/videoreceiver.h
++++ b/lib/include/chiaki/videoreceiver.h
+@@ -10,6 +10,7 @@
+ #include "frameprocessor.h"
+ #include "bitstream.h"
+ #include "thread.h"
++#include "time.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+@@ -30,6 +31,8 @@ typedef struct chiaki_video_receiver_t
+ 	int32_t frame_index_prev_complete; // last frame that has been completely decoded
+ 	ChiakiFrameProcessor frame_processor;
+ 	ChiakiPacketStats *packet_stats;
++	uint64_t old_packets_log_ms; // when packets of old frames were last logged, 0: not yet
++	uint32_t old_packets; // received since then
+ 
+ 	int32_t frames_lost;
+ 	int32_t frames_lost_total;
+diff --git a/lib/src/takion.c b/lib/src/takion.c
+index 38f9f5df..911ecbba 100644
+--- a/lib/src/takion.c
++++ b/lib/src/takion.c
+@@ -221,6 +221,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
+ 		return ret;
+ 	takion->key_pos_local = 0;
+ 	takion->gkcrypt_remote = NULL;
++	takion->av_key_pos_max[0] = takion->av_key_pos_max[1] = 0;
++	takion->stale_av_log_ms = 0;
++	takion->stale_av_count = 0;
+ 	takion->cb = info->cb;
+ 	takion->cb_user = info->cb_user;
+ 	takion->a_rwnd = TAKION_A_RWND;
+@@ -1215,6 +1218,49 @@ static ChiakiErrorCode takion_recv(ChiakiTakion *takion, uint8_t *buf, size_t *b
+ 	return CHIAKI_ERR_SUCCESS;
+ }
+ 
++// How far (in bytes of key stream) an AV packet may be behind the newest one of its kind. 1 MB is 0.56 s at 15 Mbit/s,
++// the highest bitrate of the presets, and about 700 full packets: the video queue holds 64 packets and waits 16 ms, so
++// it drops anything that late anyway and nothing usable is lost. It is also far below the 32768 packets from which on
++// an old packet_index or frame_index looks new: whatever still passes is recognized as old by its index.
++#define TAKION_AV_STALE_KEY_POS_BYTES 0x100000
++#define TAKION_AV_STALE_LOG_INTERVAL_MS 5000
++
++/**
++ * Whether an authenticated packet is an AV packet from long ago (seen: 1.5 GB of key stream, about 23 minutes) that the
++ * network delivered now. packet_index and frame_index have 16 bits, so such a packet can look like it is thousands of
++ * packets ahead: the video queue and the video receiver would move on to it and then drop the whole live stream as
++ * old until the indices catch up, a frozen picture for seconds up to minutes (CouchSubs GitHub #1862). key_pos has 64
++ * bits here and only grows while connected, so it tells old from new. Video and audio are compared separately: a
++ * network that delivers audio first must not make the video waiting behind it look stale.
++ */
++static bool takion_av_packet_is_stale(ChiakiTakion *takion, uint8_t base_type, uint64_t key_pos)
++{
++	if(base_type != TAKION_PACKET_TYPE_VIDEO && base_type != TAKION_PACKET_TYPE_AUDIO)
++		return false;
++
++	bool is_video = base_type == TAKION_PACKET_TYPE_VIDEO;
++	uint64_t *key_pos_max = &takion->av_key_pos_max[is_video ? 0 : 1];
++	if(key_pos >= *key_pos_max)
++	{
++		*key_pos_max = key_pos;
++		return false;
++	}
++	if(*key_pos_max - key_pos <= TAKION_AV_STALE_KEY_POS_BYTES)
++		return false;
++
++	takion->stale_av_count++;
++	uint64_t now_ms = chiaki_time_now_monotonic_ms();
++	if(!takion->stale_av_log_ms || now_ms - takion->stale_av_log_ms >= TAKION_AV_STALE_LOG_INTERVAL_MS)
++	{
++		CHIAKI_LOGW(takion->log, "Takion ignored a stale %s packet: key pos %#llx, %llu bytes behind (%u ignored since the last line)",
++			is_video ? "video" : "audio", (unsigned long long)key_pos, (unsigned long long)(*key_pos_max - key_pos),
++			(unsigned int)takion->stale_av_count);
++		takion->stale_av_log_ms = now_ms;
++		takion->stale_av_count = 0;
++	}
++	return true;
++}
++
+ static ChiakiErrorCode takion_handle_packet_mac(ChiakiTakion *takion, uint8_t base_type, uint8_t *buf, size_t buf_size)
+ {
+ 	if(!takion->gkcrypt_remote)
+@@ -1247,6 +1293,9 @@ static ChiakiErrorCode takion_handle_packet_mac(ChiakiTakion *takion, uint8_t ba
+ 		return CHIAKI_ERR_INVALID_MAC;
+ 	}
+ 
++	if(takion_av_packet_is_stale(takion, base_type, key_pos))
++		return CHIAKI_ERR_INVALID_DATA;
++
+ 	chiaki_key_state_commit(&takion->key_state, key_pos);
+ 
+ 	return CHIAKI_ERR_SUCCESS;
+diff --git a/lib/src/videoreceiver.c b/lib/src/videoreceiver.c
+index ed3cc76f..e3d7f032 100644
+--- a/lib/src/videoreceiver.c
++++ b/lib/src/videoreceiver.c
+@@ -47,6 +47,8 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
+ 
+ 	chiaki_frame_processor_init(&video_receiver->frame_processor, video_receiver->log);
+ 	video_receiver->packet_stats = packet_stats;
++	video_receiver->old_packets_log_ms = 0;
++	video_receiver->old_packets = 0;
+ 
+ 	video_receiver->frames_lost = 0;
+ 	video_receiver->frames_lost_total = 0;
+@@ -119,7 +121,16 @@ CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_re
+ 	if(video_receiver->frame_index_cur >= 0
+ 		&& chiaki_seq_num_16_lt(frame_index, (ChiakiSeqNum16)video_receiver->frame_index_cur))
+ 	{
+-		CHIAKI_LOGW(video_receiver->log, "Video Receiver received old frame packet");
++		// at most one line every 5 s: one per packet was 742 lines in 6 s and pushed everything else out of the log
++		video_receiver->old_packets++;
++		uint64_t now_ms = chiaki_time_now_monotonic_ms();
++		if(!video_receiver->old_packets_log_ms || now_ms - video_receiver->old_packets_log_ms >= 5000)
++		{
++			CHIAKI_LOGW(video_receiver->log, "Video Receiver received old frame packet: frame %u, current frame %d (%u since the last line)",
++				(unsigned int)frame_index, (int)video_receiver->frame_index_cur, (unsigned int)video_receiver->old_packets);
++			video_receiver->old_packets_log_ms = now_ms;
++			video_receiver->old_packets = 0;
++		}
+ 		return;
+ 	}
+ 

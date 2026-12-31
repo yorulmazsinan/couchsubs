@@ -11,6 +11,7 @@
 # Gerekenler: Xcode, Homebrew ile cmake ninja protobuf (protoc). İnternet (kaynak arşivleri).
 # Ayarlar: CHIAKI_SRC (chiaki-ng ağacı; varsayılan third-party/chiaki-ng), JOBS (paralel iş, varsayılan 4),
 #          SLICES ("iphoneos iphonesimulator").
+# --if-changed: chiaki-ng, yamalar ve bu betik değişmediyse (dilimin source.sha256 damgası) o dilim yeniden derlenmez.
 set -e
 cd "${0:A:h}/.."
 
@@ -36,6 +37,16 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 MIN="13.0"
 OPENSSL_VERSION="3.5.4"
 JSONC_TAG="json-c-0.18-20240915"
+HASH=$("$ROOT/scripts/chiaki-source-hash.sh" scripts/build-chiaki-ios.sh)
+if [[ "$1" == --if-changed ]]; then
+  changed=()
+  for sdk in $SLICES; do
+    stamp="$ROOT/third-party/build/ios-$sdk/source.sha256"
+    [[ -f "$stamp" && "$(<"$stamp")" == "$HASH" ]] || changed+=("$sdk")
+  done
+  (( ${#changed} )) || { echo "libchiaki güncel: $SLICES"; exit 0; }
+  SLICES=($changed)
+fi
 PROTOC="${PROTOC:-$(command -v protoc)}"
 [[ -x "$PROTOC" ]] || { echo "HATA: protoc yok (brew install protobuf)" >&2; exit 1; }
 
@@ -160,3 +171,4 @@ for sdk in $SLICES; do
 done
 
 "$ROOT/scripts/make-cchiaki-xcframework.sh"
+for sdk in $SLICES; do print -r -- "$HASH" > "$ROOT/third-party/build/ios-$sdk/source.sha256"; done

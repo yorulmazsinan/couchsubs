@@ -12,6 +12,7 @@
 # Gerekenler: Xcode, Homebrew ile cmake ninja. İnternet (kaynak arşivleri ve Python protobuf paketi).
 # Ayarlar: CHIAKI_SRC (chiaki-ng ağacı; varsayılan third-party/chiaki-ng), JOBS (paralel iş, varsayılan 4),
 #          MAC_ARCHS ("arm64 x86_64").
+# --if-changed: chiaki-ng, yamalar ve bu betik değişmediyse (third-party/build/macos/source.sha256) yeniden derlenmez.
 set -e
 cd "${0:A:h}/.."
 
@@ -32,6 +33,11 @@ check_nanopb_prefix() {
   done
 }
 ARCHS=(${=MAC_ARCHS:-arm64 x86_64})
+HASH=$("$ROOT/scripts/chiaki-source-hash.sh" scripts/build-chiaki-macos.sh)
+if [[ "$1" == --if-changed && -f "$OUT/source.sha256" && "$(<"$OUT/source.sha256")" == "$HASH" ]]; then
+  echo "libchiaki güncel: macOS"
+  exit 0
+fi
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 # En eski desteklenen macOS (mac/project.yml ile aynı). Hiçbir parça bundan yenisini istememeli; isterse uygulama eski
 # macOS'ta açılışta kapanır (macOS 27'de derlenen Homebrew libevent'i 27'de gelen pipe2'yi çağırıyordu).
@@ -166,4 +172,5 @@ if nm -u "$OUT"/lib/*.a 2>/dev/null | grep -qx "_pipe2"; then echo "HATA: pipe2 
 
 # Swift'ten "import CChiaki" ile kullanılmak üzere XCFramework (varsa iOS dilimleri de girer; bkz. build-chiaki-ios.sh).
 "$ROOT/scripts/make-cchiaki-xcframework.sh"
+print -r -- "$HASH" > "$OUT/source.sha256"
 ls "$OUT/lib"

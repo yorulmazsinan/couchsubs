@@ -41,7 +41,8 @@ yalnız **iç TestFlight** içindir; dış test, inceleme ve yayın App Store Co
   Remote Play'in standart AES'i); soru her yüklemede sorulmaz. Mac App Store sürümünde henüz yazılmadı, orada soru
   App Store Connect › TestFlight'ta yanıtlanır (bkz. Riskler).
 
-Mac App Store arşivinden önce gerekenler (dist/ gitignore'dadır):
+Mac App Store arşivinden önce gerekenler (dist/ gitignore'dadır). `CChiaki.xcframework` dilimlerini `release-appstore.sh`
+chiaki-ng ya da `third-party/patches` değiştiyse kendisi yeniden derler (dilimin `source.sha256` damgası):
 
 | Dosya | Nasıl |
 |---|---|

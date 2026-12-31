@@ -13,11 +13,11 @@ setopt pipefail
 cd "${0:A:h}/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
-# Eski (yalnız Apple Silicon) Remote Play kütüphanesi varsa evrensel olarak yeniden derlenir.
+# Remote Play kütüphanesi yoksa, eskiyse (yalnız Apple Silicon) ya da chiaki-ng veya yamaları değiştiyse derlenir.
 # Xcode 27'nin lipo'su -verify_arch'ta tek mimari kabul ediyor (ikisi birden her zaman "yok" diyordu); ayrı ayrı denetlenir.
 universal() { [[ -f "$1" ]] && lipo "$1" -verify_arch arm64 && lipo "$1" -verify_arch x86_64; }
 MAC_SLICE=(third-party/build/CChiaki.xcframework/macos-*/libCChiaki.a(N))
-universal "${MAC_SLICE[1]}" || ./scripts/build-chiaki-macos.sh
+if universal "${MAC_SLICE[1]}"; then ./scripts/build-chiaki-macos.sh --if-changed; else ./scripts/build-chiaki-macos.sh; fi
 
 # Uygulamayla gelen oyun paketleri depoda değil: özel R2'den (PACKS_R2_* ya da ~/.config/couchsubs/packs.env).
 python3 scripts/fetch-packs.py --require
