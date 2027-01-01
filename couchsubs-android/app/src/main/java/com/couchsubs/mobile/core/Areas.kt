@@ -1255,6 +1255,18 @@ class RegionWatcher(
                 portraitTwin = move(paint.portraitTwin))
         }
 
+        /** [rejectedAt]: kesik okunan alanda bundan kısa süredir yerinde duran karo reddedilmez. */
+        const val CUT_SETTLE_MS = 1000L
+
+        /**
+         * Reddin sayılacağı kare zamanı ([onAutoRejected]). Haritada satırı alanın kenarında kesik okunan alan
+         * ([cutAtAreaEdge]) [CUT_SETTLE_MS] öncesinden sayılır: görev kartı belirirken karoları ayrı ayrı duruluyor, yarım alanda
+         * okunan satırlar atılınca kartın o parçası reddediliyor, kalanı da hep kesik okunup kartın açıklaması hiç çevrilmiyordu
+         * (CS-4RTRJH). Mac/iPhone ve Windows aynı.
+         */
+        internal fun rejectedAt(tally: ReadTally, map: Boolean, readAt: Long?): Long? =
+            if (map && tally.count("kenar") > 0) readAt?.minus(CUT_SETTLE_MS) else readAt
+
         /** [cutAtAreaEdge] payı (karo genişliği cinsinden). */
         const val AREA_EDGE_TILES = 0.25
 
@@ -1817,6 +1829,8 @@ class RegionWatcher(
          * tur daha geçerse bildirilir (Mac/iPhone ve Windows'ta aynı okumanın kararlı sayılıp reddedilmesi).
          */
         var rejectPending = false
+        /** Bekleyen reddin sayılacağı kare zamanı ([rejectedAt]). */
+        var rejectAt: Long? = null
         var lastRead: String? = null
         var candidate: Candidate? = null
         var shown = ""
@@ -2545,7 +2559,7 @@ class RegionWatcher(
                 ownYield.reject(area.id, clock())
                 // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
                 synchronized(mapWatch) { mapWatch.release(area.id) }
-                onAutoRejected?.invoke(area.id, state.readAt)
+                onAutoRejected?.invoke(area.id, state.rejectAt)
                 return
             }
             state.candidate?.let {
@@ -2754,6 +2768,7 @@ class RegionWatcher(
                     state.holds = 0
                     state.candidate = null
                     state.rejectPending = true
+                    state.rejectAt = rejectedAt(candidate.tally, map, state.readAt)
                     ownYield.read(area.id, emptyList(), clock())
                     clearIfUnsteady(candidate, area, state, before, crop.signature, started)
                     return
@@ -2765,7 +2780,7 @@ class RegionWatcher(
                 ownYield.reject(area.id, clock())
                 // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
                 synchronized(mapWatch) { mapWatch.release(area.id) }
-                onAutoRejected?.invoke(area.id, state.readAt)
+                onAutoRejected?.invoke(area.id, rejectedAt(candidate.tally, map, state.readAt))
                 return
             }
             val plain = candidate

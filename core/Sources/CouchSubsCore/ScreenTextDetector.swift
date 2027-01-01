@@ -1109,17 +1109,31 @@ public final class ScreenTextDetector: @unchecked Sendable {
 
     /// Harita düzeninde panelin içindeki (karolarının en az yarısı panelde) alanın bölgesi panelin kenarında biter: bölge
     /// yazının karolarından bir karo geniş olduğu için okuma haritaya taşıyor, haritanın yer adları ("Lake Leonida",
-    /// "Draper Islan") listeye ve karta karışıyordu (#1365). Panelin dışındaki alana (görev kartı, tuş çubuğu) dokunulmaz.
-    static func clipped(_ region: CropRegion, tiles: [Int], panel: (left: Bool, width: Int)) -> CropRegion {
+    /// "Draper Islan") listeye ve karta karışıyordu (#1365). Panelin dışındaki alana (görev kartı, tuş çubuğu) dokunulmaz;
+    /// yazısı panelin kenarını aşan alana da (`crossesEdge`).
+    static func clipped(_ region: CropRegion, tiles: [Int], panel: (left: Bool, width: Int), dark: (Int) -> Bool) -> CropRegion {
         let own = tiles.filter { tile in
             let column = tile % columns
             return panel.left ? column < panel.width : column >= columns - panel.width
         }.count
-        guard !tiles.isEmpty, Double(own) >= 0.5 * Double(tiles.count) else { return region }
+        guard !tiles.isEmpty, Double(own) >= 0.5 * Double(tiles.count), !crossesEdge(tiles, panel: panel, dark: dark) else { return region }
         var region = region
         let edge = Double(panel.width) / Double(columns)
         if panel.left { region.right = min(region.right, edge) } else { region.left = max(region.left, 1 - edge) }
         return region
+    }
+
+    /// Alanın yazısı panelin kenarını aşıyor: en az iki satırda kenarın iki yanındaki karo da alanın ve dıştakinin zemini de
+    /// koyu (`dark`). Liste panelin kenarından önce biter, yanındaki yer adı açık haritadadır. GTA 6 haritasının sağındaki koyu
+    /// deniz panel sanılıyor, üstüne taşan görev kartı x 0,625'te kesilip açıklaması hiç çevrilmiyordu (CS-4RTRJH).
+    /// Windows (CrossesEdge) ve Android (crossesEdge) aynı.
+    static func crossesEdge(_ tiles: [Int], panel: (left: Bool, width: Int), dark: (Int) -> Bool) -> Bool {
+        let inner = panel.left ? panel.width - 1 : columns - panel.width
+        let outer = panel.left ? inner + 1 : inner - 1
+        let own = Set(tiles)
+        return (0..<rows).filter { row in
+            own.contains(row * columns + inner) && own.contains(row * columns + outer) && dark(row * columns + outer)
+        }.count >= 2
     }
 
     /// Harita düzeninin bulunuşu ve bitişi günlüğe bir kez yazılır (`onLog`; #1365 tanısı).
@@ -1183,7 +1197,9 @@ public final class ScreenTextDetector: @unchecked Sendable {
         let boxes = infoBox.map { [ExtraArea(id: InfoBox.areaId, name: InfoBox.areaName, region: $0)] } ?? []
         return boxes + tracked.map {
             var region = Self.region($0.cells)
-            if $0.menu, let panel { region = Self.clipped(region, tiles: $0.tiles, panel: panel) }
+            if $0.menu, let panel {
+                region = Self.clipped(region, tiles: $0.tiles, panel: panel) { tiles[$0].darkCount >= Self.samples * Self.samples / 2 }
+            }
             var area = ExtraArea(id: $0.id, name: Self.areaName, region: region, auto: true)
             area.menu = $0.menu
             area.map = $0.menu && panel != nil

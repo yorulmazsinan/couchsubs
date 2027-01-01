@@ -63,6 +63,23 @@ class MapWatchTest {
         }
     }
 
+    /**
+     * Panelin kenarını aşan yazının alanı kenarda kesilmez ([ScreenTextDetector.clipped], CS-4RTRJH); listenin alanı kesilir.
+     */
+    @Test
+    fun panelEdge() {
+        fun tiles(runs: JSONArray) = (0 until runs.length()).map { runs.getJSONArray(it) }.flatMap { run ->
+            (run.getInt(1)..run.getInt(2)).map { run.getInt(0) * ScreenTextDetector.COLUMNS + it }
+        }
+        for (item in fixture.getJSONArray("edges").objects()) {
+            val bright = tiles(item.getJSONArray("bright")).toSet()
+            val region = ScreenTextDetector.clipped(CropRegion(top = 0.2, bottom = 0.8, left = 0.1, right = 0.9), tiles(item.getJSONArray("tiles")),
+                ScreenTextDetector.MapPanel(item.getBoolean("left"), item.getInt("width"))) { it !in bright }
+            val sides = item.getJSONArray("expected").numbers()
+            assertEquals(item.getString("name"), CropRegion(top = 0.2, bottom = 0.8, left = sides[0], right = sides[1]), region)
+        }
+    }
+
     // Gerçek kare: dedektör ve izleyici birlikte
 
     private class Picture(val gray: GrayFrame, val rgb: IntArray, val width: Int, val height: Int) {
@@ -104,8 +121,9 @@ class MapWatchTest {
 
     /**
      * Kare: siyahı [black] kadar yükseltilmiş (yakalama programı) ve [patch] verilirse kartın yerine haritanın başka karoları.
+     * [sea]: sağdaki koyu deniz.
      */
-    private fun picture(image: Picture, black: Int, patch: JSONObject? = null): Picture {
+    private fun picture(image: Picture, black: Int, patch: JSONObject? = null, sea: JSONObject? = null): Picture {
         val rgb = image.rgb.copyOf()
         if (patch != null) {
             val to = patch.getJSONArray("to").numbers()
@@ -118,12 +136,36 @@ class MapWatchTest {
                     ((to[1] * h).toInt() + y) * image.width + (to[0] * w).toInt(), width)
             }
         }
+        if (sea != null) sea(rgb, image.width, image.height, sea, card = patch == null)
         if (black > 0) for (i in rgb.indices) {
             fun lift(shift: Int) = (black + ((rgb[i] shr shift) and 0xff) * (255 - black) / 255) shl shift
             rgb[i] = lift(16) or lift(8) or lift(0)
         }
         return picture(rgb, image.width, image.height)
     }
+
+    /**
+     * column karosundan sağı GTA 6 haritasının koyu denizi olur (CS-4RTRJH): keep dikdörtgenlerinin (ilki görev kartı) açık
+     * yazısı kalır, kartın zemini biraz daha açıktır; kart yokken ([card] false) yeri de denizdir.
+     */
+    private fun sea(rgb: IntArray, width: Int, height: Int, sea: JSONObject, card: Boolean) {
+        val keep = sea.getJSONArray("keep").let { list -> (0 until list.length()).map { list.getJSONArray(it).numbers() } }
+        for (y in height * 88 / 1000 until height) for (x in sea.getInt("column") * width / ScreenTextDetector.COLUMNS until width) {
+            val fx = (x + 0.5) / width
+            val fy = (y + 0.5) / height
+            val inside = keep.indexOfFirst { fx > it[0] && fx < it[2] && fy > it[1] && fy < it[3] }
+            val c = rgb[y * width + x]
+            val luma = (299 * ((c shr 16) and 0xff) + 587 * ((c shr 8) and 0xff) + 114 * (c and 0xff)) / 1000
+            if (if (inside == 0) card && luma >= 120 else inside > 0 && luma >= 150) continue
+            rgb[y * width + x] = if (inside == 0 && card) 0x1E202A else 0x161A38
+        }
+    }
+
+    /** Kartsız ([from]) ile kartlı kare arası: kart belirirken, yüzde [share]. */
+    private fun blend(from: Picture, to: Picture, share: Int): Picture = picture(IntArray(from.rgb.size) { i ->
+        fun mix(shift: Int) = ((((from.rgb[i] shr shift) and 0xff) * (100 - share) + ((to.rgb[i] shr shift) and 0xff) * share) / 100) shl shift
+        mix(16) or mix(8) or mix(0)
+    }, from.width, from.height)
 
     private fun lines(name: String): List<TextLine> =
         JSONObject(File(directory, "ocr/screen/$name.json").readText()).getJSONArray("lines").objects().filter { it.has("box") }.map { line ->
@@ -152,6 +194,9 @@ class MapWatchTest {
                 confidence = line.confidence)
         })
     }
+
+    /** Kartın belirme adımları (fade: yüzde; her biri fadeMs). */
+    private fun fade(scene: JSONObject): List<Int> = scene.optJSONArray("fade")?.numbers()?.map { it.toInt() } ?: emptyList()
 
     /** Çeviri yerine sıra numarası döner ("satır 3"); kutunun kaynağı [source]'tan okunur. */
     private class Translator : TextTranslator {
@@ -190,8 +235,8 @@ class MapWatchTest {
     )
 
     /**
-     * Karanlık oyun (1 sn), kartsız harita, kartlı harita, yeniden oyun (3 sn). Örnek 100 ms'de bir, tur 500 ms'de bir. [menus]
-     * false: Ayarlar'da "Görev ve İpuçları" seçili.
+     * Karanlık oyun (1 sn), kartsız harita, (varsa) kartın belirişi, kartlı harita, yeniden oyun (3 sn). Örnek 100 ms'de bir, tur
+     * 500 ms'de (passMs) bir. [menus] false: Ayarlar'da "Görev ve İpuçları" seçili.
      */
     private fun run(scene: JSONObject, menus: Boolean): Outcome {
         val image = load(scene.getString("frame"))
@@ -206,8 +251,13 @@ class MapWatchTest {
         }
         val black = scene.getInt("black")
         val game = picture(IntArray(image.rgb.size) { 0x0C0C0C }, image.width, image.height)
-        val stages = listOf(Triple(game, emptyList(), 1000), Triple(picture(image, black, patch), bare, scene.getInt("mapMs")),
-            Triple(picture(image, black), lines, scene.getInt("cardMs")), Triple(game, emptyList(), 3000))
+        val sea = scene.optJSONObject("sea")
+        val passMs = scene.optLong("passMs", 500)
+        val map = picture(image, black, patch, sea)
+        val card = picture(image, black, null, sea)
+        val stages = listOf(Triple(game, emptyList(), 1000), Triple(map, bare, scene.getInt("mapMs"))) +
+            fade(scene).map { share -> Triple(blend(map, card, share), if (share > 50) lines else bare, scene.getInt("fadeMs")) } +
+            listOf(Triple(card, lines, scene.getInt("cardMs")), Triple(game, emptyList(), 3000))
         val detector = ScreenTextDetector()
         val server = Server()
         val translator = Translator()
@@ -237,7 +287,7 @@ class MapWatchTest {
             val crops = HashMap<CropRegion, RegionWatcher.Crop>()
             repeat(ms / 100) {
                 val found = detector.update(sample, emptyList(), time, subtitle, listOfNotNull(own))
-                if (time % 500 == 0L) {
+                if (time % passMs == 0L) {
                     val areas = fixed + found
                     watcher.pass(areas.map { it.id }.toSet(), areas.map { it to crops.getOrPut(it.region) { crop(frame, it.region) } }, capturedAt = time)
                 }
@@ -246,7 +296,7 @@ class MapWatchTest {
                 if (holds != (held.lastOrNull()?.second ?: false)) held.add(time - 1000 to holds)
                 time += 100
             }
-            if (index == 2) texts = drawn()
+            if (index == stages.size - 2) texts = drawn()
         }
         return Outcome(menu, held, texts, drawn(), closed)
     }
@@ -339,7 +389,7 @@ class MapWatchTest {
     @Test
     fun realFrames() {
         for (scene in fixture.getJSONArray("scenes").objects()) for (menus in listOf(true, false)) {
-            val closes = scene.getLong("mapMs") + scene.getLong("cardMs")
+            val closes = scene.getLong("mapMs") + fade(scene).size * scene.optLong("fadeMs") + scene.getLong("cardMs")
             val result = run(scene, menus)
             val name = "${scene.getString("frame")} +${scene.getInt("black")} ${scene.getString("name")}, menüler $menus: menü ${result.menu}, " +
                 "bekletme ${result.held}, ${result.texts}"

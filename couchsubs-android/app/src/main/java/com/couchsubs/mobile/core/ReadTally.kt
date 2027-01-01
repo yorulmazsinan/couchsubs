@@ -23,6 +23,9 @@ class ReadTally(var read: Int = 0) {
         samples.add(if (plain.length > EXCERPT_LENGTH) plain.take(EXCERPT_LENGTH).trimEnd() + "…" else plain)
     }
 
+    /** [filter] süzgecinde atılan satır sayısı. */
+    fun count(filter: String): Int = counts[filter] ?: 0
+
     /** Süzgeçten geçerse true; geçmezse atılan satırı sayar. */
     fun keep(filter: String, text: String, kept: Boolean): Boolean {
         if (!kept) drop(filter, text)

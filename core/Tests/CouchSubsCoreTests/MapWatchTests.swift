@@ -19,18 +19,24 @@ final class MapWatchTests: XCTestCase {
         }
         struct Life: Decodable { let name: String; let steps: [Step] }
         struct Patch: Decodable { let to: [Int]; let from: [Int] }
+        struct Sea: Decodable { let column: Int; let keep: [[Double]] }
         struct Scene: Decodable {
             let name: String; let frame: String; let black: Int; let own: [Double]?; let patch: Patch
             let mapMs: Int; let cardMs: Int; let card: [String]
+            let sea: Sea?; let fade: [Int]?; let fadeMs: Int?; let passMs: Int?
         }
         struct Block: Decodable { let key: String; let box: [Double] }
         struct Appearing: Decodable { let name: String; let old: [Block]; let new: [Block]; let expected: Bool }
+        struct Edge: Decodable {
+            let name: String; let left: Bool; let width: Int; let tiles: [[Int]]; let bright: [[Int]]; let expected: [Double]
+        }
         struct LateReject: Decodable {
             let name: String; let frame: String; let black: Int; let patch: Patch; let noted: Bool
             let mapMs: Int; let rejectMs: Int; let card: [[Double]]
         }
         let lives: [Life]
         let appeared: [Appearing]
+        let edges: [Edge]
         let scenes: [Scene]
         let lateRejects: [LateReject]
     }
@@ -67,6 +73,17 @@ final class MapWatchTests: XCTestCase {
         }
         for item in try vectors().appeared {
             XCTAssertEqual(ScreenLock.appeared(blocks(item.old), blocks(item.new)), item.expected, item.name)
+        }
+    }
+
+    /// Panelin kenarını aşan yazının alanı kenarda kesilmez (`ScreenTextDetector.clipped`, CS-4RTRJH); listenin alanı kesilir.
+    func testPanelEdge() throws {
+        func tiles(_ runs: [[Int]]) -> [Int] { runs.flatMap { run in (run[1]...run[2]).map { run[0] * ScreenTextDetector.columns + $0 } } }
+        for item in try vectors().edges {
+            let bright = Set(tiles(item.bright))
+            let region = ScreenTextDetector.clipped(CropRegion(top: 0.2, bottom: 0.8, left: 0.1, right: 0.9), tiles: tiles(item.tiles),
+                                                    panel: (item.left, item.width)) { !bright.contains($0) }
+            XCTAssertEqual(region, CropRegion(top: 0.2, bottom: 0.8, left: item.expected[0], right: item.expected[1]), item.name)
         }
     }
 
@@ -126,7 +143,8 @@ final class MapWatchTests: XCTestCase {
     }
 
     /// Kare: siyahı `black` kadar yükseltilmiş (yakalama programı) ve `patch` verilirse kartın yerine haritanın başka karoları.
-    private static func picture(_ image: CGImage, black: Int, patch: Vectors.Patch?) -> CGImage {
+    /// `sea`: sağdaki koyu deniz.
+    private static func picture(_ image: CGImage, black: Int, patch: Vectors.Patch?, sea: Vectors.Sea? = nil) -> CGImage {
         let width = image.width, height = image.height
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -138,6 +156,7 @@ final class MapWatchTests: XCTestCase {
             let part = source.cropping(to: CGRect(x: Double(patch.from[0]) * w, y: Double(patch.from[1]) * h, width: columns * w, height: rows * h))!
             context.draw(part, in: CGRect(x: Double(patch.to[0]) * w, y: Double(height) - Double(patch.to[3]) * h, width: columns * w, height: rows * h))
         }
+        if let sea { Self.sea(context.data!.assumingMemoryBound(to: UInt8.self), width: width, height: height, sea, card: patch == nil) }
         if black > 0 {
             let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
             for i in 0..<(width * height) {
@@ -145,6 +164,37 @@ final class MapWatchTests: XCTestCase {
             }
         }
         return context.makeImage()!
+    }
+
+    /// `column` karosundan sağı GTA 6 haritasının koyu denizi olur (CS-4RTRJH): `keep` dikdörtgenlerinin (ilki görev kartı) açık
+    /// yazısı kalır, kartın zemini biraz daha açıktır; kart yokken (`card` false) yeri de denizdir.
+    private static func sea(_ bytes: UnsafeMutablePointer<UInt8>, width: Int, height: Int, _ sea: Vectors.Sea, card: Bool) {
+        for y in (height * 88 / 1000)..<height {
+            for x in (sea.column * width / ScreenTextDetector.columns)..<width {
+                let fx = (Double(x) + 0.5) / Double(width), fy = (Double(y) + 0.5) / Double(height)
+                let inside = sea.keep.firstIndex { fx > $0[0] && fx < $0[2] && fy > $0[1] && fy < $0[3] }
+                let at = (y * width + x) * 4
+                let luma = (299 * Int(bytes[at]) + 587 * Int(bytes[at + 1]) + 114 * Int(bytes[at + 2])) / 1000
+                if inside == 0 ? card && luma >= 120 : inside != nil && luma >= 150 { continue }
+                let color: [UInt8] = inside == 0 && card ? [30, 32, 42] : [22, 26, 56]
+                for channel in 0..<3 { bytes[at + channel] = color[channel] }
+            }
+        }
+    }
+
+    /// Kartsız (`from`) ile kartlı kare arası: kart belirirken, yüzde `share`.
+    private static func blend(_ from: CGImage, _ to: CGImage, _ share: Int) -> CGImage {
+        let width = from.width, height = from.height
+        func context(_ image: CGImage) -> CGContext {
+            let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return context
+        }
+        let result = context(from), other = context(to)
+        let a = result.data!.assumingMemoryBound(to: UInt8.self), b = other.data!.assumingMemoryBound(to: UInt8.self)
+        for i in 0..<(width * height * 4) { a[i] = UInt8((Int(a[i]) * (100 - share) + Int(b[i]) * share) / 100) }
+        return result.makeImage()!
     }
 
     private struct Outcome {
@@ -159,8 +209,8 @@ final class MapWatchTests: XCTestCase {
         var closed = 0
     }
 
-    /// Karanlık oyun (1 sn), kartsız harita (`mapMs`), kartlı harita (`cardMs`), yeniden oyun (3 sn). Örnek 100 ms'de bir, tur
-    /// 500 ms'de bir. `menus` false: Ayarlar'da "Görev ve İpuçları" seçili.
+    /// Karanlık oyun (1 sn), kartsız harita (`mapMs`), (varsa) kartın belirişi (`fade`), kartlı harita (`cardMs`), yeniden oyun
+    /// (3 sn). Örnek 100 ms'de bir, tur 500 ms'de (`passMs`) bir. `menus` false: Ayarlar'da "Görev ve İpuçları" seçili.
     private func run(_ scene: Vectors.Scene, menus: Bool) async throws -> Outcome {
         let directory = FrameReplayTests.directory
         let image = try XCTUnwrap(RealFrameTests.load(directory.appendingPathComponent(scene.frame + ".jpg")))
@@ -175,10 +225,11 @@ final class MapWatchTests: XCTestCase {
             return !(x > to[0] && x < to[2] && y > to[1] && y < to[3])
         }
         let game = Self.picture(image, black: 0, patch: nil).dark()
-        let stages: [(image: CGImage, lines: [TextLine], ms: Int)] = [
-            (game, [], 1000), (Self.picture(image, black: scene.black, patch: scene.patch), bare, scene.mapMs),
-            (Self.picture(image, black: scene.black, patch: nil), lines, scene.cardMs), (game, [], 3000),
-        ]
+        let map = Self.picture(image, black: scene.black, patch: scene.patch, sea: scene.sea)
+        let card = Self.picture(image, black: scene.black, patch: nil, sea: scene.sea)
+        var stages: [(image: CGImage, lines: [TextLine], ms: Int)] = [(game, [], 1000), (map, bare, scene.mapMs)]
+        for share in scene.fade ?? [] { stages.append((Self.blend(map, card, share), share > 50 ? lines : bare, scene.fadeMs ?? 0)) }
+        stages += [(card, lines, scene.cardMs), (game, [], 3000)]
         let reader = Reader(), detector = ScreenTextDetector(), server = Server(), translator = Translator()
         var time = 0
         var outcome = Outcome()
@@ -195,7 +246,7 @@ final class MapWatchTests: XCTestCase {
             reader.lines = stage.lines
             for _ in 0..<(stage.ms / ScreenTextDetector.sampleIntervalMs) {
                 detector.sample(stage.image, now: time, excluded: [subtitle], owns: scene.own == nil ? [] : fixed.map(\.region))
-                if time % 500 == 0 {
+                if time % (scene.passMs ?? 500) == 0 {
                     let areas = fixed + detector.areas
                     for area in areas { reader.regions[Reader.size(RegionCropper.crop(stage.image, to: area.region))] = area.region }
                     await watcher.pass(stage.image, areas: areas, capturedAt: time)
@@ -205,7 +256,7 @@ final class MapWatchTests: XCTestCase {
                 if held != outcome.held.last?.on ?? false { outcome.held.append((time - 1000, held)) }
                 time += ScreenTextDetector.sampleIntervalMs
             }
-            if index == 2 { outcome.texts = server.shown.values.flatMap { $0.map(translator.source) } }
+            if index == stages.count - 2 { outcome.texts = server.shown.values.flatMap { $0.map(translator.source) } }
         }
         outcome.left = server.shown.values.flatMap { $0.map(translator.source) }
         return outcome
@@ -285,7 +336,7 @@ final class MapWatchTests: XCTestCase {
         for scene in try vectors().scenes {
             for menus in [true, false] {
                 let name = "\(scene.frame) +\(scene.black) \(scene.name), menüler \(menus)"
-                let closes = scene.mapMs + scene.cardMs
+                let closes = scene.mapMs + (scene.fade?.count ?? 0) * (scene.fadeMs ?? 0) + scene.cardMs
                 let result = try await run(scene, menus: menus)
                 XCTAssertEqual(result.held.map(\.on), [true, false], "\(name) \(result.held)")
                 XCTAssertLessThanOrEqual(result.held.first?.at ?? .max, 1000, "\(name) \(result.held)")

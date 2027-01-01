@@ -39,6 +39,9 @@ public sealed class ReadTally(int read = 0)
         samples.Add(plain.Length > ExcerptLength ? plain[..ExcerptLength].TrimEnd() + "…" : plain);
     }
 
+    /// <summary><paramref name="filter"/> süzgecinde atılan satır sayısı.</summary>
+    internal int Count(string filter) => counts.GetValueOrDefault(filter);
+
     /// <summary>Süzgeçten geçerse true; geçmezse atılan satırı sayar.</summary>
     internal bool Keep(string filter, string text, bool kept)
     {

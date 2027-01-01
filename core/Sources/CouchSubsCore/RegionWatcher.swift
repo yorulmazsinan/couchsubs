@@ -2095,6 +2095,17 @@ public final class RegionWatcher {
         return false
     }
 
+    /// `rejectedAt`: kesik okunan alanda bundan kısa süredir yerinde duran karo reddedilmez.
+    static let cutSettleMs = 1000
+
+    /// Reddin sayılacağı kare zamanı (`onAutoRejected`). Haritada satırı alanın kenarında kesik okunan alan (`cutAtAreaEdge`)
+    /// `cutSettleMs` öncesinden sayılır: görev kartı belirirken karoları ayrı ayrı duruluyor, yarım alanda okunan satırlar
+    /// atılınca kartın o parçası reddediliyor, kalanı da hep kesik okunup kartın açıklaması hiç çevrilmiyordu (CS-4RTRJH).
+    /// Windows ve Android aynı.
+    static func rejectedAt(_ tally: ReadTally, map: Bool, readAt: Int?) -> Int? {
+        map && tally.count("kenar") > 0 ? readAt.map { $0 - cutSettleMs } : readAt
+    }
+
     /// `cutAtAreaEdge` payı (karo genişliği cinsinden).
     static let areaEdgeTiles = 0.25
 
@@ -2290,7 +2301,7 @@ public final class RegionWatcher {
             ownYield.reject(area.id, now: now())
             // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
             mapLock.withLock { mapWatch.release(area.id) }
-            onAutoRejected?(area.id, state.readAt)
+            onAutoRejected?(area.id, Self.rejectedAt(candidate.tally, map: map, readAt: state.readAt))
             return
         }
         // Eksik parçalı kart: süresi gelince (`engineRetryAt`) motora yeniden sorulur; o zamana dek aday korunur, görüntü

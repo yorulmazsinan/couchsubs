@@ -2166,6 +2166,18 @@ public sealed partial class RegionWatcher
         return false;
     }
 
+    /// <summary><see cref="RejectedAt"/>: kesik okunan alanda bundan kısa süredir yerinde duran karo reddedilmez.</summary>
+    internal const long CutSettleMs = 1000;
+
+    /// <summary>
+    /// Reddin sayılacağı kare zamanı (<see cref="Rejected"/>). Haritada satırı alanın kenarında kesik okunan alan
+    /// (<see cref="CutAtAreaEdge"/>) <see cref="CutSettleMs"/> öncesinden sayılır: görev kartı belirirken karoları ayrı ayrı
+    /// duruluyor, yarım alanda okunan satırlar atılınca kartın o parçası reddediliyor, kalanı da hep kesik okunup kartın
+    /// açıklaması hiç çevrilmiyordu (CS-4RTRJH). Mac/iPhone ve Android aynı.
+    /// </summary>
+    internal static long? RejectedAt(ReadTally tally, bool map, long? readAt) =>
+        map && tally.Count("kenar") > 0 ? readAt - CutSettleMs : readAt;
+
     /// <summary><see cref="CutAtAreaEdge"/> payı (karo genişliği cinsinden).</summary>
     internal const double AreaEdgeTiles = 0.25;
 
@@ -2666,7 +2678,7 @@ public sealed partial class RegionWatcher
             ownYield.Reject(area.Id, now());
             // Çizilmeyen alan yeniden önerilmez; haritanın yazısını okuduysa bu haritanın kapandığını göstermez.
             lock (rowPaints) mapWatch.Release(area.Id);
-            if (Volatile.Read(ref session) == started) Rejected?.Invoke(area.Id, state.ReadAt);
+            if (Volatile.Read(ref session) == started) Rejected?.Invoke(area.Id, RejectedAt(candidate.Tally, map, state.ReadAt));
             return;
         }
         // Eksik parçalı kart: süresi gelince (EngineRetryAt) motora yeniden sorulur; o zamana dek aday korunur, görüntü

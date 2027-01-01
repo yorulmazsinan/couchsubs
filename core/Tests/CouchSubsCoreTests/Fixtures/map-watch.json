@@ -1,5 +1,5 @@
 {
-  "note": "Haritanin acik kalma durumu (MapWatch) ve gercek harita karelerinde gorev karti (CS-37EEVX, CS-M56QGJ). lives: tur tur adimlar; read: haritanin yazisini okuyan alanlar, lose: baska yazi ya da bos okuyan alanlar, release: yol veren alanlar, ids/offered: turda okunan ve onerilen alanlar; settle: tur sonu (true suruyor, false kapandi, null henuz belli degil), shown: tur sonunda harita ekranda mi. scenes: kare once kartsiz (patch.from karosundan baslayan parca patch.to karolarina kopyalanir) mapMs, sonra kartiyla cardMs durur; black: siyah seviyesi bu kadar yukseltilir (yakalama programi); own: tus cubugunu okuyan kendi ek alan [sol, ust, sag, alt], null ise oyunun hazir alanlari; card: kart acikken bir kez cizilmesi gereken yazilar. lateRejects: harita kartsiz mapMs durur (noted: harita dedektore bildirilir), kart acilir, haritadan okunan alanin reddi yavas okuma yuzunden rejectMs sonra gelir; o sirada alan kartin yerine gecmistir. card: kartin aciklama satirlari [sol, ust, sag, alt]. Okunan karenin zamani verilince kart reddedilmez, 3 sn sonra butun onerilir; okunan kare kartliysa ya da zamani bilinmiyorsa eskisi gibi reddedilir.",
+  "note": "Haritanin acik kalma durumu (MapWatch) ve gercek harita karelerinde gorev karti (CS-37EEVX, CS-M56QGJ). lives: tur tur adimlar; read: haritanin yazisini okuyan alanlar, lose: baska yazi ya da bos okuyan alanlar, release: yol veren alanlar, ids/offered: turda okunan ve onerilen alanlar; settle: tur sonu (true suruyor, false kapandi, null henuz belli degil), shown: tur sonunda harita ekranda mi. scenes: kare once kartsiz (patch.from karosundan baslayan parca patch.to karolarina kopyalanir) mapMs, sonra kartiyla cardMs durur; black: siyah seviyesi bu kadar yukseltilir (yakalama programi); own: tus cubugunu okuyan kendi ek alan [sol, ust, sag, alt], null ise oyunun hazir alanlari; card: kart acikken bir kez cizilmesi gereken yazilar. lateRejects: harita kartsiz mapMs durur (noted: harita dedektore bildirilir), kart acilir, haritadan okunan alanin reddi yavas okuma yuzunden rejectMs sonra gelir; o sirada alan kartin yerine gecmistir. card: kartin aciklama satirlari [sol, ust, sag, alt]. Okunan karenin zamani verilince kart reddedilmez, 3 sn sonra butun onerilir; okunan kare kartliysa ya da zamani bilinmiyorsa eskisi gibi reddedilir. sea (scenes, istege bagli; CS-4RTRJH): column karosundan sagi haritanin koyu denizi olur, keep dikdortgenlerinin [sol, ust, sag, alt] (ilki gorev karti) acik yazisi kalir; dedektor bu denizi sag panel saniyor. fade: kart belirirken kartli karenin yuzdesi, her adim fadeMs; passMs: izleyici turu (yoksa 500). edges: harita panelinin kenarinda alan kesilir mi; tiles ve bright [satir, ilk sutun, son sutun] (bright: zemini koyu olmayan karolar), alan 0,1-0,9, expected: kalan [sol, sag].",
   "lives": [
     {
       "name": "degismeyen cubuk yeniden okunmasa da harita surer, alan bos okununca ayni turda kapanir",
@@ -557,6 +557,206 @@
       "card": [
         "Safe code: 6815",
         "Yasmani is after a diamond ring that's stored in a safe here."
+      ]
+    },
+    {
+      "name": "sagdaki koyu deniz panel sanildi, kart x 0,625'te kesilip aciklamasi hic cevrilmiyordu",
+      "frame": "gta6-1717-kart-casa",
+      "black": 0,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          3,
+          5
+        ]
+      },
+      "sea": {
+        "column": 20,
+        "keep": [
+          [
+            0.535,
+            0.37,
+            0.82,
+            0.615
+          ],
+          [
+            0.84,
+            0.7,
+            0.985,
+            0.98
+          ],
+          [
+            0.9,
+            0.1,
+            0.99,
+            0.19
+          ]
+        ]
+      },
+      "mapMs": 3000,
+      "cardMs": 5000,
+      "card": [
+        "Yasmani is after a buffalo skull chain that's stored in a safe here."
+      ]
+    },
+    {
+      "name": "sagdaki koyu deniz, siyahi yuksek yakalama",
+      "frame": "gta6-1717-kart-dimez",
+      "black": 20,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          3,
+          5
+        ]
+      },
+      "sea": {
+        "column": 19,
+        "keep": [
+          [
+            0.535,
+            0.37,
+            0.82,
+            0.615
+          ],
+          [
+            0.84,
+            0.7,
+            0.985,
+            0.98
+          ],
+          [
+            0.9,
+            0.1,
+            0.99,
+            0.19
+          ]
+        ]
+      },
+      "mapMs": 3000,
+      "cardMs": 5000,
+      "card": [
+        "Join Dre'Quan and watch the Real Dimez perform their new track at the Jack of Hearts."
+      ]
+    },
+    {
+      "name": "koyu denizde yavas yavas beliren kart: kesik okunan parcasi reddediliyordu",
+      "frame": "gta6-1717-kart-richardson",
+      "black": 0,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          3,
+          5
+        ]
+      },
+      "sea": {
+        "column": 19,
+        "keep": [
+          [
+            0.535,
+            0.37,
+            0.82,
+            0.615
+          ],
+          [
+            0.84,
+            0.7,
+            0.985,
+            0.98
+          ],
+          [
+            0.9,
+            0.1,
+            0.99,
+            0.19
+          ]
+        ]
+      },
+      "mapMs": 3000,
+      "fade": [
+        20,
+        40,
+        60,
+        80
+      ],
+      "fadeMs": 100,
+      "cardMs": 5000,
+      "passMs": 300,
+      "card": [
+        "Yasmani is after a diamond ring that's stored in a safe here."
+      ]
+    },
+    {
+      "name": "koyu denizde beliren kart, turun baska anina denk geliyor",
+      "frame": "gta6-1717-kart-dimez",
+      "black": 0,
+      "own": null,
+      "patch": {
+        "to": [
+          16,
+          5,
+          28,
+          13
+        ],
+        "from": [
+          3,
+          5
+        ]
+      },
+      "sea": {
+        "column": 19,
+        "keep": [
+          [
+            0.535,
+            0.37,
+            0.82,
+            0.615
+          ],
+          [
+            0.84,
+            0.7,
+            0.985,
+            0.98
+          ],
+          [
+            0.9,
+            0.1,
+            0.99,
+            0.19
+          ]
+        ]
+      },
+      "mapMs": 3100,
+      "fade": [
+        20,
+        40,
+        60,
+        80
+      ],
+      "fadeMs": 100,
+      "cardMs": 5000,
+      "passMs": 300,
+      "card": [
+        "Join Dre'Quan and watch the Real Dimez perform their new track at the Jack of Hearts."
       ]
     }
   ],
@@ -1353,6 +1553,207 @@
           0.7255,
           0.6023
         ]
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "name": "koyu denizin ustundeki gorev karti: karolarinin cogu sahte panelde ama satirlari kenari asiyor",
+      "left": false,
+      "width": 12,
+      "tiles": [
+        [
+          6,
+          16,
+          19
+        ],
+        [
+          7,
+          17,
+          25
+        ],
+        [
+          8,
+          17,
+          25
+        ],
+        [
+          9,
+          17,
+          26
+        ],
+        [
+          10,
+          17,
+          24
+        ]
+      ],
+      "bright": [],
+      "expected": [
+        0.1,
+        0.9
+      ]
+    },
+    {
+      "name": "sagdaki gercek liste kenardan once baslar",
+      "left": false,
+      "width": 12,
+      "tiles": [
+        [
+          4,
+          21,
+          28
+        ],
+        [
+          5,
+          21,
+          29
+        ],
+        [
+          6,
+          21,
+          27
+        ]
+      ],
+      "bright": [],
+      "expected": [
+        0.625,
+        0.9
+      ]
+    },
+    {
+      "name": "soldaki gercek liste kenardan once biter",
+      "left": true,
+      "width": 9,
+      "tiles": [
+        [
+          3,
+          1,
+          7
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          5,
+          1,
+          7
+        ]
+      ],
+      "bright": [],
+      "expected": [
+        0.1,
+        0.28125
+      ]
+    },
+    {
+      "name": "listenin yanindaki yer adlari acik haritada",
+      "left": true,
+      "width": 9,
+      "tiles": [
+        [
+          3,
+          1,
+          8
+        ],
+        [
+          4,
+          1,
+          6
+        ],
+        [
+          5,
+          1,
+          7
+        ],
+        [
+          6,
+          1,
+          11
+        ],
+        [
+          7,
+          1,
+          10
+        ]
+      ],
+      "bright": [
+        [
+          6,
+          9,
+          11
+        ],
+        [
+          7,
+          9,
+          10
+        ]
+      ],
+      "expected": [
+        0.1,
+        0.28125
+      ]
+    },
+    {
+      "name": "tek satir kenari asiyor",
+      "left": true,
+      "width": 9,
+      "tiles": [
+        [
+          3,
+          1,
+          8
+        ],
+        [
+          4,
+          1,
+          10
+        ],
+        [
+          5,
+          1,
+          7
+        ]
+      ],
+      "bright": [],
+      "expected": [
+        0.1,
+        0.28125
+      ]
+    },
+    {
+      "name": "yazinin cogu panelin disinda",
+      "left": false,
+      "width": 12,
+      "tiles": [
+        [
+          6,
+          10,
+          20
+        ],
+        [
+          7,
+          10,
+          20
+        ]
+      ],
+      "bright": [
+        [
+          6,
+          10,
+          20
+        ],
+        [
+          7,
+          10,
+          20
+        ]
+      ],
+      "expected": [
+        0.1,
+        0.9
       ]
     }
   ]

@@ -32,6 +32,9 @@ public final class ReadTally {
                        ? String(plain.prefix(Self.excerptLength)).trimmingCharacters(in: .whitespaces) + "…" : plain)
     }
 
+    /// `filter` süzgecinde atılan satır sayısı.
+    func count(_ filter: String) -> Int { counts[filter] ?? 0 }
+
     /// Süzgeçten geçerse true; geçmezse atılan satırı sayar (`filter`'a yazılır).
     @discardableResult
     func keep(_ filter: String, _ text: String, _ kept: Bool) -> Bool {

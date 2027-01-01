@@ -257,17 +257,34 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         /**
          * Harita düzeninde panelin içindeki (karolarının en az yarısı panelde) alanın bölgesi panelin kenarında biter: bölge
          * yazının karolarından bir karo geniş olduğu için okuma haritaya taşıyor, haritanın yer adları ("Lake Leonida",
-         * "Draper Islan") listeye ve karta karışıyordu (#1365). Panelin dışındaki alana (görev kartı, tuş çubuğu) dokunulmaz.
+         * "Draper Islan") listeye ve karta karışıyordu (#1365). Panelin dışındaki alana (görev kartı, tuş çubuğu) dokunulmaz;
+         * yazısı panelin kenarını aşan alana da ([crossesEdge]).
          */
-        fun clipped(region: CropRegion, tiles: Collection<Int>, panel: MapPanel): CropRegion {
+        fun clipped(region: CropRegion, tiles: Collection<Int>, panel: MapPanel, dark: (Int) -> Boolean): CropRegion {
             val own = tiles.count { tile ->
                 val column = tile % COLUMNS
                 if (panel.left) column < panel.width else column >= COLUMNS - panel.width
             }
-            if (tiles.isEmpty() || own < 0.5 * tiles.size) return region
+            if (tiles.isEmpty() || own < 0.5 * tiles.size || crossesEdge(tiles, panel, dark)) return region
             val edge = panel.width.toDouble() / COLUMNS
             return if (panel.left) region.copy(right = minOf(region.right, edge)) else region.copy(left = maxOf(region.left, 1 - edge))
         }
+
+        /**
+         * Alanın yazısı panelin kenarını aşıyor: en az iki satırda kenarın iki yanındaki karo da alanın ve dıştakinin zemini
+         * de koyu ([dark]). Liste panelin kenarından önce biter, yanındaki yer adı açık haritadadır. GTA 6 haritasının sağındaki
+         * koyu deniz panel sanılıyor, üstüne taşan görev kartı x 0,625'te kesilip açıklaması hiç çevrilmiyordu (CS-4RTRJH).
+         * Mac/iPhone (crossesEdge) ve Windows (CrossesEdge) aynı.
+         */
+        fun crossesEdge(tiles: Collection<Int>, panel: MapPanel, dark: (Int) -> Boolean): Boolean {
+            val inner = if (panel.left) panel.width - 1 else COLUMNS - panel.width
+            val outer = if (panel.left) inner + 1 else inner - 1
+            val own = tiles.toSet()
+            return (0 until ROWS).count { row ->
+                row * COLUMNS + inner in own && row * COLUMNS + outer in own && dark(row * COLUMNS + outer)
+            } >= 2
+        }
+
         /** Aday karoların bileşenleri: 4-komşuluk, ayrıca aynı satırda arada en çok bir boş karo. */
         internal fun components(candidate: BooleanArray): List<List<Int>> {
             val seen = BooleanArray(TILES)
@@ -348,6 +365,8 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
         val lastInk = LongArray(WORDS)
         var inkSince = 0L
         var rejectedInk: LongArray? = null
+        /** Son örnekteki koyu nokta sayısı ([crossesEdge]). */
+        var dark = 0
     }
 
     private class Auto(
@@ -470,7 +489,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
     /** Alanın dışa verilen hâli; harita düzeninde menü alanının bölgesi panelin kenarında biter ([clipped]). */
     private fun Auto.area(): ExtraArea {
         val panel = mapHold.panel
-        val clipped = if (menu && panel != null) clipped(region, tiles, panel) else region
+        val clipped = if (menu && panel != null) clipped(region, tiles, panel) { this@ScreenTextDetector.tiles[it].dark >= POINTS * POINTS / 2 } else region
         return ExtraArea(id, NAME, clipped, auto = true, menu = menu, map = menu && panel != null)
     }
 
@@ -669,6 +688,7 @@ class ScreenTextDetector(private val clock: () -> Long = monotonicClock) {
             val bright = sample.bright[index]
             // Koyu zeminde açık yazı ya da tersi: açık zeminde koyu yazı (menüde seçili satır).
             val dark = sample.dark[index]
+            tile.dark = dark
             val normal = bright in MIN_BRIGHT..MAX_BRIGHT && dark >= MIN_DARK
             // Menüde kontur yazı da (#1268): GTA 6 haritasının tuş listesi ("2D VIEW", "ADD MARKER") ve görev satırı doğrudan
             // açık, desenli haritanın üstünde beyaz harf + koyu kontur; yarı saydam kartın haritaya binen yarısı da yalnız orta

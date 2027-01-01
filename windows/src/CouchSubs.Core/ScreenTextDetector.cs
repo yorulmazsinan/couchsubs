@@ -1251,18 +1251,33 @@ public sealed class ScreenTextDetector
     /// <summary>
     /// Harita düzeninde panelin içindeki (karolarının en az yarısı panelde) alanın bölgesi panelin kenarında biter: bölge
     /// yazının karolarından bir karo geniş olduğu için okuma haritaya taşıyor, haritanın yer adları ("Lake Leonida",
-    /// "Draper Islan") listeye ve karta karışıyordu (#1365). Panelin dışındaki alana (görev kartı, tuş çubuğu) dokunulmaz.
+    /// "Draper Islan") listeye ve karta karışıyordu (#1365). Panelin dışındaki alana (görev kartı, tuş çubuğu) dokunulmaz;
+    /// yazısı panelin kenarını aşan alana da (<see cref="CrossesEdge"/>).
     /// </summary>
-    internal static CropRegion Clipped(CropRegion region, IReadOnlyList<int> tiles, (bool Left, int Width) panel)
+    internal static CropRegion Clipped(CropRegion region, IReadOnlyList<int> tiles, (bool Left, int Width) panel, Func<int, bool> dark)
     {
         var own = tiles.Count(tile =>
         {
             var column = tile % Columns;
             return panel.Left ? column < panel.Width : column >= Columns - panel.Width;
         });
-        if (tiles.Count == 0 || own < 0.5 * tiles.Count) return region;
+        if (tiles.Count == 0 || own < 0.5 * tiles.Count || CrossesEdge(tiles, panel, dark)) return region;
         var edge = (double)panel.Width / Columns;
         return panel.Left ? region with { Right = Math.Min(region.Right, edge) } : region with { Left = Math.Max(region.Left, 1 - edge) };
+    }
+
+    /// <summary>
+    /// Alanın yazısı panelin kenarını aşıyor: en az iki satırda kenarın iki yanındaki karo da alanın ve dıştakinin zemini de
+    /// koyu (<paramref name="dark"/>). Liste panelin kenarından önce biter, yanındaki yer adı açık haritadadır. GTA 6
+    /// haritasının sağındaki koyu deniz panel sanılıyor, üstüne taşan görev kartı x 0,625'te kesilip açıklaması hiç
+    /// çevrilmiyordu (CS-4RTRJH). Mac/iPhone ve Android (crossesEdge) aynı.
+    /// </summary>
+    internal static bool CrossesEdge(IReadOnlyList<int> tiles, (bool Left, int Width) panel, Func<int, bool> dark)
+    {
+        int inner = panel.Left ? panel.Width - 1 : Columns - panel.Width, outer = panel.Left ? inner + 1 : inner - 1;
+        var own = tiles.ToHashSet();
+        return Enumerable.Range(0, Rows).Count(row =>
+            own.Contains(row * Columns + inner) && own.Contains(row * Columns + outer) && dark(row * Columns + outer)) >= 2;
     }
 
     /// <summary>Harita düzeninin bulunuşu ve bitişi günlüğe bir kez yazılır (<see cref="OnLog"/>; #1365 tanısı).</summary>
@@ -1351,7 +1366,7 @@ public sealed class ScreenTextDetector
         return [.. box, .. tracked.Select(item =>
         {
             var region = Region(item.Cells);
-            if (item.Menu && panel is { } open) region = Clipped(region, item.Tiles, open);
+            if (item.Menu && panel is { } open) region = Clipped(region, item.Tiles, open, index => tiles[index].DarkCount >= Points / 2);
             return new WatchedArea(item.Id, AreaName, region) { Auto = true, Menu = item.Menu, Map = item.Menu && panel is not null };
         })];
     }
