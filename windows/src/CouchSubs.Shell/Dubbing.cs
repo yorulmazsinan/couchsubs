@@ -73,6 +73,8 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
 
     private readonly object gate = new();
     private readonly Queue<(SpokenLine Line, DubbingVoice? Preview)> queue = new();
+    /// <summary>Tekrar eden replikler yeniden üretilmez; motor değişince bu nesneyle birlikte bırakılır.</summary>
+    private readonly RecentSpeech recent = new();
     private ISpeechSynthesizer? synthesizer;
     private bool working;
     private int generation;
@@ -221,7 +223,9 @@ public sealed class Dubber(IDubbingModel model, IAudioOutput audio, Func<Subtitl
         {
             try
             {
-                return ((await engine.SynthesizeAsync(text, url)).Tightened(), preview is not null);
+                async Task<SpeechAudio> Synthesize() => (await engine.SynthesizeAsync(text, url)).Tightened();
+                // Ayarlardaki deneme her zaman yeniden üretilir.
+                return preview is not null ? (await Synthesize(), true) : (await recent.AudioAsync(voice, text, Synthesize), false);
             }
             // Motor ne olursa olsun (pocket-tts, Windows sesi) bir cümlenin hatası dublajı durdurmaz.
             catch (Exception error)

@@ -143,6 +143,37 @@ public class DubberTests
         await dubber.DisposeAsync();
     }
 
+    /// <summary>Kontrol noktasına dönünce gelen aynı replik yeniden üretilmez (Mac RecentSpeechTests.swift ile aynı kural).</summary>
+    [Fact]
+    public async Task RepeatedLineIsSynthesizedOnce()
+    {
+        var synth = new FakeSynth();
+        var audio = new FakeAudio();
+        using var server = new SubtitleServer(0);
+        var dubber = new Dubber(new FakeModel(synth), audio, () => server, () => 8787, action => action()) { Output = DubbingOutput.Computer };
+        dubber.Speak([new SpokenLine("I'm here.", "Buradayım.", "Kratos")]);
+        await WaitUntil(() => audio.Played == 1);
+        dubber.Speak([new SpokenLine("I'm here.", "Buradayım.", "Kratos")]);
+        await WaitUntil(() => audio.Played == 2);
+        lock (synth.Calls) Assert.Single(synth.Calls);
+
+        // Karakterin sesi değişti: eski ses kullanılmaz.
+        var cast = dubber.Cast.Copy();
+        cast.Assign(DubbingVoice.Female3, "Kratos");
+        dubber.Cast = cast;
+        dubber.Speak([new SpokenLine("I'm here.", "Buradayım.", "Kratos")]);
+        await WaitUntil(() => audio.Played == 3);
+        lock (synth.Calls) Assert.Equal(2, synth.Calls.Count);
+
+        // Ayarlardaki deneme her seferinde üretilir.
+        dubber.Preview(DubbingVoice.Male1);
+        await WaitUntil(() => audio.Played == 4);
+        dubber.Preview(DubbingVoice.Male1);
+        await WaitUntil(() => audio.Played == 5);
+        lock (synth.Calls) Assert.Equal(4, synth.Calls.Count);
+        await dubber.DisposeAsync();
+    }
+
     [Fact]
     public async Task PreviewAlwaysPlaysOnTheComputer()
     {
