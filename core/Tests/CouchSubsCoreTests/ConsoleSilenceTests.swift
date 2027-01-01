@@ -70,10 +70,30 @@ final class ConsoleSilenceTests: XCTestCase {
         let local = try XCTUnwrap(NetworkAddress.routeSource(to: "1.1.1.1"))
         var octets = local.split(separator: ".").compactMap { Int($0) }
         try XCTSkipUnless(octets.count == 4 && [10, 172, 192].contains(octets[0]), "CI makinesi ev ağı adresi taşımıyor")
+        // macOS 15'ten beri yerel ağa paket "Yerel Ağ" iznine bağlı; CI'daki test süreci izin soramaz ve modeme bile "No route
+        // to host" alır. Uygulama PS5'e zaten bu izinle bağlanıyor. Modem reddediliyorsa neden izindir, gönderen kod değil.
+        let gateway = Self.sendError(to: (octets.dropLast() + [1]).map(String.init).joined(separator: "."))
+        try XCTSkipIf(gateway == EHOSTUNREACH, "test sürecinin yerel ağ izni yok")
         octets[3] = octets[3] > 2 ? octets[3] - 1 : octets[3] + 1
         var sender = NetworkNoticeSender()
         XCTAssertNil(sender.send(console: octets.map(String.init).joined(separator: "."), avoid: []))
         XCTAssertNil(sender.send(console: octets.map(String.init).joined(separator: "."), avoid: []))
+    }
+
+    /// Adrese bir bayt gönderir; gönderilemediyse errno, gönderildiyse 0.
+    private static func sendError(to host: String) -> Int32 {
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        defer { close(fd) }
+        var remote = sockaddr_in()
+        remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        remote.sin_family = sa_family_t(AF_INET)
+        remote.sin_port = UInt16(9).bigEndian
+        remote.sin_addr = in_addr(s_addr: inet_addr(host))
+        var byte: UInt8 = 0
+        let sent = withUnsafePointer(to: &remote) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sendto(fd, &byte, 1, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        return sent == 1 ? 0 : errno
     }
 
     /// Duyurular bekçinin 15 sn'sinden önce biter, düzenli aralık konsolun 20 dakikasının çok altındadır.

@@ -32,15 +32,21 @@ internal class NetworkNoticeSender {
                 is NetworkNotice.Choice.Targets -> choice.addresses
             }
             round++
-            val sent = DatagramSocket(InetSocketAddress(local, 0)).use { socket ->
-                targets.count { target ->
-                    runCatching { socket.send(DatagramPacket(ByteArray(1), 1, InetAddress.getByName(target), NetworkNotice.PORT)) }.isSuccess
+            val failures = DatagramSocket(InetSocketAddress(local, 0)).use { socket ->
+                targets.map { target ->
+                    runCatching { socket.send(DatagramPacket(ByteArray(1), 1, InetAddress.getByName(target), NetworkNotice.PORT)) }.exceptionOrNull()
                 }
             }
-            return if (sent > 0) null else NetworkNotice.Refusal.SEND_FAILED.text
+            return if (null in failures) null else failed(failures.last())
         } catch (error: Exception) {
-            // Ağ o an yok (soket açılamadı, yol yok); ileti adres içerebildiği için günlüğe yazılmaz.
-            return NetworkNotice.Refusal.SEND_FAILED.text
+            // Ağ o an yok (soket açılamadı, yol yok).
+            return failed(error)
         }
+    }
+
+    /** Hatanın numarası yazılır, iletisi yazılmaz: ileti adres içerebilir. */
+    private fun failed(error: Throwable?): String {
+        val code = (error?.cause as? android.system.ErrnoException)?.errno
+        return NetworkNotice.Refusal.SEND_FAILED.text + if (code == null) "" else " (hata $code)"
     }
 }

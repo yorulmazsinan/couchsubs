@@ -26,19 +26,21 @@ public struct NetworkNoticeSender {
             return reason.rawValue
         case .targets(let targets):
             round += 1
-            return Self.deliver(from: local, to: targets) ? nil : NetworkNotice.Refusal.sendFailed.rawValue
+            return Self.deliver(from: local, to: targets).map { "\(NetworkNotice.Refusal.sendFailed.rawValue) (hata \($0))" }
         }
     }
 
-    private static func deliver(from local: String, to targets: [String]) -> Bool {
+    /// Hiçbir adrese gönderilemediyse son hatanın numarası (errno), en az birine gönderildiyse nil.
+    private static func deliver(from local: String, to targets: [String]) -> Int32? {
         let fd = socket(AF_INET, SOCK_DGRAM, 0)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { return errno }
         defer { close(fd) }
         var source = address(local, port: 0)
         let bound = withUnsafePointer(to: &source) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
-        guard bound == 0 else { return false }
+        guard bound == 0 else { return errno }
+        var failure: Int32 = 0
         var sent = 0
         for target in targets {
             var destination = address(target, port: NetworkNotice.port)
@@ -48,9 +50,9 @@ public struct NetworkNoticeSender {
                     sendto(fd, &byte, 1, MSG_DONTWAIT, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
-            if count == 1 { sent += 1 }
+            if count == 1 { sent += 1 } else { failure = errno }
         }
-        return sent > 0
+        return sent > 0 ? nil : failure
     }
 
     private static func address(_ text: String, port: UInt16) -> sockaddr_in {

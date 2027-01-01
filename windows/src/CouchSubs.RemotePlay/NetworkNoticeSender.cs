@@ -31,19 +31,28 @@ internal sealed class NetworkNoticeSender
             round++;
             using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             socket.Bind(new IPEndPoint(local, 0));
-            return choice.Targets.Count(target => Delivered(socket, target)) > 0 ? null : NetworkNotice.SendFailed;
+            var failures = choice.Targets.Select(target => Deliver(socket, target)).ToList();
+            return failures.Contains(null) ? null : Failed(failures[^1]!.Value);
         }
-        catch (Exception error) when (error is SocketException or NetworkInformationException)
+        catch (SocketException error)
         {
             // Ağ o an yok (soket açılamadı, yol yok).
-            return NetworkNotice.SendFailed;
+            return Failed(error.ErrorCode);
         }
+        catch (NetworkInformationException error) { return Failed(error.ErrorCode); }
     }
 
-    private static bool Delivered(Socket socket, string target)
+    private static string Failed(int code) => $"{NetworkNotice.SendFailed} (hata {code})";
+
+    /// <summary>Gönderildiyse null, gönderilemediyse hatanın numarası.</summary>
+    private static int? Deliver(Socket socket, string target)
     {
-        try { return socket.SendTo([0], new IPEndPoint(IPAddress.Parse(target), NetworkNotice.Port)) == 1; }
-        catch (SocketException) { return false; }
+        try
+        {
+            socket.SendTo([0], new IPEndPoint(IPAddress.Parse(target), NetworkNotice.Port));
+            return null;
+        }
+        catch (SocketException error) { return error.ErrorCode; }
     }
 
     /// <summary>Bu adresi taşıyan bağdaştırıcının alt ağ uzunluğu.</summary>
