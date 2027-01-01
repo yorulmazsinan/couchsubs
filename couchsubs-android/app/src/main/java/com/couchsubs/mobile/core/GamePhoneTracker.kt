@@ -55,6 +55,7 @@ class GamePhoneTracker internal constructor(
     }, Unit) {
         holds = true
         glows = true
+        scenes = true
     }
 
     /**
@@ -75,11 +76,21 @@ class GamePhoneTracker internal constructor(
     private var printAt = 0L
     private var holding = false
     private var lastSimilarity = 0.0
+    /** Açık telefonun yerindeki sahneye bakılır mı ([PhoneScene]; gerçek aramada ve sahne denemelerinde). */
+    internal var scenes = false
     /** Açık telefonun yerindeki sahne ([PhoneScene]; son gerçek gözlemden), açıldığından beri gerçek gözlem sayısı ve sahneyle tutuluyor mu. */
     private var scene: DoubleArray? = null
     private var sceneAt = 0L
     private var sightings = 0
     private var sceneHolding = false
+    /** Açık telefonun son görülmesinden beri başka yerde ya da başka boyda bulunduğu örnekler ve en büyük oynama (günlük). */
+    private var strays = 0
+    private var strayShift = 0.0
+    /** Yanlış ölçü günlüğe yazıldı (telefon yeniden doğru ölçülünce yeniden yazılabilir). */
+    private var misreading = false
+    /** Oturumdaki açılış sayısı ve son kapanış anı (günlük). */
+    private var openings = 0
+    private var closedAt: Long? = null
 
     /**
      * Son örnek telefonu, yerindeki sahne değiştiği için kapattı (telefon indirildi): TV'deki telefon kutusu beklemeden kalkar
@@ -208,12 +219,33 @@ class GamePhoneTracker internal constructor(
         // [STEADY_GRACE_MS]'e dek tutulur. #1385 CS-3XU7G3, CS-J2BUG2 (Android beta.126): elde sallanan telefonda aramaların
         // %60–85'i ıskalanıyor, iz %0–55 benziyor, telefon 1,0–1,1 sn'de kapanıp 0,7–8 sn'de yeniden açılıyordu. Telefon
         // indirilince yerinde oyunun sahnesi kalır, sahne tutmaz: her zamanki sürede kapanır.
-        var sceneSame: Boolean? = null
+        // #1862 CS-XHEUAW (Android beta.137, karanlık oda): kapanışların çoğunda telefon ıskalanmıyor, yanlış ölçülerek
+        // bulunuyordu ("90 arama, 90 bulundu", "iz %0"); sahneye yalnız hiç bulunamayınca bakıldığı için telefon ~1 sn'de
+        // kapanıyordu. Sahneye artık bulunan yer açık telefonu tutmayınca da bakılır.
+        val sighted = found
+        val close = open != null && sighted != null &&
+            sighted.bounds.isClose(open.bounds, if (strict) STRICT_MOVE_TOLERANCE else SAME_TOLERANCE)
+        // Bulunan yer açık telefonun gövdesinin içinde ve belirgin kısa: aynı telefonun yanlış ölçüsü (alt çentik sohbetin
+        // içinde, üst yarık başlıkta bulundu). Açık telefonu içine alan uzun yer ise doğru ölçüdür: telefon kısa ölçüyle
+        // açılmıştı, hemen benimsenir.
+        val compared = open != null && sighted != null && strict && !held
+        val shorter = compared && GamePhoneGeometry.within(sighted!!, open!!)
+        val longer = compared && GamePhoneGeometry.within(open!!, sighted!!)
+        var likeness: PhoneScene.Likeness? = null
+        var correlation: Double? = null
         val recordedScene = scene
-        if (found == null && open != null && recordedScene != null) {
-            sceneSame = GamePhoneGeometry.scene(image, open)?.let { PhoneScene.same(recordedScene, it) } ?: false
+        if (open != null && recordedScene != null && !longer && (sighted == null || shorter || !close)) {
+            val current = GamePhoneGeometry.scene(image, open)
+            likeness = current?.let { PhoneScene.likeness(recordedScene, it) } ?: PhoneScene.Likeness.DIFFERENT
+            correlation = current?.let { PhoneScene.correlation(recordedScene, it) }
         }
+        if (open != null && sighted != null && !close && !longer) {
+            strays++
+            strayShift = maxOf(strayShift, PhoneTrace.shift(sighted.bounds, open.bounds))
+        }
+        val sceneSame = likeness?.let { it != PhoneScene.Likeness.DIFFERENT }
         val steady = sceneSame == true && sightings >= STEADY_SIGHTINGS
+        val misread = shorter && steady
         // Açık telefon aramada da izde de ıskalandı: karanlık sahnede ekranı son gerçek gözlemdeki kadar aydınlıksa ve çevresi
         // karanlıksa telefon yerinde sayılır, [PhoneGlow.HOLD_MS] dolana dek kapanmaz (#1443: kasa koyu ve düz, iz tutmuyor,
         // telefon ~1 sn'de bir kapanıp açılıyordu). Telefon indirilince son yerde ışık kalmaz, her zamanki sürede kapanır.
@@ -235,21 +267,38 @@ class GamePhoneTracker internal constructor(
         var unseenMs = 0L
         var unseenMisses = 0
         var movedFrom: GamePhoneGeometry.Pose? = null
-        val sighted = found
-        if (current != null && sighted != null &&
-            sighted.bounds.isClose(current.bounds, if (strict) STRICT_MOVE_TOLERANCE else SAME_TOLERANCE)) {
+        if (misread && current != null && sighted != null) {
+            // Aynı telefon yanlış ölçüldü: görüldü sayılır, gösterilen yeri değişmez.
+            if (!misreading) note(PhoneTrace.misread((sighted.bottomY - sighted.topY) / (current.bottomY - current.topY)))
+            misreading = true
+            strays = 0
+            strayShift = 0.0
+            misses = 0
+            lastSeen = now
+        } else if (current != null && sighted != null && (close || longer)) {
             // Açık telefonun yakınında tek gözlem: aynı telefon, yeri güncellenir. Sıkı aramanın bulduğu telefon daha çok
             // oynamış da olabilir (el hızlı oynadı): yine aynı telefon sayılır, önceden ıska sayılıp telefonu kapatıyordu.
             shown = sighted
             misses = 0
+            strays = 0
+            strayShift = 0.0
+            misreading = false
             lastSeen = now
+            if (longer) {
+                // İz, ışık ve sahne yanlış ölçüden alınmıştı.
+                print = null
+                glow = null
+                glowAt = null
+                scene = null
+            }
             if (!held) {
                 sightings++
                 keepPrint(image, sighted, now)
                 keepGlow(image, sighted, now)
                 keepScene(image, sighted, now)
             }
-        } else if (current != null && (glowHeld || !closes(misses + 1, elapsed(lastSeen, now), steady))) {
+        } else if (current != null && (glowHeld || !closes(misses + 1, elapsed(lastSeen, now), steady,
+                likeness == PhoneScene.Likeness.CERTAIN))) {
             // Açık telefon tek bir karede bulunamadı ya da el titredi: hemen kapanmaz. Önceden tek ıska paneli kapatıyor,
             // yeniden açılış iki gözlem bekleyip bütün sayfayı yeniden çeviriyordu; çeviriler gidip geliyordu (X'teki
             // bildirim). Telefon gerçekten indirilince [MISS_GRACE_MS] sonra kapanır ([closes]).
@@ -262,21 +311,28 @@ class GamePhoneTracker internal constructor(
             clearPending()
         } else if (sighted != null) {
             // Yeni telefon: doğrulanmayı bekleyen gözlemin yakınındaysa puanı eklenir, değilse yeni bekleyen gözlem olur.
+            // İki sıkı gözlemden biri öbürünün kısa ölçüsüyse aynı telefondur, uzun ölçü geçerlidir (#1862: "telefon
+            // oynuyor, açılmadı (%11 oynama)", telefon elde dururken saniyelerce açılmıyordu).
             val waiting = pending
-            if (waiting != null && sighted.bounds.isClose(waiting.bounds, SAME_TOLERANCE) && (pendingMisses == 0 || pendingFresh(now))) {
+            var place: GamePhoneGeometry.Pose = sighted
+            val nested = strict && pendingStrict && waiting != null &&
+                (GamePhoneGeometry.within(sighted, waiting) || GamePhoneGeometry.within(waiting, sighted))
+            if (waiting != null && (nested || sighted.bounds.isClose(waiting.bounds, SAME_TOLERANCE)) &&
+                (pendingMisses == 0 || pendingFresh(now))) {
                 pendingPoints += points
+                if (nested && GamePhoneGeometry.within(sighted, waiting)) place = waiting
             } else {
                 if (waiting != null && pendingMisses == 0) movedFrom = waiting
                 if (waiting != null) missLog.unconfirmed(pendingStrict)
                 pendingPoints = points
                 pendingStrict = false
             }
-            pending = sighted
+            pending = place
             pendingAt = now
             pendingMisses = 0
             pendingStrict = pendingStrict || strict
             if (pendingPoints >= OPEN_POINTS) {
-                shown = sighted
+                shown = place
                 misses = 0
                 lastSeen = now
                 clearPending()
@@ -285,9 +341,9 @@ class GamePhoneTracker internal constructor(
                 glowAt = null
                 scene = null
                 sightings = 1
-                keepPrint(image, sighted, now)
-                keepGlow(image, sighted, now)
-                keepScene(image, sighted, now)
+                keepPrint(image, place, now)
+                keepGlow(image, place, now)
+                keepScene(image, place, now)
             }
         } else if (pending != null) {
             pendingMisses++
@@ -297,10 +353,16 @@ class GamePhoneTracker internal constructor(
             }
         }
         gone = false
-        if (!wasShown && shown != null) note(PhoneTrace.OPENED)
-        else if (wasShown && shown == null) {
-            note(PhoneTrace.closed(unseenMs, unseenMisses))
-            if (sceneSame == false) {
+        if (!wasShown && shown != null) {
+            openings++
+            note(closedAt?.let { PhoneTrace.reopened(elapsed(it, now), openings) } ?: PhoneTrace.OPENED)
+        } else if (wasShown && shown == null) {
+            note(PhoneTrace.closed(unseenMs, unseenMisses, strays, strayShift, correlation))
+            closedAt = now
+            strays = 0
+            strayShift = 0.0
+            misreading = false
+            if (sceneSame == false && sighted == null) {
                 gone = true
                 note(PhoneTrace.SCENE_LOST)
             }
@@ -361,7 +423,7 @@ class GamePhoneTracker internal constructor(
 
     /** Açık telefonun yerindeki sahneyi gerçek gözlemden alır ([PhoneScene]; en çok [PRINT_REFRESH_MS]'de bir). */
     private fun keepScene(image: PhoneImage, pose: GamePhoneGeometry.Pose, now: Long) {
-        if (!holds) return
+        if (!scenes) return
         if (scene != null && now >= sceneAt && now - sceneAt < PRINT_REFRESH_MS) return
         scene = GamePhoneGeometry.scene(image, pose) ?: return
         sceneAt = now
@@ -397,6 +459,11 @@ class GamePhoneTracker internal constructor(
         scene = null
         sightings = 0
         sceneHolding = false
+        strays = 0
+        strayShift = 0.0
+        misreading = false
+        openings = 0
+        closedAt = null
         gone = false
         missLog.reset()
         status.reset()
@@ -462,12 +529,22 @@ class GamePhoneTracker internal constructor(
         const val STEADY_SIGHTINGS = 2
         /** Yerindeki sahnesi aynı kalan telefon bu kadar süre (ms) görülmezse kapanır. */
         const val STEADY_GRACE_MS = 2500L
+        /**
+         * Yerindeki sahnesi kuşkusuz aynı kalan telefon ([PhoneScene.Likeness.CERTAIN]) bu kadar süre (ms) görülmezse kapanır
+         * ([PhoneGlow.HOLD_MS] kadar).
+         */
+        const val CERTAIN_GRACE_MS = 6000L
         /** Saat geri giderse: sahnesi aynı telefon art arda bu kadar ıskada her durumda kapanır. */
         const val STEADY_MAXIMUM_MISSES = 10
+        const val CERTAIN_MAXIMUM_MISSES = 24
 
-        /** Açık telefon [misses] ıskadan, [unseenMs] görülmeden sonra kapansın mı; [steady]: yerindeki sahne aynı ([STEADY_GRACE_MS]). */
-        fun closes(misses: Int, unseenMs: Long, steady: Boolean = false): Boolean =
-            if (steady) misses >= STEADY_MAXIMUM_MISSES || (misses >= MINIMUM_MISSES && unseenMs >= STEADY_GRACE_MS)
+        /**
+         * Açık telefon [misses] ıskadan, [unseenMs] görülmeden sonra kapansın mı; [steady]: yerindeki sahne aynı
+         * ([STEADY_GRACE_MS]), [certain]: kuşkusuz aynı ([CERTAIN_GRACE_MS]).
+         */
+        fun closes(misses: Int, unseenMs: Long, steady: Boolean = false, certain: Boolean = false): Boolean =
+            if (steady) misses >= (if (certain) CERTAIN_MAXIMUM_MISSES else STEADY_MAXIMUM_MISSES) ||
+                (misses >= MINIMUM_MISSES && unseenMs >= (if (certain) CERTAIN_GRACE_MS else STEADY_GRACE_MS))
             else misses >= MAXIMUM_MISSES || (misses >= MINIMUM_MISSES && unseenMs >= MISS_GRACE_MS) || unseenMs >= 2 * MISS_GRACE_MS
 
         private fun elapsed(since: Long, now: Long): Long = if (now >= since) now - since else 0L
@@ -787,8 +864,20 @@ object GamePhoneGeometry {
         if (image.width < 400 || image.height < 225 || !widescreen(image.width, image.height)) return Search(null, Probe(Step.NO_PICTURE))
         val whole = Grid(image)
         val level = whole.level()
+        // Karanlık sahnede ([DARK_LEVEL]) sıkı aramanın bulduğu yeri telefonun aydınlık ekranı ([screenPicture])
+        // doğrular. #1862 (CS-XHEUAW, Android beta.137, karanlık oda): kazançlı arama telefonu bulup yanlış ölçüyordu;
+        // alt çentik sohbetin içindeki koyu balonda, üst yarık başlıkta bulununca telefon olduğundan kısa çıkıyor, açık
+        // telefondan %10'dan çok farklı bu yer ıska sayılıyordu (30 sn'de 90 aramanın 90'ı "bulundu", telefon yine 1
+        // sn'de kapandı). Ekranın bulduğu yer farklıysa o geçerlidir. Telefon açıkken (near) önce ekrana bakılır: yerinde
+        // bulunursa kazançlı aramalar hiç yapılmaz. Mac/iPhone ve Windows ile aynı.
+        val screen by lazy(LazyThreadSafetyMode.NONE) { if (level < SCREEN_LEVEL) screenPicture(rawGrid(whole)) else null }
+        fun lit(pose: Pose) = Search(pose, Probe(Step.FOUND, level = level, screen = true))
+        val judges = level < DARK_LEVEL
+        fun judged(pose: Pose, probe: Probe): Search =
+            (if (judges) screen else null)?.takeIf { !sameMeasure(pose, it, MEASURE_TOLERANCE) }?.let(::lit) ?: Search(pose, probe)
+        if (judges && near != null) screen?.takeIf { sameMeasure(it, near) }?.let { return lit(it) }
         val first = strictPicture(whole)
-        if (first.pose != null) return Search(first.pose, first.probe.copy(level = level))
+        if (first.pose != null) return judged(first.pose, first.probe.copy(level = level))
         var probe = first.probe.copy(level = level)
         val gains = darkGains(level)
         // Karanlık sahnede kazançlardan sonra ton eşitleme ([equalization]); kare simsiyaha yakınsa denenmez ([EQUALIZE_FLOOR]).
@@ -796,21 +885,54 @@ object GamePhoneGeometry {
         val passes = if (dim) gains + EQUALIZED else gains
         for (gain in passes) {
             val dark = strictPicture(if (gain == EQUALIZED) whole.equalized() else whole.withGain(gain))
-            if (dark.pose != null) return Search(dark.pose, dark.probe.copy(level = level, gain = gain))
+            if (dark.pose != null) return judged(dark.pose, dark.probe.copy(level = level, gain = gain))
             // Iskada en ileri geçilen ölçüt ve en iyi aday bütün aramalardan.
             if (dark.probe.step > probe.step) probe = probe.copy(step = dark.probe.step, gain = gain)
             if (dark.probe.side > probe.side) probe = probe.copy(side = dark.probe.side, candidate = dark.probe.candidate)
         }
         // Sıkı arama bulamazsa telefonun aydınlık ekranı ([screenPicture]; #1616, #1621).
-        if (level < SCREEN_LEVEL) screenPicture(rawGrid(whole))?.let { return Search(it, Probe(Step.FOUND, level = level, screen = true)) }
+        screen?.let { return lit(it) }
         if (near == null) return Search(null, probe)
         val confirmed = confirmPicture(whole, near) ?: gains.firstNotNullOfOrNull { confirmPicture(whole.withGain(it), near) }
             ?: if (dim) confirmPicture(whole.equalized(), near) else null
         return Search(confirmed, probe)
     }
 
-    /** Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130, aydınlıkta 200'ün üstünde. */
-    val SCREEN_THRESHOLDS = intArrayOf(64, 96, 128, 176)
+    /** İki ölçüm aynı telefonun aynı ölçüsü: hoparlör yarığı da alt çentik de en çok [tolerance] (kareye oran) oynamış. */
+    fun sameMeasure(a: Pose, b: Pose, tolerance: Double = GamePhoneTracker.SAME_TOLERANCE): Boolean =
+        maxOf(maxOf(abs(a.topX - b.topX), abs(a.topY - b.topY)), maxOf(abs(a.bottomX - b.bottomX), abs(a.bottomY - b.bottomY))) <= tolerance
+
+    /**
+     * Sıkı aramanın yeri ekranın bulduğundan bundan çok farklıysa (kareye oran) yanlış ölçüdür. Doğru ölçümler ekranınkinden en
+     * çok 0,045, yanlışlar 0,067 ve üstü farklı (#1616 videoları).
+     */
+    const val MEASURE_TOLERANCE = 0.06
+
+    /** [inner], [outer]'ın gövdesinin içinde ve ondan belirgin kısa ([SHORT_MEASURE]): aynı telefonun yanlış ölçüsü. */
+    fun within(inner: Pose, outer: Pose): Boolean {
+        val axisX = (outer.bottomX - outer.topX) * 400
+        val h = (outer.bottomY - outer.topY) * 225
+        if (!(h > 20) || (inner.bottomY - inner.topY) * 225 > SHORT_MEASURE * h) return false
+        fun inside(x: Double, y: Double): Boolean {
+            val along = (y - outer.topY) * 225 / h
+            return along in -0.05..1.05 && abs((x - outer.topX) * 400 - along * axisX) <= 0.24 * h
+        }
+        return inside(inner.topX, inner.topY) && inside(inner.bottomX, inner.bottomY)
+    }
+
+    /**
+     * Açık telefonun boyunun bu kadarından kısa çıkan ölçü yanlıştır: GTA 6 telefonu elde küçülmez, doğru ölçümler aynı
+     * telefonda en çok %4 oynar; kısa ölçümler 0,77–0,91 (#1616 videoları, #1862).
+     */
+    const val SHORT_MEASURE = 0.92
+
+    /**
+     * Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130, aydınlıkta
+     * 200'ün üstünde. 64'ün altındakiler çok karanlık görüntü içindir (#1862; kısık parlaklıkta ya da koyu oynayan oyunda
+     * ekran 30–60): 64'le aranınca sohbetin koyu balonlu yarısı ekrandan sayılmıyor, telefon kısa ölçülüyor ya da hiç
+     * bulunmuyordu.
+     */
+    val SCREEN_THRESHOLDS = intArrayOf(24, 32, 48, 64, 96, 128, 176)
     /** Ekranıyla yalnız karanlık ya da loş sahnede aranır: üst şeridin ortanca tonu ([DARK_LEVEL] gibi) bundan az. Aydınlık sahnede kasa zeminden ayrılır, sıkı arama telefonu bulur (#1616, #1621 gece ve araba karelerinde 14–72). */
     const val SCREEN_LEVEL = 100
     /** Satırdaki aydınlık parçalar arasında bu kadar (ızgara noktası) koyu boşluk ekranın içi sayılır (yazı, simge, avatar). */
@@ -821,9 +943,12 @@ object GamePhoneGeometry {
     val SCREEN_SPANS = 96..160
     /** Zincirin (iki yanı kasada biten aydınlık parçalar) en az satırı. */
     const val SCREEN_MIN_ROWS = 60
-    /** Ekranın eninin yüksekliğine oranı (GTA 6 telefonu 0,52–0,57). */
-    const val SCREEN_MIN_ASPECT = 0.45
-    const val SCREEN_MAX_ASPECT = 0.70
+    /**
+     * Ekranın eninin yüksekliğine oranı. GTA 6 telefonunda 0,51–0,58; alt yarısı koyu sayfada yalnız üstü ekran sayılan kısa
+     * ölçümler 0,60–0,69 (#1616 videoları, 700'ü aşkın kare).
+     */
+    const val SCREEN_MIN_ASPECT = 0.505
+    const val SCREEN_MAX_ASPECT = 0.60
     /** Hoparlör yarığı ekranın üstünden, alt çentik ekranın altından ekran yüksekliğinin bu kadarı uzakta (#1616 gece karelerinde sıkı aramanın da bulduğu telefonlarla ölçüldü). */
     const val SCREEN_TOP_REACH = 0.04
     const val SCREEN_BOTTOM_REACH = 0.04
@@ -964,33 +1089,64 @@ object GamePhoneGeometry {
             }
             return 2 * count >= total
         }
-        var top = chain.first().y
-        var bottom = chain.last().y
-        while (top > 8 && lit(top - 1)) top--
-        while (bottom < 216 && lit(bottom + 1)) bottom++
-        val span = bottom - top
-        val covered = chain.size + (chain.first().y - top) + (bottom - chain.last().y)
-        if (span !in SCREEN_SPANS || 100 * covered < 85 * (span + 1)) return null
+        // Sohbetin koyu balonları (giden mesajlar) ekranın enini kaplar, satırın içi koyudur; balonun yanında kalan dar şerit
+        // yine aydınlık, hemen dışı koyu kasadır: iki kenardan birinde bu sınır süren satır da ekrandandır. Önceden zincir
+        // ilk koyu balonda bitiyor, telefon kısa ölçülüyor ya da (oranı tutmadığı için) hiç bulunmuyordu (#1862).
+        fun edged(y: Int): Boolean {
+            val l = round(left[0] + left[1] * y)
+            val r = round(right[0] + right[1] * y)
+            if (l < 6 || r >= 394 || r - l < 20) return false
+            fun inside(from: Int): Boolean {
+                var count = 0
+                for (x in from until from + 5) if (tone(x, y) >= bright) count++
+                return count >= 3
+            }
+            return inside(l + 2) && darkSide(y, l - 5, l - 2) || inside(r - 6) && darkSide(y, r + 2, r + 5)
+        }
         val widths = chain.map { it.r - it.l + 1 }.sorted()
         val width = widths[widths.size / 2]
-        val aspect = width.toDouble() / span
-        if (aspect < SCREEN_MIN_ASPECT || aspect > SCREEN_MAX_ASPECT) return null
         val ca = (left[0] + right[0]) / 2
         val cb = (left[1] + right[1]) / 2
+        // Uçtan dışarı ekran satırları (son satır ve sayısı); zincirdeki gibi arada en çok 6 satır eksik olabilir. Eğik
+        // telefonda ekranın köşesi ortasından öteye uzar, orada yalnız bir kenar aydınlıktır: o kadarı geri alınır.
+        val corner = round(abs(cb) * width / 2)
+        fun extend(from: Int, step: Int, end: Int): IntArray {
+            var y = from
+            var solid = from
+            var rows = 0
+            var next = from + step
+            while ((if (step > 0) next <= end else next >= end) && abs(next - y) <= 7) {
+                if (lit(next)) solid = next
+                if (solid == next || edged(next)) {
+                    y = next
+                    rows++
+                }
+                next += step
+            }
+            y -= step * minOf(abs(y - solid), corner)
+            return intArrayOf(y, minOf(rows, abs(y - from)))
+        }
+        val (top, above) = extend(chain.first().y, -1, 8)
+        val (bottom, below) = extend(chain.last().y, 1, 216)
+        val span = bottom - top
+        val covered = chain.size + above + below
+        if (span !in SCREEN_SPANS || 100 * covered < 85 * (span + 1)) return null
+        val aspect = width.toDouble() / span
+        if (aspect < SCREEN_MIN_ASPECT || aspect > SCREEN_MAX_ASPECT) return null
         // Ekranın üstünde koyu kasa: üstündeki beş satırın ortadaki %60'ının en az %60'ı koyu.
         val inset = width / 5
-        var above = 0
-        var aboveCount = 0
+        var casing = 0
+        var casingCount = 0
         for (y in (top - 6)..(top - 2)) {
             val center = round(ca + cb * y)
             var x = center - width / 2 + inset
             while (x <= center + width / 2 - inset) {
-                aboveCount++
-                if (tone(x, y) <= dark) above++
+                casingCount++
+                if (tone(x, y) <= dark) casing++
                 x += 2
             }
         }
-        if (aboveCount == 0 || 10 * above < 6 * aboveCount) return null
+        if (casingCount == 0 || 10 * casing < 6 * casingCount) return null
         // İçinde yazı: zincir satırlarının en az dörtte birinde ekranın içinde koyu nokta (düz aydınlık kapı, pencere değil).
         var written = 0
         for (row in chain) {

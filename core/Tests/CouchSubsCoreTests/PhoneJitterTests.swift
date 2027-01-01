@@ -274,6 +274,38 @@ final class PhoneJitterTests: XCTestCase {
         XCTAssertEqual(server.sent.last?.isEmpty, true, "uzun süren boşlukta silinir")
     }
 
+    /// #1862 (CS-XHEUAW, karanlık oda): açık telefonun sohbeti üç tur okunamayınca kutusu kalkıyor, aynı sohbet saniyeler
+    /// sonra geri geliyordu. Telefonun görüntüsü son okunan sayfadakiyle aynıysa çeviri `PhoneSteady.stillMissTurns` tur
+    /// korunur; görüntü değiştiyse her zamanki gibi `PhoneSteady.missTurns` turda silinir (Windows ve Android ile aynı).
+    func testUnreadablePageKeepsItsTranslationWhileThePictureIsTheSame() async throws {
+        let line = TextLine("Where are you man", box: TextBox(left: 0.15, top: 0.30, right: 0.85, bottom: 0.36))
+        let first = GamePhoneTestFrame.phone(), blink = GamePhoneTestFrame.phone(patch: CGRect(x: 183, y: 94, width: 36, height: 12))
+        let other = GamePhoneTestFrame.phone(patch: CGRect(x: 166, y: 60, width: 72, height: 60))
+        let pose = try XCTUnwrap(GamePhoneGeometry.locate(first))
+        // İlk boş okumayı kısa bir görüntü değişikliği başlatır; sonra telefon aynı (`first`) ya da başka (`other`).
+        for (start, frame, turns) in [(blink, first, PhoneSteady.stillMissTurns), (other, other, PhoneSteady.missTurns)] {
+            let reader = Reader(), translator = Translator(), server = Server()
+            var clock = 0
+            let watcher = RegionWatcher(reader: reader, translator: translator, server: server, clock: { clock })
+            var log: [String] = []
+            watcher.onLog = { log.append($0) }
+            reader.set([line])
+            watcher.offer(first, areas: [], phone: pose)
+            try await wait { !watcher.isBusy }
+            let shown = server.sent.count
+            XCTAssertEqual(server.sent.last?.isEmpty, false)
+            reader.set([])
+            for turn in 1...turns {
+                XCTAssertEqual(server.sent.count, shown, "\(turns): \(turn). boş okumadan önce silindi")
+                clock += 450
+                watcher.offer(turn == 1 ? start : frame, areas: [], phone: pose)
+                try await wait { !watcher.isBusy }
+            }
+            XCTAssertEqual(server.sent.last?.isEmpty, true, "\(turns) boş okumadan sonra silinir")
+            XCTAssertEqual(log.contains { $0.contains("yazı okunamadı ama telefonun görüntüsü aynı, çeviri korunuyor") }, turns > PhoneSteady.missTurns)
+        }
+    }
+
     // MARK: Yanda Panel'in yazı boyu ve yeri (#1152, GTA 6: "telefon titreyince panelin yazıları büyüyüp küçülüyor").
 
     private static let still = GamePhoneGeometry.Pose(topX: 0.70, topY: 0.19, bottomX: 0.70, bottomY: 0.87)

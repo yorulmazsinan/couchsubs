@@ -32,6 +32,7 @@ public final class GamePhoneTracker {
         }
         holds = true
         glows = true
+        scenes = true
     }
     /// Açık telefon ıskalanınca son yerinde izi karşılaştırılır mı (`PhonePrint`; gerçek aramada; denemelerin sahte
     /// gözlemlerinde kapalı).
@@ -51,12 +52,22 @@ public final class GamePhoneTracker {
     private var glowAt: Int?
     private var glowing = false
     private var lastGlow: PhoneGlow.Glow?
+    /// Açık telefonun yerindeki sahneye bakılır mı (`PhoneScene`; gerçek aramada ve sahne denemelerinde).
+    private var scenes = false
     /// Açık telefonun yerindeki sahne (`PhoneScene`; son gerçek gözlemden), açıldığından beri gerçek gözlem sayısı ve sahneyle
     /// tutuluyor mu.
     private var scene: [Double]?
     private var sceneAt = 0
     private var sightings = 0
     private var sceneHolding = false
+    /// Açık telefonun son görülmesinden beri başka yerde ya da başka boyda bulunduğu örnekler ve en büyük oynama (günlük).
+    private var strays = 0
+    private var strayShift = 0.0
+    /// Yanlış ölçü günlüğe yazıldı (telefon yeniden doğru ölçülünce yeniden yazılabilir).
+    private var misreading = false
+    /// Oturumdaki açılış sayısı ve son kapanış anı (günlük).
+    private var openings = 0
+    private var closedAt: Int?
     /// Son örnek telefonu, yerindeki sahne değiştiği için kapattı (telefon indirildi): TV'deki telefon kutusu beklemeden
     /// kalkar (`RegionWatcher` telefon kutusunu `closeHoldMs` tutmaz). Telefon başka nedenle kapanınca ya da açıkken false.
     public private(set) var gone = false
@@ -65,13 +76,14 @@ public final class GamePhoneTracker {
         sight = { image, near in (locate(image, near), true, nil) }
     }
     /// Denemeler: gözlem ve gücü (strict: sıkı arama; değilse gevşek doğrulama ya da yanları zayıf aday). `glows`: açık
-    /// telefon ıskalanınca ekran ışığına gerçek karede bakılır (`PhoneGlow`).
-    init(sight: @escaping (CGImage) -> (pose: GamePhoneGeometry.Pose, strict: Bool)?, glows: Bool = false) {
+    /// telefon ıskalanınca ekran ışığına gerçek karede bakılır (`PhoneGlow`); `scenes`: yerindeki sahneye (`PhoneScene`).
+    init(sight: @escaping (CGImage) -> (pose: GamePhoneGeometry.Pose, strict: Bool)?, glows: Bool = false, scenes: Bool = false) {
         self.sight = { image, _ in
             guard let seen = sight(image) else { return (nil, false, nil) }
             return (seen.pose, seen.strict, nil)
         }
         self.glows = glows
+        self.scenes = scenes
     }
 
     private func note(_ reason: String) { trace.note(PhoneTrace.component, reason, "", log: onLog) }
@@ -150,11 +162,34 @@ public final class GamePhoneTracker {
         // `steadyGraceMs`'e dek tutulur. #1385 CS-3XU7G3, CS-J2BUG2 (Android beta.126): elde sallanan telefonda aramaların
         // %60–85'i ıskalanıyor, iz %0–55 benziyor, telefon 1,0–1,1 sn'de kapanıp 0,7–8 sn'de yeniden açılıyordu. Telefon
         // indirilince yerinde oyunun sahnesi kalır, sahne tutmaz: her zamanki sürede kapanır.
-        var sceneSame: Bool?
-        if found == nil, let current = shown, let scene {
-            sceneSame = GamePhoneGeometry.scene(image, current).map { PhoneScene.same(scene, $0) } ?? false
+        // #1862 CS-XHEUAW (Android beta.137, karanlık oda): kapanışların çoğunda telefon ıskalanmıyor, yanlış ölçülerek
+        // bulunuyordu ("90 arama, 90 bulundu", "iz %0"); sahneye yalnız hiç bulunamayınca bakıldığı için telefon ~1 sn'de
+        // kapanıyordu. Sahneye artık bulunan yer açık telefonu tutmayınca da bakılır.
+        let near = shown.flatMap { current in
+            found.map { $0.bounds.isClose(to: current.bounds, tolerance: strict ? Self.strictMoveTolerance : Self.sameTolerance) }
+        } ?? false
+        // Bulunan yer açık telefonun gövdesinin içinde ve belirgin kısa: aynı telefonun yanlış ölçüsü (alt çentik sohbetin
+        // içinde, üst yarık başlıkta bulundu). Açık telefonu içine alan uzun yer ise doğru ölçüdür: telefon kısa ölçüyle
+        // açılmıştı, hemen benimsenir.
+        var shorter = false, longer = false
+        if let current = shown, let found, strict, !held {
+            shorter = GamePhoneGeometry.within(found, current)
+            longer = GamePhoneGeometry.within(current, found)
         }
+        var likeness: PhoneScene.Likeness?
+        var correlation: Double?
+        if let current = shown, let scene, !longer, found == nil || shorter || !near {
+            let now = GamePhoneGeometry.scene(image, current)
+            likeness = now.map { PhoneScene.likeness(scene, $0) } ?? .different
+            correlation = now.map { PhoneScene.correlation(scene, $0) }
+        }
+        if let current = shown, let found, !near, !longer {
+            strays += 1
+            strayShift = max(strayShift, PhoneTrace.shift(found.bounds, current.bounds))
+        }
+        let sceneSame = likeness.map { $0 != .different }
         let steady = sceneSame == true && sightings >= Self.steadySightings
+        let misread = shorter && steady
         // Açık telefon aramada da izde de ıskalandı: karanlık sahnede ekranı son gerçek gözlemdeki kadar aydınlıksa ve çevresi
         // karanlıksa telefon yerinde sayılır, `PhoneGlow.holdMs` dolana dek kapanmaz (#1443: kasa koyu ve düz, iz tutmuyor,
         // telefon ~1 sn'de bir kapanıp açılıyordu). Telefon indirilince son yerde ışık kalmaz, her zamanki sürede kapanır.
@@ -171,20 +206,38 @@ public final class GamePhoneTracker {
         let points = found == nil ? 0 : strict ? Self.strongPoints : Self.weakPoints
         var unseen = (ms: 0, misses: 0)
         var movedFrom: GamePhoneGeometry.Pose?
-        if let current = shown, let found,
-           found.bounds.isClose(to: current.bounds, tolerance: strict ? Self.strictMoveTolerance : Self.sameTolerance) {
+        if misread {
+            // Aynı telefon yanlış ölçüldü: görüldü sayılır, gösterilen yeri değişmez.
+            if !misreading, let current = shown, let found {
+                note(PhoneTrace.misread((found.bottomY - found.topY) / (current.bottomY - current.topY)))
+            }
+            misreading = true
+            (strays, strayShift) = (0, 0)
+            misses = 0
+            lastSeen = now
+        } else if shown != nil, let found, near || longer {
             // Açık telefonun yakınında tek bir gözlem: aynı telefon, yeri güncellenir. Sıkı aramanın bulduğu telefon daha çok
             // oynamış da olabilir (el hızlı oynadı): yine aynı telefon sayılır, önceden ıska sayılıp telefonu kapatıyordu.
             shown = found
             misses = 0
+            (strays, strayShift) = (0, 0)
+            misreading = false
             lastSeen = now
+            if longer {
+                // İz, ışık ve sahne yanlış ölçüden alınmıştı.
+                print = nil
+                glow = nil
+                glowAt = nil
+                scene = nil
+            }
             if !held {
                 sightings += 1
                 keepPrint(image, found, now: now)
                 keepGlow(image, found, now: now)
                 keepScene(image, found, now: now)
             }
-        } else if shown != nil, glowHeld || !Self.closes(misses: misses + 1, unseenMs: Self.elapsed(since: lastSeen, now), steady: steady) {
+        } else if shown != nil, glowHeld || !Self.closes(misses: misses + 1, unseenMs: Self.elapsed(since: lastSeen, now), steady: steady,
+                                                         certain: likeness == .certain) {
             // Açık telefon tek bir karede bulunamadı ya da el titredi: hemen kapanmaz. Önceden tek ıska paneli kapatıyor,
             // yeniden açılış iki gözlem bekleyip bütün sayfayı yeniden çeviriyordu; çeviriler gidip geliyordu (X'teki
             // bildirim). Telefon gerçekten indirilince `missGraceMs` sonra kapanır (`closes`).
@@ -194,10 +247,16 @@ public final class GamePhoneTracker {
             shown = nil
             misses = 0
             clearPending()
-        } else if let found {
+        } else if let seen = found {
             // Yeni telefon: doğrulanmayı bekleyen gözlemin yakınındaysa puanı eklenir, değilse yeni bekleyen gözlem olur.
-            if let pending, found.bounds.isClose(to: pending.bounds, tolerance: Self.sameTolerance), pendingMisses == 0 || pendingFresh(now) {
+            // İki sıkı gözlemden biri öbürünün kısa ölçüsüyse aynı telefondur, uzun ölçü geçerlidir (#1862: "telefon
+            // oynuyor, açılmadı (%11 oynama)", telefon elde dururken saniyelerce açılmıyordu).
+            var found = seen
+            let nested = strict && pendingStrict && pending.map { GamePhoneGeometry.within(seen, $0) || GamePhoneGeometry.within($0, seen) } ?? false
+            if let pending, nested || found.bounds.isClose(to: pending.bounds, tolerance: Self.sameTolerance),
+               pendingMisses == 0 || pendingFresh(now) {
                 pendingPoints += points
+                if nested, GamePhoneGeometry.within(seen, pending) { found = pending }
             } else {
                 if let pending, pendingMisses == 0 { movedFrom = pending }
                 if pending != nil { missLog.unconfirmed(strict: pendingStrict) }
@@ -231,10 +290,14 @@ public final class GamePhoneTracker {
         }
         gone = false
         if !wasShown, shown != nil {
-            note(PhoneTrace.opened)
+            openings += 1
+            note(closedAt.map { PhoneTrace.reopened(afterMs: Self.elapsed(since: $0, now), count: openings) } ?? PhoneTrace.opened)
         } else if wasShown, shown == nil {
-            note(PhoneTrace.closed(afterMs: unseen.ms, misses: unseen.misses))
-            if sceneSame == false {
+            note(PhoneTrace.closed(afterMs: unseen.ms, misses: unseen.misses, strays: strays, shift: strayShift, scene: correlation))
+            closedAt = now
+            (strays, strayShift) = (0, 0)
+            misreading = false
+            if sceneSame == false, found == nil {
                 gone = true
                 note(PhoneTrace.sceneLost)
             }
@@ -295,7 +358,7 @@ public final class GamePhoneTracker {
 
     /// Açık telefonun yerindeki sahneyi gerçek gözlemden alır (`PhoneScene`; en çok `printRefreshMs`'de bir).
     private func keepScene(_ image: CGImage, _ pose: GamePhoneGeometry.Pose, now: Int) {
-        guard holds, scene == nil || now < sceneAt || now - sceneAt >= Self.printRefreshMs,
+        guard scenes, scene == nil || now < sceneAt || now - sceneAt >= Self.printRefreshMs,
               let fresh = GamePhoneGeometry.scene(image, pose) else { return }
         scene = fresh
         sceneAt = now
@@ -331,13 +394,19 @@ public final class GamePhoneTracker {
     static let steadySightings = 2
     /// Yerindeki sahnesi aynı kalan telefon bu kadar süre (ms) görülmezse kapanır.
     static let steadyGraceMs = 2500
+    /// Yerindeki sahnesi kuşkusuz aynı kalan telefon (`PhoneScene.Likeness.certain`) bu kadar süre (ms) görülmezse kapanır
+    /// (`PhoneGlow.holdMs` kadar).
+    static let certainGraceMs = 6000
     /// Saat geri giderse: sahnesi aynı telefon art arda bu kadar ıskada her durumda kapanır.
-    static let steadyMaximumMisses = 10
+    static let steadyMaximumMisses = 10, certainMaximumMisses = 24
 
     /// Açık telefon `misses` ıskadan, `unseenMs` görülmeden sonra kapansın mı; `steady`: yerindeki sahne aynı
-    /// (`steadyGraceMs`).
-    static func closes(misses: Int, unseenMs: Int, steady: Bool = false) -> Bool {
-        if steady { return misses >= steadyMaximumMisses || (misses >= minimumMisses && unseenMs >= steadyGraceMs) }
+    /// (`steadyGraceMs`), `certain`: kuşkusuz aynı (`certainGraceMs`).
+    static func closes(misses: Int, unseenMs: Int, steady: Bool = false, certain: Bool = false) -> Bool {
+        if steady {
+            return misses >= (certain ? certainMaximumMisses : steadyMaximumMisses)
+                || (misses >= minimumMisses && unseenMs >= (certain ? certainGraceMs : steadyGraceMs))
+        }
         return misses >= maximumMisses || (misses >= minimumMisses && unseenMs >= missGraceMs) || unseenMs >= 2 * missGraceMs
     }
 
@@ -667,7 +736,7 @@ public enum GamePhoneGeometry {
     private static func locatePicture(_ image: CGImage, near: Pose? = nil) -> (pose: Pose?, probe: Probe) {
         guard image.width >= 400, image.height >= 225,
               abs(Double(image.width) / Double(image.height) - 400.0 / 225) <= 0.04 else { return (nil, .missed(.noPicture)) }
-        let (strict, probe) = strictPicture(image)
+        let (strict, probe) = strictPicture(image, near: near)
         if let strict { return (strict, probe) }
         guard let near else { return (nil, probe) }
         return (confirmPicture(image, near: near), probe)
@@ -824,16 +893,40 @@ public enum GamePhoneGeometry {
         return steps.isEmpty ? [gainSteps[0]] : steps
     }
 
-    private static func strictPicture(_ image: CGImage) -> (pose: Pose?, probe: Probe) {
+    /// Sıkı arama; karanlık sahnede (`darkLevel`) bulduğu yeri telefonun aydınlık ekranı (`screenPicture`) doğrular.
+    /// #1862 (CS-XHEUAW, Android beta.137, karanlık oda): kazançlı arama telefonu bulup yanlış ölçüyordu; alt çentik
+    /// sohbetin içindeki koyu balonda, üst yarık başlıkta bulununca telefon olduğundan kısa çıkıyor, açık telefondan
+    /// %10'dan çok farklı bu yer ıska sayılıyordu (30 sn'de 90 aramanın 90'ı "bulundu", telefon yine 1 sn'de kapandı).
+    /// Ekranın bulduğu yer farklıysa o geçerlidir. Telefon açıkken (`near`) önce ekrana bakılır: yerinde bulunursa
+    /// kazançlı aramalar hiç yapılmaz. Windows ve Android ile aynı.
+    private static func strictPicture(_ image: CGImage, near: Pose? = nil) -> (pose: Pose?, probe: Probe) {
         guard let topBand = Grid(image, columns: 80..<350, height: 90) else { return (nil, .missed(.noPicture)) }
         let level = topBand.level(rows: 0..<90, columns: 95...305)
+        let whole = level < darkLevel ? Grid(image, columns: 0..<400, height: 225) : nil
+        var screenSought = false, screenPose: Pose?
+        func screen() -> Pose? {
+            if !screenSought, level < screenLevel {
+                screenPose = (whole ?? Grid(image, columns: 0..<400, height: 225)).flatMap(screenPicture)
+            }
+            screenSought = true
+            return screenPose
+        }
+        func lit(_ pose: Pose) -> (pose: Pose?, probe: Probe) {
+            var found = Probe(step: .found)
+            found.level = level
+            found.screen = true
+            return (pose, found)
+        }
+        if level < darkLevel, let near, let onScreen = screen(), sameMeasure(onScreen, near) { return lit(onScreen) }
         var (pose, probe) = strictPass(image, topBand: topBand, gain: 256)
         probe.level = level
-        guard pose == nil else { return (pose, probe) }
+        if let pose {
+            if level < darkLevel, let onScreen = screen(), !sameMeasure(pose, onScreen, tolerance: measureTolerance) { return lit(onScreen) }
+            return (pose, probe)
+        }
         var passes = darkGains(level: level)
         // Kare simsiyaha yakınsa ton eşitleme denenmez (`equalizeFloor`).
-        let whole = level < darkLevel ? Grid(image, columns: 0..<400, height: 225) : nil
-        if let whole, equalizable(whole) { passes.append(equalized) }
+        if level < darkLevel, let whole, equalizable(whole) { passes.append(equalized) }
         var equalizedTop: Grid?
         for gain in passes {
             if gain == equalized, let whole {
@@ -845,23 +938,47 @@ public enum GamePhoneGeometry {
             var (dark, darkProbe) = strictPass(image, topBand: equalizedTop ?? topBand, gain: gain)
             darkProbe.level = level
             darkProbe.gain = gain
-            if dark != nil { return (dark, darkProbe) }
+            if let dark {
+                if let onScreen = screen(), !sameMeasure(dark, onScreen, tolerance: measureTolerance) { return lit(onScreen) }
+                return (dark, darkProbe)
+            }
             // Iskada en ileri geçilen ölçüt ve en iyi aday bütün aramalardan.
             if darkProbe.step > probe.step { (probe.step, probe.gain) = (darkProbe.step, gain) }
             if darkProbe.side > probe.side { (probe.side, probe.candidate) = (darkProbe.side, darkProbe.candidate) }
         }
-        if level < screenLevel, let lit = (whole ?? Grid(image, columns: 0..<400, height: 225)).flatMap(screenPicture) {
-            var found = Probe(step: .found)
-            found.level = level
-            found.screen = true
-            return (lit, found)
-        }
+        if let onScreen = screen() { return lit(onScreen) }
         return (nil, probe)
     }
 
+    /// `inner`, `outer`'ın gövdesinin içinde ve ondan belirgin kısa (`shortMeasure`): aynı telefonun yanlış ölçüsü.
+    static func within(_ inner: Pose, _ outer: Pose) -> Bool {
+        let axisX = (outer.bottomX - outer.topX) * 400, h = (outer.bottomY - outer.topY) * 225
+        guard h > 20, (inner.bottomY - inner.topY) * 225 <= shortMeasure * h else { return false }
+        func inside(_ x: Double, _ y: Double) -> Bool {
+            let along = (y - outer.topY) * 225 / h
+            return (-0.05...1.05).contains(along) && abs((x - outer.topX) * 400 - along * axisX) <= 0.24 * h
+        }
+        return inside(inner.topX, inner.topY) && inside(inner.bottomX, inner.bottomY)
+    }
+
+    /// Açık telefonun boyunun bu kadarından kısa çıkan ölçü yanlıştır: GTA 6 telefonu elde küçülmez, doğru ölçümler aynı
+    /// telefonda en çok %4 oynar; kısa ölçümler 0,77–0,91 (#1616 videoları, #1862).
+    static let shortMeasure = 0.92
+
+    /// İki ölçüm aynı telefonun aynı ölçüsü: hoparlör yarığı da alt çentik de en çok `tolerance` (kareye oran) oynamış.
+    static func sameMeasure(_ a: Pose, _ b: Pose, tolerance: Double = GamePhoneTracker.sameTolerance) -> Bool {
+        max(abs(a.topX - b.topX), abs(a.topY - b.topY), abs(a.bottomX - b.bottomX), abs(a.bottomY - b.bottomY)) <= tolerance
+    }
+
+    /// Sıkı aramanın yeri ekranın bulduğundan bundan çok farklıysa (kareye oran) yanlış ölçüdür. Doğru ölçümler ekranınkinden
+    /// en çok 0,045, yanlışlar 0,067 ve üstü farklı (#1616 videoları).
+    static let measureTolerance = 0.06
+
     /// Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130,
     /// aydınlıkta 200'ün üstünde.
-    static let screenThresholds = [64, 96, 128, 176]
+    /// 64'ün altındakiler çok karanlık görüntü içindir (#1862; kısık parlaklıkta ya da koyu oynayan oyunda ekran 30–60):
+    /// 64'le aranınca sohbetin koyu balonlu yarısı ekrandan sayılmıyor, telefon kısa ölçülüyor ya da hiç bulunmuyordu.
+    static let screenThresholds = [24, 32, 48, 64, 96, 128, 176]
     /// Ekranıyla yalnız karanlık ya da loş sahnede aranır: üst şeridin ortanca tonu (`darkLevel` gibi) bundan az. Aydınlık
     /// sahnede kasa zeminden ayrılır, sıkı arama telefonu bulur (#1616, #1621 gece ve araba karelerinde 14–72).
     static let screenLevel = 100
@@ -873,8 +990,9 @@ public enum GamePhoneGeometry {
     static let screenSpans = 96...160
     /// Zincirin (iki yanı kasada biten aydınlık parçalar) en az satırı.
     static let screenMinRows = 60
-    /// Ekranın eninin yüksekliğine oranı (GTA 6 telefonu 0,52–0,57).
-    static let screenAspect = 0.45...0.70
+    /// Ekranın eninin yüksekliğine oranı. GTA 6 telefonunda 0,51–0,58; alt yarısı koyu sayfada yalnız üstü ekran sayılan
+    /// kısa ölçümler 0,60–0,69 (#1616 videoları, 700'ü aşkın kare).
+    static let screenAspect = 0.505...0.60
     /// Hoparlör yarığı ekranın üstünden, alt çentik ekranın altından ekran yüksekliğinin bu kadarı uzakta (#1616 gece
     /// karelerinde sıkı aramanın da bulduğu telefonlarla ölçüldü).
     static let screenTopReach = 0.04, screenBottomReach = 0.04
@@ -1026,27 +1144,51 @@ public enum GamePhoneGeometry {
             }
             return 2 * count >= total
         }
-        var top = chain[0].y, bottom = chain[chain.count - 1].y
-        while top > 8, lit(top - 1) { top -= 1 }
-        while bottom < 216, lit(bottom + 1) { bottom += 1 }
-        let span = bottom - top
-        let covered = chain.count + (chain[0].y - top) + (bottom - chain[chain.count - 1].y)
-        guard screenSpans.contains(span), 100 * covered >= 85 * (span + 1) else { return nil }
+        // Sohbetin koyu balonları (giden mesajlar) ekranın enini kaplar, satırın içi koyudur; balonun yanında kalan dar şerit
+        // yine aydınlık, hemen dışı koyu kasadır: iki kenardan birinde bu sınır süren satır da ekrandandır. Önceden zincir
+        // ilk koyu balonda bitiyor, telefon kısa ölçülüyor ya da (oranı tutmadığı için) hiç bulunmuyordu (#1862).
+        func edged(_ y: Int) -> Bool {
+            let l = Int((left.a + left.b * Double(y)).rounded()), r = Int((right.a + right.b * Double(y)).rounded())
+            guard l >= 6, r < 394, r - l >= 20 else { return false }
+            func inside(_ from: Int) -> Bool {
+                var count = 0
+                for x in from..<from + 5 where tone(x, y) >= bright { count += 1 }
+                return count >= 3
+            }
+            return inside(l + 2) && darkSide(y, l - 5, l - 2) || inside(r - 6) && darkSide(y, r + 2, r + 5)
+        }
         let widths = chain.map { $0.r - $0.l + 1 }.sorted()
         let width = widths[widths.count / 2]
-        guard screenAspect.contains(Double(width) / Double(span)) else { return nil }
         let a = (left.a + right.a) / 2, b = (left.b + right.b) / 2
+        // Uçtan dışarı ekran satırları (son satır ve sayısı); zincirdeki gibi arada en çok 6 satır eksik olabilir. Eğik
+        // telefonda ekranın köşesi ortasından öteye uzar, orada yalnız bir kenar aydınlıktır: o kadarı geri alınır.
+        let corner = Int((abs(b) * Double(width) / 2).rounded())
+        func extend(from: Int, by step: Int, to end: Int) -> (y: Int, rows: Int) {
+            var y = from, solid = from, rows = 0, next = from + step
+            while step > 0 ? next <= end : next >= end, abs(next - y) <= 7 {
+                if lit(next) { solid = next }
+                if solid == next || edged(next) { (y, rows) = (next, rows + 1) }
+                next += step
+            }
+            y -= step * min(abs(y - solid), corner)
+            return (y, min(rows, abs(y - from)))
+        }
+        let (top, above) = extend(from: chain[0].y, by: -1, to: 8), (bottom, below) = extend(from: chain[chain.count - 1].y, by: 1, to: 216)
+        let span = bottom - top
+        let covered = chain.count + above + below
+        guard screenSpans.contains(span), 100 * covered >= 85 * (span + 1) else { return nil }
+        guard screenAspect.contains(Double(width) / Double(span)) else { return nil }
         // Ekranın üstünde koyu kasa: üstündeki beş satırın ortadaki %60'ının en az %60'ı koyu.
         let inset = width / 5
-        var above = 0, aboveCount = 0
+        var casing = 0, casingCount = 0
         for y in (top - 6)...(top - 2) {
             let center = Int((a + b * Double(y)).rounded())
             for x in stride(from: center - width / 2 + inset, through: center + width / 2 - inset, by: 2) {
-                aboveCount += 1
-                if tone(x, y) <= dark { above += 1 }
+                casingCount += 1
+                if tone(x, y) <= dark { casing += 1 }
             }
         }
-        guard aboveCount > 0, 10 * above >= 6 * aboveCount else { return nil }
+        guard casingCount > 0, 10 * casing >= 6 * casingCount else { return nil }
         // İçinde yazı: zincir satırlarının en az dörtte birinde ekranın içinde koyu nokta (düz aydınlık kapı, pencere değil).
         var written = 0
         for row in chain where row.r - row.l > 10 {

@@ -22,7 +22,11 @@
     {"name": "yukarıda tutulan telefon, sahne × 0,6", "frame": "gta6-telefon-sohbet-2", "transform": "dark", "gain": true},
     {"name": "yukarıda tutulan telefon, gece", "frame": "gta6-telefon-sohbet-2", "transform": "night", "gain": true},
     {"name": "#1616 gece sokakta sohbet (gerçek kare): siyah kasa koyu zeminde, hoparlör yarığı görünmüyor; ekranıyla bulunur", "frame": "gta6-telefon-gece-sokak", "transform": "none", "screen": true, "pose": [0.504, 0.157, 0.445, 0.834]},
-    {"name": "#1616 araba içinde sohbet (gerçek kare): sıkı arama oranda kalıyor; ekranıyla bulunur", "frame": "gta6-telefon-araba", "transform": "none", "screen": true, "pose": [0.676, 0.192, 0.681, 0.879]}
+    {"name": "#1616 araba içinde sohbet (gerçek kare): sıkı arama oranda kalıyor; ekranıyla bulunur", "frame": "gta6-telefon-araba", "transform": "none", "screen": true, "pose": [0.676, 0.192, 0.681, 0.879]},
+    {"name": "#1862 karanlık oda, telefonda mesaj listesi (#1616 videosundan gerçek kare): kazançlı arama alt çentiği listenin içinde buluyordu (boyunun %79'u); ekranının yeri geçerli", "frame": "telefon-karanlik/liste-2", "transform": "none", "screen": true, "pose": [0.499, 0.15, 0.438, 0.84]},
+    {"name": "#1862 gece sokak, görüntü × 0,5: ekran 64/255'in altında kalıyor, hiç bulunmuyordu", "frame": "gta6-telefon-gece-sokak", "transform": "scale:0.5", "screen": true, "pose": [0.504, 0.155, 0.444, 0.845]},
+    {"name": "#1862 araba içi, görüntü × 0,35: ekranıyla bulunur", "frame": "gta6-telefon-araba", "transform": "scale:0.35", "screen": true, "pose": [0.676, 0.188, 0.681, 0.885]},
+    {"name": "#1862 araba içi, görüntü × 0,25: ekran 64/255'in altında kalıyor, hiç bulunmuyordu", "frame": "gta6-telefon-araba", "transform": "scale:0.25", "screen": true, "pose": [0.676, 0.188, 0.681, 0.885]}
   ],
   "screenNoPhone": [
     {"name": "aydınlık kapı (düz, yazısız) koyu çerçevede: telefon değil", "rect": [0.42, 0.2, 0.56, 0.82], "tone": 200, "background": 20, "frame": 4, "lines": 0},
@@ -64,6 +68,7 @@
     {"name": "üst şerit aynı, alt şerit ters: küçüğü", "a": [0, 40960, 81920, 40960, 0, 81920], "b": [0, 40960, 81920, 40960, 81920, 0], "similarity": -1.0}
   ],
   "hold": [
+    {"name": "#1862 karanlık oda, telefon elde duruyor, yalnız listenin sayfası değişti (#1616 videosundan iki gerçek kare): kısa ölçü telefonu kapatıyordu, açık kalır", "frame": "telefon-karanlik/liste-1", "then": "telefon-karanlik/liste-2", "transform": "none", "samples": 9, "held": true},
     {"name": "karanlık odada kenarlar karardı (sıkı arama alt çentikte kalıyor): iziyle açık kalır", "frame": "gta6-telefon-ana-2", "then": "gta6-telefon-ana-2", "transform": "vignette:0.5", "samples": 9, "held": true},
     {"name": "çok koyu gama: iziyle açık kalır", "frame": "gta6-telefon-ana-2", "then": "gta6-telefon-ana-2", "transform": "gamma:3.4", "samples": 9, "held": true},
     {"name": "telefon indirildi (telefonsuz kare): kapanır, iz tutmadı", "frame": "gta6-telefon-ana-1", "then": "gta6-01-lucia", "transform": "none", "samples": 6, "held": false, "log": ["telefonun izi son yerinde tutmadı"]},

@@ -9,6 +9,14 @@ import Foundation
 enum PhoneSteady {
     /// Telefon art arda bu kadar turda bulunamazsa ya da okuma doğrulanamazsa çeviriler silinir.
     static let missTurns = 3
+    /// Telefonun görüntüsü son okunan sayfadakiyle kuşkusuz aynıyken (`PhoneScene.Likeness.certain`) boş okumada çeviriler bu
+    /// kadar turda (~6 sn) silinir. #1862 (CS-XHEUAW, karanlık oda): açık telefonun sohbeti üç tur okunamayınca kutusu
+    /// kalkıyor, aynı sohbet birkaç saniye sonra geri geliyordu; silindikten sonra görüntü değişmedikçe yeniden okunmadığı
+    /// için çeviri ancak telefon oynatılınca dönüyordu (Windows ve Android ile aynı).
+    static let stillMissTurns = 13
+
+    /// Boş okumada çeviri kaç turda silinir; `likeness`: telefonun yerindeki sahnenin son okunan sayfadakine benzerliği.
+    static func emptyTurns(_ likeness: PhoneScene.Likeness?) -> Int { likeness == .certain ? stillMissTurns : missTurns }
     /// Yan yana bozuk harfler en çok bu kadar tur bekletilir.
     static let holdTurns = 2
     /// Eksik düzen (düşen, kesilen ya da komşusuyla birleşen balon) ancak sekiz ardışık okumada (~4 sn) doğrulanırsa gösterilen

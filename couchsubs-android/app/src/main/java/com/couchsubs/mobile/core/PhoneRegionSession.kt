@@ -270,6 +270,8 @@ internal class PhoneRegionSession(
     private val panelSteady get() = memory.steady
     /** Boş okumanın art arda kaç turdur sürdüğü: [PhoneSteady.MISS_TURNS] tur (~1,35 sn) sürmeden ekran silinmez. */
     private var empties = 0
+    /** Okunan (boş olmayan) son sayfada telefonun yerindeki sahne ([PhoneScene]): boş okumada yazı gerçekten gitti mi. */
+    private var readScene: DoubleArray? = null
 
     fun observe(capture: PhoneCapture) {
         if (!closed) latest = capture
@@ -424,15 +426,21 @@ internal class PhoneRegionSession(
             // Ekranda çeviri varsa [PhoneSteady.MISS_TURNS] tur boş kalmadan silinmez: telefonun ekranı kısa süre
             // okunamayınca panel kaybolup geri geliyordu (X, 22 Kas; Mac ile aynı).
             empties++
-            if (rendered.isEmpty() || empties >= PhoneSteady.MISS_TURNS) {
+            val recorded = readScene
+            val turns = PhoneSteady.emptyTurns(if (rendered.isEmpty() || recorded == null) null else
+                GamePhoneGeometry.scene(start.image, start.pose)?.let { PhoneScene.likeness(recorded, it) })
+            if (rendered.isEmpty() || empties >= turns) {
                 if (rendered.isNotEmpty()) {
-                    note("PhoneSteady", "${PhoneSteady.MISS_TURNS} tur boş okundu, çeviri silindi", rendered.joinToString(" ") { it.source })
+                    note("PhoneSteady", "$empties tur boş okundu, çeviri silindi", rendered.joinToString(" ") { it.source })
                 }
                 publish(emptyList())
                 shownList = null
                 emptyOnce = false
                 empties = 0
             } else {
+                if (empties == PhoneSteady.MISS_TURNS) {
+                    note("PhoneSteady", "yazı okunamadı ama telefonun görüntüsü aynı, çeviri korunuyor", rendered.joinToString(" ") { it.source })
+                }
                 emptyOnce = true
             }
             needsWork = false
@@ -440,6 +448,7 @@ internal class PhoneRegionSession(
         }
         emptyOnce = false
         empties = 0
+        if (fresh) readScene = GamePhoneGeometry.scene(start.image, start.pose)
         shownList = list
         shownKindText = text(current)
         val groups = current.bubbles.map { it.group }

@@ -42,7 +42,8 @@ public sealed partial class RegionWatcher
                 return true;
             }
         }
-        if (pose.Bounds.IsClose(area.Region, 0.035)) return false;
+        // Aynı telefonun kısa ölçüsü: izleyici telefonu yerinde tutuyor, tur atlanmaz (#1862).
+        if (pose.Bounds.IsClose(area.Region, 0.035) || GamePhoneGeometry.Within(pose, last)) return false;
         Trace(PhoneTrace.Displaced(PhoneTrace.Shift(pose.Bounds, area.Region)), area);
         return true;
     }
@@ -173,18 +174,22 @@ public sealed partial class RegionWatcher
             }
         }
         if (candidate.Key.Length > 0) state.PhoneKindVotes = 0;
+        if (candidate.Key.Length > 0) state.PhoneReadScene = area.PhonePose is { } read ? GamePhoneGeometry.Scene(frame, read) : null;
         state.ReadRegion = area.Region;
         state.ReadPhonePage = candidate.PhonePage;
         // Telefonun açılışı iki geometri örneğiyle doğrulandı. Okunan sayfayı çevirmeye hemen başla;
         // yavaş motorun yanıtı gösterilmeden önce beklerken gelen son kare ayrıca doğrulanır.
         // Ekranda çeviri varsa PhoneSteady.MissTurns tur boş kalmadan silinmez: telefonun ekranı kısa süre okunamayınca panel
         // kaybolup geri geliyordu (X, 22 Kas; Mac ile aynı).
+        // Telefonun görüntüsü son okunan sayfadakiyle kuşkusuz aynıysa yazı yerindedir, okunamamıştır: daha uzun beklenir (#1862).
         var empties = candidate.Key.Length == 0 ? ++state.PhoneEmpties : 0;
+        var turns = PhoneSteady.EmptyTurns(empties > 0 && state.PhoneReadScene is { } recorded && area.PhonePose is { } place
+            && GamePhoneGeometry.Scene(frame, place) is { } current ? PhoneScene.Compare(recorded, current) : null);
         if (candidate.Key.Length > 0 || (state.LastRead == candidate.Key
-            && (string.IsNullOrEmpty(state.RenderedText) || empties >= PhoneSteady.MissTurns)))
+            && (string.IsNullOrEmpty(state.RenderedText) || empties >= turns)))
         {
             if (candidate.Key.Length == 0 && !string.IsNullOrEmpty(state.RenderedText))
-                PhoneNote("PhoneSteady", $"{PhoneSteady.MissTurns} tur boş okundu, çeviri silindi", state.Shown);
+                PhoneNote("PhoneSteady", $"{empties} tur boş okundu, çeviri silindi", state.Shown);
             state.PhoneShownList = candidate.Key.Length == 0 ? null : list;
             state.PhoneShownKindText = candidate.Key.Length == 0 ? "" : readText;
             state.LastRead = candidate.Key;
@@ -193,6 +198,8 @@ public sealed partial class RegionWatcher
         }
         else
         {
+            if (empties == PhoneSteady.MissTurns && !string.IsNullOrEmpty(state.RenderedText))
+                PhoneNote("PhoneSteady", "yazı okunamadı ama telefonun görüntüsü aynı, çeviri korunuyor", state.Shown);
             state.LastRead = candidate.Key;
             state.Candidate = null;
             // Boş sonuç bir kez daha OCR ile doğrulanır; aynı pikseller ilk okumada kaçan mesajı gizlememeli.

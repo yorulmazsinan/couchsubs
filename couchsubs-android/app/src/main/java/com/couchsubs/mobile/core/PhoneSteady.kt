@@ -12,6 +12,16 @@ import kotlin.math.abs
 object PhoneSteady {
     /** Okuma art arda bu kadar turda doğrulanamazsa çeviriler silinir. */
     const val MISS_TURNS = 3
+    /**
+     * Telefonun görüntüsü son okunan sayfadakiyle kuşkusuz aynıyken ([PhoneScene.Likeness.CERTAIN]) boş okumada çeviriler bu
+     * kadar turda (~6 sn) silinir. #1862 (CS-XHEUAW, karanlık oda): açık telefonun sohbeti üç tur okunamayınca kutusu
+     * kalkıyor, aynı sohbet birkaç saniye sonra geri geliyordu; silindikten sonra görüntü değişmedikçe yeniden okunmadığı
+     * için çeviri ancak telefon oynatılınca dönüyordu (Mac/iPhone ve Windows ile aynı).
+     */
+    const val STILL_MISS_TURNS = 13
+
+    /** Boş okumada çeviri kaç turda silinir; [likeness]: telefonun yerindeki sahnenin son okunan sayfadakine benzerliği. */
+    fun emptyTurns(likeness: PhoneScene.Likeness?): Int = if (likeness == PhoneScene.Likeness.CERTAIN) STILL_MISS_TURNS else MISS_TURNS
     /** Yan yana bozuk harfler en çok bu kadar tur bekletilir. */
     const val HOLD_TURNS = 2
     /**

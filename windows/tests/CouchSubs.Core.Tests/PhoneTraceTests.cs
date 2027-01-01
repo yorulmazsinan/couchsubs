@@ -112,4 +112,48 @@ public partial class RegionWatcherTests
         Assert.True(reader.Count > 0);
         Assert.Contains("düşen satır [PhoneTrace] eğik ekran düzeltilmiş okuması boş: \"Phone\"", log);
     }
+
+    /// <summary>
+    /// #1862 (CS-XHEUAW, karanlık oda): açık telefonun sohbeti üç tur okunamayınca kutusu kalkıyor, aynı sohbet saniyeler
+    /// sonra geri geliyordu. Telefonun görüntüsü son okunan sayfadakiyle aynıysa çeviri
+    /// <see cref="PhoneSteady.StillMissTurns"/> tur korunur; görüntü değiştiyse her zamanki gibi
+    /// <see cref="PhoneSteady.MissTurns"/> turda silinir (Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    [Theory]
+    [InlineData(true, PhoneSteady.StillMissTurns)]
+    [InlineData(false, PhoneSteady.MissTurns)]
+    public async Task UnreadablePageKeepsItsTranslationWhileThePictureIsTheSame(bool same, int turns)
+    {
+        using var lifetime = new CancellationTokenSource();
+        var (area, first) = PosedPhone(lifetime.Token);
+        // İlk boş okumayı kısa bir görüntü değişikliği başlatır; sonra telefon aynı ya da başka.
+        var start = GamePhoneTrackerTests.PhoneFrame(patch: same ? (183, 94, 36, 12) : (166, 60, 72, 60));
+        var frame = same ? first : start;
+        var reader = new Reader { Lines = [Line("Where are you?")] };
+        var server = new Server();
+        var log = new List<string>();
+        long clock = 0;
+        var watcher = new RegionWatcher(reader, new Translator(), server, clock: () => clock)
+        {
+            Log = line => { lock (log) log.Add(line); },
+        };
+        async Task Turn(Frame image)
+        {
+            clock += 1000;
+            watcher.Offer(image, [area]);
+            await WaitForPass(watcher);
+        }
+        await Turn(first);
+        await Turn(first);
+        var shown = server.Sent.Count;
+        Assert.True(shown > 0 && server.Sent[^1].Text.Length > 0);
+        reader.Lines = [];
+        for (var turn = 1; turn <= turns; turn++)
+        {
+            Assert.True(server.Sent.Count == shown, $"{turn}. boş okumadan önce silindi");
+            await Turn(turn == 1 ? start : frame);
+        }
+        Assert.Equal("", server.Sent[^1].Text);
+        Assert.Equal(same, log.Any(line => line.Contains("yazı okunamadı ama telefonun görüntüsü aynı, çeviri korunuyor")));
+    }
 }

@@ -57,15 +57,27 @@ object PhoneScene {
     }
 
     /**
+     * Desenin ilintisi en az bu ise sahne kuşkusuz aynıdır: telefon indirilince yerinde kalan sahnenin ilintisi en çok 0,66,
+     * elde duran telefonun (sayfası değişmedikçe) ortancası 0,77–0,86 (#1616 videoları; #1862).
+     */
+    const val CERTAIN_CORRELATION = 0.85
+
+    /** Son gerçek gözlemdeki sahneyle benzerlik. */
+    enum class Likeness { DIFFERENT, SAME, CERTAIN }
+
+    /**
      * Son gerçek gözlemdeki sahne ([recorded]) son yerde hâlâ aynı mı: ortalama ton [MAX_TONE_SHIFT]'ten az değişmiş ve desen
      * (iki taraf da düz değilse) en az [MIN_CORRELATION] ilintili.
      */
-    fun same(recorded: DoubleArray, current: DoubleArray): Boolean {
-        if (recorded.size != current.size || recorded.isEmpty()) return false
+    fun same(recorded: DoubleArray, current: DoubleArray): Boolean = likeness(recorded, current) != Likeness.DIFFERENT
+
+    /** [same]; desen [CERTAIN_CORRELATION] kadar ilintiliyse kuşkusuz aynı (düz desen kuşkusuz sayılmaz). */
+    fun likeness(recorded: DoubleArray, current: DoubleArray): Likeness {
+        if (recorded.size != current.size || recorded.isEmpty()) return Likeness.DIFFERENT
         val n = recorded.size.toDouble()
         val ma = recorded.sum() / n
         val mb = current.sum() / n
-        if (abs(ma - mb) > MAX_TONE_SHIFT) return false
+        if (abs(ma - mb) > MAX_TONE_SHIFT) return Likeness.DIFFERENT
         var sab = 0.0
         var saa = 0.0
         var sbb = 0.0
@@ -78,8 +90,28 @@ object PhoneScene {
         }
         val sa = sqrt(saa / n)
         val sb = sqrt(sbb / n)
-        if (sa < FLAT_SPREAD && sb < FLAT_SPREAD) return true
-        if (sa < FLAT_SPREAD || sb < FLAT_SPREAD || maxOf(sa, sb) > MAX_SPREAD_RATIO * minOf(sa, sb)) return false
-        return sab / sqrt(saa * sbb) >= MIN_CORRELATION
+        if (sa < FLAT_SPREAD && sb < FLAT_SPREAD) return Likeness.SAME
+        if (sa < FLAT_SPREAD || sb < FLAT_SPREAD || maxOf(sa, sb) > MAX_SPREAD_RATIO * minOf(sa, sb)) return Likeness.DIFFERENT
+        val correlation = sab / sqrt(saa * sbb)
+        return if (correlation >= CERTAIN_CORRELATION) Likeness.CERTAIN
+        else if (correlation >= MIN_CORRELATION) Likeness.SAME else Likeness.DIFFERENT
+    }
+
+    /** İki desenin ilintisi (-1…1; günlük için). Desenlerden biri düzse 0. */
+    fun correlation(recorded: DoubleArray, current: DoubleArray): Double {
+        if (recorded.size != current.size || recorded.isEmpty()) return 0.0
+        val ma = recorded.sum() / recorded.size
+        val mb = current.sum() / current.size
+        var sab = 0.0
+        var saa = 0.0
+        var sbb = 0.0
+        for (i in recorded.indices) {
+            val a = recorded[i] - ma
+            val b = current[i] - mb
+            sab += a * b
+            saa += a * a
+            sbb += b * b
+        }
+        return if (saa > 0 && sbb > 0) sab / sqrt(saa * sbb) else 0.0
     }
 }

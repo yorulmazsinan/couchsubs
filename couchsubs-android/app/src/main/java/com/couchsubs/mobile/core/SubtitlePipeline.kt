@@ -141,9 +141,9 @@ class SubtitlePipeline(
             candidate != null && now >= since && now - since < CANDIDATE_HOLD_MS
 
         /**
-         * [glowing]: açık telefon son yerinde ekran ışığıyla tutuluyor ([PhoneGlowKeeper], #1443): telefon bırakılmaz,
-         * ıskalar [GamePhoneTracker.MISS_GRACE]'te durur; ışık tutmayınca (süre doldu, telefon indirildi) ilk ıskada kalkar
-         * (izleyiciyle aynı süre).
+         * [glowing]: açık telefon son yerinde ekran ışığıyla ([PhoneGlowKeeper], #1443) ya da yerindeki sahneyle
+         * ([PhoneSceneKeeper], #1862) tutuluyor: telefon bırakılmaz, ıskalar [GamePhoneTracker.MISS_GRACE]'te durur; tutmayınca
+         * (süre doldu, telefon indirildi) ilk ıskada kalkar (izleyiciyle aynı süre).
          */
         fun heldPhone(found: ScreenPhoneCard.Handset?, shown: ScreenPhoneCard.Handset?,
                       misses: Int, glowing: Boolean = false): Pair<ScreenPhoneCard.Handset?, Int> {

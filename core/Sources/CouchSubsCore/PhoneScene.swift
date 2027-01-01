@@ -51,13 +51,23 @@ enum PhoneScene {
         return out
     }
 
+    /// Desenin ilintisi en az bu ise sahne kuşkusuz aynıdır: telefon indirilince yerinde kalan sahnenin ilintisi en çok 0,66,
+    /// elde duran telefonun (sayfası değişmedikçe) ortancası 0,77–0,86 (#1616 videoları; #1862).
+    static let certainCorrelation = 0.85
+
+    /// Son gerçek gözlemdeki sahneyle benzerlik.
+    enum Likeness: Equatable { case different, same, certain }
+
     /// Son gerçek gözlemdeki sahne (`recorded`) son yerde hâlâ aynı mı: ortalama ton `maxToneShift`'ten az değişmiş ve
     /// desen (iki taraf da düz değilse) en az `minCorrelation` ilintili.
-    static func same(_ recorded: [Double], _ current: [Double]) -> Bool {
-        guard recorded.count == current.count, !recorded.isEmpty else { return false }
+    static func same(_ recorded: [Double], _ current: [Double]) -> Bool { likeness(recorded, current) != .different }
+
+    /// `same`; desen `certainCorrelation` kadar ilintiliyse kuşkusuz aynı (düz desen kuşkusuz sayılmaz).
+    static func likeness(_ recorded: [Double], _ current: [Double]) -> Likeness {
+        guard recorded.count == current.count, !recorded.isEmpty else { return .different }
         let n = Double(recorded.count)
         let ma = recorded.reduce(0, +) / n, mb = current.reduce(0, +) / n
-        guard abs(ma - mb) <= maxToneShift else { return false }
+        guard abs(ma - mb) <= maxToneShift else { return .different }
         var sab = 0.0, saa = 0.0, sbb = 0.0
         for (a, b) in zip(recorded, current) {
             sab += (a - ma) * (b - mb)
@@ -65,8 +75,82 @@ enum PhoneScene {
             sbb += (b - mb) * (b - mb)
         }
         let sa = (saa / n).squareRoot(), sb = (sbb / n).squareRoot()
-        if sa < flatSpread, sb < flatSpread { return true }
-        guard sa >= flatSpread, sb >= flatSpread, max(sa, sb) <= maxSpreadRatio * min(sa, sb) else { return false }
-        return sab / (saa * sbb).squareRoot() >= minCorrelation
+        if sa < flatSpread, sb < flatSpread { return .same }
+        guard sa >= flatSpread, sb >= flatSpread, max(sa, sb) <= maxSpreadRatio * min(sa, sb) else { return .different }
+        let correlation = sab / (saa * sbb).squareRoot()
+        return correlation >= certainCorrelation ? .certain : correlation >= minCorrelation ? .same : .different
+    }
+
+    /// İki desenin ilintisi (-1…1; günlük için). Desenlerden biri düzse 0.
+    static func correlation(_ recorded: [Double], _ current: [Double]) -> Double {
+        guard recorded.count == current.count, !recorded.isEmpty else { return 0 }
+        let n = Double(recorded.count)
+        let ma = recorded.reduce(0, +) / n, mb = current.reduce(0, +) / n
+        var sab = 0.0, saa = 0.0, sbb = 0.0
+        for (a, b) in zip(recorded, current) {
+            sab += (a - ma) * (b - mb)
+            saa += (a - ma) * (a - ma)
+            sbb += (b - mb) * (b - mb)
+        }
+        return saa > 0 && sbb > 0 ? sab / (saa * sbb).squareRoot() : 0
+    }
+}
+
+/// Altyazı hattının kendi telefon takibinde sahneyle tutma (`PhoneScene`; izleyiciyle aynı eşikler ve süreler). Hat telefonu
+/// üç aramada bulamayınca bırakıyordu: izleyici sahne aynı diye telefonu açık tutarken telefonun satırları altyazıya
+/// sızabiliyordu (#1862). Yanlış ölçülen telefon (`GamePhoneGeometry.within`) da burada ayıklanır. Windows
+/// (PhoneSceneKeeper.cs) ve Android (PhoneSceneKeeper.kt) aynı.
+struct PhoneSceneKeeper: Sendable {
+    private(set) var recorded: [Double]?
+    private var recordedAt = 0
+    private var seenAt = 0
+    private var sightings = 0
+
+    /// Bu aramanın sonucu: `found` bulunan telefon (yoksa nil), `shown` süzgecin tuttuğu telefon; `measure` karede verilen
+    /// yerin sahnesi. `holds`: telefon bulunamadı, sahnesiyle tutuluyor; `misread`: bulunan yer tutulan telefonun yanlış
+    /// ölçüsü, tutulan yer geçerli.
+    mutating func observe(found: GamePhoneGeometry.Pose?, shown: GamePhoneGeometry.Pose?, now: Int,
+                          measure: (GamePhoneGeometry.Pose) -> [Double]?) -> (holds: Bool, misread: Bool) {
+        guard let shown else {
+            reset()
+            if let found { record(found, now: now, measure: measure) }
+            return (false, false)
+        }
+        let steady = sightings >= GamePhoneTracker.steadySightings
+        if let found {
+            if steady, GamePhoneGeometry.within(found, shown), likeness(shown, measure) != .different {
+                seenAt = now
+                return (false, true)
+            }
+            if GamePhoneGeometry.within(shown, found) { recorded = nil }
+            record(found, now: now, measure: measure)
+            return (false, false)
+        }
+        guard steady, now >= seenAt else { return (false, false) }
+        switch likeness(shown, measure) {
+        case .different: return (false, false)
+        case .same: return (now - seenAt < GamePhoneTracker.steadyGraceMs, false)
+        case .certain: return (now - seenAt < GamePhoneTracker.certainGraceMs, false)
+        }
+    }
+
+    private func likeness(_ pose: GamePhoneGeometry.Pose, _ measure: (GamePhoneGeometry.Pose) -> [Double]?) -> PhoneScene.Likeness {
+        guard let recorded, let current = measure(pose) else { return .different }
+        return PhoneScene.likeness(recorded, current)
+    }
+
+    private mutating func record(_ pose: GamePhoneGeometry.Pose, now: Int, measure: (GamePhoneGeometry.Pose) -> [Double]?) {
+        seenAt = now
+        sightings += 1
+        guard recorded == nil || now < recordedAt || now - recordedAt >= GamePhoneTracker.printRefreshMs, let fresh = measure(pose) else { return }
+        recorded = fresh
+        recordedAt = now
+    }
+
+    mutating func reset() {
+        recorded = nil
+        recordedAt = 0
+        seenAt = 0
+        sightings = 0
     }
 }

@@ -12,6 +12,16 @@ internal static class PhoneSteady
 {
     /// <summary>Telefon art arda bu kadar turda bulunamazsa ya da okuma doğrulanamazsa çeviriler silinir.</summary>
     internal const int MissTurns = 3;
+    /// <summary>
+    /// Telefonun görüntüsü son okunan sayfadakiyle kuşkusuz aynıyken (<see cref="PhoneScene.Likeness.Certain"/>) boş okumada
+    /// çeviriler bu kadar turda (~6 sn) silinir. #1862 (CS-XHEUAW, karanlık oda): açık telefonun sohbeti üç tur okunamayınca
+    /// kutusu kalkıyor, aynı sohbet birkaç saniye sonra geri geliyordu; silindikten sonra görüntü değişmedikçe yeniden
+    /// okunmadığı için çeviri ancak telefon oynatılınca dönüyordu (Mac/iPhone ve Android ile aynı).
+    /// </summary>
+    internal const int StillMissTurns = 13;
+
+    /// <summary>Boş okumada çeviri kaç turda silinir; <paramref name="likeness"/>: telefonun yerindeki sahnenin son okunan sayfadakine benzerliği.</summary>
+    internal static int EmptyTurns(PhoneScene.Likeness? likeness) => likeness == PhoneScene.Likeness.Certain ? StillMissTurns : MissTurns;
     /// <summary>Yan yana bozuk harfler en çok bu kadar tur bekletilir.</summary>
     internal const int HoldTurns = 2;
     /// <summary>

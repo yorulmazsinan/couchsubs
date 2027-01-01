@@ -1,0 +1,513 @@
+{
+ "about": "Elde duran GTA 6 telefonu yanlış ölçülünce kapanmaz (#1862, CS-XHEUAW, Android beta.137, karanlık oda: 30 sn'de 90 aramanın 90'ı telefonu buldu, telefon yine ~1 sn'de bir kapanıp açıldı; alt çentik sohbetin içindeki koyu balonda, üst yarık başlıkta bulunuyordu). Ortak deneme: Mac/iPhone PhoneMeasureTests.swift, Windows PhoneMeasureTests.cs, Android PhoneMeasureTest.kt. Yerler [topX, topY, bottomX, bottomY], karenin 0..1'i. 'within': inner, outer'ın gövdesinin içinde ve ondan belirgin kısa mı. 'scenes': telefonun yerindeki sahnenin 24 bloğu (PhoneScene); 'likeness': iki sahnenin benzerliği (different | same | certain) ve ilintisi. 'sequences': izleyiciye verilen gözlemler ('pose' yoksa telefon bulunamadı; 'strict' false: gevşek doğrulama), sahne 'frame' gerçek karesinde ('cover' dikdörtgeni el rengiyle örtülür) ölçülür; 'opensAt', 'closesAt' (null: kapanmaz) ve 'reopensAt' örnek sırası, 'gone' kapandığı örnekteki değer, 'pose' son örnekte gösterilen yer, 'log' günlükte geçmesi ve 'noLog' geçmemesi gereken metinler. 'keeper': altyazı hattının kendi takibi (PhoneSceneKeeper + heldPhone): 'found' bulunan yer, 'scene' tutulan yerdeki sahne, 'open' telefon tutuluyor mu, 'pose' tutulan yer. 'empties': telefonun görüntüsü son okunan sayfadakine bu kadar benziyorsa boş okumada çeviri kaç turda silinir (PhoneSteady.emptyTurns). 'closed', 'reopened', 'misread': günlük metinleri (PhoneTrace).",
+ "within": [
+  {
+   "name": "alt çentik balonun içinde bulundu",
+   "inner": [0.7, 0.25, 0.7, 0.68],
+   "outer": [0.7, 0.25, 0.7, 0.8],
+   "within": true
+  },
+  {
+   "name": "üst yarık başlıkta bulundu",
+   "inner": [0.7, 0.37, 0.7, 0.8],
+   "outer": [0.7, 0.25, 0.7, 0.8],
+   "within": true
+  },
+  {
+   "name": "gerçek ölçüm (#1616 videosu, sohbet; eğik telefon)",
+   "inner": [0.496, 0.156, 0.455, 0.711],
+   "outer": [0.499, 0.147, 0.438, 0.848],
+   "within": true
+  },
+  {
+   "name": "aynı ölçü",
+   "inner": [0.7, 0.25, 0.7, 0.8],
+   "outer": [0.7, 0.25, 0.7, 0.8],
+   "within": false
+  },
+  {
+   "name": "%4 kısa: ölçüm oynaması",
+   "inner": [0.7, 0.25, 0.7, 0.778],
+   "outer": [0.7, 0.25, 0.7, 0.8],
+   "within": false
+  },
+  {
+   "name": "uzun olan kısanın içinde değildir",
+   "inner": [0.7, 0.25, 0.7, 0.8],
+   "outer": [0.7, 0.25, 0.7, 0.68],
+   "within": false
+  },
+  {
+   "name": "kısa ama yanda: başka yer",
+   "inner": [0.9, 0.25, 0.9, 0.68],
+   "outer": [0.7, 0.25, 0.7, 0.8],
+   "within": false
+  },
+  {
+   "name": "kısa ama altına taşıyor: telefon aşağı iniyor",
+   "inner": [0.7, 0.5, 0.7, 0.93],
+   "outer": [0.7, 0.25, 0.7, 0.8],
+   "within": false
+  }
+ ],
+ "scenes": {
+  "phone": [39, 29, 59, 24, 52, 42, 23, 50, 22, 46, 24, 25, 45, 70, 27, 33, 58, 77, 55, 44, 79, 23, 72, 37],
+  "phoneCertain": [41, 33, 54, 37, 55, 50, 20, 45, 21, 45, 30, 28, 42, 62, 25, 42, 52, 76, 57, 34, 77, 33, 57, 35],
+  "phoneSame": [10, 22, 58, 25, 60, 53, 39, 52, 48, 54, 37, 3, 57, 79, 29, 30, 79, 42, 58, 77, 54, 40, 88, 38],
+  "street": [44, 42, 44, 56, 54, 41, 51, 43, 19, 70, 48, 23, 63, 55, 13, 70, 53, 66, 50, 41, 24, 57, 50, 38],
+  "dark": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+  "darkToo": [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8],
+  "bright": [99, 89, 119, 84, 112, 102, 83, 110, 82, 106, 84, 85, 105, 130, 87, 93, 118, 137, 115, 104, 139, 83, 132, 97]
+ },
+ "likeness": [
+  {
+   "name": "elde duran telefon",
+   "recorded": "phone",
+   "current": "phoneCertain",
+   "likeness": "certain",
+   "correlation": 0.9368
+  },
+  {
+   "name": "telefon duruyor, sayfası değişti",
+   "recorded": "phone",
+   "current": "phoneSame",
+   "likeness": "same",
+   "correlation": 0.645
+  },
+  {
+   "name": "telefon indirildi, yerinde sokak",
+   "recorded": "phone",
+   "current": "street",
+   "likeness": "different",
+   "correlation": 0.2117
+  },
+  {
+   "name": "iki düz karanlık: aynı, ama kuşkusuz değil",
+   "recorded": "dark",
+   "current": "darkToo",
+   "likeness": "same",
+   "correlation": 0
+  },
+  {
+   "name": "biri düz",
+   "recorded": "phone",
+   "current": "dark",
+   "likeness": "different",
+   "correlation": 0
+  },
+  {
+   "name": "desen aynı, parlaklık çok değişti",
+   "recorded": "phone",
+   "current": "bright",
+   "likeness": "different",
+   "correlation": 1.0
+  }
+ ],
+ "sequences": [
+  {
+   "name": "kısa ölçü telefonu kapatmaz, gösterilen yeri değişmez (elde duruyor, sahne aynı)",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 660, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 990, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 1320, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 1650, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 1980, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 2310, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 2640, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 2970, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 3300, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 3630, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 3960, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 4290, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 4620, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 4950, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 5280, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 5610, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 5940, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 6270, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 6600, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 6930, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 7260, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 7590, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 7920, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 8250, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 8580, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]}
+   ],
+   "opensAt": 1,
+   "closesAt": null,
+   "pose": [0.7, 0.25, 0.7, 0.8],
+   "log": [
+    "telefon kısa ölçüldü (boyunun %78'i), yeri korunuyor"
+   ],
+   "noLog": [
+    "telefon kapandı"
+   ]
+  },
+  {
+   "name": "üst yarık başlıkta bulununca da kapanmaz",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 660, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 990, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 1320, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 1650, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 1980, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 2310, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 2640, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 2970, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 3300, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 3630, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 3960, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]},
+    {"t": 4290, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.37, 0.7, 0.8]}
+   ],
+   "opensAt": 1,
+   "closesAt": null,
+   "pose": [0.7, 0.25, 0.7, 0.8],
+   "noLog": [
+    "telefon kapandı"
+   ]
+  },
+  {
+   "name": "sahne değişti (telefonsuz kare) ama arama kısa bir yer buluyor: her zamanki sürede kapanır",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 660, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 990, "frame": "gta6-01-lucia", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 1320, "frame": "gta6-01-lucia", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 1650, "frame": "gta6-01-lucia", "pose": [0.7, 0.25, 0.7, 0.68]}
+   ],
+   "opensAt": 1,
+   "closesAt": 5,
+   "gone": false,
+   "pose": null,
+   "log": [
+    "telefon kapandı (990 ms görülmedi, 3 ıska, 3 kez başka yerde bulundu: %12 oynama, sahne ilintisi %"
+   ],
+   "noLog": [
+    "telefon kısa ölçüldü"
+   ]
+  },
+  {
+   "name": "telefon kısa ölçüyle açıldı: doğru (uzun) ölçü hemen benimsenir",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 660, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]}
+   ],
+   "opensAt": 1,
+   "closesAt": null,
+   "pose": [0.7, 0.25, 0.7, 0.8],
+   "noLog": [
+    "telefon kapandı"
+   ]
+  },
+  {
+   "name": "açılırken bir kısa, bir doğru ölçü: aynı telefondur, doğru ölçüyle açılır",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]}
+   ],
+   "opensAt": 1,
+   "closesAt": null,
+   "pose": [0.7, 0.25, 0.7, 0.8],
+   "noLog": [
+    "telefon oynuyor"
+   ]
+  },
+  {
+   "name": "açılırken önce doğru, sonra kısa ölçü: doğru ölçüyle açılır",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68]}
+   ],
+   "opensAt": 1,
+   "closesAt": null,
+   "pose": [0.7, 0.25, 0.7, 0.8],
+   "noLog": [
+    "telefon oynuyor"
+   ]
+  },
+  {
+   "name": "gevşek doğrulamanın kısa yeri bekleyen gözlemle birleşmez",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.68], "strict": false}
+   ],
+   "opensAt": null,
+   "closesAt": null,
+   "pose": null
+  },
+  {
+   "name": "arama ıskalıyor, sahne kuşkusuz aynı: son gözlemden 6 sn sonra kapanır",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 660, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 990, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 1320, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 1650, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 1980, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 2310, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 2640, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 2970, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 3300, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 3630, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 3960, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 4290, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 4620, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 4950, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 5280, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 5610, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 5940, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 6270, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 6600, "frame": "gta6-telefon-sohbet-1"},
+    {"t": 6930, "frame": "gta6-telefon-sohbet-1"}
+   ],
+   "opensAt": 1,
+   "closesAt": 21,
+   "gone": false,
+   "pose": null,
+   "log": [
+    "telefon kapandı (6270 ms görülmedi, 19 ıska, sahne ilintisi %100)"
+   ]
+  },
+  {
+   "name": "arama ıskalıyor, sahne aynı ama kuşkulu (el yerinin bir bölümünü örtüyor): 2,5 sn sonra kapanır",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 660, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 990, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]},
+    {"t": 1320, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]},
+    {"t": 1650, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]},
+    {"t": 1980, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]},
+    {"t": 2310, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]},
+    {"t": 2640, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]},
+    {"t": 2970, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]},
+    {"t": 3300, "frame": "gta6-telefon-sohbet-1", "cover": [0.55, 0.25, 0.68, 0.45]}
+   ],
+   "opensAt": 1,
+   "closesAt": 10,
+   "gone": false,
+   "pose": null
+  },
+  {
+   "name": "telefon indirildi: sahne değişti, ~1 sn'de kapanır; yeniden açılınca ne kadar sonra açıldığı yazılır",
+   "samples": [
+    {"t": 0, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 330, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 660, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 990, "frame": "gta6-01-lucia"},
+    {"t": 1320, "frame": "gta6-01-lucia"},
+    {"t": 1650, "frame": "gta6-01-lucia"},
+    {"t": 1980, "frame": "gta6-01-lucia"},
+    {"t": 2310, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]},
+    {"t": 2640, "frame": "gta6-telefon-sohbet-1", "pose": [0.7, 0.25, 0.7, 0.8]}
+   ],
+   "opensAt": 1,
+   "closesAt": 5,
+   "reopensAt": 8,
+   "gone": true,
+   "pose": [0.7, 0.25, 0.7, 0.8],
+   "log": [
+    "telefon kapandı (990 ms görülmedi, 3 ıska, sahne ilintisi %",
+    "telefon açıldı (kapandıktan 990 ms sonra, 2. açılış)"
+   ]
+  }
+ ],
+ "keeper": [
+  {
+   "name": "kısa ölçü: tutulan yer değişmez",
+   "steps": [
+    {
+     "found": [0.7, 0.25, 0.7, 0.8],
+     "scene": "phone",
+     "repeat": 2,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": [0.7, 0.25, 0.7, 0.68],
+     "scene": "phoneSame",
+     "repeat": 12,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    }
+   ]
+  },
+  {
+   "name": "doğru ölçü benimsenir",
+   "steps": [
+    {
+     "found": [0.7, 0.25, 0.7, 0.68],
+     "scene": "phone",
+     "repeat": 2,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.68]
+    },
+    {
+     "found": [0.7, 0.25, 0.7, 0.8],
+     "scene": "phone",
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    }
+   ]
+  },
+  {
+   "name": "sahne kuşkusuz aynı: son gözlemden 6 sn sonra bırakılır",
+   "steps": [
+    {
+     "found": [0.7, 0.25, 0.7, 0.8],
+     "scene": "phone",
+     "repeat": 2,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "phoneCertain",
+     "repeat": 18,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "phoneCertain",
+     "open": false
+    }
+   ]
+  },
+  {
+   "name": "sahne aynı: 2,5 sn sonra bırakılır",
+   "steps": [
+    {
+     "found": [0.7, 0.25, 0.7, 0.8],
+     "scene": "phone",
+     "repeat": 2,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "phoneSame",
+     "repeat": 7,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "phoneSame",
+     "open": false
+    }
+   ]
+  },
+  {
+   "name": "telefon indirildi: her zamanki üç ıskadan sonra bırakılır",
+   "steps": [
+    {
+     "found": [0.7, 0.25, 0.7, 0.8],
+     "scene": "phone",
+     "repeat": 2,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "street",
+     "repeat": 3,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "street",
+     "open": false
+    }
+   ]
+  },
+  {
+   "name": "tek gözlem yetmez: her zamanki üç ıskadan sonra bırakılır",
+   "steps": [
+    {
+     "found": [0.7, 0.25, 0.7, 0.8],
+     "scene": "phone",
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "phoneCertain",
+     "repeat": 3,
+     "open": true,
+     "pose": [0.7, 0.25, 0.7, 0.8]
+    },
+    {
+     "found": null,
+     "scene": "phoneCertain",
+     "open": false
+    }
+   ]
+  }
+ ],
+ "empties": [
+  {
+   "likeness": "certain",
+   "turns": 13
+  },
+  {
+   "likeness": "same",
+   "turns": 3
+  },
+  {
+   "likeness": "different",
+   "turns": 3
+  },
+  {
+   "likeness": null,
+   "turns": 3
+  }
+ ],
+ "closed": [
+  {
+   "ms": 1200,
+   "misses": 3,
+   "strays": 0,
+   "shift": 0,
+   "scene": null,
+   "text": "telefon kapandı (1200 ms görülmedi, 3 ıska)"
+  },
+  {
+   "ms": 1004,
+   "misses": 3,
+   "strays": 3,
+   "shift": 0.124,
+   "scene": 0.71,
+   "text": "telefon kapandı (1004 ms görülmedi, 3 ıska, 3 kez başka yerde bulundu: %12 oynama, sahne ilintisi %71)"
+  },
+  {
+   "ms": 990,
+   "misses": 3,
+   "strays": 0,
+   "shift": 0,
+   "scene": -0.3,
+   "text": "telefon kapandı (990 ms görülmedi, 3 ıska, sahne ilintisi %0)"
+  }
+ ],
+ "reopened": [
+  {
+   "ms": 990,
+   "count": 4,
+   "text": "telefon açıldı (kapandıktan 990 ms sonra, 4. açılış)"
+  }
+ ],
+ "misread": [
+  {
+   "share": 0.784,
+   "text": "telefon kısa ölçüldü (boyunun %78'i), yeri korunuyor"
+  }
+ ]
+}

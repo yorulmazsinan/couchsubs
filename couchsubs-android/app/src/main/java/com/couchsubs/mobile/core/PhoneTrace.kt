@@ -16,8 +16,27 @@ object PhoneTrace {
     const val OPENED = "telefon açıldı"
     const val CLOSED = "telefon kapandı"
 
-    /** Telefon kapandı: kaç ms görülmedi, kaç örnekte bulunamadı (#1334: çevirinin kalkma gecikmesi günlükte görünsün). */
-    fun closed(afterMs: Long, misses: Int) = "$CLOSED ($afterMs ms görülmedi, $misses ıska)"
+    /**
+     * Telefon kapandıktan [afterMs] sonra yeniden açıldı; [count]: oturumdaki kaçıncı açılış. Günlük seyreltildiği için her
+     * kapanış yazılmıyor, sayaç kaç kez kapanıp açıldığını gösterir (#1862).
+     */
+    fun reopened(afterMs: Long, count: Int) = "$OPENED (kapandıktan $afterMs ms sonra, $count. açılış)"
+
+    /**
+     * Telefon kapandı: kaç ms görülmedi, kaç örnekte bulunamadı (#1334: çevirinin kalkma gecikmesi günlükte görünsün);
+     * ıskaların kaçında başka yerde ya da başka boyda bulundu ([strays], en çok [shift] oynamayla) ve yerindeki sahnenin
+     * ilintisi ([PhoneScene.correlation]; ölçülmediyse null). #1862: telefon aramada "bulundu" sayılırken kapanıyordu.
+     */
+    fun closed(afterMs: Long, misses: Int, strays: Int = 0, shift: Double = 0.0, scene: Double? = null) =
+        "$CLOSED ($afterMs ms görülmedi, $misses ıska" +
+            (if (strays > 0) ", $strays kez başka yerde bulundu: %${percent(shift)} oynama" else "") +
+            (scene?.let { ", sahne ilintisi %${percent(max(0.0, it))}" } ?: "") + ")"
+
+    /**
+     * Açık telefon olduğundan kısa ölçüldü ([GamePhoneGeometry.within]), yerindeki sahne aynı: gösterilen yeri korundu;
+     * [share]: bulunan boyun gösterilene oranı.
+     */
+    fun misread(share: Double) = "telefon kısa ölçüldü (boyunun %${percent(share)}'i), yeri korunuyor"
     const val MISSING = "PhoneMissing: telefon bu karede bulunamadı, tur atlandı"
     const val EMPTY_FLAT = "eğik ekran düzeltilmiş okuması boş"
 

@@ -15,8 +15,28 @@ public static class PhoneTrace
     public const string Opened = "telefon açıldı";
     public const string Closed = "telefon kapandı";
 
-    /// <summary>Telefon kapandı: kaç ms görülmedi, kaç örnekte bulunamadı (#1334: çevirinin kalkma gecikmesi günlükte görünsün).</summary>
-    public static string ClosedAfter(long ms, int misses) => $"{Closed} ({ms} ms görülmedi, {misses} ıska)";
+    /// <summary>
+    /// Telefon kapandıktan <paramref name="ms"/> sonra yeniden açıldı; <paramref name="count"/>: oturumdaki kaçıncı açılış.
+    /// Günlük seyreltildiği için her kapanış yazılmıyor, sayaç kaç kez kapanıp açıldığını gösterir (#1862).
+    /// </summary>
+    public static string Reopened(long ms, int count) => $"{Opened} (kapandıktan {ms} ms sonra, {count}. açılış)";
+
+    /// <summary>
+    /// Telefon kapandı: kaç ms görülmedi, kaç örnekte bulunamadı (#1334: çevirinin kalkma gecikmesi günlükte görünsün);
+    /// ıskaların kaçında başka yerde ya da başka boyda bulundu (<paramref name="strays"/>, en çok <paramref name="shift"/>
+    /// oynamayla) ve yerindeki sahnenin ilintisi (<see cref="PhoneScene.Correlation"/>; ölçülmediyse null). #1862: telefon
+    /// aramada "bulundu" sayılırken kapanıyordu.
+    /// </summary>
+    public static string ClosedAfter(long ms, int misses, int strays = 0, double shift = 0, double? scene = null) =>
+        $"{Closed} ({ms} ms görülmedi, {misses} ıska"
+        + (strays > 0 ? $", {strays} kez başka yerde bulundu: %{Percent(shift)} oynama" : "")
+        + (scene is { } likeness ? $", sahne ilintisi %{Percent(Math.Max(0, likeness))}" : "") + ")";
+
+    /// <summary>
+    /// Açık telefon olduğundan kısa ölçüldü (<see cref="GamePhoneGeometry.Within"/>), yerindeki sahne aynı: gösterilen yeri
+    /// korundu; <paramref name="share"/>: bulunan boyun gösterilene oranı.
+    /// </summary>
+    public static string Misread(double share) => $"telefon kısa ölçüldü (boyunun %{Percent(share)}'i), yeri korunuyor";
     public const string Missing = "PhoneMissing: telefon bu karede bulunamadı, tur atlandı";
     public const string EmptyFlat = "eğik ekran düzeltilmiş okuması boş";
 

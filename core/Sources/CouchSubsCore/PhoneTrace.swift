@@ -11,8 +11,19 @@ public enum PhoneTrace {
     public static let component = "PhoneTrace"
     public static let opened = "telefon açıldı"
     public static let closed = "telefon kapandı"
-    /// Telefon kapandı: kaç ms görülmedi, kaç örnekte bulunamadı (#1334: çevirinin kalkma gecikmesi günlükte görünsün).
-    public static func closed(afterMs ms: Int, misses: Int) -> String { "\(closed) (\(ms) ms görülmedi, \(misses) ıska)" }
+    /// Telefon kapandıktan `ms` sonra yeniden açıldı; `count`: oturumdaki kaçıncı açılış. Günlük seyreltildiği için her
+    /// kapanış yazılmıyor, sayaç kaç kez kapanıp açıldığını gösterir (#1862).
+    public static func reopened(afterMs ms: Int, count: Int) -> String { "\(opened) (kapandıktan \(ms) ms sonra, \(count). açılış)" }
+    /// Telefon kapandı: kaç ms görülmedi, kaç örnekte bulunamadı (#1334: çevirinin kalkma gecikmesi günlükte görünsün);
+    /// ıskaların kaçında başka yerde ya da başka boyda bulundu (`strays`, en çok `shift` oynamayla) ve yerindeki sahnenin
+    /// ilintisi (`PhoneScene.correlation`; ölçülmediyse nil). #1862: telefon aramada "bulundu" sayılırken kapanıyordu.
+    public static func closed(afterMs ms: Int, misses: Int, strays: Int = 0, shift: Double = 0, scene: Double? = nil) -> String {
+        "\(closed) (\(ms) ms görülmedi, \(misses) ıska" + (strays > 0 ? ", \(strays) kez başka yerde bulundu: %\(percent(shift)) oynama" : "")
+            + (scene.map { ", sahne ilintisi %\(percent(max(0, $0)))" } ?? "") + ")"
+    }
+    /// Açık telefon olduğundan kısa ölçüldü (`GamePhoneGeometry.within`), yerindeki sahne aynı: gösterilen yeri korundu;
+    /// `share`: bulunan boyun gösterilene oranı.
+    public static func misread(_ share: Double) -> String { "telefon kısa ölçüldü (boyunun %\(percent(share))'i), yeri korunuyor" }
     public static let missing = "PhoneMissing: telefon bu karede bulunamadı, tur atlandı"
     public static let emptyFlat = "eğik ekran düzeltilmiş okuması boş"
 

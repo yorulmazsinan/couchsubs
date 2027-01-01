@@ -168,7 +168,7 @@ public class GamePhoneTrackerTests
         return frame;
     }
 
-    internal static Frame PhoneFrame(byte casing = 110, byte slot = 25)
+    internal static Frame PhoneFrame(byte casing = 110, byte slot = 25, (int Left, int Top, int Width, int Height)? patch = null)
     {
         var frame = Frame.Blank(400, 225);
         Fill(0, 0, 400, 225, 85);
@@ -178,6 +178,7 @@ public class GamePhoneTrackerTests
         Fill(212, 33, 3, 3, slot);   // ön kamera
         Fill(198, 189, 9, 2, slot);   // alt yarık
         Fill(198, 170, 9, 2, 24);     // yazının parçası
+        if (patch is { } p) Fill(p.Left, p.Top, p.Width, p.Height, 35);
 
         return frame;
 

@@ -551,6 +551,46 @@ class PhoneRegionSessionTest {
         assertTrue(log.toString(), log.contains("düşen satır [PhoneTrace] eğik ekran düzeltilmiş okuması boş: \"Phone\""))
     }
 
+    /**
+     * #1862 (CS-XHEUAW, karanlık oda): açık telefonun sohbeti üç tur okunamayınca kutusu kalkıyor, aynı sohbet saniyeler
+     * sonra geri geliyordu. Telefonun görüntüsü son okunan sayfadakiyle aynıysa çeviri [PhoneSteady.STILL_MISS_TURNS] tur
+     * korunur; görüntü değiştiyse her zamanki gibi [PhoneSteady.MISS_TURNS] turda silinir (Mac/iPhone ve Windows ile aynı).
+     */
+    @Test
+    fun unreadablePageKeepsItsTranslationWhileThePictureIsTheSame() {
+        val a = TestPhoneImage.phone()
+        val blink = TestPhoneImage.phone(patch = edit)
+        val other = TestPhoneImage.phone(patch = intArrayOf(166, 60, 72, 60))
+        val pose = GamePhoneGeometry.locate(a)!!
+        // İlk boş okumayı kısa bir görüntü değişikliği başlatır; sonra telefon aynı (a) ya da başka (other).
+        for ((start, frame, turns) in listOf(Triple(blink, a, PhoneSteady.STILL_MISS_TURNS), Triple(other, other, PhoneSteady.MISS_TURNS))) {
+            val reader = Reader()
+            val server = Server()
+            clock = 0
+            val watcher = watcher(reader, Translator(), server)
+            val log = java.util.Collections.synchronizedList(mutableListOf<String>())
+            watcher.onLog = { log.add(it) }
+            reader.lines = listOf(TextLine("Reply today.", first))
+            watcher.observePhone(PhoneCapture(a, pose))
+            watcher.offer()
+            wait { !watcher.isBusy }
+            val shown = server.sent.size
+            assertEquals(listOf("Bugün yanıtla."), server.sent.last().items.map { it.translation })
+            reader.lines = emptyList()
+            for (turn in 1..turns) {
+                assertEquals("$turns: $turn. boş okumadan önce silindi", shown, server.sent.size)
+                clock += 450
+                watcher.observePhone(PhoneCapture(if (turn == 1) start else frame, pose))
+                watcher.offer()
+                wait { !watcher.isBusy }
+            }
+            assertEquals("$turns boş okumadan sonra silinir", emptyList<ScreenTranslation.Item>(), server.sent.last().items)
+            assertTrue(server.sent.size > shown)
+            assertEquals(log.toString(), turns > PhoneSteady.MISS_TURNS,
+                log.any { "yazı okunamadı ama telefonun görüntüsü aynı, çeviri korunuyor" in it })
+        }
+    }
+
     @Test
     fun changedBubbleDropsOldTextWhileKeepingItsTranslatedNeighbor() {
         val reader = Reader()

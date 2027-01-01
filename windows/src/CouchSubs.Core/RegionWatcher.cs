@@ -125,6 +125,8 @@ public sealed partial class RegionWatcher
         public double PhoneScale;
         /// <summary>Boş okumanın art arda kaç turdur sürdüğü: <see cref="PhoneSteady.MissTurns"/> tur sürmeden ekran silinmez.</summary>
         public int PhoneEmpties;
+        /// <summary>Okunan (boş olmayan) son sayfada telefonun yerindeki sahne (<see cref="PhoneScene"/>): boş okumada yazı gerçekten gitti mi.</summary>
+        public double[]? PhoneReadScene;
         /// <summary>Telefonun okunduğu karenin eni / boyu (sohbet panelinin yeri için).</summary>
         public double PhoneAspect = 16.0 / 9;
         /// <summary>Telefonun son okunduğu kare: liste kartlarının avatarı, rozeti ve seçim çerçevesi bundan kesilir (<see cref="PhoneListLook"/>).</summary>

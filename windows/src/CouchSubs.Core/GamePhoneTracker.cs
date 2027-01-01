@@ -31,6 +31,8 @@ public sealed class GamePhoneTracker
         poseOverride = sight;
         this.glows = glows;
     }
+    /// <summary>Denemeler: sahte gözlemlerde de yerindeki sahneye gerçek karede bakılır (<see cref="PhoneScene"/>).</summary>
+    internal bool Scenes { get; init; }
     private readonly Func<Frame, (GamePhoneGeometry.Pose Pose, bool Strict)?>? poseOverride;
     /// <summary>Açık telefon ıskalanınca son yerinde izi karşılaştırılır mı (<see cref="PhonePrint"/>; yalnız gerçek aramada).</summary>
     private bool Holds => locateOverride is null && poseOverride is null;
@@ -49,6 +51,14 @@ public sealed class GamePhoneTracker
     private long sceneAt;
     private int sightings;
     private bool sceneHolding;
+    /// <summary>Açık telefonun son görülmesinden beri başka yerde ya da başka boyda bulunduğu örnekler ve en büyük oynama (günlük).</summary>
+    private int strays;
+    private double strayShift;
+    /// <summary>Yanlış ölçü günlüğe yazıldı (telefon yeniden doğru ölçülünce yeniden yazılabilir).</summary>
+    private bool misreading;
+    /// <summary>Oturumdaki açılış sayısı ve son kapanış anı (günlük).</summary>
+    private int openings;
+    private long? closedAt;
 
     /// <summary>
     /// Son örnek telefonu, yerindeki sahne değiştiği için kapattı (telefon indirildi): TV'deki telefon kutusu beklemeden kalkar
@@ -179,10 +189,38 @@ public sealed class GamePhoneTracker
         // SteadyGraceMs'e dek tutulur. #1385 CS-3XU7G3, CS-J2BUG2 (Android beta.126): elde sallanan telefonda aramaların
         // %60–85'i ıskalanıyor, iz %0–55 benziyor, telefon 1,0–1,1 sn'de kapanıp 0,7–8 sn'de yeniden açılıyordu. Telefon
         // indirilince yerinde oyunun sahnesi kalır, sahne tutmaz: her zamanki sürede kapanır.
-        bool? sceneSame = null;
-        if (candidate is null && shown is not null && shownPose is { } scenePose && scene is { } recordedScene)
-            sceneSame = GamePhoneGeometry.Scene(frame, scenePose) is { } currentScene && PhoneScene.Same(recordedScene, currentScene);
+        // #1862 CS-XHEUAW (Android beta.137, karanlık oda): kapanışların çoğunda telefon ıskalanmıyor, yanlış ölçülerek
+        // bulunuyordu ("90 arama, 90 bulundu", "iz %0"); sahneye yalnız hiç bulunamayınca bakıldığı için telefon ~1 sn'de
+        // kapanıyordu. Sahneye artık bulunan yer açık telefonu tutmayınca da bakılır.
+        var close = shown is not null && candidate is not null && candidate.IsClose(shown, strict ? StrictMoveTolerance : SameTolerance);
+        // Bulunan yer açık telefonun gövdesinin içinde ve belirgin kısa: aynı telefonun yanlış ölçüsü (alt çentik sohbetin
+        // içinde, üst yarık başlıkta bulundu). Açık telefonu içine alan uzun yer ise doğru ölçüdür: telefon kısa ölçüyle
+        // açılmıştı, hemen benimsenir.
+        bool shorter = false, longer = false;
+        if (shown is not null && shownPose is { } standing && pose is { } measuredPose && strict && !held)
+        {
+            shorter = GamePhoneGeometry.Within(measuredPose, standing);
+            longer = GamePhoneGeometry.Within(standing, measuredPose);
+        }
+        PhoneScene.Likeness? likeness = null;
+        double? correlation = null;
+        if (shown is not null && shownPose is { } scenePose && scene is { } recordedScene && !longer && (candidate is null || shorter || !close))
+        {
+            likeness = PhoneScene.Likeness.Different;
+            if (GamePhoneGeometry.Scene(frame, scenePose) is { } currentScene)
+            {
+                likeness = PhoneScene.Compare(recordedScene, currentScene);
+                correlation = PhoneScene.Correlation(recordedScene, currentScene);
+            }
+        }
+        if (shown is not null && candidate is not null && !close && !longer)
+        {
+            strays++;
+            strayShift = Math.Max(strayShift, PhoneTrace.Shift(candidate, shown));
+        }
+        bool? sceneSame = likeness is { } alike ? alike != PhoneScene.Likeness.Different : null;
         var steady = sceneSame == true && sightings >= SteadySightings;
+        var misread = shorter && steady;
         // Açık telefon aramada da izde de ıskalandı: karanlık sahnede ekranı son gerçek gözlemdeki kadar aydınlıksa ve çevresi
         // karanlıksa telefon yerinde sayılır, PhoneGlow.HoldMs dolana dek kapanmaz (#1443: kasa koyu ve düz, iz tutmuyor,
         // telefon ~1 sn'de bir kapanıp açılıyordu). Telefon indirilince son yerde ışık kalmaz, her zamanki sürede kapanır.
@@ -200,14 +238,36 @@ public sealed class GamePhoneTracker
         long unseenMs = 0;
         var unseenMisses = 0;
         CropRegion? movedFrom = null;
-        if (shown is not null && candidate is not null && candidate.IsClose(shown, strict ? StrictMoveTolerance : SameTolerance))
+        if (misread)
+        {
+            // Aynı telefon yanlış ölçüldü: görüldü sayılır, gösterilen yeri değişmez.
+            if (!misreading && pose is { } shortPose && shownPose is { } fullPose)
+                Trace(PhoneTrace.Misread((shortPose.BottomY - shortPose.TopY) / (fullPose.BottomY - fullPose.TopY)));
+            misreading = true;
+            strays = 0;
+            strayShift = 0;
+            misses = 0;
+            lastSeen = now;
+        }
+        else if (shown is not null && candidate is not null && (close || longer))
         {
             // Açık telefonun yakınında tek gözlem: aynı telefon, yeri güncellenir. Sıkı aramanın bulduğu telefon daha çok
             // oynamış da olabilir (el hızlı oynadı): yine aynı telefon sayılır, önceden ıska sayılıp telefonu kapatıyordu.
             shown = candidate;
             shownPose = pose;
             misses = 0;
+            strays = 0;
+            strayShift = 0;
+            misreading = false;
             lastSeen = now;
+            if (longer)
+            {
+                // İz, ışık ve sahne yanlış ölçüden alınmıştı.
+                print = null;
+                glow = null;
+                glowAt = null;
+                scene = null;
+            }
             if (!held)
             {
                 sightings++;
@@ -216,7 +276,7 @@ public sealed class GamePhoneTracker
                 KeepScene(frame, pose, now);
             }
         }
-        else if (shown is not null && (glowHeld || !Closes(misses + 1, Elapsed(lastSeen, now), steady)))
+        else if (shown is not null && (glowHeld || !Closes(misses + 1, Elapsed(lastSeen, now), steady, likeness == PhoneScene.Likeness.Certain)))
         {
             // Açık telefon tek bir karede bulunamadı ya da el titredi: hemen kapanmaz. Önceden tek ıska paneli kapatıyor,
             // yeniden açılış iki gözlem bekleyip bütün sayfayı yeniden çeviriyordu; çeviriler gidip geliyordu (X'teki
@@ -235,8 +295,15 @@ public sealed class GamePhoneTracker
         else if (candidate is not null)
         {
             // Yeni telefon: doğrulanmayı bekleyen gözlemin yakınındaysa puanı eklenir, değilse yeni bekleyen gözlem olur.
-            if (pending is not null && candidate.IsClose(pending, SameTolerance) && (pendingMisses == 0 || PendingFresh(now)))
+            // İki sıkı gözlemden biri öbürünün kısa ölçüsüyse aynı telefondur, uzun ölçü geçerlidir (#1862: "telefon
+            // oynuyor, açılmadı (%11 oynama)", telefon elde dururken saniyelerce açılmıyordu).
+            var inner = strict && pendingStrict && pose is { } now1 && pendingPose is { } wait1 && GamePhoneGeometry.Within(now1, wait1);
+            var outer = strict && pendingStrict && pose is { } now2 && pendingPose is { } wait2 && GamePhoneGeometry.Within(wait2, now2);
+            if (pending is not null && (inner || outer || candidate.IsClose(pending, SameTolerance)) && (pendingMisses == 0 || PendingFresh(now)))
+            {
                 pendingPoints += points;
+                if (inner) (candidate, pose) = (pending, pendingPose);
+            }
             else
             {
                 if (pending is not null && pendingMisses == 0) movedFrom = pending;
@@ -276,11 +343,19 @@ public sealed class GamePhoneTracker
             }
         }
         Gone = false;
-        if (!wasShown && shown is not null) Trace(PhoneTrace.Opened);
+        if (!wasShown && shown is not null)
+        {
+            openings++;
+            Trace(closedAt is { } closed ? PhoneTrace.Reopened(Elapsed(closed, now), openings) : PhoneTrace.Opened);
+        }
         else if (wasShown && shown is null)
         {
-            Trace(PhoneTrace.ClosedAfter(unseenMs, unseenMisses));
-            if (sceneSame == false)
+            Trace(PhoneTrace.ClosedAfter(unseenMs, unseenMisses, strays, strayShift, correlation));
+            closedAt = now;
+            strays = 0;
+            strayShift = 0;
+            misreading = false;
+            if (sceneSame == false && candidate is null)
             {
                 Gone = true;
                 Trace(PhoneTrace.SceneLost);
@@ -353,7 +428,7 @@ public sealed class GamePhoneTracker
     /// </summary>
     private void KeepScene(Frame frame, GamePhoneGeometry.Pose? pose, long now)
     {
-        if (!Holds || pose is not { } at) return;
+        if ((!Holds && !Scenes) || pose is not { } at) return;
         if (scene is not null && now >= sceneAt && now - sceneAt < PrintRefreshMs) return;
         if (GamePhoneGeometry.Scene(frame, at) is not { } fresh) return;
         scene = fresh;
@@ -400,15 +475,22 @@ public sealed class GamePhoneTracker
     internal const int SteadySightings = 2;
     /// <summary>Yerindeki sahnesi aynı kalan telefon bu kadar süre (ms) görülmezse kapanır.</summary>
     internal const long SteadyGraceMs = 2500;
+    /// <summary>
+    /// Yerindeki sahnesi kuşkusuz aynı kalan telefon (<see cref="PhoneScene.Likeness.Certain"/>) bu kadar süre (ms) görülmezse
+    /// kapanır (<see cref="PhoneGlow.HoldMs"/> kadar).
+    /// </summary>
+    internal const long CertainGraceMs = 6000;
     /// <summary>Saat geri giderse: sahnesi aynı telefon art arda bu kadar ıskada her durumda kapanır.</summary>
-    internal const int SteadyMaximumMisses = 10;
+    internal const int SteadyMaximumMisses = 10, CertainMaximumMisses = 24;
 
     /// <summary>
     /// Açık telefon <paramref name="misses"/> ıskadan, <paramref name="unseenMs"/> görülmeden sonra kapansın mı;
-    /// <paramref name="steady"/>: yerindeki sahne aynı (<see cref="SteadyGraceMs"/>).
+    /// <paramref name="steady"/>: yerindeki sahne aynı (<see cref="SteadyGraceMs"/>), <paramref name="certain"/>: kuşkusuz aynı
+    /// (<see cref="CertainGraceMs"/>).
     /// </summary>
-    internal static bool Closes(int misses, long unseenMs, bool steady = false) => steady
-        ? misses >= SteadyMaximumMisses || (misses >= MinimumMisses && unseenMs >= SteadyGraceMs)
+    internal static bool Closes(int misses, long unseenMs, bool steady = false, bool certain = false) => steady
+        ? misses >= (certain ? CertainMaximumMisses : SteadyMaximumMisses)
+          || (misses >= MinimumMisses && unseenMs >= (certain ? CertainGraceMs : SteadyGraceMs))
         : misses >= MaximumMisses || (misses >= MinimumMisses && unseenMs >= MissGraceMs) || unseenMs >= 2 * MissGraceMs;
 
     private static long Elapsed(long since, long now) => now >= since ? now - since : 0;
@@ -645,9 +727,35 @@ internal static class GamePhoneGeometry
         Span<int> columns = stackalloc int[Width * 2];
         var grid = new Samples(frame, columns, area, 256);
         int level = grid.Level();
+        // Karanlık sahnede (DarkLevel) sıkı aramanın bulduğu yeri telefonun aydınlık ekranı (ScreenPicture) doğrular.
+        // #1862 (CS-XHEUAW, Android beta.137, karanlık oda): kazançlı arama telefonu bulup yanlış ölçüyordu; alt çentik
+        // sohbetin içindeki koyu balonda, üst yarık başlıkta bulununca telefon olduğundan kısa çıkıyor, açık telefondan
+        // %10'dan çok farklı bu yer ıska sayılıyordu (30 sn'de 90 aramanın 90'ı "bulundu", telefon yine 1 sn'de kapandı).
+        // Ekranın bulduğu yer farklıysa o geçerlidir. Telefon açıkken (near) önce ekrana bakılır: yerinde bulunursa
+        // kazançlı aramalar hiç yapılmaz. Mac/iPhone ve Android ile aynı.
+        var screenRaw = level < DarkLevel ? grid.RawGrid() : null;
+        Pose? screenPose = null;
+        var sought = false;
+        Pose? Lit()
+        {
+            if (sought || screenRaw is null) return screenPose;
+            sought = true;
+            return screenPose = ScreenPicture(screenRaw);
+        }
+        var onScreen = new Probe(Step.Found, -1, null, level, 256, true);
+        if (near is { } open && Lit() is { } still && SameMeasure(still, open))
+        {
+            pose = still;
+            probe = onScreen;
+            return true;
+        }
         var located = Strict(grid, out pose, out probe);
         probe = probe with { Level = level };
-        if (located) return true;
+        if (located)
+        {
+            if (Lit() is { } lit && !SameMeasure(pose, lit, MeasureTolerance)) (pose, probe) = (lit, onScreen);
+            return true;
+        }
         var gains = DarkGains(level);
         foreach (var gain in gains)
         {
@@ -655,6 +763,7 @@ internal static class GamePhoneGeometry
             if (Strict(bright, out pose, out var dark))
             {
                 probe = dark with { Level = level, Gain = gain };
+                if (Lit() is { } lit && !SameMeasure(pose, lit, MeasureTolerance)) (pose, probe) = (lit, onScreen);
                 return true;
             }
             // Iskada en ileri geçilen ölçüt ve en iyi aday bütün aramalardan.
@@ -669,16 +778,18 @@ internal static class GamePhoneGeometry
             if (Strict(even, out pose, out var equal))
             {
                 probe = equal with { Level = level, Gain = Equalized };
+                if (Lit() is { } lit && !SameMeasure(pose, lit, MeasureTolerance)) (pose, probe) = (lit, onScreen);
                 return true;
             }
             if (equal.Step > probe.Step) probe = probe with { Step = equal.Step, Gain = Equalized };
             if (equal.Side > probe.Side) probe = probe with { Side = equal.Side, Candidate = equal.Candidate };
         }
         // Sıkı arama bulamazsa telefonun aydınlık ekranı (ScreenPicture; #1616, #1621).
-        if (level < ScreenLevel && ScreenPicture(grid.RawGrid()) is { } lit)
+        screenRaw ??= level < ScreenLevel ? grid.RawGrid() : null;
+        if (Lit() is { } screen)
         {
-            pose = lit;
-            probe = new Probe(Step.Found, -1, null, level, 256, true);
+            pose = screen;
+            probe = onScreen;
             return true;
         }
         if (near is not { } last) return false;
@@ -688,8 +799,45 @@ internal static class GamePhoneGeometry
         return dim && Confirm(grid.Equalized(), last, out pose);
     }
 
-    /// <summary>Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130, aydınlıkta 200'ün üstünde.</summary>
-    internal static readonly int[] ScreenThresholds = [64, 96, 128, 176];
+    /// <summary>İki ölçüm aynı telefonun aynı ölçüsü: hoparlör yarığı da alt çentik de en çok <paramref name="tolerance"/> (kareye oran) oynamış.</summary>
+    internal static bool SameMeasure(Pose a, Pose b, double tolerance = GamePhoneTracker.SameTolerance) =>
+        Math.Max(Math.Max(Math.Abs(a.TopX - b.TopX), Math.Abs(a.TopY - b.TopY)),
+                 Math.Max(Math.Abs(a.BottomX - b.BottomX), Math.Abs(a.BottomY - b.BottomY))) <= tolerance;
+
+    /// <summary>
+    /// Sıkı aramanın yeri ekranın bulduğundan bundan çok farklıysa (kareye oran) yanlış ölçüdür. Doğru ölçümler ekranınkinden en
+    /// çok 0,045, yanlışlar 0,067 ve üstü farklı (#1616 videoları).
+    /// </summary>
+    internal const double MeasureTolerance = 0.06;
+
+    /// <summary>
+    /// <paramref name="inner"/>, <paramref name="outer"/>'ın gövdesinin içinde ve ondan belirgin kısa
+    /// (<see cref="ShortMeasure"/>): aynı telefonun yanlış ölçüsü.
+    /// </summary>
+    internal static bool Within(Pose inner, Pose outer)
+    {
+        double axisX = (outer.BottomX - outer.TopX) * 400, h = (outer.BottomY - outer.TopY) * 225;
+        if (!(h > 20) || (inner.BottomY - inner.TopY) * 225 > ShortMeasure * h) return false;
+        bool InBody(double x, double y)
+        {
+            var along = (y - outer.TopY) * 225 / h;
+            return along is >= -0.05 and <= 1.05 && Math.Abs((x - outer.TopX) * 400 - along * axisX) <= 0.24 * h;
+        }
+        return InBody(inner.TopX, inner.TopY) && InBody(inner.BottomX, inner.BottomY);
+    }
+
+    /// <summary>
+    /// Açık telefonun boyunun bu kadarından kısa çıkan ölçü yanlıştır: GTA 6 telefonu elde küçülmez, doğru ölçümler aynı
+    /// telefonda en çok %4 oynar; kısa ölçümler 0,77–0,91 (#1616 videoları, #1862).
+    /// </summary>
+    internal const double ShortMeasure = 0.92;
+
+    /// <summary>
+    /// Ekranıyla aranan telefonda denenen parlaklık eşikleri (0–255; küçükten büyüğe). Karanlık sahnede ekran 70–130, aydınlıkta
+    /// 200'ün üstünde. 64'ün altındakiler çok karanlık görüntü içindir (#1862; kısık parlaklıkta ya da koyu oynayan oyunda ekran
+    /// 30–60): 64'le aranınca sohbetin koyu balonlu yarısı ekrandan sayılmıyor, telefon kısa ölçülüyor ya da hiç bulunmuyordu.
+    /// </summary>
+    internal static readonly int[] ScreenThresholds = [24, 32, 48, 64, 96, 128, 176];
     /// <summary>Ekranıyla yalnız karanlık ya da loş sahnede aranır: üst şeridin ortanca tonu (<see cref="DarkLevel"/> gibi) bundan az. Aydınlık sahnede kasa zeminden ayrılır, sıkı arama telefonu bulur (#1616, #1621 gece ve araba karelerinde 14–72).</summary>
     internal const int ScreenLevel = 100;
     /// <summary>Satırdaki aydınlık parçalar arasında bu kadar (ızgara noktası) koyu boşluk ekranın içi sayılır (yazı, simge, avatar).</summary>
@@ -700,8 +848,11 @@ internal static class GamePhoneGeometry
     internal const int ScreenMinSpan = 96, ScreenMaxSpan = 160;
     /// <summary>Zincirin (iki yanı kasada biten aydınlık parçalar) en az satırı.</summary>
     internal const int ScreenMinRows = 60;
-    /// <summary>Ekranın eninin yüksekliğine oranı (GTA 6 telefonu 0,52–0,57).</summary>
-    internal const double ScreenMinAspect = 0.45, ScreenMaxAspect = 0.70;
+    /// <summary>
+    /// Ekranın eninin yüksekliğine oranı. GTA 6 telefonunda 0,51–0,58; alt yarısı koyu sayfada yalnız üstü ekran sayılan kısa
+    /// ölçümler 0,60–0,69 (#1616 videoları, 700'ü aşkın kare).
+    /// </summary>
+    internal const double ScreenMinAspect = 0.505, ScreenMaxAspect = 0.60;
     /// <summary>Hoparlör yarığı ekranın üstünden, alt çentik ekranın altından ekran yüksekliğinin bu kadarı uzakta (#1616 gece karelerinde sıkı aramanın da bulduğu telefonlarla ölçüldü).</summary>
     internal const double ScreenTopReach = 0.04, ScreenBottomReach = 0.04;
 
@@ -839,30 +990,61 @@ internal static class GamePhoneGeometry
             }
             return 2 * count >= total;
         }
-        int top = chain[0].Y, bottom = chain[^1].Y;
-        while (top > 8 && Lit(top - 1)) top--;
-        while (bottom < 216 && Lit(bottom + 1)) bottom++;
-        var span = bottom - top;
-        var cover = chain.Count + (chain[0].Y - top) + (bottom - chain[^1].Y);
-        if (span < ScreenMinSpan || span > ScreenMaxSpan || 100 * cover < 85 * (span + 1)) return null;
+        // Sohbetin koyu balonları (giden mesajlar) ekranın enini kaplar, satırın içi koyudur; balonun yanında kalan dar şerit
+        // yine aydınlık, hemen dışı koyu kasadır: iki kenardan birinde bu sınır süren satır da ekrandandır. Önceden zincir
+        // ilk koyu balonda bitiyor, telefon kısa ölçülüyor ya da (oranı tutmadığı için) hiç bulunmuyordu (#1862).
+        bool Edged(int y)
+        {
+            int l = Round(left.A + left.B * y), r = Round(right.A + right.B * y);
+            if (l < 6 || r >= 394 || r - l < 20) return false;
+            bool Bright(int from)
+            {
+                var count = 0;
+                for (var x = from; x < from + 5; x++)
+                    if (ToneAt(x, y) >= bright) count++;
+                return count >= 3;
+            }
+            return (Bright(l + 2) && DarkSide(y, l - 5, l - 2)) || (Bright(r - 6) && DarkSide(y, r + 2, r + 5));
+        }
         var widths = chain.Select(row => row.R - row.L + 1).Order().ToList();
         var width = widths[widths.Count / 2];
+        double ca = (left.A + right.A) / 2, cb = (left.B + right.B) / 2;
+        // Uçtan dışarı ekran satırları (son satır ve sayısı); zincirdeki gibi arada en çok 6 satır eksik olabilir. Eğik
+        // telefonda ekranın köşesi ortasından öteye uzar, orada yalnız bir kenar aydınlıktır: o kadarı geri alınır.
+        var corner = Round(Math.Abs(cb) * width / 2);
+        (int Y, int Rows) Extend(int from, int step, int end)
+        {
+            int y = from, solid = from, rows = 0;
+            for (var next = from + step; (step > 0 ? next <= end : next >= end) && Math.Abs(next - y) <= 7; next += step)
+            {
+                if (Lit(next)) solid = next;
+                if (solid != next && !Edged(next)) continue;
+                y = next;
+                rows++;
+            }
+            y -= step * Math.Min(Math.Abs(y - solid), corner);
+            return (y, Math.Min(rows, Math.Abs(y - from)));
+        }
+        var (top, above) = Extend(chain[0].Y, -1, 8);
+        var (bottom, below) = Extend(chain[^1].Y, 1, 216);
+        var span = bottom - top;
+        var cover = chain.Count + above + below;
+        if (span < ScreenMinSpan || span > ScreenMaxSpan || 100 * cover < 85 * (span + 1)) return null;
         var aspect = (double)width / span;
         if (aspect < ScreenMinAspect || aspect > ScreenMaxAspect) return null;
-        double ca = (left.A + right.A) / 2, cb = (left.B + right.B) / 2;
         // Ekranın üstünde koyu kasa: üstündeki beş satırın ortadaki %60'ının en az %60'ı koyu.
         var inset = width / 5;
-        int above = 0, aboveCount = 0;
+        int casing = 0, casingCount = 0;
         for (var y = top - 6; y <= top - 2; y++)
         {
             var center = Round(ca + cb * y);
             for (var x = center - width / 2 + inset; x <= center + width / 2 - inset; x += 2)
             {
-                aboveCount++;
-                if (ToneAt(x, y) <= dark) above++;
+                casingCount++;
+                if (ToneAt(x, y) <= dark) casing++;
             }
         }
-        if (aboveCount == 0 || 10 * above < 6 * aboveCount) return null;
+        if (casingCount == 0 || 10 * casing < 6 * casingCount) return null;
         // İçinde yazı: zincir satırlarının en az dörtte birinde ekranın içinde koyu nokta (düz aydınlık kapı, pencere değil).
         var written = 0;
         foreach (var row in chain)

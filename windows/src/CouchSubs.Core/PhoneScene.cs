@@ -65,12 +65,24 @@ internal static class PhoneScene
     /// Son gerçek gözlemdeki sahne (<paramref name="recorded"/>) son yerde hâlâ aynı mı: ortalama ton
     /// <see cref="MaxToneShift"/>'ten az değişmiş ve desen (iki taraf da düz değilse) en az <see cref="MinCorrelation"/> ilintili.
     /// </summary>
-    internal static bool Same(double[] recorded, double[] current)
+    internal static bool Same(double[] recorded, double[] current) => Compare(recorded, current) != Likeness.Different;
+
+    /// <summary>
+    /// Desenin ilintisi en az bu ise sahne kuşkusuz aynıdır: telefon indirilince yerinde kalan sahnenin ilintisi en çok 0,66,
+    /// elde duran telefonun (sayfası değişmedikçe) ortancası 0,77–0,86 (#1616 videoları; #1862).
+    /// </summary>
+    internal const double CertainCorrelation = 0.85;
+
+    /// <summary>Son gerçek gözlemdeki sahneyle benzerlik.</summary>
+    internal enum Likeness { Different, Same, Certain }
+
+    /// <summary><see cref="Same"/>; desen <see cref="CertainCorrelation"/> kadar ilintiliyse kuşkusuz aynı (düz desen kuşkusuz sayılmaz).</summary>
+    internal static Likeness Compare(double[] recorded, double[] current)
     {
-        if (recorded.Length != current.Length || recorded.Length == 0) return false;
+        if (recorded.Length != current.Length || recorded.Length == 0) return Likeness.Different;
         double n = recorded.Length;
         double ma = recorded.Sum() / n, mb = current.Sum() / n;
-        if (Math.Abs(ma - mb) > MaxToneShift) return false;
+        if (Math.Abs(ma - mb) > MaxToneShift) return Likeness.Different;
         double sab = 0, saa = 0, sbb = 0;
         for (var i = 0; i < recorded.Length; i++)
         {
@@ -80,8 +92,24 @@ internal static class PhoneScene
             sbb += b * b;
         }
         double sa = Math.Sqrt(saa / n), sb = Math.Sqrt(sbb / n);
-        if (sa < FlatSpread && sb < FlatSpread) return true;
-        if (sa < FlatSpread || sb < FlatSpread || Math.Max(sa, sb) > MaxSpreadRatio * Math.Min(sa, sb)) return false;
-        return sab / Math.Sqrt(saa * sbb) >= MinCorrelation;
+        if (sa < FlatSpread && sb < FlatSpread) return Likeness.Same;
+        if (sa < FlatSpread || sb < FlatSpread || Math.Max(sa, sb) > MaxSpreadRatio * Math.Min(sa, sb)) return Likeness.Different;
+        var correlation = sab / Math.Sqrt(saa * sbb);
+        return correlation >= CertainCorrelation ? Likeness.Certain : correlation >= MinCorrelation ? Likeness.Same : Likeness.Different;
+    }
+
+    /// <summary>İki desenin ilintisi (-1…1; günlük için). Desenlerden biri düzse 0.</summary>
+    internal static double Correlation(double[] recorded, double[] current)
+    {
+        if (recorded.Length != current.Length || recorded.Length == 0) return 0;
+        double ma = recorded.Average(), mb = current.Average(), sab = 0, saa = 0, sbb = 0;
+        for (var i = 0; i < recorded.Length; i++)
+        {
+            double a = recorded[i] - ma, b = current[i] - mb;
+            sab += a * b;
+            saa += a * a;
+            sbb += b * b;
+        }
+        return saa > 0 && sbb > 0 ? sab / Math.Sqrt(saa * sbb) : 0;
     }
 }

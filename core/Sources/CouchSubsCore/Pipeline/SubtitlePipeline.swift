@@ -294,6 +294,9 @@ public final class SubtitlePipeline {
     private var phoneMisses = 0
     /// Açık telefonun ekran ışığı: karanlıkta arama ıskalasa da ışığı tutan telefon bırakılmaz (`PhoneGlowKeeper`, #1443).
     private var phoneGlow = PhoneGlowKeeper()
+    /// Açık telefonun yerindeki sahne: izleyici gibi, sahne aynıyken ıskalanan ya da yanlış ölçülen telefon bırakılmaz
+    /// (`PhoneSceneKeeper`, #1862).
+    private var phoneScene = PhoneSceneKeeper()
     /// Doğrulanmamış telefon adayı (sıkı aramada yanları zayıf kalan; `GamePhoneGeometry.Probe.weak`) ve ilk görüldüğü an.
     /// Adayın ekranındaki satırlar `candidateHoldMs` boyunca altyazı sayılmaz; sonraki aramada adayın yerinde gevşek
     /// doğrulama telefonu bulursa süzgeç telefonu tutar, bulamazsa satırlar süre dolunca altyazıya geçer (#1251: telefon
@@ -467,26 +470,34 @@ public final class SubtitlePipeline {
         let near = phone ?? phoneCandidate
         let kept = phone
         let keeper = phoneGlow
+        let sceneKeeper = phoneScene
         // Görev iş parçacığı Core Graphics'in geçici nesnelerini kendiliğinden bırakmıyor: kırpma, iz ve telefon araması
         // (karanlıkta her kazanç için kare yeniden çiziliyor) kendi havuzunda (#1488, #1490, #1492).
-        let (area, signature, search, glowing) = await Task.detached(priority: .userInitiated) { autoreleasepool {
+        let (area, signature, search, glowing, scene) = await Task.detached(priority: .userInitiated) { autoreleasepool {
             let area = RegionCropper.crop(frame, to: region)
             let none: (phone: ScreenPhoneCard.Handset?, candidate: ScreenPhoneCard.Handset?) = (nil, nil)
             let search = looks ? ScreenPhoneCard.search(in: frame, near: near) : none
+            // Yerindeki sahne aynıysa kısa ölçülen telefon tutulan yerinde sayılır (izleyiciyle aynı, #1862).
+            var scene = sceneKeeper
+            let seen = looks ? scene.observe(found: search.phone?.pose, shown: kept?.pose, now: captured,
+                                             measure: { GamePhoneGeometry.scene(frame, $0) }) : (holds: false, misread: false)
+            let found = seen.misread ? kept : search.phone
             // Karanlıkta arama ıskalarsa son yerinde ekranın ışığına bakılır (izleyiciyle aynı eşikler ve süre, #1443).
             var glow = keeper
-            let result = looks ? glow.observe(found: search.phone?.pose, shown: kept?.pose, now: captured,
+            let result = looks ? glow.observe(found: found?.pose, shown: kept?.pose, now: captured,
                                               measure: { GamePhoneGeometry.glow(frame, $0) }) : (holds: false, began: nil)
-            return (area, RegionCropper.signature(of: area), search, (keeper: glow, holds: result.holds, began: result.began))
+            return (area, RegionCropper.signature(of: area), (phone: found, candidate: search.candidate),
+                    (keeper: glow, holds: result.holds, began: result.began), (keeper: scene, holds: seen.holds))
         } }.value
         if looks {
             phoneGlow = glowing.keeper
+            phoneScene = scene.keeper
             if let began = glowing.began {
                 log("telefon karanlıkta ekranının ışığıyla tutuluyor, ekranındaki satırlar altyazı sayılmıyor (ekran "
                     + "\(Int(began.screen.rounded(.toNearestOrAwayFromZero)))/255, çevresi "
                     + "\(Int(began.ring.rounded(.toNearestOrAwayFromZero)))/255)")
             }
-            let next = Self.heldPhone(search.phone, shown: phone, misses: &phoneMisses, glowing: glowing.holds)
+            let next = Self.heldPhone(search.phone, shown: phone, misses: &phoneMisses, glowing: glowing.holds || scene.holds)
             (phoneCandidate, phoneCandidateSince) = Self.candidate(next == nil ? search.candidate : nil, previous: phoneCandidate,
                                                                    since: phoneCandidateSince, now: captured)
             // Telefonun bulunması/kalkması günlüğe yazılır: yanlış bulunan telefon altyazı satırlarını atarsa görünsün.
@@ -1801,8 +1812,9 @@ public final class SubtitlePipeline {
         candidate != nil && now >= since && now - since < candidateHoldMs
     }
 
-    /// `glowing`: açık telefon son yerinde ekran ışığıyla tutuluyor (`PhoneGlowKeeper`, #1443): telefon bırakılmaz, ıskalar
-    /// `missGrace`'te durur; ışık tutmayınca (süre doldu, telefon indirildi) ilk ıskada kalkar (izleyiciyle aynı süre).
+    /// `glowing`: açık telefon son yerinde ekran ışığıyla (`PhoneGlowKeeper`, #1443) ya da yerindeki sahneyle
+    /// (`PhoneSceneKeeper`, #1862) tutuluyor: telefon bırakılmaz, ıskalar `missGrace`'te durur; tutmayınca (süre doldu, telefon
+    /// indirildi) ilk ıskada kalkar (izleyiciyle aynı süre).
     static func heldPhone(_ found: ScreenPhoneCard.Handset?, shown: ScreenPhoneCard.Handset?, misses: inout Int,
                           glowing: Bool = false) -> ScreenPhoneCard.Handset? {
         if let found {
@@ -1842,6 +1854,7 @@ public final class SubtitlePipeline {
         phoneLookedAt = nil
         phoneMisses = 0
         phoneGlow.reset()
+        phoneScene.reset()
         phoneCandidate = nil
         phoneCandidateSince = 0
         loggedLeftOut = ""

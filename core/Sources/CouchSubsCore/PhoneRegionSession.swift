@@ -34,7 +34,8 @@ final class PhoneRegionSession {
                 GamePhoneGeometry.glow(frame, pose).flatMap { PhoneGlow.holds(recorded, $0) ? pose : nil }
             } }
             guard let found = GamePhoneGeometry.locate(frame, near: pose) ?? held() ?? lit() else { return PhoneTrace.missing }
-            return region.isClose(to: found.bounds, tolerance: 0.035) ? nil
+            // Aynı telefonun kısa ölçüsü: izleyici telefonu yerinde tutuyor, tur atlanmaz (#1862).
+            return region.isClose(to: found.bounds, tolerance: 0.035) || GamePhoneGeometry.within(found, pose) ? nil
                 : PhoneTrace.displaced(PhoneTrace.shift(found.bounds, region))
         }
     }
@@ -119,6 +120,8 @@ final class PhoneRegionSession {
     private var sentShown: [ScreenTranslation.Item] = []
     /// Boş okumanın art arda kaç turdur sürdüğü: `PhoneSteady.missTurns` tur (~1,35 sn) sürmeden ekran silinmez.
     private var empties = 0
+    /// Okunan (boş olmayan) son sayfada telefonun yerindeki sahne (`PhoneScene`): boş okumada yazı gerçekten gitti mi.
+    private var readScene: [Double]?
     /// "Telefonu Türkçe çiz" (deneysel, yalnız Mac; `PhoneAnchorSession`, `PhoneTwin`). Verilirse okuma çapayı kurar;
     /// balonlar her zaman kendi yerinde ve çapanın başvuru koordinatında gönderilir, çizim her karede çapanın
     /// dönüşümüyle telefonun üstüne taşınır, OCR yalnız telefonun yazısı değişince çalışır. Çapa kaybolunca sonraki tur
@@ -397,22 +400,31 @@ final class PhoneRegionSession {
             // `PhoneSteady.missTurns` tur boş kalmadan silinmez: telefonun ekranı kısa süre okunamayınca (kare geçişi,
             // bulanıklık) panel kaybolup geri geliyordu (X, 22 Kas).
             empties += 1
-            if empties >= (rendered.isEmpty ? 2 : PhoneSteady.missTurns) {
+            let turns = rendered.isEmpty ? 2 : PhoneSteady.emptyTurns(readScene.flatMap { recorded in
+                GamePhoneGeometry.scene(start.frame, start.pose).map { PhoneScene.likeness(recorded, $0) }
+            })
+            if empties >= turns {
                 if !rendered.isEmpty {
-                    note("PhoneSteady", "\(PhoneSteady.missTurns) tur boş okundu, çeviri silindi",
-                         rendered.map(\.source).joined(separator: " "))
+                    note("PhoneSteady", "\(empties) tur boş okundu, çeviri silindi", rendered.map(\.source).joined(separator: " "))
                 }
                 publish([])
                 shownPage = nil
                 shownList = nil
                 emptyOnce = false
                 empties = 0
-            } else { emptyOnce = true }
+            } else {
+                if empties == PhoneSteady.missTurns {
+                    note("PhoneSteady", "yazı okunamadı ama telefonun görüntüsü aynı, çeviri korunuyor",
+                         rendered.map(\.source).joined(separator: " "))
+                }
+                emptyOnce = true
+            }
             needsWork = false
             return
         }
         emptyOnce = false
         empties = 0
+        if fresh { readScene = GamePhoneGeometry.scene(start.frame, start.pose) }
         shownList = list
         shownKindText = Self.text(current)
         let groups = current.bubbles.map(\.group)
