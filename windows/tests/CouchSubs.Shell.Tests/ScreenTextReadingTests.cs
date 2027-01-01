@@ -42,7 +42,8 @@ public class ScreenTextReadingTests
         controller.StreamEvent += events.Enqueue;
         await controller.StartAsync();
         var frame = BoxFrame();
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(enabled && mission ? 6 : 2);
+        // Kutu bulununca döngü biter (yerelde 1 sn); üst sınır karelerin seyrek geldiği yavaş CI koşucusu içindir.
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(enabled && mission ? 30 : 2);
         bool Found() => events.Any(e => e.Kind == SubtitleEventKind.Region && e.Id?.StartsWith("auto-") == true && e.Text.Length > 0);
         while (DateTime.UtcNow < until && !Found())
         {
