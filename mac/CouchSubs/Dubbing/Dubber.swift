@@ -9,6 +9,7 @@ import Foundation
 @MainActor
 final class Dubber {
     private let engine = PocketTTSEngine()
+    private var recentSpeech = RecentSpeech()
     /// "Hızlı" ses: Mac'in kendi Türkçe sesi (Windows'taki Hızlı dublaj; indirme yok).
     private let system = AVSpeechSynthesizer()
     private let server: SubtitleServer
@@ -98,6 +99,7 @@ final class Dubber {
 
     func shutdown() async {
         stop()
+        recentSpeech = RecentSpeech()
         await engine.stop()
     }
 
@@ -143,9 +145,13 @@ final class Dubber {
         }
         let text = SpeechText.prepare(line.turkish, emotion: SpeechEmotion.guess(english: line.english))
         let url = URL(string: "http://127.0.0.1:\(serverPort)/voices/\(voice.rawValue).wav")!
-        return Task { [engine, weak self] in
+        return Task { [engine, recentSpeech, weak self] in
             do {
-                return (try await engine.synthesize(text, voice: url).tightened(), preview)
+                if preview { return (try await engine.synthesize(text, voice: url).tightened(), true) }
+                let audio = try await recentSpeech.audio(voice: voice, text: text) {
+                    try await engine.synthesize(text, voice: url).tightened()
+                }
+                return (audio, false)
             } catch {
                 if !Task.isCancelled { await MainActor.run { self?.onError?(error.localizedDescription) } }
                 return nil
