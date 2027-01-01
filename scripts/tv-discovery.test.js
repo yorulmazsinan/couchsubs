@@ -70,7 +70,7 @@ function element() {
 // labels: platform.inputLabel'ın verdiği giriş adları. reconnectOnRelaunch: yeniden açılışta bağlantı yeniden kurulur (Samsung).
 function startTv({ saved, alive, localIp, localMask, hasLocalAddress, consolePort, savedHdmi, resolution, closeWhenHidden, reconnectOnRelaunch, panelTips, hello, savedId, params,
                    auth = null, storedKeys = null, identities = null, noPicture = [], noPictureHelp = false, labels = null,
-                   subtitleBand = 0, inputs = null, links = null, sourceSwitchMenu = null, storage: seeded = null }) {
+                   subtitleBand = 0, inputs = null, links = null, pick = null, sourceSwitchMenu = null, storage: seeded = null }) {
   const clock = makeClock();
   const storage = new Map();
   if (saved) storage.set('couchsubs.server', saved);
@@ -197,6 +197,15 @@ function startTv({ saved, alive, localIp, localMask, hasLocalAddress, consolePor
     const state = links(port);
     cb(state && Object.assign({ text: state.connected.join(',') || '-' }, state));
   }, 10);
+
+  // pick: platform.pickPort'un yanıtı (Android TV; (kayıtlı giriş, elle mi) → [giriş, neden]).
+  if (pick) {
+    platform.pickPort = (port, cb, byHand) => {
+      const [found, reason] = pick(port, byHand);
+      cb(found, reason === 'console' || reason === 'active', reason);
+    };
+    platform.chooseInput = () => {};
+  }
 
   const document = {
     hidden: false,
@@ -1391,6 +1400,10 @@ test('LG: adaylar tükenince giriş kutusu açılır', () => {
 // kapanıp açılıyordu. Kayıtlı girişte konsol yoksa uygulama doğru girişe kendisi geçer, kaydeder ve kısa not gösterer.
 const inputsOf = (...list) => list.map(([port, signal, isConsole]) => ({ port, label: 'HDMI ' + port, signal, console: !!isConsole }));
 const tvLines = (tv) => JSON.parse(tv.stored('tvlog') || '[]').map((l) => l.m);
+const PC = 'http://192.168.1.42:8787';
+const boxOpen = (tv) => tv.element('no-picture').className === '';
+// Bilgisayara/telefona gönderilmiş ve bekleyen TV günlük satırları.
+const sentLines = (tv) => tv.requests.filter((r) => r.url.includes('/tvlog?')).map((r) => new URL(r.url).searchParams.get('m')).concat(tvLines(tv));
 
 test('LG #1598: kayıtlı girişte sinyal yok, konsol başka girişte sinyalliyse oraya geçilir, kaydedilir, not çıkar', () => {
   const tv = startTv({ alive: new Set(), hasLocalAddress: false, savedHdmi: 2, noPictureHelp: true,
@@ -1496,15 +1509,123 @@ test('LG #1598: kullanıcı bırakılan girişi kumandayla yeniden seçerse orad
   tv.setHidden(false);
   tv.clock.advance(200000);
   assert.deepStrictEqual(tv.shownPorts(), [2, 1, 2]);
-  // Elle seçilen başka giriş bu korumayı almaz: ilk denetimde (30 sn sessizlikten sonra) konsola dönülür.
+  // Elle seçilen başka girişten de çıkılmaz (Play yorumu, 1 Oca 2027: "elle seçmeme izin vermiyor"); eskiden 30 sn sonra
+  // konsola dönülüyordu. 0 elle seçimi unutur, konsol yine bulunur.
   tv.key(51);
   tv.clock.advance(200000);
-  assert.deepStrictEqual(tv.shownPorts(), [2, 1, 2, 3, 1]);
+  assert.deepStrictEqual(tv.shownPorts(), [2, 1, 2, 3]);
+  tv.key(48);
+  tv.clock.advance(1000);
+  assert.strictEqual(tv.shownPorts().at(-1), 1);
+  assert.strictEqual(tv.savedHdmi(), '');
+});
+
+// Play yorumu (1 Oca 2027, 1 yıldız): "son güncellemeden sonra otomatik olarak sürekli yanlış HDMI girişini seçiyor.
+// Manuel seçmeme de izin vermediği için oyunu oynayamıyorum." Kullanıcının elle yaptığı seçim (TV'de kumanda ya da
+// telefonda/bilgisayarda değiştirilen "TV Girişi") kendiliğinden geçişle ezilmez, sonraki açılışlarda da geçerlidir.
+test('LG: kendiliğinden geçişten sonra kumandayla seçilen üçüncü girişte kalınır, sonraki açılışta da', () => {
+  const inputs = inputsOf([3, true, true], [2, true], [1, false]);
+  const tv = startTv({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, savedHdmi: 1, noPictureHelp: true, inputs });
+  tv.clock.advance(5000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  tv.key(50);
+  tv.clock.advance(400000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3, 2]);
+  assert.strictEqual(tv.savedHdmi(), '2');
+  assert.ok(!boxOpen(tv), 'girişte sinyal var: kutu çıkmaz');
+  const lines = sentLines(tv);
+  assert.ok(lines.includes('hdmi pick 1 (saved)') && lines.includes('hdmi pick 2 (tv)'), JSON.stringify(lines));
+  assert.ok(lines.includes('hdmi kept 2 (tv, console elsewhere 3)'), JSON.stringify(lines));
+  const again = startTv({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, noPictureHelp: true, inputs, storage: [...tv.storage] });
+  again.clock.advance(400000);
+  assert.deepStrictEqual(again.shownPorts(), [2]);
+  // Bekçi TV'nin başka girişe geçtiğini iki kez görse de.
+  again.relaunch({ seenInput: 3 });
+  again.relaunch({ seenInput: 3 });
+  again.clock.advance(1000);
+  assert.deepStrictEqual(again.shownPorts(), [2]);
+});
+
+test('LG: elle seçilen girişte TV sinyal göstermiyorsa başka girişe atlanmaz, giriş kutusu konsolun girişini önerir', () => {
+  const state = { inputs: inputsOf([1, true, true], [2, false]) };
+  const seed = { saved: PC, alive: new Set([PC]), hasLocalAddress: false, savedHdmi: 2, noPictureHelp: true,
+    storage: [['couchsubs.hdmiBy', 'tv']], inputs: () => state.inputs };
+  const tv = startTv(seed);
+  tv.clock.advance(15000);
+  assert.ok(!boxOpen(tv), 'konsolun uyanması için süre tanınır');
+  tv.clock.advance(15000);
+  assert.deepStrictEqual(tv.shownPorts(), [2]);
+  assert.ok(boxOpen(tv));
+  assert.match(tv.element('no-picture-text').textContent, /HDMI 2 girişinde sinyal yok/);
+  // Konsol uyandı: kutu kendiliğinden kapanır, giriş değişmez. Denetim 3 dk'dan sonra da sürer.
+  tv.clock.advance(400000);
+  assert.ok(boxOpen(tv));
+  state.inputs = inputsOf([1, true, true], [2, true, true]);
+  tv.clock.advance(6000);
+  assert.ok(!boxOpen(tv));
+  assert.deepStrictEqual(tv.shownPorts(), [2]);
+  // Tamam önerilen girişi seçer.
+  state.inputs = inputsOf([1, true, true], [2, false]);
+  const other = startTv(seed);
+  other.clock.advance(30000);
+  other.key(13);
+  assert.deepStrictEqual(other.shownPorts(), [2, 1]);
+  assert.strictEqual(other.savedHdmi(), '1');
+  // Kapatılan kutu yeniden açılmaz.
+  const closed = startTv(seed);
+  closed.clock.advance(30000);
+  closed.key(461);
+  closed.clock.advance(400000);
+  assert.ok(!boxOpen(closed));
+  // Anlık sinyal kesintisi (konsol çözünürlük değiştirdi) kutu açmaz.
+  const blink = startTv(seed);
+  state.inputs = inputsOf([1, true, true], [2, true]);
+  blink.clock.advance(40000);
+  state.inputs = inputsOf([1, true, true], [2, false]);
+  blink.clock.advance(20000);
+  state.inputs = inputsOf([1, true, true], [2, true]);
+  blink.clock.advance(300000);
+  assert.ok(!boxOpen(blink));
+  assert.deepStrictEqual(blink.shownPorts(), [2]);
+});
+
+test('LG: kurulumdan gelen giriş yanlışsa konsola geçilir (#1598); "TV Girişi" sonradan değiştirildiyse geçilmez', () => {
+  const inputs = inputsOf([1, true, true], [2, true], [3, true]);
+  const setup = startTv({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, noPictureHelp: true, consolePort: [null, null], inputs });
+  setup.clock.advance(500);
+  setup.emit('style', { hdmiInput: 2 });
+  assert.strictEqual(setup.shownPorts().at(-1), 2);
+  setup.clock.advance(60000);
+  assert.strictEqual(setup.shownPorts().at(-1), 1);
+  assert.strictEqual(setup.savedHdmi(), '1');
+  // Kullanıcı ayarı 2'den 3'e aldı: seçimi kalır, sonraki açılışta da.
+  setup.emit('style', { hdmiInput: 3 });
+  const count = setup.shownPorts().length;
+  setup.clock.advance(400000);
+  assert.deepStrictEqual(setup.shownPorts().slice(count - 1), [3]);
+  assert.strictEqual(setup.savedHdmi(), '3');
+  const again = startTv({ saved: PC, alive: new Set([PC]), hasLocalAddress: false, noPictureHelp: true, inputs, storage: [...setup.storage] });
+  again.clock.advance(1000);
+  again.emit('style', { hdmiInput: 3 });
+  again.clock.advance(400000);
+  assert.deepStrictEqual(again.shownPorts(), [3]);
+});
+
+test('konsolun girişi aranırken kumandayla seçilen giriş, geç gelen yanıtla ezilmez (açılışta ve 0 tuşundan sonra)', () => {
+  const tv = startTv({ alive: new Set(), hasLocalAddress: false, consolePort: [1, 'PS5', undefined, [1, 4]] });
+  tv.key(51);
+  tv.clock.advance(20000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  assert.strictEqual(tv.savedHdmi(), '3');
+  tv.key(48);
+  tv.key(50);
+  tv.clock.advance(20000);
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3, 2]);
+  assert.strictEqual(tv.savedHdmi(), '2');
 });
 
 // #1934 (Samsung): boş HDMI girişi de "oynatılıyor" bildiriyor; kayıtlı giriş yokken ya da yanlışken ekran siyah
 // kalıyor, kutu çıkmıyor, konsol sonradan uyanınca girişlere yeniden bakılmıyordu.
-const PC = 'http://192.168.1.42:8787';
 const samsungTv = (connected, more = {}) => {
   // connected: bağlı girişler (değiştirilebilir); signal: bağlı görünmese de görüntü veren giriş.
   const state = { connected, signal: null, asked: 0, readable: true };
@@ -1516,7 +1637,6 @@ const samsungTv = (connected, more = {}) => {
     } }, more));
   return { tv, state };
 };
-const boxOpen = (tv) => tv.element('no-picture').className === '';
 
 test('Samsung #1934: kayıt yok, açılışta hiçbir giriş bağlı değil; konsol uyanınca bağlandığı girişe geçilir', () => {
   const { tv, state } = samsungTv([]);
@@ -1611,6 +1731,17 @@ test('Samsung #1934: kumandayla seçilen girişten kendiliğinden çıkılmaz; k
     assert.strictEqual(tv.savedHdmi(), '3');
     assert.strictEqual(tv.lastHdmiBy(), 'tv');
   }
+});
+
+test('Samsung: "TV Girişi" sonradan değiştirildiyse TV o girişi bağlı göstermese de oradan çıkılmaz, kutu açılır', () => {
+  const { tv } = samsungTv([3], { savedHdmi: 2, storage: [['couchsubs.appHdmi', '2'], ['couchsubs.hdmiBy', 'setup'],
+    ['couchsubs.appInputs', JSON.stringify({ [PC]: '2' })]] });
+  tv.clock.advance(1000);
+  tv.emit('style', { hdmiInput: 1 });
+  tv.clock.advance(400000);
+  assert.deepStrictEqual(tv.shownPorts(), [2, 1]);
+  assert.ok(boxOpen(tv));
+  assert.strictEqual(tv.savedHdmi(), '1');
 });
 
 test('Samsung #1934: giriş boş, birden çok bağlı giriş var: giriş kutusu açılır; Kapat yeniden açtırmaz', () => {
@@ -1731,6 +1862,67 @@ test('telefon ve bilgisayar birlikte: ikincinin eski değeri TV\'de seçilen gir
   tv.relaunch({ server: PC });
   tv.clock.advance(1000);
   assert.strictEqual(tv.lastHdmiBy(), null);
+});
+
+test('bir uygulamada değiştirilen "TV Girişi", öbür uygulamanın değişmemiş eski değeriyle ezilmez', () => {
+  const PHONE = 'http://192.168.1.50:8787';
+  const tv = startTv({ saved: PC, alive: new Set([PC, PHONE]), hasLocalAddress: false, savedHdmi: 1, storage: [['couchsubs.appHdmi', '1'],
+    ['couchsubs.appInputs', JSON.stringify({ [PC]: '1', [PHONE]: '1' })]] });
+  tv.clock.advance(1000);
+  tv.emit('style', { hdmiInput: 1 });
+  tv.emit('style', { hdmiInput: 3 }); // bilgisayarda değiştirildi
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  tv.relaunch({ server: PHONE });
+  tv.clock.advance(1000);
+  tv.emit('style', { hdmiInput: 1 });
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3]);
+  assert.strictEqual(tv.savedHdmi(), '3');
+  // Telefonda da değiştirilirse o geçerlidir.
+  tv.emit('style', { hdmiInput: 2 });
+  assert.deepStrictEqual(tv.shownPorts(), [1, 3, 2]);
+});
+
+// Android TV / Google TV: girişi uygulama bulur (platform.pickPort); telefondaki "TV Girişi" bu TV'de kapalıdır, gelen
+// değer başka bir TV'nin ayarıdır.
+test('Android TV: kumandayla seçilen giriş açılışta elle işaretiyle sorulur; işareti olmayan eski kayıt işaretsiz', () => {
+  const asked = [];
+  const pick = (saved, byHand) => { asked.push([saved, byHand]); return byHand ? [saved, 'hand'] : [1, 'console']; };
+  const tv = startTv({ alive: new Set(), hasLocalAddress: false, savedHdmi: 2, pick });
+  assert.deepStrictEqual(asked, [[2, false]]);
+  assert.deepStrictEqual(tv.shownPorts(), [1]);
+  assert.ok(tvLines(tv).includes('hdmi pick 1 (console)'), JSON.stringify(tvLines(tv)));
+  tv.key(50);
+  const again = startTv({ alive: new Set(), hasLocalAddress: false, pick, storage: [...tv.storage] });
+  assert.deepStrictEqual(asked.at(-1), [2, true]);
+  assert.deepStrictEqual(again.shownPorts(), [2]);
+  // 0: elle seçim unutulur, sonraki açılışta konsolun adı yine önde.
+  again.key(48);
+  startTv({ alive: new Set(), hasLocalAddress: false, pick, storage: [...again.storage] });
+  assert.deepStrictEqual(asked.at(-1), [0, false]);
+});
+
+test('Android TV: bağlanınca gelen "TV Girişi" konsol adıyla bulunan ya da elle seçilen girişi değiştirmez; bağlıyken değiştirilen uygulanır', () => {
+  const base = { saved: PC, alive: new Set([PC]), hasLocalAddress: false };
+  const named = startTv(Object.assign({ pick: () => [3, 'console'] }, base));
+  named.clock.advance(1000);
+  named.emit('style', { hdmiInput: 2 });
+  assert.deepStrictEqual(named.shownPorts(), [3]);
+  named.emit('style', { hdmiInput: 2 });
+  assert.deepStrictEqual(named.shownPorts(), [3], 'aynı değer yeniden gelince de');
+  named.emit('style', { hdmiInput: 4 });
+  assert.deepStrictEqual(named.shownPorts(), [3, 4]);
+  // Elle seçim: telefon LG'nin ayarını (1 → 2) değiştirip bu TV'ye bağlandı.
+  const hand = startTv(Object.assign({ pick: (saved) => [saved, 'hand'], savedHdmi: 3, storage: [['couchsubs.hdmiBy', 'tv'],
+    ['couchsubs.appHdmi', '1'], ['couchsubs.appInputs', JSON.stringify({ [PC]: '1' })]] }, base));
+  hand.clock.advance(1000);
+  hand.emit('style', { hdmiInput: 2 });
+  assert.deepStrictEqual(hand.shownPorts(), [3]);
+  assert.strictEqual(hand.savedHdmi(), '3');
+  // Konsolun adı yoksa (HDMI-CEC kapalı) telefondaki giriş eskisi gibi kullanılır.
+  const plain = startTv(Object.assign({ pick: () => [1, 'last'] }, base));
+  plain.clock.advance(1000);
+  plain.emit('style', { hdmiInput: 2 });
+  assert.deepStrictEqual(plain.shownPorts(), [1, 2]);
 });
 
 test('kendiliğinden açılan girişi kumandayla onaylamak da bildirilir; LG\'nin bulduğu giriş bildirilmez', () => {

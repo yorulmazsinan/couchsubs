@@ -89,7 +89,7 @@ public class MainActivity extends Activity implements TvPage.Host {
     private final HdmiSession session = new HdmiSession();
     /** Ekran kullanıcının seçimiyle arka plana gidiyor (onUserLeaveHint: Ana ekran, başka uygulama); bkz. onStop. */
     private boolean userLeaving;
-    private int retuneAttempts;
+    private final Retunes retunes = new Retunes();
     private final FallbackWatch watch = new FallbackWatch();
     private boolean watching;
     /** Kullanıcı katman açıkken CouchSubs'ı kumandadan açtı: bu ekran kayıtlı tercih katman olsa da uygulama içinde kalır. */
@@ -268,7 +268,7 @@ public class MainActivity extends Activity implements TvPage.Host {
                 @Override public void onVideoAvailable(String inputId) {
                     signalChanged();
                     tvState = "available";
-                    retuneAttempts = 0;
+                    retunes.available();
                     watch.videoAvailable();
                     outage.available();
                     // Görüntü gelen giriş kaydedilir: sonraki açılışta konsol yeniden aranmadan bu açılır (#367).
@@ -408,8 +408,12 @@ public class MainActivity extends Activity implements TvPage.Host {
         String id = session.input();
         boolean source = HdmiInputs.hasSource(this, id);
         if (id != null && outage.shouldRetune(now, source)) {
-            resetQuietly(tvView);
-            tune(id, "outage");
+            if (retunes.allow(now)) {
+                resetQuietly(tvView);
+                tune(id, "outage");
+            } else {
+                event("hdmi tune limit (outage)");
+            }
         } else if (outage.shouldTell(now, source) && !pickerShown && !pickerClosed) {
             showPicker(true);
         }
@@ -786,7 +790,7 @@ public class MainActivity extends Activity implements TvPage.Host {
             if (noInputs && !pickerShown && !pickerClosed) showPicker(false);
             return;
         }
-        retuneAttempts = 0;
+        retunes.chosen();
         tune(id, "port " + port);
     }
 
@@ -1098,12 +1102,16 @@ public class MainActivity extends Activity implements TvPage.Host {
     private void retuneLater() {
         String id = session.input();
         // Ekran duraklatılmışken (üstte panel) yeniden denenmez: giriş öne dönünce açılır (onResume, lostWhilePaused).
-        if (tvView == null || !resumed || !session.canRetune(id) || retuneAttempts >= 5) return;
-        retuneAttempts++;
+        if (tvView == null || !resumed || !session.canRetune(id)) return;
+        long delay = retunes.next(SystemClock.elapsedRealtime());
+        if (delay < 0) {
+            event("hdmi tune limit (" + tvState + ")");
+            return;
+        }
         // Arka plana düşüldüyse yeniden denenmez: giriş TV'nin kendi ekranındadır.
-        int attempt = retuneAttempts;
+        int attempt = retunes.attempt();
         handler.postDelayed(() -> { if (resumed && session.canRetune(id)) tune(id, "retry " + attempt + ", " + tvState); },
-                1500L * retuneAttempts);
+                delay);
     }
 
     /** why: tanı için neden (TV olay günlüğü). */

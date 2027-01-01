@@ -18,6 +18,7 @@ const KEY = 'abcdefghijklmnopqrstuv';
 
 function couchsubs({ legacy = false } = {}) {
   const lines = [];
+  const picks = []; // Açılıştaki girişin nedeni ("hdmi pick 2 (console)"); her açılışta bir satır, ayrı sayılır.
   const streams = [];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -26,7 +27,8 @@ function couchsubs({ legacy = false } = {}) {
       return res.end(JSON.stringify({ state: url.searchParams.get('k') === KEY ? 'valid' : 'expired' }));
     }
     if (url.pathname === '/tvlog' && url.searchParams.get('k') === KEY) {
-      lines.push({ m: url.searchParams.get('m'), a: Number(url.searchParams.get('a')) });
+      const into = /^hdmi pick /.test(url.searchParams.get('m')) ? picks : lines;
+      into.push({ m: url.searchParams.get('m'), a: Number(url.searchParams.get('a')) });
       res.statusCode = legacy ? 404 : 204;
       return res.end();
     }
@@ -43,6 +45,7 @@ function couchsubs({ legacy = false } = {}) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
     address: 'http://127.0.0.1:' + server.address().port,
     lines,
+    picks,
     close() { for (const res of streams) res.destroy(); server.close(); }
   })));
 }
@@ -75,6 +78,7 @@ test('TV olayları nedeniyle bilgisayarın günlüğüne gider; aynı tür 15 sn
   try {
     await until(() => page.status() === 'bağlı', 'bağlanma');
     await until(() => server.lines.length >= 2, 'uygulamanın satırları', 15000);
+    assert.deepEqual(server.picks.map((l) => l.m), ['hdmi pick 2 (console)']);
     assert.equal(server.lines[0].m, 'exit intent (keeper, running) (12s ago)');
     assert.equal(server.lines[1].m, 'activity start (launch with address)');
     // HDMI döngüde yeniden kuruluyor: yalnız ilki hemen gider, gerisi sayılır.
@@ -120,6 +124,7 @@ test('eski bilgisayar /tvlog\'u tanımazsa (404) satır atılır, yeniden denenm
     await until(() => server.lines.length >= 1, 'satır');
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(server.lines.length, 1);
+    assert.equal(server.picks.length, 1);
     assert.equal(page.stored('tvlog'), '[]');
     assert.equal(page.status(), 'bağlı');
     assert.doesNotMatch(page.diag(), / err /);

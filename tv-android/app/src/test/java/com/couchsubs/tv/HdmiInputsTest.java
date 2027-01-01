@@ -41,7 +41,7 @@ public class HdmiInputsTest {
     public void unknownConsoleInputDoesNotFallBackToHdmi1() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(
                 input(1, null, true, false), input(2, null, false, true), input(3, null, true, false));
-        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, 0);
+        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, false, 0);
         assertEquals(0, pick.port);
         assertNull(pick.reason);
     }
@@ -49,29 +49,59 @@ public class HdmiInputsTest {
     @Test
     public void noConnectedInputAndNothingSavedAsksTheUser() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(input(1, null, false, false), input(2, null, false, false));
-        assertEquals(0, HdmiInputs.pick(inputs, 0, 0).port);
+        assertEquals(0, HdmiInputs.pick(inputs, 0, false, 0).port);
     }
 
     @Test
-    public void cecConsoleNameWinsOverEverything() {
+    public void cecConsoleNameWinsOverAnUnmarkedRecordAndTheLastInput() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(
                 input(1, "Soundbar", true, false), input(2, null, true, false), input(3, "PlayStation 5", true, false));
-        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 1, 2);
+        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 1, false, 2);
         assertEquals(3, pick.port);
+        assertEquals(HdmiInputs.Pick.CONSOLE, pick.reason);
+    }
+
+    /**
+     * Play yorumu (1 Oca 2027: "sürekli yanlış HDMI girişini seçiyor, elle seçmeme izin vermiyor"): TV'ye iki konsol bağlı ya
+     * da CEC'te eski bir konsol adı duruyor; kullanıcının elle seçtiği giriş her açılışta konsol adıyla eziliyordu.
+     */
+    @Test
+    public void inputPickedByHandBeatsTheCecConsoleName() {
+        List<HdmiInputs.Choice> inputs = Arrays.asList(
+                input(1, "PlayStation 5", true, false), input(2, "Xbox Series X", true, false), input(3, null, true, false));
+        for (int saved : new int[] {2, 3}) {
+            HdmiInputs.Pick pick = HdmiInputs.pick(inputs, saved, true, 1);
+            assertEquals(saved, pick.port);
+            assertEquals(HdmiInputs.Pick.HAND, pick.reason);
+        }
+    }
+
+    /** Elle seçilen giriş boş görünse de sessizce başka girişe geçilmez: görüntü gelmezse giriş seçici açılır. */
+    @Test
+    public void inputPickedByHandIsKeptWhileItLooksEmpty() {
+        List<HdmiInputs.Choice> inputs = Arrays.asList(input(1, "PS5", true, false), input(2, null, false, true));
+        assertEquals(2, HdmiInputs.pick(inputs, 2, true, 1).port);
+    }
+
+    /** Bu TV'de olmayan numara (kayıt başka TV'den) elle seçilmiş olsa da yok sayılır. */
+    @Test
+    public void handPickMissingOnThisTvFallsBackToTheConsole() {
+        HdmiInputs.Pick pick = HdmiInputs.pick(Arrays.asList(input(1, null, true, false), input(2, "PS5", true, false)), 4, true, 1);
+        assertEquals(2, pick.port);
         assertEquals(HdmiInputs.Pick.CONSOLE, pick.reason);
     }
 
     @Test
     public void xboxIsFoundByItsCecName() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(input(1, null, true, false), input(4, "Xbox", true, false));
-        assertEquals(4, HdmiInputs.pick(inputs, 0, 0).port);
+        assertEquals(4, HdmiInputs.pick(inputs, 0, false, 0).port);
     }
 
     @Test
     public void savedChoiceComesBeforeTheLastAndTheActiveInput() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(
                 input(1, null, true, false), input(2, null, false, false), input(3, null, false, false));
-        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 3, 2);
+        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 3, false, 2);
         assertEquals(3, pick.port);
         assertEquals(HdmiInputs.Pick.SAVED, pick.reason);
     }
@@ -80,7 +110,7 @@ public class HdmiInputsTest {
     public void lastInputIsUsedWhenNothingIsSaved() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(
                 input(1, null, true, false), input(2, null, true, false), input(3, null, false, false));
-        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, 3);
+        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, false, 3);
         assertEquals(3, pick.port);
         assertEquals(HdmiInputs.Pick.LAST, pick.reason);
     }
@@ -88,7 +118,7 @@ public class HdmiInputsTest {
     @Test
     public void lastInputIsSkippedWhenTheTvSaysItIsEmpty() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(input(1, null, true, false), input(3, null, false, true));
-        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, 3);
+        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, false, 3);
         assertEquals(1, pick.port);
         assertEquals(HdmiInputs.Pick.ACTIVE, pick.reason);
     }
@@ -97,7 +127,7 @@ public class HdmiInputsTest {
     public void singleConnectedInputIsTheConsole() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(
                 input(1, null, false, true), input(2, null, false, true), input(3, null, true, false));
-        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, 0);
+        HdmiInputs.Pick pick = HdmiInputs.pick(inputs, 0, false, 0);
         assertEquals(3, pick.port);
         assertEquals(HdmiInputs.Pick.ACTIVE, pick.reason);
     }
@@ -105,12 +135,12 @@ public class HdmiInputsTest {
     @Test
     public void numbersMissingOnThisTvAreIgnored() {
         List<HdmiInputs.Choice> inputs = Arrays.asList(input(1, null, true, false), input(2, null, true, false));
-        assertEquals(0, HdmiInputs.pick(inputs, 4, 7).port);
+        assertEquals(0, HdmiInputs.pick(inputs, 4, false, 7).port);
     }
 
     @Test
     public void tvWithoutHdmiInputsForAppsAsksTheUser() {
-        assertEquals(0, HdmiInputs.pick(Collections.<HdmiInputs.Choice>emptyList(), 3, 0).port);
+        assertEquals(0, HdmiInputs.pick(Collections.<HdmiInputs.Choice>emptyList(), 3, false, 0).port);
     }
 
     // --- Seçilebilecek girişler (#1292) ---

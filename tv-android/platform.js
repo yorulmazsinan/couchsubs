@@ -146,13 +146,14 @@
       callback(port > 0 ? port : null, port > 0 ? 'HDMI ' + port : null);
     },
 
-    // Açılışta açılacak giriş (#367): CEC'te PS5/Xbox adı, kayıtlı seçim, son görüntü gelen giriş, tek bağlı giriş.
-    // Bulunamazsa port null: HDMI 1 açılmaz, chooseInput() giriş seçiciyi gösterir. auto: kendiliğinden bulundu.
-    pickPort: !bridge.pickPort ? null : function (saved, callback) {
-      var parts = String(bridge.pickPort(saved || 0)).split(':');
+    // Açılışta açılacak giriş (#367): elle seçilen giriş (byHand), CEC'te PS5/Xbox adı, kayıtlı giriş, son görüntü gelen
+    // giriş, tek bağlı giriş. Bulunamazsa port null: HDMI 1 açılmaz, chooseInput() giriş seçiciyi gösterir. auto:
+    // kendiliğinden bulundu. reason: HdmiInputs.Pick ('hand', 'console', 'saved', 'last', 'active').
+    pickPort: !bridge.pickPort ? null : function (saved, callback, byHand) {
+      var parts = String(bridge.pickPort(saved || 0, !!byHand)).split(':');
       var port = Number(parts[0]) || null;
       var reason = parts[1] || '';
-      callback(port, reason === 'console' || reason === 'active');
+      callback(port, reason === 'console' || reason === 'active', reason);
     },
 
     chooseInput: function () { bridge.chooseInput(); },

@@ -1,0 +1,1 @@
+0.9.151: The HDMI input you pick with the remote is now kept: the app opens the same input next time and no longer switches away by itself. On TVs where the picture comes and goes, the input is no longer reopened over and over.

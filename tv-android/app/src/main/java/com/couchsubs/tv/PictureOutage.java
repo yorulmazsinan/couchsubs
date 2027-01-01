@@ -8,8 +8,8 @@ package com.couchsubs.tv;
  * FallbackWatch yalnız görüntünün hiç gelmediği durumu izler; görüntü geldikten sonra kesilince eskiden hiçbir şey
  * yapılmıyor, ekran siyah kalıyordu. Artık kesinti RETUNE_MS sürerse ve girişte cihaz görünüyorsa giriş bir kez bırakılıp
  * yeniden açılır; yine gelmezse TELL_MS'te kullanıcıya giriş seçici ve Katman önerisi gösterilir. Her kesintide en çok
- * bir yeniden açma ve bir bildirim olur: döngüye girilmez. Girişte cihaz yoksa (PS5 kapandı) hiçbir şey yapılmaz.
- * Çözünürlük ya da HDR değişirken gelen birkaç saniyelik "ayarlanıyor" kesintisi RETUNE_MS'ten kısadır.
+ * bir yeniden açma ve bir bildirim olur; art arda kesintilerde açmayı Retunes sınırlar. Girişte cihaz yoksa (PS5 kapandı)
+ * hiçbir şey yapılmaz. Çözünürlük ya da HDR değişirken gelen birkaç saniyelik "ayarlanıyor" kesintisi RETUNE_MS'ten kısadır.
  *
  * Android'e bağlı değildir; zaman dışarıdan verilir (bkz. PictureOutageTest).
  */

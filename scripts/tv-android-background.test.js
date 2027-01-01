@@ -37,3 +37,21 @@ test('katman modunda bağlantı arka planda bırakılmaz', () => {
   window.__onBackground(true);
   assert.deepStrictEqual(calls, []);
 });
+
+// Açılıştaki giriş (HdmiInputs.pick): elle seçilen giriş Android'e işaretiyle sorulur, nedeni sayfaya döner.
+test('kayıtlı giriş elle seçildiyse Android\'e öyle sorulur; seçimin nedeni sayfaya iletilir', () => {
+  const asked = [];
+  const window = {
+    AndroidTV: { isOverlay: () => false, appVersion: () => '', pickPort: (saved, byHand) => { asked.push([saved, byHand]); return byHand ? saved + ':hand' : '3:console'; } },
+    addEventListener() {}
+  };
+  window.window = window;
+  vm.runInNewContext(code, { window, document: { createElement: () => ({ style: {} }), head: { appendChild() {} }, body: { appendChild() {}, className: '' }, getElementById: () => null } });
+  const picks = [];
+  const note = (port, auto, reason) => picks.push([port, auto, reason]);
+  window.COUCHSUBS_PLATFORM.pickPort(2, note, true);
+  window.COUCHSUBS_PLATFORM.pickPort(2, note, false);
+  window.COUCHSUBS_PLATFORM.pickPort(0, note);
+  assert.deepStrictEqual(asked, [[2, true], [2, false], [0, false]]);
+  assert.deepStrictEqual(picks, [[2, false, 'hand'], [3, true, 'console'], [3, true, 'console']]);
+});

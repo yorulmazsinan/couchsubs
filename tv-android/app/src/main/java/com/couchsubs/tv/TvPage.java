@@ -237,10 +237,13 @@ final class TvPage {
         @JavascriptInterface
         public int consolePort() { return HdmiInputs.consolePort(context); }
 
-        /** Açılışta açılacak giriş (bkz. HdmiInputs.pick): "3:console" gibi; "0:" ise bilinmiyor. */
+        /**
+         * Açılışta açılacak giriş (bkz. HdmiInputs.pick): "3:console" gibi; "0:" ise bilinmiyor. byHand: kayıtlı girişi
+         * kullanıcı elle seçti.
+         */
         @JavascriptInterface
-        public String pickPort(int saved) {
-            HdmiInputs.Pick pick = HdmiInputs.pick(context, saved);
+        public String pickPort(int saved, boolean byHand) {
+            HdmiInputs.Pick pick = HdmiInputs.pick(context, saved, byHand);
             return pick.port + ":" + (pick.reason == null ? "" : pick.reason);
         }
 

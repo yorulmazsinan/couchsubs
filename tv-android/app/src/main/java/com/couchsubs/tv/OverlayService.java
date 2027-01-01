@@ -84,8 +84,8 @@ public class OverlayService extends Service implements TvPage.Host {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WindowManager windows;
     private TvPage page;
-    /** TV'nin en son geçirildiği giriş (0: henüz geçilmedi). */
-    private int tunedPort;
+    /** TV'nin girişi ne zaman değiştirilir. */
+    private final OverlayInput input = new OverlayInput();
     /** Bilgi panelinin tanı satırı için girişe nasıl geçildiği; sayfanın iş parçacığından okunur. */
     private volatile String inputState = "none";
     private int pendingPort;
@@ -156,6 +156,7 @@ public class OverlayService extends Service implements TvPage.Host {
             savedParams = lease.params();
             String lost = lease.takeLost(System.currentTimeMillis(), restarted ? "restarted" : "started again");
             if (lost != null) event(lost);
+            if (restarted) input.restarted();
         }
         if (!goForeground()) {
             // TV ön plan servisine izin vermedi: katman açılamaz, uygulama içi moda dönülür ve nedeni söylenir.
@@ -187,7 +188,7 @@ public class OverlayService extends Service implements TvPage.Host {
             lease.opened(params, System.currentTimeMillis());
         } else if (params != null && !params.isEmpty()) {
             // CouchSubs yeni adresle yeniden başlatıldı; TV başka bir uygulamaya geçmiş olabilir, giriş yeniden açılır.
-            tunedPort = 0;
+            input.relaunched();
             lease.update(params);
             page.relaunch(params);
         }
@@ -369,7 +370,11 @@ public class OverlayService extends Service implements TvPage.Host {
     @Override
     public void showHdmi(int port) {
         if (page == null) return;
-        if (port == tunedPort) {
+        if (!input.wants(port)) {
+            if ("none".equals(inputState)) {
+                inputState = "HDMI " + port + " kept";
+                event("overlay input kept (restarted, HDMI " + port + ")");
+            }
             page.status("ready");
             return;
         }
@@ -384,7 +389,7 @@ public class OverlayService extends Service implements TvPage.Host {
         if (id == null) {
             // TV girişlerini uygulamalara açmıyor (#275): girişe biz geçemiyoruz, kullanıcı kumandadan geçer; altyazı
             // yine görüntünün üstünde çıkar. Eskiden yalnız "kaynak desteklenmiyor" yazıyordu.
-            tunedPort = port;
+            input.opened(port);
             inputState = "HDMI " + port + " not offered";
             page.status("sourceError");
             Toast.makeText(this, getString(R.string.overlay_choose_input, port), Toast.LENGTH_LONG).show();
@@ -394,7 +399,7 @@ public class OverlayService extends Service implements TvPage.Host {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(view);
-            tunedPort = port;
+            input.opened(port);
             inputState = "HDMI " + port + " opened";
             if (drawing != null) {
                 drawing.inputOpened(SystemClock.elapsedRealtime());
@@ -404,7 +409,7 @@ public class OverlayService extends Service implements TvPage.Host {
             page.status("ready");
         } catch (ActivityNotFoundException | SecurityException e) {
             // TV bu yolla girişe geçemiyor: kullanıcı girişi kumandadan seçer, altyazı yine üstte görünür.
-            tunedPort = port;
+            input.opened(port);
             inputState = "HDMI " + port + " refused";
             page.status("sourceError");
             Toast.makeText(this, getString(R.string.overlay_choose_input, port), Toast.LENGTH_LONG).show();

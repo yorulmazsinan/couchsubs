@@ -184,6 +184,7 @@ final class HdmiInputs {
 
     /** Açılışta açılacak giriş ve neden seçildiği; port 0 ise bilinmiyor, kullanıcıya giriş seçici gösterilir. */
     static final class Pick {
+        static final String HAND = "hand";
         static final String CONSOLE = "console";
         static final String SAVED = "saved";
         static final String LAST = "last";
@@ -203,17 +204,21 @@ final class HdmiInputs {
     /**
      * Konsolun girişini seçer (#367, #360). Eskiden bulunamayınca sessizce HDMI 1 açılıyordu: PS5 HDMI 3'teyken ve
      * HDMI-CEC kapalıyken TV HDMI 1'e geçiyordu. Sıra:
-     * 1. HDMI-CEC'in bildirdiği cihaz adı PS5 ya da Xbox olan giriş (en kesin bilgi),
-     * 2. kullanıcının seçtiği giriş (sayı tuşu ya da giriş seçici),
-     * 3. en son görüntü gelen ya da seçilen giriş (TV o girişin boş olduğunu açıkça bildirmiyorsa),
-     * 4. tek bağlı (sinyal veren) HDMI girişi.
+     * 1. kullanıcının elle seçtiği giriş (byHand: sayı tuşu, giriş seçici); boş görünse de: görüntü gelmezse giriş seçici
+     *    açılır. Eskiden 2. sıradaydı: TV'ye iki konsol bağlıysa ya da CEC'te eski bir konsol adı duruyorsa seçim her
+     *    açılışta eziliyordu (Play yorumu, 1 Oca 2027),
+     * 2. HDMI-CEC'in bildirdiği cihaz adı PS5 ya da Xbox olan giriş,
+     * 3. elle seçildiği bilinmeyen kayıtlı giriş (kurulum, eski kayıt),
+     * 4. en son görüntü gelen ya da seçilen giriş (TV o girişin boş olduğunu açıkça bildirmiyorsa),
+     * 5. tek bağlı (sinyal veren) HDMI girişi.
      * Hiçbiri yoksa 0: hiçbir giriş açılmaz, kullanıcı seçer. Listede olmayan numara yok sayılır.
      */
-    static Pick pick(List<Choice> inputs, int saved, int last) {
+    static Pick pick(List<Choice> inputs, int saved, boolean byHand, int last) {
+        Choice chosen = find(inputs, saved);
+        if (byHand && chosen != null) return new Pick(chosen.port, Pick.HAND);
         for (Choice input : inputs) {
             if (looksLikeConsole(input.device)) return new Pick(input.port, Pick.CONSOLE);
         }
-        Choice chosen = find(inputs, saved);
         if (chosen != null) return new Pick(chosen.port, Pick.SAVED);
         Choice previous = find(inputs, last);
         if (previous != null && !previous.disconnected) return new Pick(previous.port, Pick.LAST);
@@ -235,14 +240,14 @@ final class HdmiInputs {
     }
 
     /** {@link #pick} bu TV'nin girişleriyle; saved sayfanın kaydettiği numara (yoksa 0), son giriş uygulamanın kaydı. */
-    static Pick pick(Context context, int saved) {
+    static Pick pick(Context context, int saved, boolean byHand) {
         List<Choice> inputs = choices(context);
         String lastId = prefs(context).getString(KEY_LAST_INPUT, null);
         int last = 0;
         for (Choice input : inputs) {
             if (input.id.equals(lastId)) last = input.port;
         }
-        return pick(inputs, saved, last);
+        return pick(inputs, saved, byHand, last);
     }
 
     /** Görüntü gelen ya da kullanıcının seçtiği giriş; sonraki açılışlarda da bu açılır. */
@@ -257,7 +262,7 @@ final class HdmiInputs {
 
     /** PS5'in ya da Xbox'ın girişi (CEC adı ya da tek bağlı giriş), bulunamazsa 0. */
     static int consolePort(Context context) {
-        return pick(choices(context), 0, 0).port;
+        return pick(choices(context), 0, false, 0).port;
     }
 
     /** Girişte bir cihaz var mı; TV bunu bildirmiyorsa var sayılır. */

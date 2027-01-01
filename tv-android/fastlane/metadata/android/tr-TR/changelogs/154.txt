@@ -1,0 +1,1 @@
+0.9.151: Kumandayla seçtiğiniz HDMI girişi artık korunuyor: uygulama sonraki açılışlarda da o girişi açıyor, kendiliğinden başka girişe geçmiyor. Görüntü gelip giden TV'lerde giriş sürekli yeniden açılmıyor.
