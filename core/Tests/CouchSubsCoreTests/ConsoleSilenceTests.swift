@@ -70,10 +70,11 @@ final class ConsoleSilenceTests: XCTestCase {
         let local = try XCTUnwrap(NetworkAddress.routeSource(to: "1.1.1.1"))
         var octets = local.split(separator: ".").compactMap { Int($0) }
         try XCTSkipUnless(octets.count == 4 && [10, 172, 192].contains(octets[0]), "CI makinesi ev ağı adresi taşımıyor")
-        // macOS 15'ten beri yerel ağa paket "Yerel Ağ" iznine bağlı; CI'daki test süreci izin soramaz ve modeme bile "No route
-        // to host" alır. Uygulama PS5'e zaten bu izinle bağlanıyor. Modem reddediliyorsa neden izindir, gönderen kod değil.
-        let gateway = Self.sendError(to: (octets.dropLast() + [1]).map(String.init).joined(separator: "."))
-        try XCTSkipIf(gateway == EHOSTUNREACH, "test sürecinin yerel ağ izni yok")
+        // macOS 15'ten beri komşu adrese paket "Yerel Ağ" iznine bağlı; CI'daki test süreci izin soramaz, "No route to host"
+        // alır. Uygulama PS5'e zaten bu izinle bağlanıyor ve ağ taramasında boş adreslere gönderebiliyor. Düz bir soket de boş
+        // komşuya gönderemiyorsa neden ortamdır, gönderen kod değil.
+        let plain = Self.sendError(to: (octets.dropLast() + [octets[3] == 77 ? 78 : 77]).map(String.init).joined(separator: "."))
+        try XCTSkipIf(plain == EHOSTUNREACH, "test sürecinin yerel ağ izni yok")
         octets[3] = octets[3] > 2 ? octets[3] - 1 : octets[3] + 1
         var sender = NetworkNoticeSender()
         XCTAssertNil(sender.send(console: octets.map(String.init).joined(separator: "."), avoid: []))
