@@ -6,14 +6,11 @@ CouchSubs'ın yeni deneme sürümü. Türkçe dil desteği olmayan PS5 oyunları
 
 **Bu sürümde yeni**
 
-- **Çeviri:** Ekrandan kalkan bir yazının çevirisi TV'de takılı kalmıyor. GTA 6'da alttaki görev yazısı altyazı gibi tekrar tekrar çevrilmiyor, kendi kutusunda bir kez gösteriliyor. Altyazının sonuna karışan bir okuma kırıntısı yüzünden aynı cümle ikinci kez çevrilmiyor. Elle eklediğiniz ek alan bir görev kartının ya da paragrafın ortasından geçse de yazı ikiye bölünmeden, bütün olarak çevriliyor. GTA 6 haritasında görev kartları, harita uzun süre açık kalsa da bütün olarak çevriliyor; tuş çubuğu ve sekmeler de harita boyunca Türkçe kalıyor. GTA 6'nın soldaki bilgi kutuları kutunun içinde, bütün paragraf olarak çevriliyor. Oyunda karakterin elinde tuttuğu kitap ve belgeler telefon ya da altyazı sanılmıyor. Gemini'nin ücretsiz sınırı dolunca ne zaman yenileneceği yazıyor. Seçtiğiniz çeviri motorunun sınırı dolunca devreye giren ücretsiz çeviri indirilmemişse uygulama bunu söylüyor ve "İndir" düğmesi gösteriyor.
-- **Türkçe seslendirme:** Erkek karakterler artık erkek sesiyle konuşuyor. Cihazınızda gerçek erkek ve kadın sesleri varsa onlar kullanılıyor, yoksa ses tonu belirgin biçimde değişiyor.
-- **Bağlantı:** Kopma telefonunuzun ya da bilgisayarınızın kendi ağından kaynaklanıyorsa uyarı bunu söylüyor, ağ dönünce kendiliğinden yeniden bağlanıyor. Wi-Fi sık kopuyorsa modeminizin 5 GHz ağını denemenizi öneriyor.
-- **Samsung TV:** Kısa bir bağlantı kesintisinden sonra TV yeniden izin istemiyor, çalışan TV uygulaması baştan başlamıyor.
-- **Mac:** Görüntü bir oyun penceresinden okunurken uygulama artık kapanmıyor. beta.135'te oyunun üstüne çizilecek ilk yazıda çöküyordu.
-- **Mac ve Windows:** Uygulamayı açar açmaz çeviriyi başlatınca ekran donmuyor.
-- **Windows:** Xbox'ta görüntü hızlı bilgisayarlarda daha net okunuyor, altyazılar daha az bozuk çıkıyor. Gelişmiş yazı tanıma bilgisayarınızda çok yavaş kalırsa altyazı durmuyor, Windows'un kendi yazı tanımasıyla sürüyor. Ekran kartı sıfırlanınca pencere beyaz kalmıyor.
-- **Android:** Altyazıyı telefonda izlerken düğmeler ve durum yazısı birkaç saniye sonra gizleniyor, ekrana dokununca geri geliyor.
+- **PS5 ve PS4 bağlantısı:** Uzun oyunlarda görüntünün aniden donup yarım dakika kadar sonra geri gelmesine yol açan bir hata giderildi. Telefonunuz ya da bilgisayarınız birkaç saniye zorlanınca bağlantı artık baştan kurulmuyor. PS5'e yeniden bağlanırken uygulama "kullanımda" hatasına takılmıyor, görüntü daha çabuk geliyor.
+- **Mac ve iPhone:** Yazı tanıma arka arkaya hata verirse altyazı artık kesilmiyor, okuma hızlı düzeyde sürüyor. macOS 27.3.1'de bazı Mac'lerde altyazı iki dakika sonra tamamen duruyordu.
+- **Windows ve Android:** Arka arkaya hata veren yazı tanıma kendiliğinden yeniden başlıyor.
+
+**beta.136'da gelenler:** TV'de takılı kalan çeviriler, GTA 6'nın görev yazısı, haritası ve bilgi kutuları, erkek karakterlere erkek sesi, cihazın kendi ağı kopunca doğru uyarı, Mac'te pencereden okurken çökme düzeltmesi, Windows'ta Xbox'tan daha net okuma.
 
 **beta.135'te gelenler:** Yeni ekran düzeni ve sade ayarlar, gerçek Bağlantı Testi, Fransızca, İspanyolca, Almanca ve Japonca oyunlar, TV uygulamasının mağazadan güncellenmesi, PS5 / PS4 seçimi.
 
