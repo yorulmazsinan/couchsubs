@@ -87,4 +87,15 @@ object NativeBridge {
     @JvmStatic external fun sessionFrames(ptr: Long): Long
     /** libchiaki'nin son kare özeti satırı ("Video in the last …"); okununca silinir, yeni satır yoksa null. */
     @JvmStatic external fun sessionVideoStats(ptr: Long): String?
+    /**
+     * Konsoldan gelen son paketten (üst 32 bit) ve son nabızdan (alt 32 bit) beri geçen süre, ms; henüz gelmediyse o yarı
+     * 0xffffffff ([silenceAges] ayırır).
+     */
+    @JvmStatic external fun sessionSilence(ptr: Long): Long
+
+    /** [sessionSilence] değeri ve son görüntünün yaşı, [com.couchsubs.mobile.core.ConsoleSilence] için. */
+    fun silenceAges(packed: Long, pictureMs: Long?): com.couchsubs.mobile.core.ConsoleSilence.Ages {
+        fun part(value: Long) = value.takeIf { it != 0xffffffffL }
+        return com.couchsubs.mobile.core.ConsoleSilence.Ages(part(packed ushr 32), part(packed and 0xffffffffL), pictureMs)
+    }
 }

@@ -692,6 +692,12 @@ internal sealed class PictureWatchdog
         lock (gate) return nowMs - since;
     }
 
+    /// <summary>Bu oturumda gelen son görüntüden beri geçen süre (ms); bağlı değilken ya da henüz görüntü gelmediyse null.</summary>
+    public long? PictureAgeMs(long nowMs)
+    {
+        lock (gate) return hasPicture ? nowMs - since : null;
+    }
+
     /// <summary>Oturum kapandı ya da yeniden kuruluyor.</summary>
     public void Ended()
     {
@@ -872,6 +878,10 @@ public sealed class StreamSession : IStreamSession
     private bool streaming;
     /// <summary>Bağlıyken görüntü gelmezse oturum yeniden kurulur (kare iş parçacığından da yazılır, kendi kilidi var).</summary>
     private readonly PictureWatchdog watchdog = new();
+    /// <summary>PS5 oturum ortasında tamamen susuyor mu; ağa duyuru ne zaman yapılacak (#1862, yalnız kuyrukta).</summary>
+    private readonly ConsoleSilence silence = new();
+    private readonly NetworkNoticeSender noticeSender = new();
+    private volatile IReadOnlyList<string> avoidedHosts = [];
     /// <summary>PS5'teki Uzaktan Oynatma çöktüyse en çok iki kez yeniden denenir (yalnız kuyrukta).</summary>
     private readonly CrashRetryLimit crashLimit = new();
     /// <summary>PS5 akışı kendisi kapattıysa en çok bir kez; ağ kopmasında PS5 ağa dönene kadar (en çok 15 dk) yeniden denenir (yalnız kuyrukta).</summary>
@@ -967,6 +977,9 @@ public sealed class StreamSession : IStreamSession
     /// bulucusunu seyreltir (#1803). Kuyrukta yazılır, kare iş parçacığından okunur.</summary>
     public bool DecoderStrained => Volatile.Read(ref decoderStrained);
     private bool decoderStrained;
+
+    /// <summary>Ağa duyuruda seçilmeyecek bilinen adresler (TV; <see cref="NetworkNotice"/>).</summary>
+    public void AvoidHosts(IReadOnlyList<string> hosts) => avoidedHosts = hosts;
 
     /// <summary>Oturum kendi isteğiyle yeniden kuruluyor (720p'ye geçiş ya da 1080p'ye dönüş): yeni kuşak açılır ki kapatılan
     /// oturumun geç gelen kapanma olayı yeni oturumu kapatmasın (#1803'te 720p oturumu 2 sn sonra "STOPPED" ile kapandı).
@@ -1101,6 +1114,7 @@ public sealed class StreamSession : IStreamSession
     /// Kapatılan her oturum nedeniyle günlüğe yazılır (Mac/iPhone ve Android'deki closingLine ile aynı).</summary>
     private void CloseBox(string why)
     {
+        if (silence.Ended(Environment.TickCount64) is { } unanswered) RemotePlayLog.Note(unanswered);
         streaming = false;
         watchdog.Ended();
         decoderFallback.Ended();
@@ -1135,8 +1149,10 @@ public sealed class StreamSession : IStreamSession
                     streaming = true;
                     decoderFallback.Connected(Environment.TickCount64);
                     watchdog.Connected(Environment.TickCount64);
+                    silence.Connected(Environment.TickCount64);
                     Emit(SessionState.Streaming);
                     ScheduleWatch(eventGeneration);
+                    ScheduleSilence(eventGeneration);
                 });
                 break;
             case NativeMethods.EventLoginPin:
@@ -1225,6 +1241,23 @@ public sealed class StreamSession : IStreamSession
             policy.Ended(Environment.TickCount64);
             NoteDrop();
             ScheduleReconnect(boxGeneration, new DisconnectReason(DisconnectKind.Other, PictureWatchdog.Reason));
+        });
+    }
+
+    /// <summary>Bağlıyken yarım saniyede bir bakılır: PS5'ten hiçbir paket gelmiyor mu; düzenli olarak ve PS5 susunca ağa
+    /// duyuru yapılır (<see cref="ConsoleSilence"/>, #1862). Oturumu kapatmaz: görüntü bekçisi (<see cref="ScheduleWatch"/>)
+    /// ayrı çalışır ve değişmedi.</summary>
+    private void ScheduleSilence(int boxGeneration)
+    {
+        queue.PostAfter(TimeSpan.FromMilliseconds(silence.NextPollMs), () =>
+        {
+            if (box is not { } current || current.Generation != boxGeneration || !IsCurrent(boxGeneration)) return;
+            var now = Environment.TickCount64;
+            var (received, heartbeat) = current.Silence();
+            foreach (var line in silence.Tick(now, new(received, heartbeat, watchdog.PictureAgeMs(now)),
+                         () => noticeSender.Send(console.Host, avoidedHosts)))
+                RemotePlayLog.Note(line);
+            ScheduleSilence(boxGeneration);
         });
     }
 
@@ -1426,6 +1459,15 @@ public sealed class StreamSession : IStreamSession
                 fixed (byte* bytes = pin)
                     NativeMethods.cs_session_set_login_pin(native, bytes, (nuint)pin.Length);
             }
+        }
+
+        /// <summary>Konsoldan gelen son paketten ve son nabızdan beri geçen süre (ms); henüz gelmediyse null.</summary>
+        public unsafe (long? Received, long? Heartbeat) Silence()
+        {
+            uint received = uint.MaxValue, heartbeat = uint.MaxValue;
+            lock (tearLock)
+                if (native != 0) NativeMethods.cs_session_silence(native, &received, &heartbeat);
+            return (received == uint.MaxValue ? null : received, heartbeat == uint.MaxValue ? null : heartbeat);
         }
 
         private static SessionBox? From(nint user) => user == 0 ? null : GCHandle.FromIntPtr(user).Target as SessionBox;

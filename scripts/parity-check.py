@@ -49,6 +49,24 @@ _DROID_TESTS = "couchsubs-android/app/src/test/java/com/couchsubs/mobile/core/"
 # ve ortak deneme dosyasını okuyan testi olmalı. (platform, dosya, düzenli ifade) üçlüleri; biri eksikse denetim kırmızı.
 # Android'de "RECENTER 13" gibi yanlış okunmuş tuş simgesi kutuda kalıyordu: markFree yalnız Mac ve Windows'taydı (#860).
 CAPABILITIES = {
+    "PS5 oturum ortasında tamamen susarsa ağa duyuru yapılır (boş komşu adrese UDP → ARP yayını), oturum sürerken de 4 dakikada bir; susma/dönme ve görüntü kesilip nabzın sürmesi günlükte ayrılır (ConsoleSilence, NetworkNotice, #1862; console-silence.json)": [
+        ("mac", _CORE + "ConsoleSilence.swift", r"public mutating func tick\(atMs now: Int, ages: Ages, notice: \(\) -> String\?\) -> \[String\]"),
+        ("windows", _WIN + "ConsoleSilence.cs", r"public IReadOnlyList<string> Tick\(long nowMs, Ages ages, Func<string\?> notice\)"),
+        ("android", _DROID + "ConsoleSilence.kt", r"fun tick\(nowMs: Long, ages: Ages, notice: \(\) -> String\?\): List<String>"),
+        ("mac", "remoteplay/Sources/RemotePlay/StreamSession.swift", r"self\.noticeSender\.send\(console: host, avoid: self\.knownHosts\)"),
+        ("windows", "windows/src/CouchSubs.RemotePlay/StreamSession.cs", r"noticeSender\.Send\(console\.Host, avoidedHosts\)"),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/remoteplay/StreamSession.kt", r"noticeSender\.send\(console\.host, avoidHosts\(\)\)"),
+        ("mac", "remoteplay/Sources/RemotePlay/StreamSession.swift", r"chiaki_session_silence\(pointer"),
+        ("windows", "windows/native/couchsubs_native.c", r"chiaki_session_silence\(&session->session"),
+        ("android", "couchsubs-android/app/src/main/cpp/couchsubs-jni.c", r"chiaki_session_silence\(&session->session"),
+        ("mac", "mac/CouchSubs/AppModel.swift", r"session\.avoidHosts\("),
+        ("iphone", "couchsubs-ios/CouchSubs/PhoneModel.swift", r"session\.avoidHosts\("),
+        ("windows", "windows/src/CouchSubs.Shell/AppController.cs", r"stream\.AvoidHosts\("),
+        ("android", "couchsubs-android/app/src/main/java/com/couchsubs/mobile/service/TranslationService.kt", r"avoidHosts = \{"),
+        ("mac", _CORE_TESTS + "ConsoleSilenceTests.swift", r"console-silence\.json"),
+        ("windows", _WIN_TESTS + "ConsoleSilenceTests.cs", r"console-silence\.json"),
+        ("android", _DROID_TESTS + "ConsoleSilenceTest.kt", r"fixtures/console-silence\.json"),
+    ],
     "Çevrimiçi motorun ücretsiz yedeği gerekip indirilmemişse uyarı ve indirme düğmesi inene dek kalır, metin \"ücretsiz çeviri kullanılıyor\" demez (#1977; Windows'ta model kartı motora bakmadan zaten hep görünür)": [
         ("mac", _CORE + "Pipeline/FallbackDownload.swift", r"public mutating func status\(local: TranslatorStatus, onlineActive: Bool\) -> TranslatorStatus"),
         ("mac", "mac/CouchSubs/AppModel.swift", r"fallbackDownload\.status\(local: local, onlineActive: online\)"),

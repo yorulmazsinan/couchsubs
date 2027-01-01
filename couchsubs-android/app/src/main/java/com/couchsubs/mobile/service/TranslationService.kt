@@ -1467,7 +1467,8 @@ class TranslationService : Service() {
                 ?: xboxConsole?.let { XboxStreamSession(this, Services.xboxAuth, Services.xboxOpenSession, it, onFrame, stateOf, ::describeXbox,
                     playAudio = settings.xboxAudioOnDevice) }
                 ?: StreamSession(settings.console ?: console!!, accountId!!, onFrame, stateOf,
-                    onConsoleMoved = { moved -> settings.console = moved }, loginPasscode = settings.loginPasscode)
+                    onConsoleMoved = { moved -> settings.console = moved }, loginPasscode = settings.loginPasscode,
+                    avoidHosts = { listOfNotNull(settings.installedTv?.host) })
         }
         sourceFactory = makeSource
         val source = makeSource()

@@ -119,6 +119,11 @@ internal static unsafe partial class NativeMethods
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial int cs_session_set_login_pin(nint session, byte* pin, nuint pinSize);
 
+    /// <summary>Konsoldan gelen son paketten ve son nabızdan beri geçen süre (ms); henüz gelmediyse uint.MaxValue (#1862).</summary>
+    [LibraryImport(Library)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void cs_session_silence(nint session, uint* receivedMs, uint* heartbeatMs);
+
     private static readonly Lock InitLock = new();
     private static bool initialized;
 

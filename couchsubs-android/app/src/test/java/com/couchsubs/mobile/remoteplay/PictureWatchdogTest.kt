@@ -8,6 +8,19 @@ import org.junit.Test
 
 /** Bağlıyken görüntü kesilince oturum yeniden kurulur (Mac/Windows ile aynı kural). */
 class PictureWatchdogTest {
+    /** Görüntünün yaşı yalnız bu oturumda görüntü geldiyse bilinir (bağlanma anı görüntü sayılmaz). */
+    @Test
+    fun pictureAgeNeedsAPicture() {
+        val watchdog = PictureWatchdog()
+        assertNull(watchdog.pictureAgeMs(0))
+        watchdog.connected(1000)
+        assertNull(watchdog.pictureAgeMs(3000))
+        watchdog.picture(4000)
+        assertEquals(2500L, watchdog.pictureAgeMs(6500))
+        watchdog.ended()
+        assertNull(watchdog.pictureAgeMs(7000))
+    }
+
     /** Kopma günlüğündeki özet nedeni ayırır: görüntü son ana kadar geldi mi, önce dondu mu, hiç gelmedi mi. */
     @Test
     fun summaryTellsHowTheSessionEnded() {

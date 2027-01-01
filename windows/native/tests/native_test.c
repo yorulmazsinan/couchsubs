@@ -693,6 +693,17 @@ static void test_takion_thread_ends_when_console_closes_port(void)
 	chiaki_mutex_unlock(&wait.mutex);
 	CHECK(connected);
 
+	/* Konsoldan gelen her paketin anı tutulur (chiaki-time-since-receive.patch); içeriği önemli değil. */
+	CHECK(takion.last_recv_ms == 0);
+	if(connected)
+	{
+		const uint8_t stray[4] = { 0 };
+		sendto(peer, (CHIAKI_SOCKET_BUF_TYPE)stray, sizeof(stray), 0, (struct sockaddr *)&from, from_size);
+		for(int i = 0; i < 50 && !takion.last_recv_ms; i++)
+			cs_sleep_ms(20);
+		CHECK(takion.last_recv_ms != 0);
+	}
+
 	/* PS5 akışı kapatır: kapısı kapanır. CouchSubs'ın sonraki paketi (kalp atışı, kumanda) ICMP ile geri döner. */
 	CHIAKI_SOCKET_CLOSE(peer);
 	uint64_t begin = chiaki_time_now_monotonic_ms();
@@ -718,6 +729,31 @@ static void test_takion_thread_ends_when_console_closes_port(void)
 	chiaki_takion_close(&takion);
 	chiaki_cond_fini(&wait.cond);
 	chiaki_mutex_fini(&wait.mutex);
+}
+
+/* Konsoldan gelen son paketten ve son nabızdan beri geçen süre (chiaki-time-since-receive.patch, GitHub #1862). */
+static void test_session_silence(void)
+{
+	cs_session *session = calloc(1, sizeof(cs_session));
+	CHECK(session != NULL);
+	if(!session)
+		return;
+	uint32_t received = 0, heartbeat = 0;
+	cs_session_silence(session, &received, &heartbeat);
+	CHECK(received == UINT32_MAX && heartbeat == UINT32_MAX);
+	/* UDP'den gelen son paket 5 sn, denetim bağlantısındaki 2 sn önce: yenisi sayılır. */
+	session->session.stream_connection.takion.last_recv_ms = chiaki_silence_stamp() - 5000;
+	session->session.ctrl.last_recv_ms = chiaki_silence_stamp() - 2000;
+	session->session.ctrl.last_heartbeat_ms = chiaki_silence_stamp() - 3000;
+	cs_session_silence(session, &received, &heartbeat);
+	CHECK(received >= 2000 && received < 2500);
+	CHECK(heartbeat >= 3000 && heartbeat < 3500);
+	session->session.stream_connection.takion.last_recv_ms = chiaki_silence_stamp();
+	cs_session_silence(session, &received, &heartbeat);
+	CHECK(received < 500);
+	cs_session_silence(NULL, &received, &heartbeat);
+	CHECK(received == UINT32_MAX && heartbeat == UINT32_MAX);
+	free(session);
 }
 
 /* PS4 (8.0+) ve PS5 kaydı chiaki'nin akışını izler; PS4'te aramanın iki yolu (bağlı ve bağlanmamış soket) da yanıtı alır. */
@@ -758,6 +794,7 @@ int main(int argc, char **argv)
 	test_stop_right_after_start_ps4();
 	test_regist_search_flow();
 	test_takion_thread_ends_when_console_closes_port();
+	test_session_silence();
 	if(failures)
 	{
 		fprintf(stderr, "%d check(s) failed\n", failures);

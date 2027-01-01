@@ -722,6 +722,18 @@ JNIEXPORT jstring JNICALL JNI_FCN(sessionVideoStats)(JNIEnv *env, jclass cls, jl
 	return (*env)->NewStringUTF(env, line);
 }
 
+/* Konsoldan gelen son paketten (üst 32 bit) ve son nabızdan (alt 32 bit) beri geçen süre, ms; henüz gelmediyse 0xffffffff
+ * (chiaki-time-since-receive.patch, GitHub #1862). */
+JNIEXPORT jlong JNICALL JNI_FCN(sessionSilence)(JNIEnv *env, jclass cls, jlong ptr)
+{
+	(void)env; (void)cls;
+	cs_session *session = (cs_session *)(intptr_t)ptr;
+	uint32_t received = UINT32_MAX, heartbeat = UINT32_MAX;
+	if(session)
+		chiaki_session_silence(&session->session, &received, &heartbeat);
+	return (jlong)(((uint64_t)received << 32) | heartbeat);
+}
+
 /* Çözücünün dinleyiciye verdiği kare sayısı (tanı: görüntü geliyor mu). */
 JNIEXPORT jlong JNICALL JNI_FCN(sessionFrames)(JNIEnv *env, jclass cls, jlong ptr)
 {

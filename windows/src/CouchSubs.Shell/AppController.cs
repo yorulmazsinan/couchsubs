@@ -3873,6 +3873,7 @@ public sealed class AppController : INotifyPropertyChanged, IDisposable
     {
         inUseRetry.Reset();
         deviceNetworkDrop.Reset();
+        if (tv is { } known) stream.AvoidHosts([known.Host]);
         stream.StateChanged += state => post(() =>
         {
             if (ReferenceEquals(session, stream)) SessionStateChanged(state);

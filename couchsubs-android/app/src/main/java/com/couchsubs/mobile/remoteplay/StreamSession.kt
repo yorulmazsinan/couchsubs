@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.couchsubs.mobile.account.Backend
 import com.couchsubs.mobile.account.Telemetry
+import com.couchsubs.mobile.core.ConsoleSilence
 import com.couchsubs.mobile.core.DeviceNetworkDrop
 import com.couchsubs.mobile.xbox.XboxCloseGate
 import java.util.concurrent.Executors
@@ -966,6 +967,9 @@ class PictureWatchdog {
     /** Son görüntüden (ya da bağlanmadan) beri geçen süre (ms); bağlı değilken null. */
     @Synchronized fun silentMs(nowMs: Long): Long? = since?.let { nowMs - it }
 
+    /** Bu oturumda gelen son görüntüden beri geçen süre (ms); bağlı değilken ya da henüz görüntü gelmediyse null. */
+    @Synchronized fun pictureAgeMs(nowMs: Long): Long? = since?.takeIf { hasPicture }?.let { nowMs - it }
+
     /** [stalledMs] boşluk bildirdi; oturum kapatılırken ne yapılacağı. */
     @Synchronized fun stalled(): Next {
         if (hasPicture) return Next.RECONNECT
@@ -1006,6 +1010,8 @@ class StreamSession(
     private val height: Int = 1080,
     /** PS5 bu hesap için giriş şifresi isterse gönderilecek 4 hane (Ayarlar'da kayıtlıysa). */
     private val loginPasscode: String? = null,
+    /** Ağa duyuruda seçilmeyecek bilinen adresler (TV; [NetworkNoticeSender]). */
+    private val avoidHosts: () -> List<String> = { emptyList() },
 ) : FrameSource {
     internal companion object {
         const val TAG = "CouchSubsSession"
@@ -1037,6 +1043,9 @@ class StreamSession(
     private var streaming = false
     /** Bağlıyken görüntü gelmezse oturum yeniden kurulur. */
     private val watchdog = PictureWatchdog()
+    /** PS5 oturum ortasında tamamen susuyor mu; ağa duyuru ne zaman yapılacak (#1862, yalnız kuyrukta). */
+    private val silence = ConsoleSilence()
+    private val noticeSender = NetworkNoticeSender()
     /** PS5'teki Uzaktan Oynatma çöktüyse en çok iki kez yeniden denenir (yalnız kuyrukta). */
     private val crashLimit = CrashRetryLimit()
     /** PS5 akışı kendisi kapattıysa en çok bir kez; ağ kopmasında PS5 ağa dönene kadar (en çok 15 dk) yeniden denenir (yalnız kuyrukta). */
@@ -1265,6 +1274,7 @@ class StreamSession(
      * günlüğe yazılır (Windows ve Mac/iPhone'daki closingLine ile aynı).
      */
     private fun closeNative(why: String) {
+        silence.ended(SystemClock.elapsedRealtime())?.let(::noteSilence)
         streaming = false
         decoderFallback.ended()
         decoderStrained = false
@@ -1300,8 +1310,10 @@ class StreamSession(
                 decoderFallback.connected(SystemClock.elapsedRealtime())
                 videoSummary.reset()
                 watchdog.connected(SystemClock.elapsedRealtime())
+                silence.connected(SystemClock.elapsedRealtime())
                 emit(SessionState.Streaming)
                 scheduleWatch(eventGeneration)
+                scheduleSilence(eventGeneration)
             }
             // libchiaki olayı kilit tutarken verir; şifre kuyrukta gönderilir.
             NativeBridge.EVENT_LOGIN_PIN -> {
@@ -1424,6 +1436,30 @@ class StreamSession(
         } catch (error: java.util.concurrent.RejectedExecutionException) {
             // Oturum kapatıldı (dispose); bakacak bir şey yok.
         }
+    }
+
+    /**
+     * Bağlıyken yarım saniyede bir bakılır: PS5'ten hiçbir paket gelmiyor mu; düzenli olarak ve PS5 susunca ağa duyuru yapılır
+     * ([ConsoleSilence], #1862). Oturumu kapatmaz: görüntü bekçisi ([scheduleWatch]) ayrı çalışır ve değişmedi.
+     */
+    private fun scheduleSilence(sessionGeneration: Int) {
+        try {
+            queue.schedule({
+                if (nativeGeneration != sessionGeneration || native == 0L || !isCurrent(sessionGeneration)) return@schedule
+                val now = SystemClock.elapsedRealtime()
+                silence.tick(now, NativeBridge.silenceAges(NativeBridge.sessionSilence(native), watchdog.pictureAgeMs(now))) {
+                    noticeSender.send(console.host, avoidHosts())
+                }.forEach(::noteSilence)
+                scheduleSilence(sessionGeneration)
+            }, silence.nextPollMs, TimeUnit.MILLISECONDS)
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            // Oturum kapatıldı (dispose); bakacak bir şey yok.
+        }
+    }
+
+    private fun noteSilence(line: String) {
+        Log.i(TAG, line)
+        Backend.breadcrumb(line)
     }
 
     /**

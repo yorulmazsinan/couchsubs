@@ -1,0 +1,123 @@
+{
+  "comment": "PS5'in oturum ortasında tamamen susması ve ağa duyuru (#1862; ConsoleSilence, NetworkNotice). Mac/iPhone, Windows ve Android aynı dosyayı okur. silence adımları: connected oturumun bağlandığı an; at bakış anı, received/heartbeat/picture son paketten/nabızdan/görüntüden beri geçen ms (null: olmadı), notice: null ise duyuru yapılmamalı, \"ok\" ise yapılmalı ve başarılı, başka metin ise yapılmalı ve bu nedenle başarısız; lines günlüğe yazılacak satırlar, poll sonraki bakışa kalan ms; ended oturumun kapandığı an, line o satır. addresses: expect seçilen adresler ya da duyuru yapılamamasının nedeni.",
+  "silence": [
+    {
+      "name": "sorunsuz oturum: ilk duyuru 5. saniyede, sonra 4 dakikada bir, günlüğe yalnız bir satır",
+      "steps": [
+        { "connected": 1000 },
+        { "at": 1500, "received": 4, "heartbeat": null, "picture": null, "notice": null, "lines": [], "poll": 500 },
+        { "at": 5999, "received": 4, "heartbeat": 900, "picture": 30, "notice": null, "lines": [], "poll": 500 },
+        { "at": 6000, "received": 4, "heartbeat": 901, "picture": 31, "notice": "ok", "lines": ["PS5 için ağa duyuru: oturum sürerken 4 dakikada bir"], "poll": 500 },
+        { "at": 6500, "received": 4, "heartbeat": 1401, "picture": 31, "notice": null, "lines": [], "poll": 500 },
+        { "at": 245999, "received": 10, "heartbeat": 100, "picture": 50, "notice": null, "lines": [], "poll": 500 },
+        { "at": 246000, "received": 10, "heartbeat": 101, "picture": 51, "notice": "ok", "lines": [], "poll": 500 },
+        { "at": 486010, "received": 10, "heartbeat": 101, "picture": 51, "notice": "ok", "lines": [], "poll": 500 },
+        { "ended": 500000, "line": null }
+      ]
+    },
+    {
+      "name": "#1862: 1201. saniyede görüntü ve nabız birlikte kesilir, duyurudan hemen sonra döner",
+      "steps": [
+        { "connected": 0 },
+        { "at": 5000, "received": 3, "heartbeat": 400, "picture": 20, "notice": "ok", "lines": ["PS5 için ağa duyuru: oturum sürerken 4 dakikada bir"], "poll": 500 },
+        { "at": 1201500, "received": 200, "heartbeat": 2500, "picture": 230, "notice": "ok", "lines": [], "poll": 500 },
+        { "at": 1202800, "received": 1500, "heartbeat": 3800, "picture": 1530, "notice": null, "lines": [], "poll": 500 },
+        { "at": 1203400, "received": 2100, "heartbeat": 4400, "picture": 2130, "notice": "ok", "lines": ["PS5 sustu: görüntü ve nabız birlikte kesildi (son paket 2100 ms önce, son nabız 4400 ms önce); oturumun 1201. saniyesi; önceki duyuru 1 sn önce; ağa duyuru yapıldı"], "poll": 200 },
+        { "at": 1203600, "received": 20, "heartbeat": 4600, "picture": 2330, "notice": null, "lines": ["PS5 2280 ms sonra döndü (duyurudan 180 ms sonra, 1 duyuru)"], "poll": 500 },
+        { "at": 1204600, "received": 5, "heartbeat": 200, "picture": 10, "notice": null, "lines": [], "poll": 500 }
+      ]
+    },
+    {
+      "name": "konsol dönmez: duyuru 2, 4, 7 ve 11. saniyede, sonra yalnız beklenir; bekçi oturumu kapatır",
+      "steps": [
+        { "connected": 0 },
+        { "at": 5000, "received": 3, "heartbeat": 400, "picture": 20, "notice": "ok", "lines": ["PS5 için ağa duyuru: oturum sürerken 4 dakikada bir"], "poll": 500 },
+        { "at": 102000, "received": 2000, "heartbeat": 6000, "picture": 2000, "notice": "ok", "lines": ["PS5 sustu: görüntü ve nabız birlikte kesildi (son paket 2000 ms önce, son nabız 6000 ms önce); oturumun 100. saniyesi; önceki duyuru 97 sn önce; ağa duyuru yapıldı"], "poll": 200 },
+        { "at": 103900, "received": 3900, "heartbeat": 7900, "picture": 3900, "notice": null, "lines": [], "poll": 200 },
+        { "at": 104100, "received": 4100, "heartbeat": 8100, "picture": 4100, "notice": "ok", "lines": [], "poll": 200 },
+        { "at": 104300, "received": 4300, "heartbeat": 8300, "picture": 4300, "notice": null, "lines": [], "poll": 200 },
+        { "at": 107000, "received": 7000, "heartbeat": 11000, "picture": 7000, "notice": "ok", "lines": [], "poll": 200 },
+        { "at": 111000, "received": 11000, "heartbeat": 15000, "picture": 11000, "notice": "ok", "lines": [], "poll": 200 },
+        { "at": 114900, "received": 14900, "heartbeat": 18900, "picture": 14900, "notice": null, "lines": [], "poll": 200 },
+        { "ended": 115200, "line": "PS5 sessizken oturum kapandı: 15200 ms'dir paket gelmiyordu (4 duyuru yanıtsız)" },
+        { "at": 115400, "received": 15400, "heartbeat": 19400, "picture": 15400, "notice": null, "lines": [], "poll": 500 }
+      ]
+    },
+    {
+      "name": "bakış gecikirse kaçan duyurular art arda yapılmaz",
+      "steps": [
+        { "connected": 0 },
+        { "at": 12500, "received": 7500, "heartbeat": null, "picture": null, "notice": "ok", "lines": ["PS5 sustu: görüntü ve nabız birlikte kesildi (son paket 7500 ms önce, nabız hiç gelmedi); oturumun 5. saniyesi; önceki duyuru yok; ağa duyuru yapıldı"], "poll": 200 },
+        { "at": 12700, "received": 7700, "heartbeat": null, "picture": null, "notice": null, "lines": [], "poll": 200 },
+        { "at": 16000, "received": 11000, "heartbeat": null, "picture": null, "notice": "ok", "lines": [], "poll": 200 }
+      ]
+    },
+    {
+      "name": "PS5 başka alt ağda: duyuru yapılamaz, neden bir kez yazılır, sessizlik yine yazılır",
+      "steps": [
+        { "connected": 0 },
+        { "at": 5000, "received": 3, "heartbeat": 400, "picture": 20, "notice": "PS5 başka bir alt ağda", "lines": ["PS5 için ağa duyuru yapılamıyor: PS5 başka bir alt ağda"], "poll": 500 },
+        { "at": 245000, "received": 3, "heartbeat": 400, "picture": 20, "notice": "PS5 başka bir alt ağda", "lines": [], "poll": 500 },
+        { "at": 302000, "received": 2000, "heartbeat": 3000, "picture": 2000, "notice": "PS5 başka bir alt ağda", "lines": ["PS5 sustu: görüntü ve nabız birlikte kesildi (son paket 2000 ms önce, son nabız 3000 ms önce); oturumun 300. saniyesi; önceki duyuru yok; ağa duyuru yapılamadı: PS5 başka bir alt ağda"], "poll": 200 },
+        { "at": 303000, "received": 100, "heartbeat": 4000, "picture": 2900, "notice": null, "lines": ["PS5 2900 ms sonra döndü (duyuru yapılamamıştı)"], "poll": 500 }
+      ]
+    },
+    {
+      "name": "eski paket hatası (CS-DY6UMK): görüntü kesilir, paketler ve nabız sürer; konsol susmuş sayılmaz",
+      "steps": [
+        { "connected": 0 },
+        { "at": 5000, "received": 3, "heartbeat": 400, "picture": 20, "notice": "ok", "lines": ["PS5 için ağa duyuru: oturum sürerken 4 dakikada bir"], "poll": 500 },
+        { "at": 104900, "received": 2, "heartbeat": 1000, "picture": 4900, "notice": null, "lines": [], "poll": 500 },
+        { "at": 105100, "received": 2, "heartbeat": 1200, "picture": 5100, "notice": null, "lines": ["Görüntü kesildi, PS5'in nabzı sürüyor (son görüntü 5100 ms, son paket 2 ms önce, son nabız 1200 ms önce); oturumun 100. saniyesi"], "poll": 500 },
+        { "at": 107000, "received": 2, "heartbeat": 3100, "picture": 7000, "notice": null, "lines": [], "poll": 500 },
+        { "at": 108000, "received": 2, "heartbeat": 4100, "picture": 100, "notice": null, "lines": ["Görüntü 7900 ms sonra döndü"], "poll": 500 }
+      ]
+    },
+    {
+      "name": "görüntü kesilir, nabız da yok ama paket geliyor",
+      "steps": [
+        { "connected": 0 },
+        { "at": 5000, "received": 3, "heartbeat": 400, "picture": 20, "notice": "ok", "lines": ["PS5 için ağa duyuru: oturum sürerken 4 dakikada bir"], "poll": 500 },
+        { "at": 60000, "received": 300, "heartbeat": 12000, "picture": 5000, "notice": null, "lines": ["Görüntü kesildi, PS5'ten paket geliyor ama nabız yok (son görüntü 5000 ms, son paket 300 ms önce, son nabız 12000 ms önce); oturumun 55. saniyesi"], "poll": 500 }
+      ]
+    },
+    {
+      "name": "konsol döndükten sonra anahtar kare beklenirken görüntü kesildi denmez",
+      "steps": [
+        { "connected": 0 },
+        { "at": 5000, "received": 3, "heartbeat": 400, "picture": 20, "notice": "ok", "lines": ["PS5 için ağa duyuru: oturum sürerken 4 dakikada bir"], "poll": 500 },
+        { "at": 52000, "received": 2000, "heartbeat": 2500, "picture": 2000, "notice": "ok", "lines": ["PS5 sustu: görüntü ve nabız birlikte kesildi (son paket 2000 ms önce, son nabız 2500 ms önce); oturumun 50. saniyesi; önceki duyuru 47 sn önce; ağa duyuru yapıldı"], "poll": 200 },
+        { "at": 54000, "received": 4000, "heartbeat": 4500, "picture": 4000, "notice": "ok", "lines": [], "poll": 200 },
+        { "at": 55200, "received": 50, "heartbeat": 5700, "picture": 5200, "notice": null, "lines": ["PS5 5150 ms sonra döndü (duyurudan 1150 ms sonra, 2 duyuru)"], "poll": 500 },
+        { "at": 56000, "received": 5, "heartbeat": 300, "picture": 6000, "notice": null, "lines": [], "poll": 500 },
+        { "at": 60200, "received": 5, "heartbeat": 4500, "picture": 10200, "notice": null, "lines": ["Görüntü kesildi, PS5'in nabzı sürüyor (son görüntü 10200 ms, son paket 5 ms önce, son nabız 4500 ms önce); oturumun 50. saniyesi"], "poll": 500 }
+      ]
+    },
+    {
+      "name": "paket anı bilinmiyorsa yalnız düzenli duyuru yapılır",
+      "steps": [
+        { "connected": 0 },
+        { "at": 5000, "received": null, "heartbeat": null, "picture": 20, "notice": "ok", "lines": ["PS5 için ağa duyuru: oturum sürerken 4 dakikada bir"], "poll": 500 },
+        { "at": 30000, "received": null, "heartbeat": null, "picture": 25000, "notice": null, "lines": [], "poll": 500 }
+      ]
+    }
+  ],
+  "addresses": [
+    { "name": "/24: modemin .254'ü atlanır, sondan iki adres", "local": "192.168.1.37", "prefix": 24, "console": "192.168.1.20", "round": 0, "expect": ["192.168.1.253", "192.168.1.252"] },
+    { "name": "/24: her duyuruda başka adresler", "local": "192.168.1.37", "prefix": 24, "console": "192.168.1.20", "round": 1, "expect": ["192.168.1.251", "192.168.1.250"] },
+    { "name": "/24: 62 uygun adres bitince başa döner", "local": "192.168.1.37", "prefix": 24, "console": "192.168.1.20", "round": 31, "expect": ["192.168.1.253", "192.168.1.252"] },
+    { "name": "/24: bu cihaz, konsol ve TV seçilmez", "local": "192.168.1.253", "prefix": 24, "console": "192.168.1.252", "avoid": ["192.168.1.250", "192.168.2.9", "tv.local"], "round": 0, "expect": ["192.168.1.251", "192.168.1.249"] },
+    { "name": "/22 (ağ tekrarlayıcılı sistemler): /24'e bölünmüş gibi değil, bütün alt ağın sonundan", "local": "192.168.68.120", "prefix": 22, "console": "192.168.70.5", "round": 0, "expect": ["192.168.71.253", "192.168.71.252"] },
+    { "name": "/16", "local": "10.0.3.4", "prefix": 16, "console": "10.0.200.9", "round": 2, "expect": ["10.0.255.249", "10.0.255.248"] },
+    { "name": "/28: küçük alt ağda son sekiz adres", "local": "192.168.5.66", "prefix": 28, "console": "192.168.5.67", "round": 3, "expect": ["192.168.5.72", "192.168.5.71"] },
+    { "name": "/29: tek uygun adres kalınca yalnız o", "local": "192.168.5.66", "prefix": 29, "console": "192.168.5.67", "avoid": ["192.168.5.65", "192.168.5.68", "192.168.5.69"], "round": 5, "expect": ["192.168.5.70"] },
+    { "name": "/30: bu cihaz ve konsol dışında adres yok", "local": "192.168.5.65", "prefix": 30, "console": "192.168.5.66", "round": 0, "expect": "alt ağda uygun adres yok" },
+    { "name": "/31", "local": "192.168.5.64", "prefix": 31, "console": "192.168.5.65", "round": 0, "expect": "alt ağda uygun adres yok" },
+    { "name": "/32 (VPN)", "local": "10.8.0.2", "prefix": 32, "console": "192.168.1.20", "round": 0, "expect": "alt ağda uygun adres yok" },
+    { "name": "noktadan noktaya", "local": "10.8.0.2", "prefix": 24, "pointToPoint": true, "console": "10.8.0.9", "round": 0, "expect": "VPN ya da noktadan noktaya bağlantı" },
+    { "name": "PS5 başka alt ağda", "local": "192.168.1.37", "prefix": 24, "console": "192.168.2.20", "round": 0, "expect": "PS5 başka bir alt ağda" },
+    { "name": "genel (ev ağı olmayan) adres", "local": "8.8.4.4", "prefix": 24, "console": "8.8.4.5", "round": 0, "expect": "ev ağı adresi değil" },
+    { "name": "172.16/12 ev ağıdır", "local": "172.20.10.4", "prefix": 24, "console": "172.20.10.2", "round": 0, "expect": ["172.20.10.253", "172.20.10.252"] },
+    { "name": "IPv6 ya da okunamayan adres", "local": "fe80::1", "prefix": 64, "console": "192.168.1.20", "round": 0, "expect": "bu cihazın ağ adresi okunamadı" }
+  ]
+}

@@ -141,6 +141,10 @@ CS_API cs_session *cs_session_start_console(const char *host, const uint8_t regi
  * kilit tutarken verir). Dönüş: 0 başarı. */
 CS_API int cs_session_set_login_pin(cs_session *session, const uint8_t *pin, size_t pin_size);
 
+/* Konsoldan gelen son paketten (UDP ya da denetim bağlantısı, hangisi yeniyse) ve 5 sn'lik nabzın sonuncusundan beri geçen
+ * süre, ms; henüz gelmediyse UINT32_MAX (GitHub #1862). Oturum durdurulmadan önce her iş parçacığından çağrılabilir. */
+CS_API void cs_session_silence(cs_session *session, uint32_t *received_ms, uint32_t *heartbeat_ms);
+
 /* Oturumu durdurur, iş parçacıklarını bekler ve belleği bırakır. Geri çağrı içinden çağrılmamalı. */
 CS_API void cs_session_stop(cs_session *session);
 

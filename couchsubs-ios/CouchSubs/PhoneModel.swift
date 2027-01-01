@@ -1085,6 +1085,7 @@ final class PhoneModel: ObservableObject {
         // Yeniden bağlanırken kapatılan eski oturumun geç gelen olayı (Xbox'ta "durdu") yeni oturumun durumunu ezmez.
         inUseRetry.reset()
         deviceNetworkDrop = DeviceNetworkDrop()
+        session.avoidHosts([tv?.host, installedTVApp?.host].compactMap { $0 })
         session.onState = { [weak self, weak session] state in
             Task { @MainActor in
                 guard let self, let session, self.session === session else { return }

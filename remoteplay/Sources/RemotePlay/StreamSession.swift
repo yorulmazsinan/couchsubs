@@ -2,6 +2,7 @@
 
 import CChiaki
 import CoreGraphics
+import CouchSubsCore
 import Foundation
 
 /// Saniyede en fazla belirli sayıda karenin geçmesine izin verir.
@@ -619,6 +620,9 @@ struct PictureWatchdog {
     /// Son görüntüden (ya da bağlanmadan) beri geçen süre; bağlı değilken nil.
     func silent(at now: Date = Date()) -> TimeInterval? { since.map { now.timeIntervalSince($0) } }
 
+    /// Bu oturumda gelen son görüntüden beri geçen süre; bağlı değilken ya da henüz görüntü gelmediyse nil.
+    func pictureAge(at now: Date = Date()) -> TimeInterval? { hasPicture ? silent(at: now) : nil }
+
     /// `stalled` boşluk bildirdi; oturum kapatılırken ne yapılacağı.
     mutating func afterStall() -> Next {
         if hasPicture { return .reconnect }
@@ -924,6 +928,15 @@ final class ChiakiSessionBox {
         return line
     }
 
+    /// Konsoldan gelen son paketten (UDP ya da denetim bağlantısı) ve son nabızdan beri geçen süre (ms); henüz gelmediyse nil
+    /// (chiaki-time-since-receive.patch, #1862). Kutu kapatılmadan önce çağrılır.
+    func silence() -> (received: Int?, heartbeat: Int?) {
+        var received = UInt32.max
+        var heartbeat = UInt32.max
+        chiaki_session_silence(pointer, &received, &heartbeat)
+        return (received == .max ? nil : Int(received), heartbeat == .max ? nil : Int(heartbeat))
+    }
+
     var sessionRequestHint: DisconnectReason? {
         hintLock.lock()
         defer { hintLock.unlock() }
@@ -1038,6 +1051,9 @@ public final class StreamSession: @unchecked Sendable {
     /// Bağlıyken görüntü gelmezse oturum yeniden kurulur. Kare çözme kuyruğundan da yazılır; `watchLock` ile korunur.
     private var watchdog = PictureWatchdog()
     private let watchLock = NSLock()
+    /// PS5 oturum ortasında tamamen susuyor mu; ağa duyuru ne zaman yapılacak (#1862, yalnız `queue`).
+    private var silence = ConsoleSilence()
+    private var noticeSender = NetworkNoticeSender()
     /// PS5'teki Uzaktan Oynatma çöktüyse en çok iki kez yeniden denenir (yalnız `queue`).
     private var crashLimit = CrashRetryLimit()
     /// PS5 akışı kendisi kapattıysa en çok bir kez; ağ kopmasında PS5 ağa dönene kadar (en çok 15 dk) yeniden denenir (yalnız `queue`).
@@ -1051,6 +1067,8 @@ public final class StreamSession: @unchecked Sendable {
     private var generation = 0
     /// `decoderStrained` (`stateLock` ile korunur).
     private var strainedNow = false
+    /// `avoidHosts` (`stateLock` ile korunur).
+    private var avoidedHosts: [String] = []
 
     public init(console: RegisteredConsole, accountId: Data, loginPasscode: String? = nil) {
         finder = ConsoleFinder(console: console)
@@ -1268,6 +1286,7 @@ public final class StreamSession: @unchecked Sendable {
     /// Kapatılan her oturum nedeniyle günlüğe yazılır (Windows ve Android'deki ClosingLine ile aynı).
     /// `then`: kapatma bitince (açık oturum yoksa hemen) çağrılır.
     private func closeBox(why: String, then: (@Sendable () -> Void)? = nil) {
+        if let line = silence.ended(atMs: Self.uptimeMs()) { RemotePlayLog.write(line) }
         streaming = false
         decoderFallback.ended()
         setDecoderStrained(false)
@@ -1301,8 +1320,10 @@ public final class StreamSession: @unchecked Sendable {
                 self.streaming = true
                 self.decoderFallback.connected()
                 self.watch { $0.connected() }
+                self.silence.connected(atMs: Self.uptimeMs())
                 self.emit(.streaming)
                 self.scheduleWatch(eventGeneration)
+                self.scheduleSilence(eventGeneration)
             }
         case CHIAKI_EVENT_LOGIN_PIN_REQUEST:
             // libchiaki olayı state_mutex tutarken verir; şifre kuyrukta (kilit bırakıldıktan sonra) gönderilir.
@@ -1397,6 +1418,38 @@ public final class StreamSession: @unchecked Sendable {
             }
             self.scheduleReconnect(boxGeneration, reason: .other(PictureWatchdog.reason))
         }
+    }
+
+    /// Bağlıyken yarım saniyede bir bakılır: PS5'ten hiçbir paket gelmiyor mu; düzenli olarak ve PS5 susunca ağa duyuru yapılır
+    /// (`ConsoleSilence`, #1862). Oturumu kapatmaz: görüntü bekçisi (`scheduleWatch`) ayrı çalışır ve değişmedi.
+    private func scheduleSilence(_ boxGeneration: Int) {
+        queue.asyncAfter(deadline: .now() + .milliseconds(silence.nextPollMs)) { [weak self] in
+            guard let self, let box = self.box, box.generation == boxGeneration, self.isCurrent(boxGeneration) else { return }
+            let quiet = box.silence()
+            let picture = self.watch { $0.pictureAge() }.map { Int($0 * 1000) }
+            let host = self.console.host
+            let lines = self.silence.tick(atMs: Self.uptimeMs(),
+                                          ages: .init(receivedMs: quiet.received, heartbeatMs: quiet.heartbeat, pictureMs: picture)) {
+                self.noticeSender.send(console: host, avoid: self.knownHosts)
+            }
+            lines.forEach { RemotePlayLog.write($0) }
+            self.scheduleSilence(boxGeneration)
+        }
+    }
+
+    private static func uptimeMs() -> Int { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
+
+    /// Ağa duyuruda seçilmeyecek bilinen adresler (TV; `NetworkNotice`). Başlatmadan önce verilir.
+    public func avoidHosts(_ hosts: [String]) {
+        stateLock.lock()
+        avoidedHosts = hosts
+        stateLock.unlock()
+    }
+
+    private var knownHosts: [String] {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return avoidedHosts
     }
 
     /// libchiaki'nin son kare özetine bakar (yalnız `queue`): çözücü 1080p'ye yetişemiyorsa (`DecoderFallback`) 720p istenir

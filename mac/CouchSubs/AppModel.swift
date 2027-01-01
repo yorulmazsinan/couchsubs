@@ -222,9 +222,12 @@ protocol StreamControlling: AnyObject {
     var pendingDecodes: Int? { get }
     /// Çözücü kareleri reddediyor (#1803): otomatik ekran yazısı bulucusu seyrekleşir.
     var decoderStrained: Bool { get }
+    /// PS5: oturum sürerken ağa yapılan duyuruda seçilmeyecek bilinen adresler (TV; `NetworkNotice`, #1862).
+    func avoidHosts(_ hosts: [String])
 }
 
 extension StreamControlling {
+    func avoidHosts(_ hosts: [String]) {}
     func setPlayAudio(_ enabled: Bool) {}
     var connectStep: ConnectStep? { nil }
     func useCadence(_ cadence: FrameCadence) {}
@@ -3151,6 +3154,7 @@ final class AppModel: ObservableObject {
     private func attach(_ session: StreamControlling) {
         inUseRetry.reset()
         deviceNetworkDrop = DeviceNetworkDrop()
+        if let tv { session.avoidHosts([tv.host]) }
         session.onState = { [weak self, weak session] state in
             Task { @MainActor in
                 guard let self, let session, self.session === session else { return }

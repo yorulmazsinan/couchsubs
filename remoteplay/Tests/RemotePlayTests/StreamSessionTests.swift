@@ -452,6 +452,19 @@ final class DecoderFallbackTests: XCTestCase {
 }
 
 final class PictureWatchdogTests: XCTestCase {
+    /// Görüntünün yaşı yalnız bu oturumda görüntü geldiyse bilinir (bağlanma anı görüntü sayılmaz).
+    func testPictureAgeNeedsAPicture() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var watchdog = PictureWatchdog()
+        XCTAssertNil(watchdog.pictureAge(at: start))
+        watchdog.connected(at: start)
+        XCTAssertNil(watchdog.pictureAge(at: start.addingTimeInterval(2)))
+        watchdog.picture(at: start.addingTimeInterval(3))
+        XCTAssertEqual(watchdog.pictureAge(at: start.addingTimeInterval(5.5)), 2.5)
+        watchdog.ended()
+        XCTAssertNil(watchdog.pictureAge(at: start.addingTimeInterval(6)))
+    }
+
     /// Kopma günlüğündeki özet nedeni ayırır: görüntü son ana kadar geldi mi, önce dondu mu, hiç gelmedi mi.
     func testSummaryTellsHowTheSessionEnded() {
         var watchdog = PictureWatchdog()

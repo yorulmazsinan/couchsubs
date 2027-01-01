@@ -543,8 +543,50 @@ public class DecoderFallbackTests
     }
 }
 
+public class NetworkNoticeSenderTests
+{
+    /// <summary>Ev ağı olmayan yola (burada loopback) hiçbir şey gönderilmez; nedeni döner (#1862).</summary>
+    [Theory]
+    [InlineData("127.0.0.1", CouchSubs.Core.NetworkNotice.NotHome)]
+    [InlineData("::1", CouchSubs.Core.NetworkNotice.UnknownAddress)]
+    [InlineData("ps5.local", CouchSubs.Core.NetworkNotice.UnknownAddress)]
+    public void NothingIsSentOutsideTheHomeNetwork(string console, string reason) =>
+        Assert.Equal(reason, new NetworkNoticeSender().Send(console, []));
+
+    /// <summary>Gerçek gönderim: yalnız CI makinesinde (geliştiricinin ağına paket gitmesin). Konsol yerine aynı alt ağdaki
+    /// komşu adres.</summary>
+    [Fact]
+    public void NoticeIsSentFromARealInterface()
+    {
+        if (Environment.GetEnvironmentVariable("CI") is null) return;
+        using var route = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram,
+            System.Net.Sockets.ProtocolType.Udp);
+        route.Connect("1.1.1.1", 9);
+        var octets = ((System.Net.IPEndPoint)route.LocalEndPoint!).Address.GetAddressBytes();
+        if (octets[0] is not (10 or 172 or 192)) return;
+        octets[3] = (byte)(octets[3] > 2 ? octets[3] - 1 : octets[3] + 1);
+        var sender = new NetworkNoticeSender();
+        Assert.Null(sender.Send(new System.Net.IPAddress(octets).ToString(), []));
+        Assert.Null(sender.Send(new System.Net.IPAddress(octets).ToString(), []));
+    }
+}
+
 public class PictureWatchdogTests
 {
+    /// <summary>Görüntünün yaşı yalnız bu oturumda görüntü geldiyse bilinir (bağlanma anı görüntü sayılmaz).</summary>
+    [Fact]
+    public void PictureAgeNeedsAPicture()
+    {
+        var watchdog = new PictureWatchdog();
+        Assert.Null(watchdog.PictureAgeMs(0));
+        watchdog.Connected(1000);
+        Assert.Null(watchdog.PictureAgeMs(3000));
+        watchdog.Picture(4000);
+        Assert.Equal(2500, watchdog.PictureAgeMs(6500));
+        watchdog.Ended();
+        Assert.Null(watchdog.PictureAgeMs(7000));
+    }
+
     /// <summary>Kopma günlüğündeki özet nedeni ayırır: görüntü son ana kadar geldi mi, önce dondu mu, hiç gelmedi mi.</summary>
     [Fact]
     public void SummaryTellsHowTheSessionEnded()

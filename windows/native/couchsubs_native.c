@@ -840,6 +840,13 @@ CS_API int cs_session_set_login_pin(cs_session *session, const uint8_t *pin, siz
 	return chiaki_session_set_login_pin(&session->session, pin, pin_size);
 }
 
+CS_API void cs_session_silence(cs_session *session, uint32_t *received_ms, uint32_t *heartbeat_ms)
+{
+	*received_ms = *heartbeat_ms = UINT32_MAX;
+	if(session)
+		chiaki_session_silence(&session->session, received_ms, heartbeat_ms);
+}
+
 CS_API void cs_session_stop(cs_session *session)
 {
 	if(!session)

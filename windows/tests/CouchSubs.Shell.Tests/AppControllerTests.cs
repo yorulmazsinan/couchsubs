@@ -61,6 +61,9 @@ internal sealed class FakeStream : IStreamSession
     /// <summary>Çeviri sürerken verilen ses ayarları (Xbox).</summary>
     public List<bool> PlayAudioChanges { get; } = [];
     public void SetPlayAudio(bool enabled) => PlayAudioChanges.Add(enabled);
+    /// <summary>Ağa duyuruda seçilmeyecek adresler (#1862).</summary>
+    public IReadOnlyList<string> AvoidedHosts { get; private set; } = [];
+    public void AvoidHosts(IReadOnlyList<string> hosts) => AvoidedHosts = hosts;
 }
 
 internal sealed class FakeKeeper : IKeeper
@@ -1415,6 +1418,16 @@ public class AppControllerRunTests
         var settings = new MemorySettings();
         if (saved is not null) settings.Save(saved);
         return (AppControllerTests.Make(services, store, settings, sleep), services, sleep);
+    }
+
+    /// <summary>PS5 oturumu, ağa duyuruda (#1862) TV'nin adresini seçmesin diye onu bilir.</summary>
+    [Fact]
+    public async Task ConsoleStreamAvoidsTheTvAddress()
+    {
+        var (controller, services, _) = Ready();
+        await controller.StartAsync();
+        Assert.Equal(["127.0.0.1"], services.Streams[^1].AvoidedHosts);
+        controller.Dispose();
     }
 
     [Fact]

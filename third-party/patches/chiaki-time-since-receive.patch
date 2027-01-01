@@ -1,0 +1,135 @@
+diff --git a/lib/include/chiaki/ctrl.h b/lib/include/chiaki/ctrl.h
+index 38747c2..1462583 100644
+--- a/lib/include/chiaki/ctrl.h
++++ b/lib/include/chiaki/ctrl.h
+@@ -58,6 +58,10 @@ typedef struct chiaki_ctrl_t
+ 	uint64_t crypt_counter_local;
+ 	uint64_t crypt_counter_remote;
+ 	uint32_t keyboard_text_counter;
++
++	// When the last message of any kind and the last heartbeat were received (see chiaki_session_silence()), 0: none yet
++	volatile uint32_t last_recv_ms;
++	volatile uint32_t last_heartbeat_ms;
+ } ChiakiCtrl;
+ 
+ CHIAKI_EXPORT ChiakiErrorCode chiaki_ctrl_init(ChiakiCtrl *ctrl, struct chiaki_session_t *session);
+diff --git a/lib/include/chiaki/session.h b/lib/include/chiaki/session.h
+index e90ecea..3552bfc 100644
+--- a/lib/include/chiaki/session.h
++++ b/lib/include/chiaki/session.h
+@@ -288,6 +288,15 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_session_join(ChiakiSession *session);
+ 
+ CHIAKI_EXPORT void chiaki_session_send_event(ChiakiSession *session, ChiakiEvent *event);
+ 
++/**
++ * How long ago the console was last heard from. Tells a console that went completely silent (nothing arrives any more,
++ * neither UDP nor the heartbeat on the TCP connection) from a stream that only lacks video. May be called from any thread
++ * as long as the session exists. UINT32_MAX: nothing arrived yet.
++ * @param received_ms last Takion datagram or ctrl message of any kind
++ * @param heartbeat_ms last ctrl heartbeat (the console sends one every 5 s)
++ */
++CHIAKI_EXPORT void chiaki_session_silence(ChiakiSession *session, uint32_t *received_ms, uint32_t *heartbeat_ms);
++
+ CHIAKI_EXPORT ChiakiErrorCode chiaki_session_request_idr(ChiakiSession *session);
+ CHIAKI_EXPORT ChiakiErrorCode chiaki_session_set_controller_state(ChiakiSession *session, ChiakiControllerState *state);
+ CHIAKI_EXPORT ChiakiErrorCode chiaki_session_set_login_pin(ChiakiSession *session, const uint8_t *pin, size_t pin_size);
+diff --git a/lib/include/chiaki/takion.h b/lib/include/chiaki/takion.h
+index d73f0e3..f8db245 100644
+--- a/lib/include/chiaki/takion.h
++++ b/lib/include/chiaki/takion.h
+@@ -123,6 +123,9 @@ typedef struct chiaki_takion_connect_info_t
+ typedef struct chiaki_takion_t
+ {
+ 	ChiakiLog *log;
++
++	// When the last datagram of any kind was received (see chiaki_session_silence()), 0: none yet
++	volatile uint32_t last_recv_ms;
+ 	uint8_t version;
+ 
+ 	// Whether or not audio or video is disabled from further processing beyond basic ack
+diff --git a/lib/include/chiaki/time.h b/lib/include/chiaki/time.h
+index 6e31d07..11c63e1 100644
+--- a/lib/include/chiaki/time.h
++++ b/lib/include/chiaki/time.h
+@@ -15,6 +15,9 @@ CHIAKI_EXPORT uint64_t chiaki_time_now_monotonic_us();
+ 
+ static inline uint64_t chiaki_time_now_monotonic_ms() { return chiaki_time_now_monotonic_us() / 1000; }
+ 
++// 32 bits so that it can be written and read from different threads without tearing on 32 bit ARM; never 0 ("none yet")
++static inline uint32_t chiaki_silence_stamp() { return (uint32_t)chiaki_time_now_monotonic_ms() | 1; }
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/lib/src/ctrl.c b/lib/src/ctrl.c
+index 6a3b762..3970eac 100644
+--- a/lib/src/ctrl.c
++++ b/lib/src/ctrl.c
+@@ -615,6 +615,7 @@ static void *ctrl_thread_func(void *user)
+ 		}
+ 
+ 
++		ctrl->last_recv_ms = chiaki_silence_stamp();
+ 		ctrl->recv_buf_size += received;
+ 	}
+ 
+@@ -943,6 +944,7 @@ static void ctrl_message_received_heartbeat_req(ChiakiCtrl *ctrl, uint8_t *paylo
+ 	if(payload_size != 0)
+ 		CHIAKI_LOGW(ctrl->session->log, "Ctrl received Heartbeat request with non-empty payload");
+ 
++	ctrl->last_heartbeat_ms = chiaki_silence_stamp();
+ 	CHIAKI_LOGI(ctrl->session->log, "Ctrl received Heartbeat, sending reply");
+ 	ctrl_message_send(ctrl, CTRL_MESSAGE_TYPE_HEARTBEAT_REP, NULL, 0);
+ }
+diff --git a/lib/src/session.c b/lib/src/session.c
+index e583b3f..8bc4b28 100644
+--- a/lib/src/session.c
++++ b/lib/src/session.c
+@@ -6,6 +6,7 @@
+ #include <chiaki/http.h>
+ #include <chiaki/base64.h>
+ #include <chiaki/random.h>
++#include <chiaki/time.h>
+ 
+ #include <stdlib.h>
+ #include <string.h>
+@@ -336,6 +337,27 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_session_request_idr(ChiakiSession *session)
+ 	return stream_connection_send_idr_request(&session->stream_connection);
+ }
+ 
++// Stamps may be a little newer than now: they are taken in other threads and rounded up (chiaki_silence_stamp())
++static uint32_t silence_since(uint32_t now, uint32_t stamp)
++{
++	if(!stamp)
++		return UINT32_MAX;
++	uint32_t ms = now - stamp;
++	return ms > INT32_MAX ? 0 : ms;
++}
++
++CHIAKI_EXPORT void chiaki_session_silence(ChiakiSession *session, uint32_t *received_ms, uint32_t *heartbeat_ms)
++{
++	uint32_t datagram = session->stream_connection.takion.last_recv_ms;
++	uint32_t message = session->ctrl.last_recv_ms;
++	uint32_t heartbeat = session->ctrl.last_heartbeat_ms;
++	uint32_t now = chiaki_silence_stamp();
++	uint32_t datagram_ms = silence_since(now, datagram);
++	uint32_t message_ms = silence_since(now, message);
++	*received_ms = datagram_ms < message_ms ? datagram_ms : message_ms;
++	*heartbeat_ms = silence_since(now, heartbeat);
++}
++
+ CHIAKI_EXPORT ChiakiErrorCode chiaki_session_set_controller_state(ChiakiSession *session, ChiakiControllerState *state)
+ {
+ 	ChiakiErrorCode err = chiaki_mutex_lock(&session->stream_connection.feedback_sender_mutex);
+diff --git a/lib/src/takion.c b/lib/src/takion.c
+index 64dbfe3..3645ff2 100644
+--- a/lib/src/takion.c
++++ b/lib/src/takion.c
+@@ -1178,6 +1178,7 @@ static void *takion_thread_func(void *user)
+ 			}
+ 			break;
+ 		}
++		takion->last_recv_ms = chiaki_silence_stamp();
+ 		uint8_t *resized_buf = realloc(buf, received_size);
+ 		if(!resized_buf)
+ 		{

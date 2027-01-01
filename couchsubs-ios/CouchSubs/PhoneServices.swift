@@ -24,9 +24,12 @@ protocol StreamControlling: AnyObject {
     var pendingDecodes: Int? { get }
     /// Çözücü kareleri reddediyor (#1803): otomatik ekran yazısı bulucusu seyrekleşir.
     var decoderStrained: Bool { get }
+    /// PS5: oturum sürerken ağa yapılan duyuruda seçilmeyecek bilinen adresler (TV; `NetworkNotice`, #1862).
+    func avoidHosts(_ hosts: [String])
 }
 
 extension StreamControlling {
+    func avoidHosts(_ hosts: [String]) {}
     func setPlayAudio(_ enabled: Bool) {}
     var connectStep: ConnectStep? { nil }
     var pendingDecodes: Int? { nil }
